@@ -344,7 +344,7 @@ export function DevMenu({
                 <Section title="パック" free>
                   <div className="dev-grid">
                     <Tile icon="🎁" label="パック開封" note="えらぶ → 破れる → めくる" onClick={() => onJump('pack', round)} />
-                    <Tile icon="🌈" label="ゴッドパック(にじ)" note="本番の外装。カーソルの位置に出る" onClick={() => godPack('ゴッドパック(にじ)', 'rainbow')} />
+                    <Tile icon="🌈" label="ゴッドパック(にじ)" note="本番の外装。どこかに1つ 出る" onClick={() => godPack('ゴッドパック(にじ)', 'rainbow')} />
                     <Tile icon="👑" label="ゴッドパック(きん)" note="見くらべ用の 金の外装" onClick={() => godPack('ゴッドパック(きん)', 'gold')} />
                   </div>
                 </Section>

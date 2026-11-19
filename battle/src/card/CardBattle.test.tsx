@@ -947,11 +947,21 @@ describe('カードバトル:ゴッドパック(仮)', () => {
     return { playSound };
   }
 
-  it('開発者メニューの ゴッドパック:はじめのカーソルの位置に 虹のパック。開けると 決まった5枚', () => {
+  const godIndex = () => packs().findIndex((pack) => pack.classList.contains('cb-pack--god'));
+  // カーソルを index のパックへ(左はしへ寄せてから 右へ)
+  const goTo = (index: number) => {
+    for (let i = 0; i < base.packChoices; i++) press('ArrowLeft');
+    for (let i = 0; i < index; i++) press('ArrowRight');
+  };
+
+  it('開発者メニューの ゴッドパック:どこかに 虹のパックが1つ。それを開けると 決まった5枚', () => {
     const { playSound } = renderGod({ godPack: 'rainbow' });
     expect(godPacks()).toHaveLength(1);
-    expect(packs()[1]).toHaveClass('cb-pack--god-rainbow', 'cb-pack--selected');
-    expect(within(packs()[1]).getByText('ゴッドパック')).toBeInTheDocument();
+    const god = godIndex();
+    expect(packs()[god]).toHaveClass('cb-pack--god-rainbow');
+    expect(within(packs()[god]).getByText('ゴッドパック')).toBeInTheDocument();
+    goTo(god);
+    expect(packs()[god]).toHaveClass('cb-pack--selected');
     press('Enter');
     expect(screen.getByText('ゴッドパック だ！！')).toBeInTheDocument();
     wait(CARD_PACK_TEAR_MS);
@@ -962,16 +972,36 @@ describe('カードバトル:ゴッドパック(仮)', () => {
 
   it('金の外装も えらべる', () => {
     renderGod({ godPack: 'gold' });
-    expect(packs()[1]).toHaveClass('cb-pack--god-gold');
+    expect(packs()[godIndex()]).toHaveClass('cb-pack--god-gold');
   });
 
   it('ゴッドパックではない パックを えらぶと ふつうの中身', () => {
     renderGod({ godPack: 'rainbow' });
-    press('ArrowLeft');
+    goTo(godIndex() === 0 ? 1 : 0);
     press('Enter');
     expect(screen.getByText('あけるよ…！')).toBeInTheDocument();
     wait(TO_READY);
     expect(shownCards()).not.toEqual(GOD_LABELS);
+  });
+
+  it('開発者メニューの ゴッドパックも 位置は ランダム(乱数で 変わる)', () => {
+    const seen = new Set<number>();
+    for (let seed = 1; seed <= 12; seed++) {
+      render(
+        <CardBattle
+          player={monster('p', 'ゴリザミ', 2000)}
+          cpu={monster('c', 'ドライオン', 1000)}
+          config={{ ...base, godPackRate: 0 }}
+          playSound={vi.fn()}
+          random={seededRandom(seed)}
+          packIntro
+          godPack="rainbow"
+        />,
+      );
+      seen.add(godIndex());
+      cleanup();
+    }
+    expect(seen.size).toBeGreaterThan(1);
   });
 
   it('確率 0 なら出ない・1 なら かならず1つ', () => {

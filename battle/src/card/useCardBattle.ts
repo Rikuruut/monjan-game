@@ -236,8 +236,8 @@ export function useCardBattle({
   const [flipped, setFlipped] = useState(0);
   // ゴッドパック(仮):並んだパックの何番目か(出ないときは null)と、それを開けたか
   const rollGodIndex = (base: BattleState): number | null => {
-    if (godPack) return middlePack;
-    if (base.round !== 1 || !hit(random, config.godPackRate)) return null;
+    // 位置は 本番も開発者メニューも ランダム(開発者メニューは 出ることだけ 決める)
+    if (!godPack && (base.round !== 1 || !hit(random, config.godPackRate))) return null;
     return pickIndex(random, config.packChoices);
   };
   const [godPackIndex, setGodPackIndex] = useState<number | null>(() => (packIntro && !demo ? rollGodIndex(state) : null));
