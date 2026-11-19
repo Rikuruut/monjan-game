@@ -1408,25 +1408,47 @@
   --god-band: linear-gradient(100deg, #ff5a5a, #ffb02e, #ffe94a, #5ee36a, #4ac8ff, #8a6bff, #ff7ad9, #ff5a5a);
   --god-glow: #ff7ad9;
   --god-glow-2: #4ac8ff;
+  --god-glow-3: #ffe94a;
 }
 .cb-pack--god-gold {
   --god-band: linear-gradient(100deg, #8a5200, #ffd23f, #fff6c8, #ffb000, #fff6c8, #ffd23f, #8a5200);
   --god-glow: #ffd23f;
   --god-glow-2: #ffb000;
+  --god-glow-3: #fff6c8;
 }
+/* パック選びで いちばん目立つように(2026年11月19日「もっと光らせて」):
+   外の光を 2重に大きく(ゆっくり脈打つ。色も 入れかわる)+ まわりを 回る 虹(金)の輪 + 外に はみ出す ✦ */
 .cb-pack--god {
-  box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 12px 0 8px var(--forest-deep), 0 0 34px 10px var(--god-glow);
-  animation: cbGodGlow 1.6s ease-in-out infinite alternate;
+  --god-base: 0 0 0 4px #fff, 0 0 0 8px var(--ink);
+  box-shadow: var(--god-base), 0 0 50px 18px var(--god-glow), 0 0 120px 50px var(--god-glow-2);
+  animation: cbGodGlow 1.4s ease-in-out infinite alternate;
 }
-/* 選んでいないときも 見つけられるように、暗くしすぎない */
-.cb-pack-stage--choose .cb-pack--god:not(.cb-pack--selected) { filter: brightness(0.88) saturate(0.95); }
-.cb-pack--god.cb-pack--selected {
-  box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 0 0 14px var(--sun), 0 0 60px 26px var(--god-glow);
-}
+.cb-pack--god.cb-pack--selected { --god-base: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 0 0 14px var(--sun); }
+/* 選んでいないときも 暗くしない(ほかのパックだけ 暗くなるので、いっそう光って見える) */
+.cb-pack-stage--choose .cb-pack--god:not(.cb-pack--selected) { filter: none; }
 @keyframes cbGodGlow {
-  from { box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 12px 0 8px var(--forest-deep), 0 0 26px 6px var(--god-glow); }
-  to   { box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 12px 0 8px var(--forest-deep), 0 0 46px 16px var(--god-glow-2); }
+  from { box-shadow: var(--god-base), 0 0 40px 14px var(--god-glow), 0 0 100px 40px var(--god-glow-2); }
+  to   { box-shadow: var(--god-base), 0 0 70px 28px var(--god-glow-3), 0 0 170px 70px var(--god-glow); }
 }
+/* 回る輪:パックの ふちの外の 帯(中は mask で抜く。パックの絵には かからない) */
+@property --god-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.cb-pack--god::before {
+  position: absolute;
+  inset: -26px;
+  z-index: -1;
+  padding: 12px;
+  border-radius: 30px;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  filter: brightness(1.15) saturate(1.3);
+  content: '';
+  pointer-events: none;
+  animation: cbGodSpin 2.4s linear infinite;
+}
+/* 輪の色(--god-angle は ::before 自身が回すので、ここで書く) */
+.cb-pack--god-rainbow::before { background: conic-gradient(from var(--god-angle), #ff5a5a, #ffb02e, #ffe94a, #5ee36a, #4ac8ff, #8a6bff, #ff7ad9, #ff5a5a); }
+.cb-pack--god-gold::before { background: conic-gradient(from var(--god-angle), #ffb000, #fff6c8, #ffd23f, #8a5200, #ffd23f, #fff6c8, #ffb000); }
+@keyframes cbGodSpin { to { --god-angle: 360deg; } }
 .cb-pack--god .cb-pack__top,
 .cb-pack--god::after {
   background: repeating-linear-gradient(90deg, #00000020 0 6px, #ffffff2a 6px 12px), var(--god-band);
@@ -1451,7 +1473,7 @@
   background: var(--god-band);
   background-size: 300% 300%;
   mix-blend-mode: color-dodge;
-  opacity: 0.45;
+  opacity: 0.6;
   pointer-events: none;
   animation: cbGodHolo 4s ease-in-out infinite alternate;
 }
@@ -1462,7 +1484,7 @@
   position: absolute;
   z-index: 3;
   color: #fff;
-  font-size: calc(var(--s) * 30px);
+  font-size: calc(var(--s) * 40px);
   line-height: 1;
   text-shadow: 0 0 8px var(--god-glow), 0 0 16px var(--god-glow-2);
   transform: translate(-50%, -50%) scale(0.2);
@@ -1490,7 +1512,7 @@
   box-shadow: inset 0 0 0 6px #fff6c8, 0 0 30px 12px #ffd23f;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cb-pack--god, .cb-pack--god .cb-pack__top, .cb-pack--god::after, .cb-pack--god .cb-pack__count, .cb-pack__holo, .cb-pack__sparkle { animation: none; }
+  .cb-pack--god, .cb-pack--god::before, .cb-pack--god .cb-pack__top, .cb-pack--god::after, .cb-pack--god .cb-pack__count, .cb-pack__holo, .cb-pack__sparkle { animation: none; }
   .cb-pack__sparkle { opacity: 0.8; transform: translate(-50%, -50%) scale(0.8); }
 }
 
