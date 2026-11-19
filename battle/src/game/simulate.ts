@@ -10,9 +10,11 @@ import {
   openPack,
   playCard,
   resolveRendan,
+  roundConfig,
   roundDestination,
   startMatch,
   startNextRound,
+  tutorialStep,
   useSkill,
   type BattleState,
 } from './engine';
@@ -80,6 +82,15 @@ function pick<T>(items: T[], random: RandomSource): T {
 function playTurn(start: BattleState, policy: Policy, random: RandomSource, mashWinRate: number): BattleState {
   let state = start;
 
+  // 指南のターン:画面は 指南の手しか出させないので、どちらの子も 指南どおり(合体 → 指南の手を出す)
+  const step = tutorialStep(state);
+  if (step) {
+    const pair = mergeablePairs(state.player.hand).find(([card]) => card.hand === step.play);
+    if (step.merge && pair) state = mergeCards(state, pair[0].id, pair[1].id).state;
+    const card = state.player.hand.find((item) => isJanken(item) && item.hand === step.play);
+    if (card) return playCard(state, card.id).state;
+  }
+
   // 合成:考えて遊ぶ子は できるだけ合成する。なんとなく選ぶ子は 半々
   for (let pairs = mergeablePairs(state.player.hand); pairs.length > 0; pairs = mergeablePairs(state.player.hand)) {
     if (policy === 'random' && random() < 0.5) break;
@@ -121,7 +132,7 @@ function playTurn(start: BattleState, policy: Policy, random: RandomSource, mash
 
 export interface MatchResult {
   cleared: boolean;
-  /** 勝ったラウンドの数(0〜3) */
+  /** 勝ったラウンドの数(0〜ラウンドの数) */
   roundsWon: number;
   /** ラウンドごとのターン数(戦ったラウンドだけ) */
   turns: number[];
@@ -147,8 +158,8 @@ export function playMatch(
   let chargeTurn = false;
 
   for (;;) {
-    // ゴッドパック:最初のラウンドで 並んだうちの1つが ゴッドパックになり、それを選んだとき(選ぶのは ランダムとみなす)
-    const god = state.round === 1 && hit(random, config.godPackRate) && pickIndex(random, config.packChoices) === 0;
+    // ゴッドパック:指南のないラウンド(ボス)の パック選びで 並んだうちの1つが ゴッドパックになり、それを選んだとき(選ぶのは ランダムとみなす)
+    const god = !roundConfig(state).tutorial && hit(random, config.godPackRate) && pickIndex(random, config.packChoices) === 0;
     state = openPack(state, random, god ? 'god' : 'normal').state;
     while (state.phase !== 'round_end' && state.turn < TURN_LIMIT) {
       state = playTurn(state, policy, random, mashWinRate);

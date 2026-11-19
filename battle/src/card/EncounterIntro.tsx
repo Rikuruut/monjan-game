@@ -16,10 +16,10 @@ import type { EncounterStep } from './useCardBattle';
 //   out    :帯が開いて、2体が 左右へ はける → バトルの画面
 // 同じ日に「もうすこし ゆっくり・派手に」と言われて、時間を のばし(timings.ts)、集中線・後光・粒・名前の札・はける段を足した
 
-/** 下の帯の ひとこと(相手の呼び方は ラウンドで:1 = 練習・3 = ボス) */
-export function encounterCopy(step: EncounterStep, player: Monster, cpu: Monster, round: number): string | null {
+/** 下の帯の ひとこと(相手の呼び方:最後のラウンドは ボス) */
+export function encounterCopy(step: EncounterStep, player: Monster, cpu: Monster, boss: boolean): string | null {
   if (step === 'cpu') {
-    const who = round === 1 ? 'れんしゅうの あいて' : round === 3 ? 'ボスの' : 'あいての';
+    const who = boss ? 'ボスの' : 'あいての';
     return `${who} ${cpu.name} が あらわれた！`;
   }
   if (step === 'player') return `いけっ！ ${player.name}！`;
@@ -70,7 +70,7 @@ function Fighter({ monster, side }: { monster: Monster; side: 'player' | 'cpu' }
   );
 }
 
-export function EncounterIntro({ player, cpu, step, round }: { player: Monster; cpu: Monster; step: EncounterStep; round: number }) {
+export function EncounterIntro({ player, cpu, step, boss }: { player: Monster; cpu: Monster; step: EncounterStep; boss: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const shakerRef = useRef<Shaker | null>(null);
   const reduced = prefersReducedMotion();
@@ -197,7 +197,7 @@ export function EncounterIntro({ player, cpu, step, round }: { player: Monster; 
       .to(q('.cb-encounter__dim, .cb-encounter__lines, .cb-encounter__copy-area'), { opacity: 0, duration: 0.4, ease: 'power1.in' }, 0.1);
   }, { scope: rootRef, dependencies: [step] });
 
-  const copy = encounterCopy(step, player, cpu, round);
+  const copy = encounterCopy(step, player, cpu, boss);
   return (
     <div ref={rootRef} className={`cb-encounter cb-encounter--${step}`} data-testid="encounter" aria-label="エンカウント">
       <div className="cb-encounter__stage">

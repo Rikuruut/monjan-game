@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { sortHand, type Card, type CardFace, type JankenCard } from '../game/cards';
-import type { BattleState } from '../game/engine';
+import { tutorialStep, type BattleState } from '../game/engine';
+import { TUTORIAL_TURNS } from '../game/tutorial';
 import { cpuHandFor, type ForcedResult } from '../game/logic';
 
 // 開発者メニュー(DevMenu.tsx)から カードバトルを動かすための決まりごと。
@@ -110,13 +111,21 @@ function placeCpu(state: BattleState, card: JankenCard, extra: Partial<BattleSta
   return { ...state, cpu: { ...state.cpu, ...extra, hand: [card, ...rest], placedId: card.id, sealedHand: null } };
 }
 
+// 指南を飛ばす:ターンを 指南のあとにして、相手の手札を グー・チョキ・パー にする
+function skipTutorial(state: BattleState): BattleState {
+  const hand = [jk('dev-c1', 'rock', 1), jk('dev-c2', 'scissors', 1), jk('dev-c3', 'paper', 1)];
+  return { ...state, turn: TUTORIAL_TURNS + 1, cpu: { ...state.cpu, hand, placedId: hand[0].id, sealedHand: null } };
+}
+
 function withHand(state: BattleState, hand: Card[], hp = state.player.hp): BattleState {
   return { ...state, player: { ...state.player, hand: sortHand(hand), hp } };
 }
 
 /** その演出が起きる手札・相手のカードにする(パックを開けたあとの状態に当てる) */
 export function demoSetup(kind: CardDemoKind): (state: BattleState) => BattleState {
-  return (state) => {
+  return (opened) => {
+    // 1体目の 指南のあいだは 決定が 指南のカードにしか効かず、相手の手も 決まっているので、指南を終えたところ(ターン3)から 見せる
+    const state = tutorialStep(opened) ? skipTutorial(opened) : opened;
     const filler = [jk('dev-f1', 'scissors', 1), jk('dev-f2', 'paper', 2)];
     // 出すカード(勝ち負けの演出)。スキルの演出では スキルが DEMO_CARD_ID なので、そばに置くカードは べつの id(keep)にする。
     // 同じ id が2枚あると React の key が重なり、使ったカードの枠が 手札に残ってしまう(2026年11月18日 依頼者が いれかえ で見つけた)

@@ -10,7 +10,7 @@ import { Backdrop, Logo } from '../components/Scenery';
 import { cx } from '../cx';
 import { mergedFace, type JankenCard } from '../game/cards';
 import { attackFromLegacy, attackIcons, hpFromLegacy, loadBattleConfig, type BattleConfig } from '../game/config';
-import type { BattleState, Side } from '../game/engine';
+import { isLastRound, type BattleState, type Side } from '../game/engine';
 import type { RandomSource } from '../game/logic';
 import { assetUrl, usePadButtons } from '../integration';
 import type { Hand, Monster } from '../types';
@@ -20,6 +20,7 @@ import { FighterPanel } from './FighterPanel';
 import { HandZone } from './HandGuide';
 import { PackOpening } from './PackOpening';
 import { EncounterIntro } from './EncounterIntro';
+import { TutorialBubble, tutorialCopy } from './TutorialGuide';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
 import { Flip, gsap, useGSAP } from '../fx/gsap';
@@ -41,20 +42,27 @@ type PlaySound = (sound: GameSound, options?: GameSoundOptions) => void;
 /** カードバトルの結果(リザルト画面に渡す) */
 export interface CardBattleOutcome {
   result: 'win' | 'lose';
-  /** 何ターンで決着したか */
+  /** 何ターンで決着したか(全ラウンドの合計) */
   turns: number;
+  /** 倒した相手の数 / 全部の相手の数 */
+  defeated: number;
+  rounds: number;
   playerHp: number;
   playerMaxHp: number;
-  /** 戦った相手 */
+  /** 最後に戦った相手 */
   cpu: Monster;
   /** 必殺技を使った */
   finisherUsed: boolean;
 }
 
-export function outcomeOf(state: BattleState, cpu: Monster): CardBattleOutcome {
+/** 試合の結果。turns は 全ラウンドの合計(省くと いまのラウンドだけ) */
+export function outcomeOf(state: BattleState, cpu: Monster, turns = state.turn): CardBattleOutcome {
+  const won = state.roundResult === 'win';
   return {
-    result: state.roundResult === 'win' ? 'win' : 'lose',
-    turns: state.turn,
+    result: won ? 'win' : 'lose',
+    turns,
+    defeated: state.round - (won ? 0 : 1),
+    rounds: state.config.rounds.length,
     playerHp: Math.max(0, state.player.hp),
     playerMaxHp: state.player.maxHp,
     cpu,
@@ -66,8 +74,6 @@ export function outcomeOf(state: BattleState, cpu: Monster): CardBattleOutcome {
 const CARD_IMAGE_Y = 422;
 // カードの絵の中心の 横の位置(左右のパネルを 画面のはしへ はなしたので、main の 510 / 1410 より外。cardbattle.css の上書きと同じ)
 const CARD_CENTER_X = { player: 330, cpu: 1590, center: 960 } as const;
-// 全ラウンドの数(上の帯の ●○○)
-const ROUND_COUNT = 3;
 
 // ---- 場の ひとこと(1行目は短く大きく、くわしいことは2行目に小さく) ----
 
@@ -88,6 +94,7 @@ function noticeCopy(notice: Notice): FieldCopy {
   if (notice.type === 'skill-draw') return { main: 'カードを ひいた！', sub: `${notice.cards.length}まい ふえた` };
   if (notice.type === 'reset') return { main: 'いれかえ！', sub: `${notice.cards.length}まい ひきなおした` };
   if (notice.type === 'cpu-heal') return { main: 'あいての かいふく！', sub: `HPが ${notice.amount} もどった` };
+  if (notice.type === 'tutorial-end') return { main: 'ここからは じぶんで！', sub: 'あいては グー・チョキ・パー を だしてくるよ' };
   return { main: 'ちからを ためている…！', sub: 'つぎの ターン まけると ダメージ 2ばい' };
 }
 
@@ -173,6 +180,7 @@ function MergePanel({ battle, index }: { battle: CardBattleApi; index: number })
           'cb-hand__slot--merge',
           selected && 'cb-hand__slot--selected',
           selected && (armed || mergePick !== null) && 'cb-hand__slot--armed',
+          index === battle.guideIndex && 'cb-hand__slot--guide',
         )}
         data-testid={`hand-item-${index}`}
         aria-current={selected && mergePick === null ? 'true' : undefined}
@@ -425,6 +433,8 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
             'cb-hand__slot',
             selected && 'cb-hand__slot--selected',
             selected && armed && 'cb-hand__slot--armed',
+            // 指南で えらばせる カード(光って 目印になる)
+            index === battle.guideIndex && 'cb-hand__slot--guide',
             highlighted.has(card.id) && 'cb-hand__slot--pair',
             card.id === newCardId && 'cb-hand__slot--new',
             skillBlockedReason(state, card) && 'cb-hand__slot--blocked',
@@ -587,7 +597,7 @@ function useCardParticles(
 }
 
 /**
- * カードバトルの画面(戦闘システム設計書 12章)。いまは1ラウンドだけ(パック選び・3ラウンドは段階2b)。
+ * カードバトルの画面(戦闘システム設計書 12章)。1体目(はじめの2ターンは 指南)→ ボス を通しで戦う(ラウンドの数は config.rounds)。
  * 配置:上に細い帯 / 左右のはしに モンスター / 真ん中に 相手の手札・場の円と2枚・場の ひとこと /
  * 下に 手札のゾーン(説明と案内の1行 + 手札)(cardbattle.css)
  */
@@ -596,6 +606,7 @@ export function CardBattle({
   cpu,
   config,
   playSound,
+  opponents,
   random,
   setup,
   packIntro = false,
@@ -607,11 +618,14 @@ export function CardBattle({
   encounter,
 }: {
   player: Monster;
+  /** 相手(opponents がないときは どのラウンドも この相手) */
   cpu: Monster;
+  /** ラウンドごとの相手(1体目・ボス) */
+  opponents?: Monster[];
   config: BattleConfig;
   /** パック選びなしでも はじめに エンカウントを出す(開発者メニュー。パック選びのあとは いつも出る) */
   encounter?: boolean;
-  /** 何たいめか(上の帯の ●○○。1 = 練習・2 = 2体目・3 = ボス) */
+  /** はじめるラウンド(1から。1 = 1体目・2 = ボス。開発者メニュー・`?round=`) */
   round?: number;
   playSound: PlaySound;
   random?: RandomSource;
@@ -619,7 +633,7 @@ export function CardBattle({
   setup?: (state: BattleState) => BattleState;
   /** ラウンドのはじめに パック選び・開封を出す(本番。テストは 既定の false で すぐ戦闘から) */
   packIntro?: boolean;
-  /** ラウンドの終わりの帯で「つぎへ」(リザルトへ)。ないときは「もういちど」(テスト・開発用) */
+  /** 試合の終わり(全クリア・負け)の帯で「つぎへ」(リザルトへ)。ないときは「もういちど」(テスト・開発用) */
   onFinish?: (outcome: CardBattleOutcome) => void;
   /** 開発者メニューの「演出を見る」(手札は setup で用意する) */
   demo?: CardDemoKind | null;
@@ -636,9 +650,11 @@ export function CardBattle({
     random,
     playSound,
     attributes: { player: player.attribute, cpu: cpu.attribute },
+    opponentAttributes: opponents?.map((monster) => monster.attribute),
+    startRound: round,
     setup,
     packIntro,
-    onFinish: onFinish && ((ended) => onFinish(outcomeOf(ended, cpu))),
+    onFinish: onFinish && ((ended, turns) => onFinish(outcomeOf(ended, opponents?.[ended.round - 1] ?? cpu, turns))),
     demo,
     forced,
     godPack,
@@ -646,8 +662,13 @@ export function CardBattle({
   });
   const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, chargeNote, finisherHit } = battle;
   usePadButtons(battle.press);
+  // いまのラウンドの相手(ラウンドごとに かわる)
+  const opponent = opponents?.[state.round - 1] ?? cpu;
+  const roundCount = state.config.rounds.length;
+  // 最後のラウンド(ボス。1ラウンドだけのときは ボスと呼ばない)
+  const boss = roundCount > 1 && isLastRound(state);
 
-  const themes: Record<Side, AttributeTheme> = { player: getAttributeTheme(player.attribute), cpu: getAttributeTheme(cpu.attribute) };
+  const themes: Record<Side, AttributeTheme> = { player: getAttributeTheme(player.attribute), cpu: getAttributeTheme(opponent.attribute) };
   const canvasRef = useCardParticles(view, damage, themes, notice);
   const striking = view === 'attack' || view === 'damage';
   const attacker: Side | null = damage ? (damage.target === 'cpu' ? 'player' : 'cpu') : null;
@@ -657,12 +678,14 @@ export function CardBattle({
     ? clash.winner
     : ['rendan-result', 'attack', 'damage'].includes(view) ? rendanWinner : null;
   const copy = fieldCopy(battle);
+  // 指南の 吹き出し(「あなたの ターン!」の あと。場の ひとこと の欄に出す)
+  const tutorialShown = tutorialCopy(battle) !== null && !battle.turnBanner;
   // ため技:予告してから その結果が出るまで、相手にオーラ(こちらが勝ったら すぐ消す)
   const charging = (state.cpu.chargeAnnounced || state.cpu.charging) && chargeNote !== 'blocked';
   // 立て札の横の ターンの札(相手のターン:考えている・相手のスキル / 自分のターン:えらぶ・自分のスキル)
   const turnSide: Side | null = view === 'cpu-turn' || (view === 'notice' && notice?.type.startsWith('cpu-'))
     ? 'cpu'
-    : view === 'player' || view === 'notice' ? 'player' : null;
+    : view === 'player' || (view === 'notice' && notice?.type !== 'tutorial-end') ? 'player' : null;
   // じゃんけんの見せ場を出しているあいだ(場の小さなカードは隠す)
   const staging = clash !== null && (view === 'janken' || view === 'reveal');
   // 当たりの揺れ(main と同じ 1〜3。必殺技は いちばん強い special)
@@ -705,13 +728,13 @@ export function CardBattle({
       <div className="battle-topbar cb-topbar">
         <div className="cb-topbar__left">
           <Logo className="battle-logo cb-topbar__logo" />
-          <span className="cb-topbar__round" aria-label={`${round}たいめ`}>
+          <span className="cb-topbar__round" aria-label={boss ? 'ボス' : `${state.round}たいめ`}>
             <span className="cb-topbar__dots" aria-hidden="true">
-              {Array.from({ length: ROUND_COUNT }, (_, i) => (
-                <i key={i} className={cx('cb-topbar__dot', i < round && 'cb-topbar__dot--on')} />
+              {Array.from({ length: roundCount }, (_, i) => (
+                <i key={i} className={cx('cb-topbar__dot', i < state.round && 'cb-topbar__dot--on')} />
               ))}
             </span>
-            {round}たいめ
+            {boss ? 'ボス' : `${state.round}たいめ`}
           </span>
           <span className="round-chip cb-topbar__turn">ターン <b>{state.turn}</b></span>
         </div>
@@ -742,7 +765,7 @@ export function CardBattle({
           defeated={state.player.hp <= 0}
         />
         <FighterPanel
-          monster={cpu}
+          monster={opponent}
           side="cpu"
           hp={state.cpu.hp}
           maxHp={state.cpu.maxHp}
@@ -814,7 +837,9 @@ export function CardBattle({
             </div>
           </div>
         </div>
-        <div className="cb-copy-area">{copy && <FieldCopyBand copy={copy} />}</div>
+        <div className="cb-copy-area">
+          {tutorialShown ? <TutorialBubble battle={battle} /> : copy && <FieldCopyBand copy={copy} />}
+        </div>
       </section>
 
       {/* 手札のゾーン(うすい線の囲み)と、その上の1行(説明・案内)。手札は その上に重ねる */}
@@ -824,7 +849,7 @@ export function CardBattle({
       {/* ラウンドのはじめ:パック選び・開封(手札は バトル スタートで 配られる) */}
       {view === 'pack' && <PackOpening battle={battle} />}
       {/* バトル スタートのあと:相手と出会う(ワイプ + 登場) */}
-      {view === 'encounter' && <EncounterIntro player={player} cpu={cpu} step={battle.encounterStep} round={round} />}
+      {view === 'encounter' && <EncounterIntro key={state.round} player={player} cpu={opponent} step={battle.encounterStep} boss={boss} />}
 
       {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} />}
 
@@ -846,7 +871,7 @@ export function CardBattle({
       {view === 'round-end' && (
         <div className={`cb-round-end cb-round-end--${state.roundResult}`} role="status" aria-live="assertive">
           <strong>{state.roundResult === 'win' ? 'かった！' : 'まけちゃった…'}</strong>
-          <button type="button" className="cb-round-end__again" onClick={battle.finish}>{onFinish ? '● つぎへ' : '● もういちど'}</button>
+          <button type="button" className="cb-round-end__again" onClick={battle.finish}>{roundEndButton(battle.destination, state.round + 1 >= roundCount, Boolean(onFinish))}</button>
         </div>
       )}
     </main>
@@ -854,11 +879,10 @@ export function CardBattle({
   );
 }
 
-// 3ラウンドの通し(段階2b)を作るまでのあいだだけ:1ラウンドだけにする。round は 1 = 練習・2 = 2体目・3 = ボス
-// (通しを作ったら、この関数ごと外す)
-export function trialConfig(config: BattleConfig, round = 2): BattleConfig {
-  const index = Math.min(config.rounds.length, Math.max(1, Math.round(round))) - 1;
-  return { ...config, rounds: [config.rounds[index]] };
+/** ラウンドの終わりの帯の ボタン:次のラウンドがあれば 次の相手へ(次が最後なら ボスへ)、ないときは リザルトへ(テスト・開発用は もういちど) */
+function roundEndButton(destination: CardBattleApi['destination'], nextIsLast: boolean, finishes: boolean): string {
+  if (destination === 'next-round') return nextIsLast ? '● ボスへ すすむ' : '● つぎの あいてへ';
+  return finishes ? '● つぎへ' : '● もういちど';
 }
 
 /** 設定ファイル(public/data/battle-config.json)を読んでから、カードバトルを始める */
@@ -866,7 +890,7 @@ export function CardBattleEntry({
   player,
   cpu,
   practiceCpu,
-  round = 2,
+  round = 1,
   playSound,
   packIntro = true,
   onFinish,
@@ -886,9 +910,9 @@ export function CardBattleEntry({
   demo?: CardDemoKind | null;
   setup?: (state: BattleState) => BattleState;
   forced?: ForcedResult;
-  /** 練習(round = 1)の相手 */
+  /** 1体目(はじめに指南)の相手。ボスは cpu */
   practiceCpu: Monster;
-  /** 戦う相手(`?round=`)。1 = 練習・2 = 2体目・3 = ボス */
+  /** はじめるラウンド(`?round=`)。1 = 1体目・2 = ボス */
   round?: number;
   playSound: PlaySound;
   /** ラウンドのはじめに パック選び(`?pack=0` で 飛ばす) */
@@ -902,7 +926,11 @@ export function CardBattleEntry({
     });
     return () => { alive = false; };
   }, []);
-  const trial = useMemo(() => (config ? trialConfig(config, round) : null), [config, round]);
-  if (!trial) return <main className="screen loading-screen"><div className="loader" /><p>カードを じゅんびしているよ…</p></main>;
-  return <CardBattle player={player} cpu={round === 1 ? practiceCpu : cpu} config={trial} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} />;
+  // ラウンドごとの相手:最後(ボス)は cpu、それより前は practiceCpu
+  const opponents = useMemo(
+    () => (config ? config.rounds.map((_, index) => (index === config.rounds.length - 1 ? cpu : practiceCpu)) : []),
+    [config, cpu, practiceCpu],
+  );
+  if (!config) return <main className="screen loading-screen"><div className="loader" /><p>カードを じゅんびしているよ…</p></main>;
+  return <CardBattle player={player} cpu={cpu} opponents={opponents} config={config} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} />;
 }

@@ -65,7 +65,7 @@ export function rollJanken(config: BattleConfig, random: RandomSource, hand?: Ha
 /** スキルごとの出る確率(1枚あたり) */
 export type SkillRates = Record<SkillName, number>;
 
-/** パックの枠の確率。extraSkills が false のラウンド(練習)は ドロー・リセットを出さない */
+/** パックの枠の確率。extraSkills が false のラウンドは ドロー・リセットを出さない */
 export function packRates(config: BattleConfig, round: Pick<RoundConfig, 'extraSkills'>): SkillRates {
   return {
     heal: config.packHealRate,
@@ -102,7 +102,7 @@ function rollSlot(config: BattleConfig, rates: SkillRates, healAvailable: boolea
 }
 
 /**
- * パックの中身(packSize 枚)。かならず入る じゃんけんカード(練習はパー)のあと、残りを1枚ずつ抽選する。
+ * パックの中身(packSize 枚)。かならず入る じゃんけんカードのあと、残りを1枚ずつ抽選する(指南のあるラウンドは engine の openPack が 決まった5枚にする)。
  * healDrawn:このラウンドで すでに出た回復の枚数。返す healDrawn は パックのあとの枚数
  */
 export function rollPack(
@@ -112,9 +112,9 @@ export function rollPack(
   healDrawn = 0,
 ): { cards: CardFace[]; healDrawn: number } {
   const cards: CardFace[] = [];
-  const fixed = Math.min(config.packSize, Math.max(config.packJanken, round.packPaper));
+  const fixed = Math.min(config.packSize, config.packJanken);
   for (let index = 0; index < fixed; index += 1) {
-    cards.push(rollJanken(config, random, index < round.packPaper ? 'paper' : undefined));
+    cards.push(rollJanken(config, random));
   }
   let heals = healDrawn;
   while (cards.length < config.packSize) {

@@ -192,10 +192,11 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     }
   });
 
-  it('バトルが終わると「● つぎへ」で リザルトへ', async () => {
+  it('バトルが終わると「● つぎへ」で リザルトへ(最後の相手 = ボス に勝ったとき。1体目なら「ボスへ すすむ」)', async () => {
     await renderTitle();
     openMenu();
     openTab('演出を見る');
+    fireEvent.click(within(menu()).getByRole('radio', { name: 'ボス' }));
     fireEvent.click(within(menu()).getByRole('button', { name: /必殺技/ }));
     await flush();
     await advance(CARD_DEV_DEMO_LEAD_MS);

@@ -20,7 +20,9 @@ const janken = (id: string, hand: Hand, star: 1 | 2 | 3): JankenCard => ({ id, k
 const heal: Card = { id: 'h', kind: 'skill', skill: 'heal' };
 const seal: Card = { id: 's', kind: 'skill', skill: 'seal' };
 const finisher: Card = { id: 'f', kind: 'finisher' };
-const [practice, second] = config.rounds;
+// second:ふつうのラウンド(ボス)/ noExtra:ドロー・リセットを出さないラウンド(extraSkills が false)
+const second = config.rounds[1];
+const noExtra = { ...config.rounds[0], extraSkills: false };
 
 describe('★の抽選', () => {
   it('乱数の位置で ★1(60%)・★2(30%)・★3(10%)', () => {
@@ -53,28 +55,20 @@ describe('パック', () => {
     expect(jankenCounts[4] / 5000).toBeGreaterThan(0.2);
   });
 
-  it('ドロー・リセットは 2体目・ボスのパックに入り、練習のパックには入らない', () => {
+  it('ドロー・リセットは extraSkills のラウンドのパックに入り、そうでないラウンドには入らない', () => {
     const extra = (cards: { kind: string; skill?: string }[]) =>
       cards.filter((card) => card.kind === 'skill' && (card.skill === 'draw3' || card.skill === 'reset')).length;
     const random = seededRandom(5);
-    let practiceExtra = 0;
+    let noExtraCount = 0;
     let secondExtra = 0;
     for (let index = 0; index < 2000; index += 1) {
-      practiceExtra += extra(rollPack(config, practice, random).cards);
+      noExtraCount += extra(rollPack(config, noExtra, random).cards);
       secondExtra += extra(rollPack(config, second, random).cards);
     }
-    expect(practiceExtra).toBe(0);
+    expect(noExtraCount).toBe(0);
     // 4つの枠 × 16% × 2000 = 約1280枚
     expect(secondExtra).toBeGreaterThan(1000);
     expect(secondExtra).toBeLessThan(1600);
-  });
-
-  it('練習のパックには パーが2枚 かならず入る', () => {
-    const random = seededRandom(2);
-    for (let index = 0; index < 500; index += 1) {
-      const { cards } = rollPack(config, practice, random);
-      expect(cards.filter((card) => card.kind === 'janken' && card.hand === 'paper').length).toBeGreaterThanOrEqual(2);
-    }
   });
 
   it('回復が もう出ているラウンドでは、パックに回復が入らない', () => {
@@ -112,14 +106,14 @@ describe('ドロー', () => {
     expect(rollDraw(config, { ...normal, healAvailable: false }, () => 0.05).kind).toBe('janken');
   });
 
-  it('2体目・ボス(rates):回復・封じ手のあとに ドロー6% / リセット6%。足す前の回復・封じ手の位置は 変わらない', () => {
+  it('extraSkills のラウンド(rates):回復・封じ手のあとに ドロー6% / リセット6%。足す前の回復・封じ手の位置は 変わらない', () => {
     const rates = drawRates(config, second);
     expect(rollDraw(config, { ...normal, rates }, () => 0.05)).toEqual({ kind: 'skill', skill: 'heal' });
     expect(rollDraw(config, { ...normal, rates }, () => 0.2)).toEqual({ kind: 'skill', skill: 'seal' });
     expect(rollDraw(config, { ...normal, rates }, () => 0.27)).toEqual({ kind: 'skill', skill: 'draw3' });
     expect(rollDraw(config, { ...normal, rates }, () => 0.33)).toEqual({ kind: 'skill', skill: 'reset' });
     expect(rollDraw(config, { ...normal, rates }, () => 0.4).kind).toBe('janken');
-    expect(drawRates(config, practice)).toMatchObject({ draw3: 0, reset: 0 });
+    expect(drawRates(config, noExtra)).toMatchObject({ draw3: 0, reset: 0 });
   });
 });
 

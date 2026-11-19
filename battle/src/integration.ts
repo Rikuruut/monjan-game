@@ -58,7 +58,7 @@ export interface Launch {
   skipTitle: boolean;
   /** スタートで撮影の画面へ進むか。false なら、これまでどおり見本のモンスターでバトルへ */
   toGenerator: boolean;
-  /** 戦う相手(`?round=`。1 = 練習・2 = 2体目・3 = ボス。3ラウンドの通しができるまでの、1ラウンドだけの確かめ用) */
+  /** はじめるラウンド(`?round=`。1 = 1体目(はじめに指南)・2 = ボス。開発用) */
   cardRound?: number;
   /** パック選び・開封を飛ばす(`?pack=0`。開発用) */
   cardSkipPack?: boolean;
@@ -71,7 +71,7 @@ export interface Launch {
  * - `?play=sample`  … バトルの見本のモンスターで、すぐバトル
  * - `?standalone=1` … サーバーにつながず、単体で遊ぶ(スタートで撮影の画面へ行かない)
  * - `?card=1`      … 見本のモンスターで、タイトルを飛ばして すぐバトル(開発用)
- * - `?round=` で戦う相手(1 = 練習・2 = 2体目・3 = ボス)。はじめは パック選び(`?pack=0` で 飛ばして すぐ戦闘から)
+ * - `?round=` で はじめるラウンド(1 = 1体目・2 = ボス)。はじめは パック選び(`?pack=0` で 飛ばして すぐ戦闘から)
  * ビルドしていない開発用(npm.cmd run dev)とテストは、これまでどおり単体で動く。
  */
 export function readLaunch(search: string = window.location.search, integrated: boolean = import.meta.env.PROD): Launch {
@@ -84,7 +84,7 @@ export function readLaunch(search: string = window.location.search, integrated: 
     playerName: demo ? params.get('name') : null,
     skipTitle,
     toGenerator: integrated && !params.has('standalone'),
-    ...(params.has('round') ? { cardRound: Number(params.get('round')) || 2 } : {}),
+    ...(params.has('round') ? { cardRound: Number(params.get('round')) || 1 } : {}),
     ...(params.get('pack') === '0' ? { cardSkipPack: true } : {}),
   };
 }

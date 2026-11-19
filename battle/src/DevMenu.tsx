@@ -22,10 +22,10 @@ const TABS: { tab: DevTab; label: string }[] = [
   { tab: 'data', label: 'データ' },
 ];
 
+// はじめる相手(2026年11月19日に 練習・2体目・ボス の3体から 2体にした。1体目は はじめの2ターンが 指南)
 const ROUNDS: { round: number; label: string }[] = [
-  { round: 1, label: '練習' },
-  { round: 2, label: '2体目' },
-  { round: 3, label: 'ボス' },
+  { round: 1, label: '1体目' },
+  { round: 2, label: 'ボス' },
 ];
 
 const JUMPS: { target: DevJump; icon: string; label: string; note: string }[] = [
@@ -198,7 +198,7 @@ export function DevMenu({
   open: boolean;
   data: GameData;
   screen: AppScreen;
-  /** いま戦っている相手(1 = 練習・2 = 2体目・3 = ボス) */
+  /** はじめるラウンド(1 = 1体目・2 = ボス) */
   round: number;
   autoplay: Autoplay;
   forced: ForcedResult;
@@ -352,6 +352,7 @@ export function DevMenu({
                 <Section title="パック" free>
                   <div className="dev-grid">
                     <Tile icon="🎁" label="パック開封" note="えらぶ → 破れる → めくる" onClick={() => onJump('pack', round)} />
+                    <Tile icon="🧭" label="チュートリアル" note="1体目の はじめの2ターン(パックなし)" onClick={() => onJump('battle', 1)} />
                     <Tile icon="⚔️" label="エンカウント" note="光る → 割れる → あらわれた! → VS" onClick={encounter} />
                     <Tile icon="🌈" label="ゴッドパック(にじ)" note="本番の外装。どこかに1つ 出る" onClick={() => godPack('ゴッドパック(にじ)', 'rainbow')} />
                     <Tile icon="👑" label="ゴッドパック(きん)" note="見くらべ用の 金の外装" onClick={() => godPack('ゴッドパック(きん)', 'gold')} />
@@ -395,7 +396,7 @@ export function DevMenu({
                 <pre>{JSON.stringify(data.player, null, 2)}</pre>
                 <p className="dev-json-title">相手:{data.cpu.name}</p>
                 <pre>{JSON.stringify(data.cpu, null, 2)}</pre>
-                <p className="dev-json-title">練習の相手:{data.practiceCpu.name}</p>
+                <p className="dev-json-title">1体目の相手:{data.practiceCpu.name}</p>
                 <pre>{JSON.stringify(data.practiceCpu, null, 2)}</pre>
               </Section>
             )}

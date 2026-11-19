@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { HandInfo } from './HandInfo';
+import { tutorialGuideLine } from './TutorialGuide';
 import { skillBlockedReason, type CardBattleApi } from './useCardBattle';
 
 // 案内の1行:手札のゾーンの上のふちに、いま やることを大きく1行で出す(見た目は cardbattle.css の .cb-guide)。
@@ -17,7 +18,7 @@ export function handGuide(battle: CardBattleApi): string | null {
     case 'rendan-result':
       return 'どの ボタンでも れんだ！';
     case 'round-end':
-      return '● で もういちど';
+      return battle.destination === 'next-round' ? '● で つぎの あいてへ！' : '● で つぎへ';
     case 'notice':
       return null;
     case 'player':
@@ -26,6 +27,9 @@ export function handGuide(battle: CardBattleApi): string | null {
       return 'しょうぶ！';
   }
   if (mergePick !== null) return '◀ ▶ で くみを えらんで ● で がったい';
+  // 指南のあいだは 指南の文言(TutorialGuide.tsx)
+  const tutorialLine = tutorialGuideLine(battle);
+  if (tutorialLine) return tutorialLine;
   const item = items[cursor];
   if (item?.kind === 'card' && skillBlockedReason(state, item.card)) return 'この カードは いま つかえないよ';
   // 新しくペアができたターンの はじめ:合体できることを 知らせる(少しのあいだ)

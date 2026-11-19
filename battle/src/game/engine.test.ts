@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { Hand } from '../types';
 import type { Card, JankenCard } from './cards';
-import { DEFAULT_BATTLE_CONFIG } from './config';
+import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from './config';
 
-// ユーザーの HP は 100 で見る(ふだんは カードの ♥ で 90〜110。はばは シミュレーション用)
-const config = { ...DEFAULT_BATTLE_CONFIG, playerHp: [100, 100] as [number, number] };
+// ユーザーの HP は 100 で見る(ふだんは カードの ♥ で 90〜110。はばは シミュレーション用)。
+// テストは 3体で見る:1 = 指南のある1体目・2 = 指南のない ふつうの敵(1体目と同じ数値)・3 = ボス(本番は 1体目・ボス の2体。下の「本番の並び」)
+const [FIRST, BOSS] = DEFAULT_BATTLE_CONFIG.rounds;
+const config: BattleConfig = {
+  ...DEFAULT_BATTLE_CONFIG,
+  playerHp: [100, 100],
+  rounds: [FIRST, { ...FIRST, tutorial: false }, BOSS],
+};
+const realConfig: BattleConfig = { ...DEFAULT_BATTLE_CONFIG, playerHp: [100, 100] };
 import {
   beginNextTurn,
   canUseSkill,
   healAmount,
+  isLastRound,
   mergeCards,
   openPack,
   playCard,
@@ -16,6 +24,7 @@ import {
   roundDestination,
   startMatch,
   startNextRound,
+  tutorialStep,
   useSkill,
   type BattleState,
 } from './engine';
@@ -29,6 +38,7 @@ const ATTACK = 10;
 
 /** 自分のターンの状態を作る。相手は cpuHand の先頭を ふせている */
 function playerTurn(options: {
+  config?: BattleConfig;
   round?: number;
   turn?: number;
   hand: Card[];
@@ -40,7 +50,7 @@ function playerTurn(options: {
   charging?: boolean;
   chargeAnnounced?: boolean;
 }): BattleState {
-  const base = startMatch(config, ATTACK, seededRandom(1));
+  const base = startMatch(options.config ?? config, ATTACK, seededRandom(1));
   const cpuMaxHp = options.cpuMaxHp ?? 60;
   return {
     ...base,
@@ -62,9 +72,11 @@ function playerTurn(options: {
 }
 
 const types = (events: { type: string }[]) => events.map((event) => event.type);
+// 手札を「rock1」「heal」のような文字にする
+const faces = (hand: Card[]) => hand.map((card) => (card.kind === 'janken' ? `${card.hand}${card.star}` : card.kind === 'skill' ? card.skill : card.kind));
 
 describe('試合のはじまりとパック', () => {
-  it('1体目(練習)のパック選びから始まる。HP は100、相手は HP30・攻撃力8', () => {
+  it('1体目のパック選びから始まる。HP は100、相手は HP80〜90・攻撃力10〜14', () => {
     const state = startMatch(config, ATTACK, seededRandom(1));
     // HP を渡すと その HP(カードの ♥ から)。乱数の並びは 渡さないときと同じ
     const given = startMatch(config, ATTACK, seededRandom(1), 110);
@@ -72,16 +84,20 @@ describe('試合のはじまりとパック', () => {
     expect(given.cpu.maxHp).toBe(state.cpu.maxHp);
     expect(state).toMatchObject({ round: 1, turn: 1, phase: 'pack', finisherUsed: false });
     expect(state.player).toMatchObject({ hp: 100, maxHp: 100, attack: ATTACK, hand: [] });
-    expect(state.cpu).toMatchObject({ hp: 30, maxHp: 30, attack: 8 });
+    expect(state.cpu.hp).toBe(state.cpu.maxHp);
+    expect(state.cpu.hp).toBeGreaterThanOrEqual(80);
+    expect(state.cpu.hp).toBeLessThanOrEqual(90);
+    expect(state.cpu.attack).toBeGreaterThanOrEqual(10);
+    expect(state.cpu.attack).toBeLessThanOrEqual(14);
   });
 
-  it('パックを開けると5枚もらい、相手は3枚持って1枚ふせる。練習の相手は全部グー', () => {
+  it('パックを開けると5枚もらい、相手は3枚持って1枚ふせる。指南のあるラウンドは 決まった5枚で、相手は全部チョキ', () => {
     const { state, events } = openPack(startMatch(config, ATTACK, seededRandom(1)), seededRandom(2));
     expect(state.phase).toBe('player');
-    expect(state.player.hand).toHaveLength(5);
-    expect(state.player.hand.filter((card) => card.kind === 'janken' && card.hand === 'paper').length).toBeGreaterThanOrEqual(2);
+    expect(faces(state.player.hand)).toEqual(['heal', 'rock1', 'scissors1', 'scissors2', 'paper1']);
+    expect(state.player.healDrawn).toBe(1);
     expect(state.cpu.hand).toHaveLength(3);
-    expect(state.cpu.hand.every((card) => card.hand === 'rock')).toBe(true);
+    expect(state.cpu.hand.every((card) => card.hand === 'scissors')).toBe(true);
     expect(state.cpu.hand.map((card) => card.id)).toContain(state.cpu.placedId);
     expect(types(events)).toEqual(['pack', 'cpu-place']);
     // id は かぶらない
@@ -90,16 +106,17 @@ describe('試合のはじまりとパック', () => {
   });
 });
 
-it('ゴッドパック(仮):グー・チョキ・パーの★3 と 回復・封じ手の 決まった5枚。回復の枚数も数える', () => {
+it('ゴッドパック(仮):グー・チョキ・パーの★3 と 回復・封じ手の 決まった5枚。回復の枚数も数える。指南のあるラウンドでは 指南のパック', () => {
   const { state } = openPack({ ...startMatch(config, ATTACK, seededRandom(1)), round: 2 }, seededRandom(2), 'god');
   expect(state.phase).toBe('player');
-  expect(state.player.hand.map((card) => (card.kind === 'janken' ? `${card.hand}${card.star}` : card.kind === 'skill' ? card.skill : card.kind)))
-    .toEqual(['heal', 'seal', 'rock3', 'scissors3', 'paper3']);
+  expect(faces(state.player.hand)).toEqual(['heal', 'seal', 'rock3', 'scissors3', 'paper3']);
+  expect(faces(openPack(startMatch(config, ATTACK, seededRandom(1)), seededRandom(2), 'god').state.player.hand))
+    .toEqual(['heal', 'rock1', 'scissors1', 'scissors2', 'paper1']);
   expect(state.player.healDrawn).toBe(1);
   expect(state.cpu.hand).toHaveLength(3);
 });
 
-describe('相手の手札(練習のほか)', () => {
+describe('相手の手札(指南のほか)', () => {
   const handsOf = (state: BattleState) => state.cpu.hand.map((card) => card.hand);
 
   it('パックを開けると、相手は グー・チョキ・パー を1枚ずつ この順に持つ(シードを変えても同じ)', () => {
@@ -194,7 +211,7 @@ describe('ラウンドの終わり', () => {
     expect(() => startNextRound(state)).toThrow();
   });
 
-  it('練習では 自分の HP が1より下がらない', () => {
+  it('指南のあいだは 自分の HP が1より下がらない', () => {
     const start = playerTurn({ round: 1, hand: [janken('c', 'scissors', 1)], cpuHand: [janken('x', 'rock', 3)], playerHp: 5 });
     const { state } = playCard(start, 'c');
     expect(state.player.hp).toBe(1);
@@ -393,11 +410,12 @@ describe('スキル:ドロー(3まい ひく)・リセット(いれかえ)', () 
     expect(canUseSkill(used, reset)).toBe(false);
   });
 
-  it('練習のドローでは 来ない。2体目・ボスでは来る', () => {
+  it('extraSkills が false のラウンドのドローでは 来ない。true なら来る', () => {
+    const noExtra: BattleConfig = { ...config, rounds: config.rounds.map((round, index) => ({ ...round, extraSkills: index === 0 ? false : round.extraSkills })) };
     const count = (round: number) => {
       let found = 0;
       for (let seed = 1; seed <= 400; seed += 1) {
-        const start = playerTurn({ round, hand: [draw3, janken('r', 'rock', 1)], cpuHand });
+        const start = playerTurn({ config: noExtra, round, turn: 5, hand: [draw3, janken('r', 'rock', 1)], cpuHand });
         const { state } = useSkill(start, 'd3', seededRandom(seed));
         found += state.player.hand.filter((card) => card.kind === 'skill' && (card.skill === 'draw3' || card.skill === 'reset')).length;
       }
@@ -431,7 +449,7 @@ describe('必殺技', () => {
     }
   });
 
-  it('使ったあと・手札にあるあいだは 来ない。練習では出ない', () => {
+  it('使ったあと・手札にあるあいだは 来ない。指南のあいだは出ない', () => {
     for (let seed = 1; seed <= 50; seed += 1) {
       const used = beginNextTurn(afterHit(3, { finisherUsed: true }), seededRandom(seed));
       expect(used.state.player.hand.some((card) => card.kind === 'finisher')).toBe(false);
@@ -482,7 +500,7 @@ describe('CPU のスキル', () => {
 
     expect(types(nextTurn(3, 1, 25).events)).not.toContain('cpu-heal');
     expect(types(nextTurn(3, 1, 10, { healUsed: true }).events)).not.toContain('cpu-heal');
-    // 練習の相手と2体目は使わない
+    // 指南のある1体目・ふつうの敵は使わない
     expect(types(nextTurn(2, 1, 10).events)).not.toContain('cpu-heal');
     expect(types(nextTurn(1, 1, 10).events)).not.toContain('cpu-heal');
   });
@@ -496,7 +514,7 @@ describe('CPU のスキル', () => {
     const charged = nextTurn(3, 3, 60, { chargeAnnounced: true });
     expect(charged.state.cpu).toMatchObject({ chargeAnnounced: false, charging: true });
 
-    // 2体目は使わない
+    // ふつうの敵は使わない
     expect(types(nextTurn(2, 2, 60).events)).not.toContain('cpu-charge-announce');
   });
 
@@ -508,5 +526,66 @@ describe('CPU のスキル', () => {
     const win = playCard(playerTurn({ round: 3, hand: [janken('p', 'paper', 1)], cpuHand: [janken('x', 'rock', 1)], charging: true }), 'p');
     expect(types(win.events)).toEqual(['janken', 'charge-blocked', 'damage']);
     expect(win.state.player.hp).toBe(100);
+  });
+});
+
+describe('指南(1体目の はじめの2ターン)', () => {
+  // 指南どおりに打つ:合体できれば合体して、指南の手を出す
+  const playStep = (state: BattleState, hand: Hand) => {
+    const pairs = state.player.hand.filter((card): card is JankenCard => card.kind === 'janken' && card.hand === hand && card.star === 1);
+    const merged = pairs.length >= 2 ? mergeCards(state, pairs[0].id, pairs[1].id).state : state;
+    const card = merged.player.hand.find((item) => item.kind === 'janken' && item.hand === hand);
+    if (!card) throw new Error(`${hand} がない`);
+    return playCard(merged, card.id);
+  };
+
+  it('ターン1は相手がチョキ → グーで勝つ → パー★1 を引いて ターン2は相手がグー → 合体した パー★2 で勝つ → ターン3から グー・チョキ・パー', () => {
+    const first = openPack(startMatch(realConfig, ATTACK, seededRandom(1)), seededRandom(2)).state;
+    expect(tutorialStep(first)).toEqual({ cpu: 'scissors', play: 'rock', merge: false });
+    // パックの中では 合体できない(ターン1から合体させない)
+    expect(first.player.hand.filter((card) => card.kind === 'janken' && card.hand === 'paper')).toHaveLength(1);
+
+    const hit1 = playStep(first, 'rock');
+    expect(hit1.events[0]).toMatchObject({ type: 'janken', winner: 'player' });
+    expect(hit1.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 10 + ATTACK, charged: false });
+
+    const second = beginNextTurn(hit1.state, seededRandom(3));
+    expect(second.events[0]).toMatchObject({ type: 'draw', card: { kind: 'janken', hand: 'paper', star: 1 } });
+    expect(tutorialStep(second.state)).toEqual({ cpu: 'rock', play: 'paper', merge: true });
+    expect(second.state.cpu.hand.map((card) => card.hand)).toEqual(['rock', 'rock', 'rock']);
+
+    const hit2 = playStep(second.state, 'paper');
+    expect(hit2.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 25 + ATTACK, charged: false });
+    expect(hit2.state.cpu.hp).toBe(first.cpu.hp - (10 + ATTACK) - (25 + ATTACK));
+    expect(hit2.state.phase).toBe('turn_end');
+
+    const third = beginNextTurn(hit2.state, seededRandom(4)).state;
+    expect(tutorialStep(third)).toBeNull();
+    expect(third.cpu.hand.map((card) => card.hand)).toEqual(['rock', 'scissors', 'paper']);
+  });
+
+  it('指南が終わったら 自分の HP は 0 まで下がる', () => {
+    const start = playerTurn({ round: 1, turn: 3, hand: [janken('c', 'scissors', 1)], cpuHand: [janken('x', 'rock', 3)], playerHp: 5 });
+    expect(playCard(start, 'c').state).toMatchObject({ phase: 'round_end', roundResult: 'lose' });
+  });
+});
+
+describe('本番の並び(1体目 → ボス)', () => {
+  it('1体目に勝つと ボスへ、ボスに勝つと 全クリア', () => {
+    expect(realConfig.rounds).toHaveLength(2);
+    expect(realConfig.rounds.map((round) => round.tutorial)).toEqual([true, false]);
+    const start = playerTurn({ config: realConfig, round: 1, turn: 3, hand: [janken('p', 'paper', 3)], cpuHand: [janken('x', 'rock', 1)], cpuHp: 20 });
+    const won = playCard(start, 'p');
+    expect(won.events.at(-1)).toEqual({ type: 'round-end', result: 'win', destination: 'next-round' });
+    const boss = startNextRound(won.state, seededRandom(5));
+    expect(boss).toMatchObject({ round: 2, turn: 1, phase: 'pack' });
+    expect(isLastRound(boss)).toBe(true);
+    expect(tutorialStep(boss)).toBeNull();
+    expect(roundDestination(boss, 'win')).toBe('clear');
+  });
+
+  it('round を渡すと そのラウンドから始める(開発用)', () => {
+    expect(startMatch(realConfig, ATTACK, seededRandom(1), undefined, 2).round).toBe(2);
+    expect(startMatch(realConfig, ATTACK, seededRandom(1), undefined, 9).round).toBe(2);
   });
 });

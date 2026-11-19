@@ -32,7 +32,7 @@ export type AppScreen = 'title' | 'battle' | 'result' | 'card';
 /** いま戦っている1試合の決めごと。id を変えると バトルを作り直す */
 interface BattleRun {
   id: number;
-  /** 1 = 練習・2 = 2体目・3 = ボス */
+  /** はじめるラウンド(1 = 1体目(はじめに指南)・2 = ボス) */
   round: number;
   /** はじめに パック選び・開封 */
   packIntro: boolean;
@@ -51,7 +51,7 @@ const AUTOPLAY_KEYS = ['Enter', 'Enter', 'ArrowLeft', 'ArrowRight'] as const;
 
 /** 開発者メニューの「画面へとぶ」で見せる リザルト(見本の数字) */
 function sampleOutcome(data: GameData, result: 'win' | 'lose'): CardBattleOutcome {
-  return { result, turns: 6, playerHp: result === 'win' ? 42 : 0, playerMaxHp: 100, cpu: data.cpu, finisherUsed: result === 'win' };
+  return { result, turns: 7, defeated: result === 'win' ? 2 : 1, rounds: 2, playerHp: result === 'win' ? 42 : 0, playerMaxHp: 100, cpu: data.cpu, finisherUsed: result === 'win' };
 }
 
 export function App({ launch: launchProp }: { launch?: Launch }) {
@@ -64,7 +64,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   const [screen, setScreen] = useState<AppScreen>(launch.skipTitle ? 'battle' : 'title');
   const [run, setRun] = useState<BattleRun>({
     id: 0,
-    round: launch.cardRound ?? 2,
+    round: launch.cardRound ?? 1,
     packIntro: !launch.cardSkipPack,
     demo: null,
     attribute: null,
@@ -176,9 +176,10 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     setDevOpen(false);
     startBattle({ round, packIntro: false, demo: kind, attribute });
   };
+  // ゴッドパックは 指南のある1体目には出ないので、相手が 1体目のときも ボスの パック選びで見せる
   const showGodPack = (look: GodPackLook, round: number) => {
     setDevOpen(false);
-    startBattle({ round, packIntro: true, godPack: look });
+    startBattle({ round: Math.max(2, round), packIntro: true, godPack: look });
   };
   const showEncounter = (round: number) => {
     setDevOpen(false);

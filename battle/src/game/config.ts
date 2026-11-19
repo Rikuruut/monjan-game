@@ -9,8 +9,11 @@ export type Range = [number, number];
 export interface RoundConfig {
   cpuHp: Range;
   cpuAttack: Range;
-  /** CPU の手札が全部グー(練習) */
-  cpuAllRock: boolean;
+  /**
+   * はじめの2ターンが 指南(チュートリアル。game/tutorial.ts)。指南のあいだは 相手の手・パック・ドローが決まっていて、
+   * 自分の HP は 1 より下がらない。そのあとは この設定の ふつうの敵になる
+   */
+  tutorial: boolean;
   /** CPU が回復を1回使う */
   cpuHeal: boolean;
   /** CPU が ため技を使う(ボス) */
@@ -19,11 +22,7 @@ export interface RoundConfig {
   finisherChance: number;
   /** 逆転のチャンス:自分の HP が3割以下のとき、1回のドローで必殺技が来る確率 */
   comebackChance: number;
-  /** パックに かならず入るパーの枚数(練習で勝てるように) */
-  packPaper: number;
-  /** 自分の HP が これより下がらない(練習は 1。ふつうは 0) */
-  playerHpFloor: number;
-  /** スキルの ドロー(3まい ひく)・リセット(いれかえ)が出る(練習は false) */
+  /** スキルの ドロー(3まい ひく)・リセット(いれかえ)が出る */
   extraSkills: boolean;
 }
 
@@ -83,7 +82,7 @@ export interface BattleConfig {
    * 選ぶと 中身は決まった5枚(cards.ts の GOD_PACK)。選ばなければ ふつうのパック
    */
   godPackRate: number;
-  /** 戦う相手の並び(1つ以上)。ふつうは 1体目(練習)・2体目・ボス。最後のラウンドに勝つと全クリア */
+  /** 戦う相手の並び(1つ以上)。いまは 1体目(はじめに指南)・ボス。最後のラウンドに勝つと全クリア */
   rounds: RoundConfig[];
 }
 
@@ -128,14 +127,13 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   // ゴッドパック(2026年11月19日 依頼者が決めた):20%
   godPackRate: 0.2,
   rounds: [
-    // 1体目(練習):相手は全部グー。パックにパーが2枚、自分の HP は 1 より下がらない。必殺技は出さない
-    { cpuHp: [30, 30], cpuAttack: [8, 8], cpuAllRock: true, cpuHeal: false, cpuCharge: false, finisherChance: 0, comebackChance: 0, packPaper: 2, playerHpFloor: 1, extraSkills: false },
-    // 2体目・ボスの HP と攻撃力は、1試合を平均6〜7ターンにするために 設計書の値から変えた(2026年11月14日。当日の時間のため)。
-    // 設計書:2体目 HP55〜65・回復あり、ボス HP80〜90、攻撃力は どちらも8〜12。くらべた結果は npm.cmd run sim
-    // 2体目:回復は使わない
-    { cpuHp: [35, 45], cpuAttack: [10, 14], cpuAllRock: false, cpuHeal: false, cpuCharge: false, finisherChance: 0.1, comebackChance: 0.5, packPaper: 0, playerHpFloor: 0, extraSkills: true },
-    // ボス:相手の HP が半分以下になったら、次のドローで必殺技が かならず来る
-    { cpuHp: [55, 65], cpuAttack: [10, 14], cpuAllRock: false, cpuHeal: true, cpuCharge: true, finisherChance: 1, comebackChance: 0.5, packPaper: 0, playerHpFloor: 0, extraSkills: true },
+    // 1体目(2026年11月19日 依頼者と決めた。それまでは 練習・2体目・ボス の3体):はじめの2ターンは 指南(game/tutorial.ts)、
+    // そのあとは ふつうの敵(これまでの 2体目と同じ 攻撃力・必殺技の確率)。指南の2ターンで 47〜63 減るので、HP は そのぶん多い。
+    // くらべた結果は npm.cmd run sim
+    { cpuHp: [80, 90], cpuAttack: [10, 14], tutorial: true, cpuHeal: false, cpuCharge: false, finisherChance: 0.1, comebackChance: 0.5, extraSkills: true },
+    // ボス:相手の HP が半分以下になったら、次のドローで必殺技が かならず来る。
+    // HP と攻撃力は 1試合を短くするために 設計書(HP80〜90・攻撃力8〜12)から変えた(2026年11月14日。当日の時間のため)
+    { cpuHp: [55, 65], cpuAttack: [10, 14], tutorial: false, cpuHeal: true, cpuCharge: true, finisherChance: 1, comebackChance: 0.5, extraSkills: true },
   ],
 };
 

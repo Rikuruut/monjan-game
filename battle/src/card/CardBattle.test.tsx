@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card, JankenCard } from '../game/cards';
-import { DEFAULT_BATTLE_CONFIG } from '../game/config';
+import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from '../game/config';
 import type { BattleState } from '../game/engine';
 import { seededRandom } from '../game/simulate';
 import {
@@ -34,16 +34,25 @@ import {
   CARD_REVEAL_MS,
   CARD_SKILL_DRAW_MS,
   CARD_SKILL_MS,
+  CARD_TUTORIAL_END_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   SPECIAL_DISPLAY_MS,
   CARD_DEV_DEMO_LEAD_MS,
 } from '../timings';
 import type { Hand, Monster } from '../types';
-import { CardBattle, trialConfig, type CardBattleOutcome } from './CardBattle';
+import { CardBattle, type CardBattleOutcome } from './CardBattle';
 import { demoSetup, sendCardDev } from './cardDev';
 
 // ♥4(HP 100)にしておく(HP の数字を 100 で書いているテストが多いので)。♥ と HP の読みかえは 下の「こうげき・HP の見せ方」で見る
+// テストの多くは 1ラウンドだけで見る(指南なし)。second:ふつうの敵(これまでの 2体目と同じ HP35〜45)・boss:ボス。
+// 本番の並び(1体目(はじめに指南)→ ボス)は 下の「指南と 次のラウンド」で見る
+function oneRound(kind: 'second' | 'boss' = 'second'): BattleConfig {
+  const [first, boss] = DEFAULT_BATTLE_CONFIG.rounds;
+  const round = kind === 'boss' ? boss : { ...first, tutorial: false, cpuHp: [35, 45] as [number, number] };
+  return { ...DEFAULT_BATTLE_CONFIG, rounds: [round] };
+}
+
 const monster = (id: string, name: string, attack: Monster['attack'], hp: Monster['hp'] = 4000): Monster => ({
   id,
   name,
@@ -101,7 +110,7 @@ function renderBattle(options: {
     <CardBattle
       player={monster('p', 'ゴリザミ', 2000)}
       cpu={monster('c', 'ドライオン', 1000)}
-      config={trialConfig(DEFAULT_BATTLE_CONFIG)}
+      config={oneRound()}
       playSound={playSound}
       random={seededRandom(options.seed ?? 1)}
       setup={options.setup}
@@ -113,13 +122,13 @@ function renderBattle(options: {
   return { playSound, ...view };
 }
 
-/** ボス(round 3)と戦う */
+/** ボス(1ラウンドだけ)と戦う */
 function renderBoss(setup: (state: BattleState) => BattleState) {
   const view = render(
     <CardBattle
       player={monster('p', 'ゴリザミ', 2000)}
       cpu={monster('c', 'ドライオン', 1000)}
-      config={trialConfig(DEFAULT_BATTLE_CONFIG, 3)}
+      config={oneRound('boss')}
       playSound={vi.fn()}
       random={seededRandom(1)}
       setup={setup}
@@ -746,7 +755,7 @@ describe('カードバトル:HP のピンチ・こうげきの表示・開発者
       <CardBattle
         player={monster('p', 'ゴリザミ', 3000, hp)}
         cpu={monster('c', 'ドライオン', 1000)}
-        config={trialConfig(DEFAULT_BATTLE_CONFIG)}
+        config={oneRound()}
         playSound={vi.fn()}
         random={seededRandom(1)}
       />,
@@ -823,7 +832,7 @@ describe('カードバトル:パック選び・開封', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   // ゴッドパックは 下の「ゴッドパック」で見る(ここでは 出さない)
-  const config = { ...trialConfig(DEFAULT_BATTLE_CONFIG), godPackRate: 0 };
+  const config = { ...oneRound(), godPackRate: 0 };
   // めくり終わるまで(あける → 広がる → 5枚めくる)
   const TO_READY = CARD_PACK_OPEN_MS + CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * config.packSize;
   const packs = () => screen.getAllByTestId(/^pack-[0-9]$/);
@@ -928,11 +937,11 @@ describe('カードバトル:エンカウント', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  const config = { ...trialConfig(DEFAULT_BATTLE_CONFIG), godPackRate: 0 };
+  const config = { ...oneRound(), godPackRate: 0 };
   const TO_READY = CARD_PACK_OPEN_MS + CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * config.packSize;
   const copy = () => screen.queryByTestId('encounter-copy')?.textContent ?? '';
 
-  function renderBattle(props: { packIntro?: boolean; encounter?: boolean; round?: number } = {}) {
+  function renderBattle(props: { packIntro?: boolean; encounter?: boolean; round?: number; config?: BattleConfig } = {}) {
     const playSound = vi.fn();
     render(
       <CardBattle
@@ -948,7 +957,7 @@ describe('カードバトル:エンカウント', () => {
   }
 
   it('パックを開けて バトル スタート → 光る → あらわれた! → いけっ! → VS → 相手のターン(手札は そのあと)', () => {
-    const { playSound } = renderBattle({ packIntro: true, round: 2 });
+    const { playSound } = renderBattle({ packIntro: true });
     press('Enter');
     wait(TO_READY);
     press('Enter');
@@ -984,10 +993,10 @@ describe('カードバトル:エンカウント', () => {
   });
 
   it.each([
-    [1, 'れんしゅうの あいて ドライオン が あらわれた！'],
-    [3, 'ボスの ドライオン が あらわれた！'],
-  ])('相手の呼び方は ラウンドで変わる(%i たいめ)', (round, text) => {
-    renderBattle({ encounter: true, round });
+    [1, 'あいての ドライオン が あらわれた！'],
+    [2, 'ボスの ドライオン が あらわれた！'],
+  ])('相手の呼び方は ラウンドで変わる(%i たいめ。最後は ボス)', (round, text) => {
+    renderBattle({ encounter: true, round, config: { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 } });
     wait(CARD_ENCOUNTER_CPU_MS);
     expect(copy()).toBe(text);
   });
@@ -1003,7 +1012,7 @@ describe('カードバトル:ゴッドパック(仮)', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  const base = trialConfig(DEFAULT_BATTLE_CONFIG);
+  const base = oneRound();
   const TO_READY = CARD_PACK_OPEN_MS + CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * base.packSize;
   const packs = () => screen.getAllByTestId(/^pack-[0-9]$/);
   const godPacks = () => packs().filter((pack) => pack.classList.contains('cb-pack--god'));
@@ -1105,7 +1114,7 @@ describe('開発者メニュー:攻撃のタイプを見る', () => {
       <CardBattle
         player={{ ...monster('p', 'ゴリザミ', 2000), attribute: '風' }}
         cpu={{ ...monster('c', 'ドライオン', 1000), attribute: '火' }}
-        config={trialConfig(DEFAULT_BATTLE_CONFIG, 2)}
+        config={oneRound()}
         playSound={playSound}
         random={seededRandom(1)}
         demo={kind}
@@ -1120,5 +1129,125 @@ describe('開発者メニュー:攻撃のタイプを見る', () => {
     expect(playSound).toHaveBeenCalledWith('attack', { attribute });
     wait(CARD_ATTACK_MS);
     expect(screen.getByLabelText(/^[0-9]+ダメージ$/)).toBeInTheDocument();
+  });
+});
+
+describe('カードバトル:指南と 次のラウンド(本番の並び)', () => {
+  const finisher: Card = { id: 'fin', kind: 'finisher' };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const config: BattleConfig = { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 };
+  const bubble = () => screen.queryByTestId('tutorial-bubble')?.textContent ?? '';
+  const first = monster('c1', 'ドライオン', 1000);
+  const boss = monster('c2', 'ティラノ', 3000);
+
+  function renderReal(options: { setup?: (state: BattleState) => BattleState; onFinish?: (outcome: CardBattleOutcome) => void } = {}) {
+    const playSound = vi.fn();
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={boss}
+        opponents={[first, boss]}
+        config={config}
+        playSound={playSound}
+        random={seededRandom(1)}
+        setup={options.setup}
+        onFinish={options.onFinish}
+      />,
+    );
+    wait(CARD_CPU_TURN_MS);
+    return { playSound };
+  }
+
+  it('ターン1:グー で チョキ に かつ。ほかのカードで 決定しても 何も起きない', () => {
+    renderReal();
+    // 「あなたの ターン!」の あと 吹き出し
+    wait(1000);
+    expect(bubble()).toContain('グー で チョキ に かとう！');
+    expect(bubble()).toContain('あいては チョキ しか もっていないよ');
+    // はじめの カーソルは グー(じゃんけんカードの先頭)。グーに 目印
+    expect(cursorIndex()).toBe(1);
+    expect(handItems()[1].className).toContain('cb-hand__slot--guide');
+    expect(guide()).toBe('● を おしてね');
+    // チョキへ 動かして 決定 → 浮かない・吹き出しが はずむ
+    press('ArrowRight');
+    expect(guide()).toBe('◀ で 「グー」を えらぼう');
+    press('Enter');
+    expect(document.querySelector('.cb-hand__slot--armed')).toBeNull();
+    expect(document.querySelector('.cb-tutorial--nudge')).not.toBeNull();
+    // グーにもどして 2回 → 出す
+    press('ArrowLeft');
+    press('Enter');
+    expect(guide()).toBe('● もういちど で だす！');
+    press('Enter');
+    expect(document.querySelector('.cb-screen--place')).not.toBeNull();
+  });
+
+  it('ターン2:パー★1 を引いて がったい → パー★2 で グーに かつ →「ここからは じぶんで!」→ ふつうの 相手', () => {
+    renderReal();
+    press('Enter');
+    press('Enter');
+    wait(TURN_MS);
+    // ターン2:相手は グーだけ。がったいの枠(左はし)に 目印
+    expect(bubble()).toContain('おなじ カード 2まいで がったい！');
+    expect(handItems()[0].className).toContain('cb-hand__slot--guide');
+    expect(guide()).toBe('◀ で 「がったい」を えらぼう');
+    while (cursorIndex() > 0) press('ArrowLeft');
+    press('Enter');
+    press('Enter');
+    wait(CARD_MERGE_MS);
+    // 合体のあとは パー★2 を出す
+    expect(bubble()).toContain('パー で グー に かとう！');
+    expect(screen.getAllByTestId(/^hand-item-/).some((item) => item.className.includes('cb-hand__slot--guide') && item.textContent?.includes('パー'))).toBe(true);
+    const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
+    while (cursorIndex() > target) press('ArrowLeft');
+    while (cursorIndex() < target) press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    // 命中 → ドロー のあと「ここからは じぶんで!」
+    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
+    expect(screen.getByText('ここからは じぶんで！')).toBeInTheDocument();
+    wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS + 1000);
+    // ターン3:吹き出しは 出ない。ふつうの案内
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+    expect(bubble()).toBe('');
+    expect(document.querySelector('.cb-hand__slot--guide')).toBeNull();
+  });
+
+  it('1体目に勝つと「ボスへ すすむ」→ ボス(相手が かわる)→ 勝つと 結果(倒した数・合計ターン)', () => {
+    const onFinish = vi.fn();
+    // 指南を終えた ターン3 で、相手の HP は 1。かならず勝つ 手札
+    const setup = (state: BattleState): BattleState => ({
+      ...state,
+      turn: 3,
+      player: { ...state.player, hand: [finisher, janken('r', 'rock', 1)] },
+      cpu: { ...state.cpu, hp: 1, hand: [janken('x', 'scissors', 1), janken('y', 'scissors', 1)], placedId: 'x' },
+    });
+    renderReal({ setup, onFinish });
+    expect(screen.getByText('1たいめ')).toBeInTheDocument();
+    expect(document.querySelector('.monster-panel--cpu')?.textContent).toContain('ドライオン');
+    // 必殺技は 右はし
+    press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(TURN_MS);
+    expect(screen.getByRole('button', { name: '● ボスへ すすむ' })).toBeInTheDocument();
+    expect(guide()).toBe('● で つぎの あいてへ！');
+    press('Enter');
+    wait(CARD_CPU_TURN_MS);
+    expect(screen.getByText('ボス')).toBeInTheDocument();
+    expect(document.querySelector('.monster-panel--cpu')?.textContent).toContain('ティラノ');
+    expect(onFinish).not.toHaveBeenCalled();
+    // ボスも 必殺技で倒す(setup は 次のラウンドの パックにも かかる)
+    press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(TURN_MS);
+    expect(screen.getByRole('button', { name: '● つぎへ' })).toBeInTheDocument();
+    press('Enter');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onFinish.mock.calls[0][0]).toMatchObject({ result: 'win', defeated: 2, rounds: 2, turns: 6 });
+    expect(onFinish.mock.calls[0][0].cpu.name).toBe('ティラノ');
   });
 });

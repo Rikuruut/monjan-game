@@ -13,7 +13,7 @@ const COPY = {
   lose: { kind: 'defeat', eyebrow: 'ナイスバトル！', title: 'おしかった！', message: 'さいごまで かっこよく たたかったね！' },
 } as const;
 
-// カードバトルのリザルト:戦いの結果(勝ち負け・ターン・のこり HP・必殺技)と、自分のモンスター。
+// カードバトルのリザルト:戦いの結果(勝ち負け・たおした あいての数・ターン(全ラウンドの合計)・のこり HP・必殺技)と、自分のモンスター。
 // 中ボタン「つぎへ」で カードゲットの画面へ
 export function CardResultScreen({
   monster,
@@ -60,6 +60,10 @@ export function CardResultScreen({
               <span className="card-result__cpu-image"><MonsterImage monster={outcome.cpu} /></span>
               <strong>{outcome.cpu.name}</strong>
             </span>
+          </li>
+          <li className="card-result__row">
+            <span className="card-result__label">たおした あいて</span>
+            <strong><b>{outcome.defeated}</b> / {outcome.rounds}</strong>
           </li>
           <li className="card-result__row">
             <span className="card-result__label">ターン</span>

@@ -27,6 +27,7 @@ import {
 } from './cards';
 import type { BattleConfig, RoundConfig } from './config';
 import { decideMashDuel, decideWinner, type RandomSource } from './logic';
+import { TUTORIAL_DRAW, TUTORIAL_HP_FLOOR, TUTORIAL_PACK, tutorialStepAt, type TutorialStep } from './tutorial';
 
 export type Side = 'player' | 'cpu';
 export type EnginePhase = 'pack' | 'player' | 'rendan' | 'turn_end' | 'round_end';
@@ -64,7 +65,7 @@ export interface CpuState {
 
 export interface BattleState {
   config: BattleConfig;
-  /** 1 = 練習、2 = 2体目、3 = ボス */
+  /** 何体目か(1から。config.rounds の位置。いまは 1 = 1体目(はじめに指南)・2 = ボス) */
   round: number;
   turn: number;
   phase: EnginePhase;
@@ -112,6 +113,16 @@ export function roundConfig(state: Pick<BattleState, 'config' | 'round'>): Round
   return rounds[Math.min(rounds.length, Math.max(1, state.round)) - 1];
 }
 
+/** いまのターンの指南(game/tutorial.ts。指南のないラウンド・指南が終わったあとは null)。指南かどうかは ここ1か所で決める */
+export function tutorialStep(state: Pick<BattleState, 'config' | 'round' | 'turn'>): TutorialStep | null {
+  return tutorialStepAt(roundConfig(state).tutorial, state.turn);
+}
+
+/** 最後のラウンド(ボス)か */
+export function isLastRound(state: Pick<BattleState, 'config' | 'round'>): boolean {
+  return state.round >= state.config.rounds.length;
+}
+
 /** できない操作(phase が違う・カードがない など)。画面は操作を出さないようにし、ここは守りとして投げる */
 function fail(message: string): never {
   throw new Error(`カードバトル:${message}`);
@@ -157,9 +168,10 @@ function setupRound(base: BattleState, round: number, random: RandomSource): Bat
 
 /**
  * 試合のはじまり(1体目のパック選びから)。playerAttack はユーザーのモンスターの攻撃力、
- * playerHp は最大 HP(カードの ♥ から。`hpFromLegacy`)。省くと config.playerHp の はばから選ぶ(シミュレーション用)
+ * playerHp は最大 HP(カードの ♥ から。`hpFromLegacy`)。省くと config.playerHp の はばから選ぶ(シミュレーション用)。
+ * round は 始めるラウンド(開発用。`?round=2` で ボスから)
  */
-export function startMatch(config: BattleConfig, playerAttack: number, random: RandomSource = Math.random, playerHp?: number): BattleState {
+export function startMatch(config: BattleConfig, playerAttack: number, random: RandomSource = Math.random, playerHp?: number, round = 1): BattleState {
   // 乱数の並びを変えないように、HP が渡されても 1回は引く(シード付きのテスト・シミュレーションの結果を そろえる)
   const rolled = randomInt(random, config.playerHp);
   const maxHp = playerHp ?? rolled;
@@ -175,28 +187,35 @@ export function startMatch(config: BattleConfig, playerAttack: number, random: R
     pending: null,
     roundResult: null,
   };
-  return setupRound(base, 1, random);
+  return setupRound(base, Math.min(config.rounds.length, Math.max(1, Math.round(round))), random);
 }
 
-// CPU の手札を cpuHandSize 枚にする(練習は全部グー)。
-// 練習のほかは グー・チョキ・パー を1枚ずつに固定し、この順に並べる(2026年11月16日。依頼者と決めた。
+// CPU の手札を cpuHandSize 枚にする。
+// グー・チョキ・パー を1枚ずつに固定し、この順に並べる(2026年11月16日。依頼者と決めた。
 // それまでは1枚ずつ ランダムな手を引いていて、同じ手が2枚そろうなど 手札ごとに中身が変わっていた)。
-// 出した手の分だけ 同じ手を足すので、いつも3種類になる。★は これまでどおり1枚ごとに抽選
+// 出した手の分だけ 同じ手を足すので、いつも3種類になる。★は これまでどおり1枚ごとに抽選。
+// 指南のあいだは 全部 その指南の手(★1。ターンごとに 配り直す)。指南が終わった次のターンに グー・チョキ・パー へ配り直す
 function fillCpuHand(state: BattleState, random: RandomSource): BattleState {
-  const round = roundConfig(state);
-  const missing = Math.max(0, state.config.cpuHandSize - state.cpu.hand.length);
-  const held = new Set(state.cpu.hand.map((card) => card.hand));
+  const step = tutorialStep(state);
+  if (step) {
+    const faces = Array.from({ length: state.config.cpuHandSize }, (): CardFace => ({ kind: 'janken', hand: step.cpu, star: 1 }));
+    const { cards, cardSeq } = withIds(state, faces);
+    return { ...state, cardSeq, cpu: { ...state.cpu, hand: cards as JankenCard[] } };
+  }
+  const afterTutorial = roundConfig(state).tutorial && tutorialStep({ ...state, turn: state.turn - 1 }) !== null;
+  const kept = afterTutorial ? [] : state.cpu.hand;
+  const missing = Math.max(0, state.config.cpuHandSize - kept.length);
+  const held = new Set(kept.map((card) => card.hand));
   const lacking = HANDS.filter((hand) => !held.has(hand));
   // 足りない手から順に足す(cpuHandSize が 4 以上で 足りない手が尽きたら、その分は ランダムな手)
   // 手を決めて足すときも、乱数の並びを変えないように 手の分を1回引いて捨てる(シード付きのテスト・シミュレーションを そろえる)
   const faces = Array.from({ length: missing }, (_, index) => {
-    if (round.cpuAllRock) return rollJanken(state.config, random, 'rock');
     const rolled = HANDS[pickIndex(random, HANDS.length)];
     return rollJanken(state.config, random, lacking[index] ?? rolled);
   });
   const { cards, cardSeq } = withIds(state, faces);
-  const hand = [...state.cpu.hand, ...(cards as JankenCard[])];
-  if (!round.cpuAllRock) hand.sort((a, b) => HANDS.indexOf(a.hand) - HANDS.indexOf(b.hand));
+  const hand = [...kept, ...(cards as JankenCard[])];
+  hand.sort((a, b) => HANDS.indexOf(a.hand) - HANDS.indexOf(b.hand));
   return { ...state, cardSeq, cpu: { ...state.cpu, hand } };
 }
 
@@ -234,8 +253,10 @@ function cpuTurn(state: BattleState, random: RandomSource): Step {
 /** パックを開ける:5枚をもらい、CPU も手札をそろえて1枚ふせる。自分のターンへ。kind が god なら ゴッドパック(決まった5枚。抽選しない) */
 export function openPack(state: BattleState, random: RandomSource = Math.random, kind: PackKind = 'normal'): Step {
   need(state, 'pack');
-  const pack = kind === 'god'
-    ? { cards: GOD_PACK, healDrawn: state.player.healDrawn + GOD_PACK.filter((card) => card.kind === 'skill' && card.skill === 'heal').length }
+  // 決まった5枚のパック(ゴッドパック・指南のあるラウンド)。指南のあるラウンドは ゴッドパックより 指南を優先する
+  const fixed = tutorialStep(state) ? TUTORIAL_PACK : kind === 'god' ? GOD_PACK : null;
+  const pack = fixed
+    ? { cards: fixed, healDrawn: state.player.healDrawn + fixed.filter((card) => card.kind === 'skill' && card.skill === 'heal').length }
     : rollPack(state.config, roundConfig(state), random, state.player.healDrawn);
   const { cards, cardSeq } = withIds(state, pack.cards);
   const dealt: BattleState = {
@@ -386,7 +407,7 @@ function closeTurn(state: BattleState, events: BattleEvent[]): Step {
   };
 }
 
-// 勝った側が、出したカードのダメージを与える(CPU の ため技は倍。練習では自分の HP が playerHpFloor より下がらない)
+// 勝った側が、出したカードのダメージを与える(CPU の ため技は倍。指南のあいだは 自分の HP が TUTORIAL_HP_FLOOR より下がらない)
 function strike(state: BattleState, winner: Side, playerCard: JankenCard, cpuCard: JankenCard, events: BattleEvent[]): Step {
   const { config } = state;
   if (winner === 'player') {
@@ -397,7 +418,7 @@ function strike(state: BattleState, winner: Side, playerCard: JankenCard, cpuCar
   }
   const charged = state.cpu.charging;
   const amount = cardDamage(config, cpuCard, state.cpu.attack) * (charged ? config.chargeMultiplier : 1);
-  const hp = Math.max(roundConfig(state).playerHpFloor, state.player.hp - amount);
+  const hp = Math.max(tutorialStep(state) ? TUTORIAL_HP_FLOOR : 0, state.player.hp - amount);
   return closeTurn(
     { ...state, player: { ...state.player, hp: Math.min(state.player.hp, hp) } },
     [...events, { type: 'damage', target: 'player', amount, charged }],
@@ -469,7 +490,12 @@ export function beginNextTurn(state: BattleState, random: RandomSource = Math.ra
   const events: BattleEvent[] = [];
   let next: BattleState = { ...state, turn: state.turn + 1, player: { ...state.player, skillsUsed: 0 } };
 
-  if (next.player.hand.length < next.config.handLimit) {
+  if (tutorialStep(next)) {
+    // 指南のあいだの ドローは 決まった1枚(つぎの指南の 合体のペアになる)
+    const { cards, cardSeq } = withIds(next, [TUTORIAL_DRAW]);
+    next = { ...next, cardSeq, player: { ...next.player, hand: sortHand([...next.player.hand, cards[0]]) } };
+    events.push({ type: 'draw', card: cards[0] });
+  } else if (next.player.hand.length < next.config.handLimit) {
     const drawn = drawOne(next, random);
     next = drawn.state;
     events.push({ type: 'draw', card: drawn.card });

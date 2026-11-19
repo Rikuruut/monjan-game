@@ -1,5 +1,5 @@
 {
-  "_memo": "カードバトルの調整用の数値(戦闘システム設計書 9章)。項目の意味は src/game/config.ts。確率は 0〜1、はば は [最小, 最大]。rounds は 1体目(練習)・2体目・ボス の順",
+  "_memo": "カードバトルの調整用の数値(戦闘システム設計書 9章)。項目の意味は src/game/config.ts。確率は 0〜1、はば は [最小, 最大]。rounds は 1体目(はじめに指南)・ボス の順",
   "starDamage": [10, 25, 50],
   "starWeights": [60, 30, 10],
   "playerHp": [90, 110],
@@ -37,39 +37,23 @@
   "godPackRate": 0.2,
   "rounds": [
     {
-      "cpuHp": [30, 30],
-      "cpuAttack": [8, 8],
-      "cpuAllRock": true,
-      "cpuHeal": false,
-      "cpuCharge": false,
-      "finisherChance": 0,
-      "comebackChance": 0,
-      "packPaper": 2,
-      "playerHpFloor": 1,
-      "extraSkills": false
-    },
-    {
-      "cpuHp": [35, 45],
+      "cpuHp": [80, 90],
       "cpuAttack": [10, 14],
-      "cpuAllRock": false,
+      "tutorial": true,
       "cpuHeal": false,
       "cpuCharge": false,
       "finisherChance": 0.1,
       "comebackChance": 0.5,
-      "packPaper": 0,
-      "playerHpFloor": 0,
       "extraSkills": true
     },
     {
       "cpuHp": [55, 65],
       "cpuAttack": [10, 14],
-      "cpuAllRock": false,
+      "tutorial": false,
       "cpuHeal": true,
       "cpuCharge": true,
       "finisherChance": 1,
       "comebackChance": 0.5,
-      "packPaper": 0,
-      "playerHpFloor": 0,
       "extraSkills": true
     }
   ]

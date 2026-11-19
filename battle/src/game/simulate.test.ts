@@ -11,17 +11,17 @@ describe('シミュレーション', () => {
     const random = seededRandom(4);
     for (let match = 0; match < 300; match += 1) {
       const result = playMatch(config, match % 2 ? 'smart' : 'random', random);
-      expect(result.turns.length).toBe(result.cleared ? 3 : result.roundsWon + 1);
-      expect(result.cleared).toBe(result.roundsWon === 3);
+      expect(result.turns.length).toBe(result.cleared ? config.rounds.length : result.roundsWon + 1);
+      expect(result.cleared).toBe(result.roundsWon === config.rounds.length);
       expect(result.turns.every((turns) => turns >= 1 && turns < 200)).toBe(true);
     }
   });
 
-  it('練習は かならず勝つ。考えて遊ぶ子は なんとなく選ぶ子より よく勝つ', () => {
+  it('1体目は ほとんど勝つ(指南のあとは ふつうの敵)。考えて遊ぶ子は なんとなく選ぶ子より よく勝つ', () => {
     const smart = simulate(config, 'smart', { matches: 1500, seed: 5 });
     const random = simulate(config, 'random', { matches: 1500, seed: 5 });
-    expect(smart.roundWinRate[0]).toBe(1);
-    expect(random.roundWinRate[0]).toBe(1);
+    expect(smart.roundWinRate[0]).toBeGreaterThan(0.9);
+    expect(random.roundWinRate[0]).toBeGreaterThan(0.85);
     expect(smart.clearRate).toBeGreaterThan(random.clearRate);
     // 目標(全クリア7〜8割)から大きく外れていないこと。こまかい数字は npm.cmd run sim で見る
     expect(smart.clearRate).toBeGreaterThan(0.6);

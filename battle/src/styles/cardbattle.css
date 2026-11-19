@@ -529,7 +529,7 @@
   transition: transform 0.22s cubic-bezier(.3, 1.5, .5, 1), filter 0.15s, opacity 0.2s;
 }
 /* えらんでいないカードは 少し暗く(えらんでいるカードを目立たせる) */
-.cb-hand--choosing .cb-hand__slot:not(.cb-hand__slot--selected):not(.cb-hand__slot--pair) { filter: brightness(0.75) saturate(0.85); }
+.cb-hand--choosing .cb-hand__slot:not(.cb-hand__slot--selected):not(.cb-hand__slot--pair):not(.cb-hand__slot--guide) { filter: brightness(0.75) saturate(0.85); }
 .cb-hand--locked .cb-hand__slot { opacity: 0.55; }
 /* 山札から 引いているカードは うすくしない(CardBattle.tsx の drawFromDeck) */
 .cb-hand--locked .cb-hand__cell--drawing .cb-hand__slot { opacity: 1; }
@@ -1736,3 +1736,99 @@
 }
 @keyframes cbEncounterCopyIn { from { opacity: 0; scale: 0.4; translate: 0 40px; } }
 .cb-encounter__flash { position: absolute; inset: 0; background: var(--white); opacity: 0; }
+
+/* ==================================================================
+   指南(1体目の はじめの2ターン。TutorialGuide.tsx)
+     吹き出し:場の下の ひとこと の欄に、白い吹き出しで「グー で チョキ に かとう!」と 理由の1行。
+       違うところで 決定を押すと 左右に ゆれる(--nudge)
+     目印:えらばせる カード・がったいの枠 が 金色に ゆっくり光り、上で ▼ が はねる(点滅ではない。1秒に1回より遅い)
+   ================================================================== */
+.cb-tutorial {
+  position: relative;
+  /* 場の円(.cb-field)より 手前に */
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 30px 12px;
+  border: 4px solid var(--ink);
+  border-radius: 26px;
+  background: #fffbea;
+  box-shadow: 0 6px 0 var(--ink), 0 0 0 8px #ffd34d88;
+  animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both;
+}
+/* 吹き出しの しっぽ(下の 手札のほうを さす) */
+.cb-tutorial::after {
+  content: '';
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  translate: -50% 0;
+  border: 14px solid transparent;
+  border-top: 16px solid var(--ink);
+}
+.cb-tutorial--nudge { animation: cbTutorialNudge 0.45s ease-out both; }
+@keyframes cbTutorialNudge {
+  20% { translate: -16px 0; }
+  45% { translate: 14px 0; }
+  70% { translate: -8px 0; }
+  100% { translate: 0 0; }
+}
+.cb-tutorial__badge {
+  position: absolute;
+  top: -18px;
+  left: 22px;
+  padding: 1px 14px 2px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--sun);
+  font-family: var(--font-title);
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.cb-tutorial__main {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cb-tutorial__sub {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1.3;
+  color: #4a3b12;
+  white-space: nowrap;
+}
+
+/* えらばせる カード・枠:金色に ゆっくり光る + 上で ▼ が はねる */
+.cb-hand__slot--guide .cb-card,
+.cb-hand__slot--guide .cb-merge { animation: cbGuideGlow 1.4s ease-in-out infinite alternate; }
+@keyframes cbGuideGlow {
+  from { box-shadow: 0 0 0 4px var(--ink), 0 0 0 8px #ffd34d, 0 0 18px 6px #ffd34d88; }
+  to { box-shadow: 0 0 0 4px var(--ink), 0 0 0 10px #ffe98a, 0 0 42px 16px #ffd34dcc; }
+}
+.cb-hand__slot--guide::before {
+  content: '▼';
+  position: absolute;
+  z-index: 3;
+  top: -58px;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--sun);
+  text-shadow: -3px -3px 0 var(--ink), 3px -3px 0 var(--ink), -3px 3px 0 var(--ink), 3px 3px 0 var(--ink);
+  animation: cbGuideHop 0.9s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes cbGuideHop { 50% { translate: -50% -14px; } }
+@media (prefers-reduced-motion: reduce) {
+  .cb-hand__slot--guide .cb-card,
+  .cb-hand__slot--guide .cb-merge,
+  .cb-hand__slot--guide::before { animation: none; }
+}

@@ -16,19 +16,19 @@ const monster = (name: string): Monster => ({
 });
 
 describe('カードバトルのリザルト → カードゲット', () => {
-  it('勝ち:見出し・あいて・ターン・のこり HP・必殺技を出し、「つぎへ」で進む', () => {
+  it('勝ち:見出し・あいて・たおした あいて・ターン・のこり HP・必殺技を出し、「つぎへ」で進む', () => {
     const onContinue = vi.fn();
     render(
       <CardResultScreen
         monster={monster('ゴリザミ')}
-        outcome={{ result: 'win', turns: 6, playerHp: 42, playerMaxHp: 100, cpu: monster('ドライオン'), finisherUsed: true }}
+        outcome={{ result: 'win', turns: 6, defeated: 2, rounds: 2, playerHp: 42, playerMaxHp: 100, cpu: monster('ドライオン'), finisherUsed: true }}
         onContinue={onContinue}
       />,
     );
     expect(screen.getByRole('heading', { name: 'しょうり！' })).toBeInTheDocument();
     expect(screen.getByText('ゴリザミ')).toBeInTheDocument();
     const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
-    expect(rows).toEqual(['あいてドライオン', 'ターン6 ターン', 'のこり HP42 / 100', '✨ ひっさつわざ を きめた！']);
+    expect(rows).toEqual(['あいてドライオン', 'たおした あいて2 / 2', 'ターン6 ターン', 'のこり HP42 / 100', '✨ ひっさつわざ を きめた！']);
     expect(screen.getByText('✨ ひっさつわざ を きめた！')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /つぎへ/ }));
     expect(onContinue).toHaveBeenCalledTimes(1);
@@ -38,7 +38,7 @@ describe('カードバトルのリザルト → カードゲット', () => {
     render(
       <CardResultScreen
         monster={monster('ゴリザミ')}
-        outcome={{ result: 'lose', turns: 8, playerHp: 0, playerMaxHp: 100, cpu: monster('ドライオン'), finisherUsed: false }}
+        outcome={{ result: 'lose', turns: 8, defeated: 1, rounds: 2, playerHp: 0, playerMaxHp: 100, cpu: monster('ドライオン'), finisherUsed: false }}
         onContinue={vi.fn()}
       />,
     );
