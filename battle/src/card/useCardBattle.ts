@@ -30,6 +30,7 @@ import {
   CARD_DRAW_MS,
   CARD_ENCOUNTER_CPU_MS,
   CARD_ENCOUNTER_MS,
+  CARD_ENCOUNTER_OUT_MS,
   CARD_ENCOUNTER_PLAYER_MS,
   CARD_ENCOUNTER_VS_MS,
   CARD_ENCOUNTER_WIPE_MS,
@@ -91,7 +92,7 @@ export type CardBattleView =
 export type PackStep = 'choose' | 'opening' | 'reveal' | 'ready';
 
 /** エンカウントの段:白く光る → 画面が割れる → 相手が あらわれる → 自分が出る → VS */
-export type EncounterStep = 'flash' | 'wipe' | 'cpu' | 'player' | 'vs';
+export type EncounterStep = 'flash' | 'wipe' | 'cpu' | 'player' | 'vs' | 'out';
 
 /** ゴッドパック(仮)の外装:虹(本番)/ 金(開発者メニューで見くらべる用) */
 export type GodPackLook = 'rainbow' | 'gold';
@@ -421,8 +422,9 @@ export function useCardBattle({
     }, CARD_ENCOUNTER_PLAYER_MS);
     schedule(() => {
       setEncounterStep('vs');
-      playSound('impact');
+      playSound('impact-big');
     }, CARD_ENCOUNTER_VS_MS);
+    schedule(() => setEncounterStep('out'), CARD_ENCOUNTER_OUT_MS);
     schedule(() => endEncounter(), CARD_ENCOUNTER_MS);
   };
 

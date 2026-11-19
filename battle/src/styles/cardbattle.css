@@ -1546,71 +1546,180 @@
 
 /* ------------------------------------------------------------------ */
 /* エンカウント(バトル スタートのあと。card/EncounterIntro.tsx)       */
-/* 白く光る → 斜めの黒い帯で割れる → 相手が影から色づく → 自分 → VS     */
+/* 白く光る → 斜めの帯で割れる → 相手が落ちてきて色づく → 自分 → VS → はける */
 /* 動きは GSAP。ここは 置き場所と、GSAP が動かす前の 見えない状態だけ   */
 /* ------------------------------------------------------------------ */
 .cb-encounter { position: absolute; z-index: 45; inset: 0; overflow: hidden; pointer-events: none; }
 .cb-encounter__stage { position: absolute; inset: 0; }
 .cb-encounter__dim { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, #2a6a4ff7, #0d2219 70%); opacity: 0; }
+/* うしろの集中線(ゆっくり回る) */
+.cb-encounter__lines {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2800px;
+  height: 2800px;
+  margin: -1400px 0 0 -1400px;
+  background: repeating-conic-gradient(from 0deg, #ffe9a81f 0deg 3deg, transparent 3deg 12deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 12%, #000 40%);
+  mask-image: radial-gradient(circle, transparent 12%, #000 40%);
+  opacity: 0;
+}
 /* 斜めの帯(上は左から・下は右から 閉じる)。まんなかが 2体の立つ帯 */
 .cb-encounter__bar {
   position: absolute;
   left: -10%;
   width: 120%;
   height: 420px;
+  overflow: hidden;
   background: repeating-linear-gradient(-12deg, #050d0a 0 46px, #0b1b14 46px 52px);
-  box-shadow: 0 0 0 6px var(--gold);
+  box-shadow: 0 0 0 6px var(--gold), 0 0 34px 8px #f2c14e88;
   transform: translateX(-110%); /* 傾き(skewY -6°)は GSAP が付ける */
 }
 .cb-encounter__bar--top { top: -140px; }
 .cb-encounter__bar--bottom { bottom: -140px; transform: translateX(110%); }
+/* 帯のふちを走る 金の光 */
+.cb-encounter__shine {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 40px;
+  background: linear-gradient(90deg, transparent 30%, #fff8 45%, #ffe9a8 50%, #fff8 55%, transparent 70%);
+  opacity: 0;
+}
+.cb-encounter__bar--top .cb-encounter__shine { bottom: 0; }
+.cb-encounter__bar--bottom .cb-encounter__shine { top: 0; }
 .cb-encounter__band {
   position: absolute;
   left: 0;
   right: 0;
-  top: 230px;
-  height: 560px;
+  top: 210px;
+  height: 600px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 170px;
-  opacity: 0;
 }
 .cb-encounter__fighter { position: relative; width: 600px; height: 450px; opacity: 0; }
 .cb-encounter__image {
+  position: relative;
+  z-index: 2;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   border-radius: 28px;
   border: 8px solid var(--white);
-  box-shadow: 0 18px 0 #0008, 0 0 40px #fff6;
+  box-shadow: 0 18px 0 #0008, 0 0 50px 6px var(--type-color, #fff6);
 }
 .cb-encounter__fighter--player .cb-encounter__image { border-color: var(--leaf); }
 .cb-encounter__fighter--cpu .cb-encounter__image { border-color: var(--petal); filter: brightness(0); }
+/* 後光(タイプの色) */
+.cb-encounter__rays {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 50%;
+  width: 1000px;
+  height: 1000px;
+  margin: -500px 0 0 -500px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, var(--type-color, var(--sun)) 0deg 8deg, transparent 8deg 22deg);
+  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+  opacity: 0;
+}
 .cb-encounter__ring {
   position: absolute;
+  z-index: 1;
   left: 50%;
   top: 50%;
   width: 520px;
   height: 520px;
   margin: -260px 0 0 -260px;
   border-radius: 50%;
-  border: 14px solid var(--sun);
+  border: 14px solid var(--type-color, var(--sun));
+  box-shadow: 0 0 30px var(--type-color, var(--sun));
+  opacity: 0;
+}
+.cb-encounter__ring--2 { border-color: var(--white); border-width: 8px; }
+/* はじける粒(まんなかから 四方へ) */
+.cb-encounter__sparks, .cb-encounter__vs-sparks { position: absolute; z-index: 3; left: 50%; top: 50%; width: 0; height: 0; }
+.cb-encounter__spark, .cb-encounter__vs-spark {
+  position: absolute;
+  left: -22px;
+  top: -30px;
+  font-style: normal;
+  font-size: 54px;
+  line-height: 1;
+  color: var(--sun);
+  text-shadow: 0 0 14px var(--type-color, var(--gold)), 0 0 4px #fff;
+  opacity: 0;
+}
+.cb-encounter__vs-spark { font-size: 64px; color: #fff; text-shadow: 0 0 16px var(--gold), 0 0 6px var(--sun); }
+/* 名前の札(絵の下)。タイプの色の帯 */
+.cb-encounter__plate {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: -46px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 26px;
+  border-radius: 999px;
+  border: 5px solid var(--white);
+  background: var(--ink);
+  white-space: nowrap;
+  opacity: 0;
+}
+.cb-encounter__plate b { font-family: var(--font-title); font-weight: 400; font-size: 40px; line-height: 1.1; color: var(--white); }
+.cb-encounter__plate small {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--type-color, var(--gold));
+  font-family: var(--font-title);
+  font-size: 24px;
+  color: var(--ink);
+}
+/* すべりこむ 自分の残像 */
+.cb-encounter__trail {
+  position: absolute;
+  left: 140px;
+  top: 75px;
+  width: 660px;
+  height: 450px;
+  border-radius: 28px;
+  background: linear-gradient(90deg, transparent, #6cc04a99);
   opacity: 0;
 }
 .cb-encounter__vs {
   position: relative;
-  z-index: 2;
+  z-index: 4;
+  display: flex;
   font-family: var(--font-title);
-  font-size: 170px;
+  font-size: 190px;
   line-height: 1;
   color: var(--sun);
-  text-shadow: var(--ink-outline), 0 0 40px #f2c14e;
+  text-shadow: var(--ink-outline), 0 0 50px #f2c14e, 0 0 90px #ff9f1c;
+  opacity: 0;
+}
+.cb-encounter__vs b { position: relative; z-index: 1; font-weight: 400; }
+.cb-encounter__shock {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 300px;
+  margin: -150px 0 0 -150px;
+  border-radius: 50%;
+  border: 12px solid var(--sun);
+  box-shadow: 0 0 40px var(--gold), inset 0 0 30px var(--gold);
   opacity: 0;
 }
 /* 下の ひとこと(読み上げも する) */
-.cb-encounter__copy-area { position: absolute; left: 0; right: 0; bottom: 60px; display: flex; justify-content: center; }
+.cb-encounter__copy-area { position: absolute; left: 0; right: 0; bottom: 50px; display: flex; justify-content: center; }
 .cb-encounter__copy {
   margin: 0;
   padding: 22px 56px;
@@ -1622,6 +1731,8 @@
   line-height: 1.1;
   color: var(--white);
   text-shadow: var(--ink-outline);
-  animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both;
+  box-shadow: 0 0 30px #ffe9a866;
+  animation: cbEncounterCopyIn 0.45s cubic-bezier(.2, 1.6, .4, 1) both;
 }
+@keyframes cbEncounterCopyIn { from { opacity: 0; scale: 0.4; translate: 0 40px; } }
 .cb-encounter__flash { position: absolute; inset: 0; background: var(--white); opacity: 0; }
