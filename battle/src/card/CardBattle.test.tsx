@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card, JankenCard } from '../game/cards';
 import { DEFAULT_BATTLE_CONFIG } from '../game/config';
@@ -818,7 +818,8 @@ describe('カードバトル:パック選び・開封', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  const config = trialConfig(DEFAULT_BATTLE_CONFIG);
+  // ゴッドパックは 下の「ゴッドパック」で見る(ここでは 出さない)
+  const config = { ...trialConfig(DEFAULT_BATTLE_CONFIG), godPackRate: 0 };
   // めくり終わるまで(あける → 広がる → 5枚めくる)
   const TO_READY = CARD_PACK_OPEN_MS + CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * config.packSize;
   const packs = () => screen.getAllByTestId(/^pack-[0-9]$/);
@@ -916,6 +917,69 @@ describe('カードバトル:パック選び・開封', () => {
     expect(end).not.toBeNull();
     press('Enter');
     expect(packs()).toHaveLength(5);
+  });
+});
+
+describe('カードバトル:ゴッドパック(仮)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const base = trialConfig(DEFAULT_BATTLE_CONFIG);
+  const TO_READY = CARD_PACK_OPEN_MS + CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * base.packSize;
+  const packs = () => screen.getAllByTestId(/^pack-[0-9]$/);
+  const godPacks = () => packs().filter((pack) => pack.classList.contains('cb-pack--god'));
+  const shownCards = () => screen.getAllByTestId(/^pack-card-/).map((card) => card.querySelector('.cb-card')?.getAttribute('aria-label'));
+  const GOD_LABELS = ['回復', 'ふうじて', 'グー ★3', 'チョキ ★3', 'パー ★3'];
+
+  function renderGod(options: { godPack?: 'rainbow' | 'gold'; godPackRate?: number } = {}) {
+    const playSound = vi.fn();
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={{ ...base, godPackRate: options.godPackRate ?? 0 }}
+        playSound={playSound}
+        random={seededRandom(1)}
+        packIntro
+        godPack={options.godPack}
+      />,
+    );
+    return { playSound };
+  }
+
+  it('開発者メニューの ゴッドパック:はじめのカーソルの位置に 虹のパック。開けると 決まった5枚', () => {
+    const { playSound } = renderGod({ godPack: 'rainbow' });
+    expect(godPacks()).toHaveLength(1);
+    expect(packs()[1]).toHaveClass('cb-pack--god-rainbow', 'cb-pack--selected');
+    expect(within(packs()[1]).getByText('ゴッドパック')).toBeInTheDocument();
+    press('Enter');
+    expect(screen.getByText('ゴッドパック だ！！')).toBeInTheDocument();
+    wait(CARD_PACK_TEAR_MS);
+    expect(playSound).toHaveBeenCalledWith('summon');
+    wait(TO_READY - CARD_PACK_TEAR_MS);
+    expect(shownCards()).toEqual(GOD_LABELS);
+  });
+
+  it('金の外装も えらべる', () => {
+    renderGod({ godPack: 'gold' });
+    expect(packs()[1]).toHaveClass('cb-pack--god-gold');
+  });
+
+  it('ゴッドパックではない パックを えらぶと ふつうの中身', () => {
+    renderGod({ godPack: 'rainbow' });
+    press('ArrowLeft');
+    press('Enter');
+    expect(screen.getByText('あけるよ…！')).toBeInTheDocument();
+    wait(TO_READY);
+    expect(shownCards()).not.toEqual(GOD_LABELS);
+  });
+
+  it('確率 0 なら出ない・1 なら かならず1つ', () => {
+    renderGod({ godPackRate: 0 });
+    expect(godPacks()).toHaveLength(0);
+    cleanup();
+    renderGod({ godPackRate: 1 });
+    expect(godPacks()).toHaveLength(1);
   });
 });
 

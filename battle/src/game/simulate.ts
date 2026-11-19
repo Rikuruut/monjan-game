@@ -1,6 +1,6 @@
 // カードバトルのシミュレーション(戦闘システム設計書 10章)。engine.ts を そのまま使って試合を回し、全クリア率などを出す。
 // 数値(HP・攻撃力・確率)を決めるための道具で、ゲームの画面からは使わない。`npm.cmd run sim` で simulate.sim.ts が回す
-import { isJanken, mergeablePairs, randomInt, type Card, type JankenCard } from './cards';
+import { hit, isJanken, mergeablePairs, pickIndex, randomInt, type Card, type JankenCard } from './cards';
 import type { BattleConfig } from './config';
 import {
   beginNextTurn,
@@ -147,7 +147,9 @@ export function playMatch(
   let chargeTurn = false;
 
   for (;;) {
-    state = openPack(state, random).state;
+    // ゴッドパック:最初のラウンドで 並んだうちの1つが ゴッドパックになり、それを選んだとき(選ぶのは ランダムとみなす)
+    const god = state.round === 1 && hit(random, config.godPackRate) && pickIndex(random, config.packChoices) === 0;
+    state = openPack(state, random, god ? 'god' : 'normal').state;
     while (state.phase !== 'round_end' && state.turn < TURN_LIMIT) {
       state = playTurn(state, policy, random, mashWinRate);
       if (state.phase === 'turn_end') {

@@ -90,6 +90,15 @@ describe('試合のはじまりとパック', () => {
   });
 });
 
+it('ゴッドパック(仮):グー・チョキ・パーの★3 と 回復・封じ手の 決まった5枚。回復の枚数も数える', () => {
+  const { state } = openPack({ ...startMatch(config, ATTACK, seededRandom(1)), round: 2 }, seededRandom(2), 'god');
+  expect(state.phase).toBe('player');
+  expect(state.player.hand.map((card) => (card.kind === 'janken' ? `${card.hand}${card.star}` : card.kind === 'skill' ? card.skill : card.kind)))
+    .toEqual(['heal', 'seal', 'rock3', 'scissors3', 'paper3']);
+  expect(state.player.healDrawn).toBe(1);
+  expect(state.cpu.hand).toHaveLength(3);
+});
+
 describe('相手の手札(練習のほか)', () => {
   const handsOf = (state: BattleState) => state.cpu.hand.map((card) => card.hand);
 

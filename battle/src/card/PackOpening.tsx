@@ -25,12 +25,31 @@ const PACK_ZOOM = 0.72;
 // 外装:看板モンスター3体の絵(public/assets/packs/pack-mascot.webp。cardbattle.css の .cb-pack の背景)の上に、
 // 「5まい いり」の帯(上)と タイトルロゴ(下)を重ねる。
 // 絵は 見本のモンスター(ライオン×ドライヤー・ティラノサウルス×はさみ・サメ×かさ)の元の絵を画像生成に渡して描かせた(2026年11月16日。依頼者が選んだ)
-function PackFace({ index }: { index: number }) {
+// ゴッドパック(仮)は 帯の字が「ゴッドパック」になり、ホロの光が流れて、きらめき(✦)が またたく
+const SPARKLES = [
+  { x: 14, y: 22, s: 1.1, d: 0 },
+  { x: 82, y: 30, s: 0.8, d: 0.5 },
+  { x: 24, y: 58, s: 0.7, d: 1.1 },
+  { x: 78, y: 64, s: 1.2, d: 0.8 },
+  { x: 50, y: 40, s: 0.9, d: 1.5 },
+  { x: 10, y: 78, s: 0.8, d: 1.9 },
+];
+
+function PackFace({ index, god }: { index: number; god: boolean }) {
   return (
     <>
       {/* 上の ちぎれる帯(ギザギザのふち) */}
       <span className="cb-pack__top" aria-hidden="true" />
-      <span className="cb-pack__count" aria-hidden="true">5まい いり</span>
+      <span className="cb-pack__count" aria-hidden="true">{god ? 'ゴッドパック' : '5まい いり'}</span>
+      {god && <span className="cb-pack__holo" aria-hidden="true" />}
+      {god && SPARKLES.map((spark, at) => (
+        <span
+          key={at}
+          className="cb-pack__sparkle"
+          aria-hidden="true"
+          style={{ left: `${spark.x}%`, top: `${spark.y}%`, '--s': spark.s, '--d': `${spark.d}s` } as CSSProperties}
+        >✦</span>
+      ))}
       <img className="cb-pack__logo" src={TITLE_LOGO_PATH} alt="" aria-hidden="true" draggable={false} />
       {/* 光の すじ(ホイルの照り返し) */}
       <span className="cb-pack__shine" aria-hidden="true" style={{ '--i': index } as CSSProperties} />
@@ -39,7 +58,7 @@ function PackFace({ index }: { index: number }) {
 }
 
 export function PackOpening({ battle }: { battle: CardBattleApi }) {
-  const { state, packStep, packCursor, packCards, flipped } = battle;
+  const { state, packStep, packCursor, packCards, flipped, godPackIndex, godLook, godOpened } = battle;
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fireRef = useRef<ParticleFire | null>(null);
@@ -109,11 +128,13 @@ export function PackOpening({ battle }: { battle: CardBattleApi }) {
       .fromTo('.cb-pack-stage__flash', { opacity: 0.9 }, { opacity: 0, duration: 0.35, ease: 'power2.out' }, tear)
       .call(() => {
         void fireRef.current?.({
-          particleCount: 70,
-          spread: 120,
+          particleCount: godOpened ? 140 : 70,
+          spread: godOpened ? 160 : 120,
           startVelocity: 42,
           origin: { x: 0.5, y: 0.3 },
-          colors: tier === 'gold' ? ['#ffd23f', '#fff6c8', '#ff9d2e'] : tier === 'silver' ? ['#e8f0ff', '#ffffff', '#9fb4d8'] : ['#ffe27a', '#ffffff', '#7fe08a'],
+          colors: godOpened
+            ? (godLook === 'gold' ? ['#ffd23f', '#fff6c8', '#ffb000', '#ffffff'] : ['#ff5a5a', '#ffb02e', '#ffe94a', '#5ee36a', '#4ac8ff', '#8a6bff', '#ff7ad9'])
+            : tier === 'gold' ? ['#ffd23f', '#fff6c8', '#ff9d2e'] : tier === 'silver' ? ['#e8f0ff', '#ffffff', '#9fb4d8'] : ['#ffe27a', '#ffffff', '#7fe08a'],
           scalar: 1.1,
           ticks: 120,
         });
@@ -149,11 +170,15 @@ export function PackOpening({ battle }: { battle: CardBattleApi }) {
     if (burst) gsap.fromTo(burst, { scale: 0.3, opacity: 1 }, { scale: 2.2, opacity: 0, duration: 0.7, ease: 'power2.out' });
   }, { scope: rootRef, dependencies: [flipped] });
 
-  const title = packStep === 'choose' ? 'パックを えらぼう！' : packStep === 'opening' ? 'あけるよ…！' : 'なにが でたかな？';
+  const title = packStep === 'choose'
+    ? 'パックを えらぼう！'
+    : godOpened
+      ? 'ゴッドパック だ！！'
+      : packStep === 'opening' ? 'あけるよ…！' : 'なにが でたかな？';
   const guide = packStep === 'choose' ? '◀ ▶ で えらんで ● で あける！' : packStep === 'ready' ? '● で バトル スタート！' : null;
 
   return (
-    <div ref={rootRef} className={cx('cb-pack-stage', `cb-pack-stage--${packStep}`, `cb-pack-tier-${tier}`)} role="region" aria-label="パック えらび">
+    <div ref={rootRef} className={cx('cb-pack-stage', `cb-pack-stage--${packStep}`, `cb-pack-tier-${tier}`, godOpened && `cb-pack-stage--god cb-pack-stage--god-${godLook}`)} role="region" aria-label="パック えらび">
       <span className="cb-pack-stage__veil" aria-hidden="true" />
       <span className="cb-pack-stage__rays" aria-hidden="true" />
       <div className="cb-pack-stage__head">
@@ -167,13 +192,13 @@ export function PackOpening({ battle }: { battle: CardBattleApi }) {
           {Array.from({ length: choices }, (_, index) => (
             <div
               key={index}
-              className={cx('cb-pack', index === packCursor && 'cb-pack--selected')}
+              className={cx('cb-pack', index === packCursor && 'cb-pack--selected', index === godPackIndex && `cb-pack--god cb-pack--god-${godLook}`)}
               data-testid={`pack-${index}`}
               aria-current={index === packCursor ? 'true' : undefined}
-              aria-label={`パック ${index + 1}`}
+              aria-label={index === godPackIndex ? `ゴッドパック(パック ${index + 1})` : `パック ${index + 1}`}
               role="img"
             >
-              <PackFace index={index} />
+              <PackFace index={index} god={index === godPackIndex} />
             </div>
           ))}
           {/* 開けた口から せり上がる 裏向きのカードの束 */}

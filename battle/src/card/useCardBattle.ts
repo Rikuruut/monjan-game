@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
-import { canSeal, isJanken, mergeablePairs, sortHand, type Card, type CardFace, type JankenCard } from '../game/cards';
+import { canSeal, hit, isJanken, mergeablePairs, pickIndex, sortHand, type Card, type CardFace, type JankenCard, type PackKind } from '../game/cards';
 import type { BattleConfig } from '../game/config';
 import {
   beginNextTurn,
@@ -82,6 +82,9 @@ export type CardBattleView =
 
 /** パック選びの段:えらぶ → あける(袋が破れる)→ めくる → バトル スタートを待つ */
 export type PackStep = 'choose' | 'opening' | 'reveal' | 'ready';
+
+/** ゴッドパック(仮)の外装:虹(本番)/ 金(開発者メニューで見くらべる用) */
+export type GodPackLook = 'rainbow' | 'gold';
 
 /** 手札の並びの1つ:「がったい!」の枠(合成できるペアがあるときだけ左はし)か、カード */
 export type HandItem = { kind: 'merge' } | { kind: 'card'; card: Card };
@@ -187,6 +190,7 @@ export function useCardBattle({
   onFinish,
   demo = null,
   forced = 'normal',
+  godPack = null,
 }: {
   config: BattleConfig;
   playerAttack: number;
@@ -206,11 +210,13 @@ export function useCardBattle({
   demo?: CardDemoKind | null;
   /** 開発者メニューの「勝ち負けを決める」:カードを出すと その結果になる */
   forced?: ForcedResult;
+  /** 開発者メニューの「ゴッドパック」:パック選びで かならず ゴッドパックを出す(はじめのカーソルの位置に)。外装は これ */
+  godPack?: GodPackLook | null;
 }) {
   const { schedule, clearTimers } = useTimers();
   // パックを開ける(setup があれば そのあとの状態を差しかえる)
-  const openWith = (base: BattleState) => {
-    const opened = openPack(base, random).state;
+  const openWith = (base: BattleState, kind: PackKind = 'normal') => {
+    const opened = openPack(base, random, kind).state;
     return setup ? setup(opened) : opened;
   };
   const deal = () => openWith(startMatch(config, playerAttack, random, playerHp));
@@ -228,6 +234,16 @@ export function useCardBattle({
   // 開けた5枚(めくる順 = 手札の並び)と、めくった枚数
   const [packCards, setPackCards] = useState<Card[]>([]);
   const [flipped, setFlipped] = useState(0);
+  // ゴッドパック(仮):並んだパックの何番目か(出ないときは null)と、それを開けたか
+  const rollGodIndex = (base: BattleState): number | null => {
+    if (godPack) return middlePack;
+    if (base.round !== 1 || !hit(random, config.godPackRate)) return null;
+    return pickIndex(random, config.packChoices);
+  };
+  const [godPackIndex, setGodPackIndex] = useState<number | null>(() => (packIntro && !demo ? rollGodIndex(state) : null));
+  const godPackIndexRef = useRef<number | null>(godPackIndex);
+  const [godOpened, setGodOpened] = useState(false);
+  const godLook: GodPackLook = godPack ?? 'rainbow';
   // タイマーから読む いまの値(タイマーの中は 予約したときの描画の値になるので)
   const packStepRef = useRef<PackStep>('choose');
   const packCursorRef = useRef(middlePack);
@@ -318,6 +334,10 @@ export function useCardBattle({
     setPackCursor(middlePack);
     setPackCards([]);
     setFlipped(0);
+    const god = rollGodIndex(base);
+    godPackIndexRef.current = god;
+    setGodPackIndex(god);
+    setGodOpened(false);
     toPackStep('choose');
     schedule(() => openChosenPack(), config.packAutoOpenMs);
   };
@@ -326,13 +346,19 @@ export function useCardBattle({
   const openChosenPack = () => {
     const base = packBaseRef.current;
     if (packStepRef.current !== 'choose' || !base) return;
-    const opened = openWith(base);
+    const god = packCursorRef.current === godPackIndexRef.current;
+    const opened = openWith(base, god ? 'god' : 'normal');
     openedRef.current = opened;
     const cards = opened.player.hand;
     setPackCards(cards);
+    setGodOpened(god);
     toPackStep('opening');
     playSound('select');
-    schedule(() => playSound('pack-tear'), CARD_PACK_TEAR_MS);
+    schedule(() => {
+      playSound('pack-tear');
+      // ゴッドパックは 破れたところで 登場の音を重ねる
+      if (god) playSound('summon');
+    }, CARD_PACK_TEAR_MS);
     schedule(() => {
       toPackStep('reveal');
       cards.forEach((card, index) => {
@@ -767,6 +793,9 @@ export function useCardBattle({
     packCursor,
     packCards,
     flipped,
+    godPackIndex,
+    godLook,
+    godOpened,
     items,
     pairs,
     cursor,

@@ -125,6 +125,18 @@ export function rollPack(
   return { cards, healDrawn: heals };
 }
 
+/** パックの種類:ふつう(抽選)/ ゴッドパック(仮。決まった5枚) */
+export type PackKind = 'normal' | 'god';
+
+/** ゴッドパック(仮)の中身:グー・チョキ・パーの★3 と 回復・封じ手(2026年11月19日 依頼者が決めた) */
+export const GOD_PACK: CardFace[] = [
+  { kind: 'janken', hand: 'rock', star: 3 },
+  { kind: 'janken', hand: 'scissors', star: 3 },
+  { kind: 'janken', hand: 'paper', star: 3 },
+  { kind: 'skill', skill: 'heal' },
+  { kind: 'skill', skill: 'seal' },
+];
+
 /**
  * ドローの1枚。順番:必殺技の判定 → 手札に じゃんけんカードがなければ かならず じゃんけんカード → 確率。
  * finisherChances:いま満たしている条件ごとの確率(満たしていない条件は入れない)。先頭から順に判定する。

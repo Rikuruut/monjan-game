@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CardBattleEntry, type CardBattleOutcome } from './card/CardBattle';
+import type { GodPackLook } from './card/useCardBattle';
 import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './card/cardDev';
 import { SoundControls } from './components/SoundControls';
 import { loadGameData, type GameData } from './data/loadGameData';
@@ -39,6 +40,8 @@ interface BattleRun {
   demo: CardDemoKind | null;
   /** 演出を見るときに 両方のモンスターのタイプを置きかえる(攻撃の色・音) */
   attribute: string | null;
+  /** 開発者メニューの「ゴッドパック」:パック選びで かならず出す(外装) */
+  godPack: GodPackLook | null;
 }
 
 // 自動プレイで押すボタン(決定を多めに。←→で カーソルを動かす)
@@ -63,6 +66,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     packIntro: !launch.cardSkipPack,
     demo: null,
     attribute: null,
+    godPack: null,
   });
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
   // 開発者メニュー(D キー・⚙)
@@ -100,6 +104,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
       packIntro: options.packIntro ?? !launch.cardSkipPack,
       demo: options.demo ?? null,
       attribute: options.attribute ?? null,
+      godPack: options.godPack ?? null,
     }));
     setOutcome(null);
     setScreen('battle');
@@ -166,6 +171,10 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   const showDemo = (kind: CardDemoKind, round: number, attribute: string | null = null) => {
     setDevOpen(false);
     startBattle({ round, packIntro: false, demo: kind, attribute });
+  };
+  const showGodPack = (look: GodPackLook, round: number) => {
+    setDevOpen(false);
+    startBattle({ round, packIntro: true, godPack: look });
   };
   const sendCommand = (command: CardDevCommand) => {
     setDevOpen(false);
@@ -242,6 +251,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
         demo={run.demo}
         setup={run.demo ? demoSetup(run.demo) : undefined}
         forced={forced}
+        godPack={run.godPack}
       />
     );
   }
@@ -271,6 +281,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
         onToggle={() => setDevOpen((current) => !current)}
         onJump={jumpTo}
         onDemo={showDemo}
+        onGodPack={showGodPack}
         onCommand={sendCommand}
         onForced={setForced}
         onAutoplay={(on) => setAutoplay({ on, loops: 0 })}

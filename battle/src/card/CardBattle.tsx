@@ -30,6 +30,7 @@ import {
   type CardBattleApi,
   type ChargeNote,
   type DamageShown,
+  type GodPackLook,
   type HandItem,
   type Notice,
 } from './useCardBattle';
@@ -601,6 +602,7 @@ export function CardBattle({
   onFinish,
   demo,
   forced,
+  godPack,
 }: {
   player: Monster;
   cpu: Monster;
@@ -619,6 +621,8 @@ export function CardBattle({
   demo?: CardDemoKind | null;
   /** 開発者メニューの「勝ち負けを決める」 */
   forced?: ForcedResult;
+  /** 開発者メニューの「ゴッドパック」(パック選びで かならず出す) */
+  godPack?: GodPackLook | null;
 }) {
   const battle = useCardBattle({
     config,
@@ -633,6 +637,7 @@ export function CardBattle({
     onFinish: onFinish && ((ended) => onFinish(outcomeOf(ended, cpu))),
     demo,
     forced,
+    godPack,
   });
   const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, chargeNote, finisherHit } = battle;
   usePadButtons(battle.press);
@@ -860,9 +865,11 @@ export function CardBattleEntry({
   demo,
   setup,
   forced,
+  godPack,
 }: {
   player: Monster;
   cpu: Monster;
+  godPack?: GodPackLook | null;
   /** ラウンドの終わりの「つぎへ」(リザルトへ) */
   onFinish?: (outcome: CardBattleOutcome) => void;
   demo?: CardDemoKind | null;
@@ -886,5 +893,5 @@ export function CardBattleEntry({
   }, []);
   const trial = useMemo(() => (config ? trialConfig(config, round) : null), [config, round]);
   if (!trial) return <main className="screen loading-screen"><div className="loader" /><p>カードを じゅんびしているよ…</p></main>;
-  return <CardBattle player={player} cpu={round === 1 ? practiceCpu : cpu} config={trial} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} />;
+  return <CardBattle player={player} cpu={round === 1 ? practiceCpu : cpu} config={trial} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} />;
 }

@@ -1401,6 +1401,99 @@
 }
 @keyframes cbPackShine { from { background-position: 120% 0; } to { background-position: -40% 0; } }
 
+/* ---- ゴッドパック(仮。2026年11月19日):虹(本番)/ 金(開発者メニューで見くらべる用) ----
+   ふち・上下の帯を 虹(金)にし、絵の上に ホロの光を ゆっくり流し、✦ を またたかせる。
+   点滅は 1秒3回以下(WCAG 2.3.1):光は ゆっくり脈打つだけ、きらめきは 小さく 2秒周期 */
+.cb-pack--god-rainbow {
+  --god-band: linear-gradient(100deg, #ff5a5a, #ffb02e, #ffe94a, #5ee36a, #4ac8ff, #8a6bff, #ff7ad9, #ff5a5a);
+  --god-glow: #ff7ad9;
+  --god-glow-2: #4ac8ff;
+}
+.cb-pack--god-gold {
+  --god-band: linear-gradient(100deg, #8a5200, #ffd23f, #fff6c8, #ffb000, #fff6c8, #ffd23f, #8a5200);
+  --god-glow: #ffd23f;
+  --god-glow-2: #ffb000;
+}
+.cb-pack--god {
+  box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 12px 0 8px var(--forest-deep), 0 0 34px 10px var(--god-glow);
+  animation: cbGodGlow 1.6s ease-in-out infinite alternate;
+}
+/* 選んでいないときも 見つけられるように、暗くしすぎない */
+.cb-pack-stage--choose .cb-pack--god:not(.cb-pack--selected) { filter: brightness(0.88) saturate(0.95); }
+.cb-pack--god.cb-pack--selected {
+  box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 0 0 14px var(--sun), 0 0 60px 26px var(--god-glow);
+}
+@keyframes cbGodGlow {
+  from { box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 12px 0 8px var(--forest-deep), 0 0 26px 6px var(--god-glow); }
+  to   { box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--ink), 0 12px 0 8px var(--forest-deep), 0 0 46px 16px var(--god-glow-2); }
+}
+.cb-pack--god .cb-pack__top,
+.cb-pack--god::after {
+  background: repeating-linear-gradient(90deg, #00000020 0 6px, #ffffff2a 6px 12px), var(--god-band);
+  background-size: auto, 200% 100%;
+  animation: cbGodBand 3s linear infinite;
+}
+@keyframes cbGodBand { from { background-position: 0 0, 0% 0; } to { background-position: 0 0, 200% 0; } }
+.cb-pack--god .cb-pack__count {
+  background: var(--god-band);
+  background-size: 200% 100%;
+  animation: cbGodBand 3s linear infinite;
+  color: var(--ink);
+  font-size: 18px;
+  text-shadow: 0 0 6px #fff, 0 0 2px #fff;
+}
+/* ホロ:虹(金)の斜めの帯が ゆっくり流れる */
+.cb-pack__holo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 12px;
+  background: var(--god-band);
+  background-size: 300% 300%;
+  mix-blend-mode: color-dodge;
+  opacity: 0.45;
+  pointer-events: none;
+  animation: cbGodHolo 4s ease-in-out infinite alternate;
+}
+.cb-pack--god-gold .cb-pack__holo { mix-blend-mode: overlay; opacity: 0.7; }
+@keyframes cbGodHolo { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+/* きらめき ✦ */
+.cb-pack__sparkle {
+  position: absolute;
+  z-index: 3;
+  color: #fff;
+  font-size: calc(var(--s) * 30px);
+  line-height: 1;
+  text-shadow: 0 0 8px var(--god-glow), 0 0 16px var(--god-glow-2);
+  transform: translate(-50%, -50%) scale(0.2);
+  opacity: 0;
+  pointer-events: none;
+  animation: cbGodSparkle 2.2s ease-in-out infinite;
+  animation-delay: var(--d);
+}
+@keyframes cbGodSparkle {
+  0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(0deg); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(45deg); }
+}
+/* 開けたのが ゴッドパック:光の筋を 虹(金)に、めくる前の 裏の光も 虹(金)に */
+.cb-pack-stage--god-rainbow .cb-pack-stage__rays {
+  background: repeating-conic-gradient(from 0deg, #ff5a5aa0 0deg 6deg, #0000 6deg 12deg, #ffe94aa0 12deg 18deg, #0000 18deg 24deg, #5ee36aa0 24deg 30deg, #0000 30deg 36deg, #4ac8ffa0 36deg 42deg, #0000 42deg 48deg, #8a6bffa0 48deg 54deg, #0000 54deg 60deg);
+}
+.cb-pack-stage--god-gold .cb-pack-stage__rays {
+  background: repeating-conic-gradient(from 0deg, #ffd23fc0 0deg 6deg, #ffd23f00 6deg 14deg);
+}
+.cb-pack-stage--god-rainbow .cb-pack-card--rare:not(.cb-pack-card--open) .cb-card {
+  box-shadow: inset 0 0 0 6px #fff, 0 0 26px 8px #ff7ad9, 0 0 44px 14px #4ac8ff88;
+  animation: none;
+}
+.cb-pack-stage--god-gold .cb-pack-card--rare:not(.cb-pack-card--open) .cb-card {
+  box-shadow: inset 0 0 0 6px #fff6c8, 0 0 30px 12px #ffd23f;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-pack--god, .cb-pack--god .cb-pack__top, .cb-pack--god::after, .cb-pack--god .cb-pack__count, .cb-pack__holo, .cb-pack__sparkle { animation: none; }
+  .cb-pack__sparkle { opacity: 0.8; transform: translate(-50%, -50%) scale(0.8); }
+}
+
 /* 開けた口から せり上がる カードの束(パックの うしろ) */
 /* 段の まんなか(y 330)に 寄せたパックの口から せり上がる */
 .cb-pack-stack { position: absolute; z-index: 0; left: 50%; top: 180px; width: 210px; height: 283px; margin-left: -105px; opacity: 0; }

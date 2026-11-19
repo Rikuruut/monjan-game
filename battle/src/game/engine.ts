@@ -11,6 +11,7 @@ import {
   canMerge,
   canSeal,
   drawRates,
+  GOD_PACK,
   isJanken,
   mergedFace,
   pickIndex,
@@ -22,6 +23,7 @@ import {
   type Card,
   type CardFace,
   type JankenCard,
+  type PackKind,
 } from './cards';
 import type { BattleConfig, RoundConfig } from './config';
 import { decideMashDuel, decideWinner, type RandomSource } from './logic';
@@ -229,10 +231,12 @@ function cpuTurn(state: BattleState, random: RandomSource): Step {
   return { state: placeCpuCard({ ...state, cpu, phase: 'player' }, random), events };
 }
 
-/** パックを開ける:5枚をもらい、CPU も手札をそろえて1枚ふせる。自分のターンへ */
-export function openPack(state: BattleState, random: RandomSource = Math.random): Step {
+/** パックを開ける:5枚をもらい、CPU も手札をそろえて1枚ふせる。自分のターンへ。kind が god なら ゴッドパック(決まった5枚。抽選しない) */
+export function openPack(state: BattleState, random: RandomSource = Math.random, kind: PackKind = 'normal'): Step {
   need(state, 'pack');
-  const pack = rollPack(state.config, roundConfig(state), random, state.player.healDrawn);
+  const pack = kind === 'god'
+    ? { cards: GOD_PACK, healDrawn: state.player.healDrawn + GOD_PACK.filter((card) => card.kind === 'skill' && card.skill === 'heal').length }
+    : rollPack(state.config, roundConfig(state), random, state.player.healDrawn);
   const { cards, cardSeq } = withIds(state, pack.cards);
   const dealt: BattleState = {
     ...state,

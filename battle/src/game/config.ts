@@ -78,6 +78,11 @@ export interface BattleConfig {
   /** 連打が同じ数のときに勝ちにする側 */
   mashTieWinner: 'player' | 'cpu';
   packAutoOpenMs: number;
+  /**
+   * ゴッドパック(仮):最初のラウンドのパック選びで、並んだパックの1つが 虹色のゴッドパックになる確率(1試合に1回の判定)。
+   * 選ぶと 中身は決まった5枚(cards.ts の GOD_PACK)。選ばなければ ふつうのパック
+   */
+  godPackRate: number;
   /** 戦う相手の並び(1つ以上)。ふつうは 1体目(練習)・2体目・ボス。最後のラウンドに勝つと全クリア */
   rounds: RoundConfig[];
 }
@@ -120,6 +125,8 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   cpuMashMax: 11,
   mashTieWinner: 'player',
   packAutoOpenMs: 10000,
+  // ゴッドパック(2026年11月19日 依頼者が決めた):20%
+  godPackRate: 0.2,
   rounds: [
     // 1体目(練習):相手は全部グー。パックにパーが2枚、自分の HP は 1 より下がらない。必殺技は出さない
     { cpuHp: [30, 30], cpuAttack: [8, 8], cpuAllRock: true, cpuHeal: false, cpuCharge: false, finisherChance: 0, comebackChance: 0, packPaper: 2, playerHpFloor: 1, extraSkills: false },
