@@ -12,6 +12,10 @@ import {
   CARD_CPU_TURN_MS,
   CARD_DAMAGE_MS,
   CARD_DRAW_MS,
+  CARD_ENCOUNTER_CPU_MS,
+  CARD_ENCOUNTER_MS,
+  CARD_ENCOUNTER_PLAYER_MS,
+  CARD_ENCOUNTER_VS_MS,
   CARD_FINISHER_ATTACK_MS,
   CARD_HEAL_MS,
   CARD_JANKEN_BEATS_MS,
@@ -879,8 +883,8 @@ describe('カードバトル:パック選び・開封', () => {
     expect(screen.getAllByLabelText('がったい できる')).toHaveLength(2);
     press('Enter');
     expect(screen.queryByTestId('pack-guide')).not.toBeInTheDocument();
-    // 相手のターン → 自分のターン。手札は パックの5枚
-    wait(CARD_CPU_TURN_MS);
+    // エンカウント → 相手のターン → 自分のターン。手札は パックの5枚
+    wait(CARD_ENCOUNTER_MS + CARD_CPU_TURN_MS);
     expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThanOrEqual(5);
     expect(guide()).not.toBe('');
   });
@@ -906,7 +910,7 @@ describe('カードバトル:パック選び・開封', () => {
     expect(packGuide()).toBe('');
     wait(TO_READY - CARD_PACK_OPEN_MS);
     press('Enter');
-    wait(CARD_CPU_TURN_MS);
+    wait(CARD_ENCOUNTER_MS + CARD_CPU_TURN_MS);
     // 相手の HP 1:どのカードでも 勝てば終わり。決定2回で出して、勝つまで くりかえす
     for (let turn = 0; turn < 8 && !screen.queryByText('かった！') && !screen.queryByText('まけちゃった…'); turn += 1) {
       press('Enter');
@@ -917,6 +921,81 @@ describe('カードバトル:パック選び・開封', () => {
     expect(end).not.toBeNull();
     press('Enter');
     expect(packs()).toHaveLength(5);
+  });
+});
+
+describe('カードバトル:エンカウント', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const config = { ...trialConfig(DEFAULT_BATTLE_CONFIG), godPackRate: 0 };
+  const TO_READY = CARD_PACK_OPEN_MS + CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * config.packSize;
+  const copy = () => screen.queryByTestId('encounter-copy')?.textContent ?? '';
+
+  function renderBattle(props: { packIntro?: boolean; encounter?: boolean; round?: number } = {}) {
+    const playSound = vi.fn();
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={config}
+        playSound={playSound}
+        random={seededRandom(1)}
+        {...props}
+      />,
+    );
+    return { playSound };
+  }
+
+  it('パックを開けて バトル スタート → 光る → あらわれた! → いけっ! → VS → 相手のターン(手札は そのあと)', () => {
+    const { playSound } = renderBattle({ packIntro: true, round: 2 });
+    press('Enter');
+    wait(TO_READY);
+    press('Enter');
+    expect(screen.getByTestId('encounter')).toBeInTheDocument();
+    expect(playSound).toHaveBeenCalledWith('start');
+    expect(screen.queryByTestId(/^hand-item-/)).not.toBeInTheDocument();
+    expect(copy()).toBe('');
+    wait(CARD_ENCOUNTER_CPU_MS);
+    expect(copy()).toBe('あいての ドライオン が あらわれた！');
+    expect(playSound).toHaveBeenCalledWith('summon');
+    wait(CARD_ENCOUNTER_PLAYER_MS - CARD_ENCOUNTER_CPU_MS);
+    expect(copy()).toBe('いけっ！ ゴリザミ！');
+    wait(CARD_ENCOUNTER_VS_MS - CARD_ENCOUNTER_PLAYER_MS);
+    expect(copy()).toBe('バトル スタート！');
+    wait(CARD_ENCOUNTER_MS - CARD_ENCOUNTER_VS_MS);
+    expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+    expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
+    wait(CARD_CPU_TURN_MS);
+    expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each(['Enter', 'ArrowLeft', 'ArrowRight'] as const)('%s で 飛ばすと すぐ 相手のターン(残りの予約で 二重に進まない)', (key) => {
+    renderBattle({ encounter: true });
+    wait(CARD_ENCOUNTER_CPU_MS);
+    press(key);
+    expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+    expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
+    wait(CARD_CPU_TURN_MS);
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+    // エンカウントの残りの時間が過ぎても 自分のターンのまま
+    wait(CARD_ENCOUNTER_MS);
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+  });
+
+  it.each([
+    [1, 'れんしゅうの あいて ドライオン が あらわれた！'],
+    [3, 'ボスの ドライオン が あらわれた！'],
+  ])('相手の呼び方は ラウンドで変わる(%i たいめ)', (round, text) => {
+    renderBattle({ encounter: true, round });
+    wait(CARD_ENCOUNTER_CPU_MS);
+    expect(copy()).toBe(text);
+  });
+
+  it('パック選びも エンカウントも ないときは これまでどおり すぐ 相手のターン', () => {
+    renderBattle();
+    expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+    expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
   });
 });
 

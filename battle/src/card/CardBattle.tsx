@@ -19,6 +19,7 @@ import { ClashStage } from './ClashStage';
 import { FighterPanel } from './FighterPanel';
 import { HandZone } from './HandGuide';
 import { PackOpening } from './PackOpening';
+import { EncounterIntro } from './EncounterIntro';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
 import { Flip, gsap, useGSAP } from '../fx/gsap';
@@ -603,10 +604,13 @@ export function CardBattle({
   demo,
   forced,
   godPack,
+  encounter,
 }: {
   player: Monster;
   cpu: Monster;
   config: BattleConfig;
+  /** パック選びなしでも はじめに エンカウントを出す(開発者メニュー。パック選びのあとは いつも出る) */
+  encounter?: boolean;
   /** 何たいめか(上の帯の ●○○。1 = 練習・2 = 2体目・3 = ボス) */
   round?: number;
   playSound: PlaySound;
@@ -638,6 +642,7 @@ export function CardBattle({
     demo,
     forced,
     godPack,
+    encounter,
   });
   const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, chargeNote, finisherHit } = battle;
   usePadButtons(battle.press);
@@ -813,10 +818,13 @@ export function CardBattle({
       </section>
 
       {/* 手札のゾーン(うすい線の囲み)と、その上の1行(説明・案内)。手札は その上に重ねる */}
-      {view !== 'pack' && <HandZone battle={battle} />}
-      {view !== 'pack' && <HandRow battle={battle} />}
+      {/* パック選び・エンカウントのあいだは出さない(終わったら 1枚ずつ配られる) */}
+      {view !== 'pack' && view !== 'encounter' && <HandZone battle={battle} />}
+      {view !== 'pack' && view !== 'encounter' && <HandRow battle={battle} />}
       {/* ラウンドのはじめ:パック選び・開封(手札は バトル スタートで 配られる) */}
       {view === 'pack' && <PackOpening battle={battle} />}
+      {/* バトル スタートのあと:相手と出会う(ワイプ + 登場) */}
+      {view === 'encounter' && <EncounterIntro player={player} cpu={cpu} step={battle.encounterStep} round={round} />}
 
       {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} />}
 
@@ -866,10 +874,13 @@ export function CardBattleEntry({
   setup,
   forced,
   godPack,
+  encounter,
 }: {
   player: Monster;
   cpu: Monster;
   godPack?: GodPackLook | null;
+  /** 開発者メニュー:パックを飛ばして エンカウントから */
+  encounter?: boolean;
   /** ラウンドの終わりの「つぎへ」(リザルトへ) */
   onFinish?: (outcome: CardBattleOutcome) => void;
   demo?: CardDemoKind | null;
@@ -893,5 +904,5 @@ export function CardBattleEntry({
   }, []);
   const trial = useMemo(() => (config ? trialConfig(config, round) : null), [config, round]);
   if (!trial) return <main className="screen loading-screen"><div className="loader" /><p>カードを じゅんびしているよ…</p></main>;
-  return <CardBattle player={player} cpu={round === 1 ? practiceCpu : cpu} config={trial} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} />;
+  return <CardBattle player={player} cpu={round === 1 ? practiceCpu : cpu} config={trial} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} />;
 }

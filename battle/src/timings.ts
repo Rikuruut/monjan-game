@@ -76,6 +76,14 @@ export const CARD_PACK_TEAR_MS = 1400;
 export const CARD_PACK_SPREAD_MS = 900;
 export const CARD_PACK_FLIP_MS = 700;
 export const CARD_PACK_READY_AUTO_MS = 6000;
+// エンカウント(バトル スタートのあと、最初の相手のターンの前。2026年11月19日):
+// 白く2回光る → 斜めの帯で画面が割れる → 相手が 影から色づいて「あらわれた!」→ 自分「いけっ!」→ VS → 相手のターン。
+// 段の始まりの時刻(flash からの ms)と 全体の長さ。どのボタンでも飛ばせる
+export const CARD_ENCOUNTER_WIPE_MS = 400;
+export const CARD_ENCOUNTER_CPU_MS = 900;
+export const CARD_ENCOUNTER_PLAYER_MS = 2000;
+export const CARD_ENCOUNTER_VS_MS = 2800;
+export const CARD_ENCOUNTER_MS = 3500;
 // ドローで必殺技のカードが来たときは、長めに見せる
 export const CARD_FINISHER_DRAW_MS = 1400;
 // カードバトルの攻撃:勝った側が前へ出て、飛び道具が飛ぶ(main の攻撃と同じ長さ)。必殺技は ためを長く

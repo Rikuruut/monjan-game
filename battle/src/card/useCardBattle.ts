@@ -28,6 +28,11 @@ import {
   CARD_CPU_THINK_MS,
   CARD_DEV_DEMO_LEAD_MS,
   CARD_DRAW_MS,
+  CARD_ENCOUNTER_CPU_MS,
+  CARD_ENCOUNTER_MS,
+  CARD_ENCOUNTER_PLAYER_MS,
+  CARD_ENCOUNTER_VS_MS,
+  CARD_ENCOUNTER_WIPE_MS,
   CARD_FINISHER_ATTACK_MS,
   CARD_FINISHER_DRAW_MS,
   CARD_HEAL_MS,
@@ -58,6 +63,7 @@ import {
 // 勝ち負けの計算は game/engine.ts。ここは「いつ・何を見せるか」と、3つのボタン(← ・決定・→)の受け方を持つ。
 //
 // 見せる段階(view):
+//   pack(パック選び・開封)→ encounter(相手と出会う。バトル スタートのあと 1回)→
 //   cpu-turn(相手のターン:カードを えらんで 裏向きで置く)→ player(手札をえらぶ。合成・スキルは ここで使い、notice で結果を少し見せて player にもどる)
 //   → place(出したカードが 裏向きで 場へ飛ぶ)→ janken(じゃん・けん・ぽん)→ reveal(めくる)→(rendan → rendan-result)→ attack(勝った側が前へ出て 飛び道具)→ damage(命中)
 //   → draw →(相手のスキルは notice)→ cpu-turn → player …
@@ -66,6 +72,7 @@ import {
 
 export type CardBattleView =
   | 'pack'
+  | 'encounter'
   | 'cpu-turn'
   | 'player'
   | 'notice'
@@ -82,6 +89,9 @@ export type CardBattleView =
 
 /** パック選びの段:えらぶ → あける(袋が破れる)→ めくる → バトル スタートを待つ */
 export type PackStep = 'choose' | 'opening' | 'reveal' | 'ready';
+
+/** エンカウントの段:白く光る → 画面が割れる → 相手が あらわれる → 自分が出る → VS */
+export type EncounterStep = 'flash' | 'wipe' | 'cpu' | 'player' | 'vs';
 
 /** ゴッドパック(仮)の外装:虹(本番)/ 金(開発者メニューで見くらべる用) */
 export type GodPackLook = 'rainbow' | 'gold';
@@ -191,6 +201,7 @@ export function useCardBattle({
   demo = null,
   forced = 'normal',
   godPack = null,
+  encounter = false,
 }: {
   config: BattleConfig;
   playerAttack: number;
@@ -212,6 +223,8 @@ export function useCardBattle({
   forced?: ForcedResult;
   /** 開発者メニューの「ゴッドパック」:パック選びで かならず ゴッドパックを出す(はじめのカーソルの位置に)。外装は これ */
   godPack?: GodPackLook | null;
+  /** パック選びなしでも はじめに エンカウントを出す(開発者メニューの「演出を見る」。パック選びのあとは いつも出る) */
+  encounter?: boolean;
 }) {
   const { schedule, clearTimers } = useTimers();
   // パックを開ける(setup があれば そのあとの状態を差しかえる)
@@ -224,7 +237,10 @@ export function useCardBattle({
   // 画面に見せている状態。じゃんけんの あいだは「出す前」のままにして、ダメージのところで「出したあと」に入れかえる
   const [state, setState] = useState<BattleState>(() => (packIntro ? startMatch(config, playerAttack, random, playerHp) : deal()));
   // ラウンドのはじめは パック選び(packIntro)か 相手のターンから(はじめの予約は 下の useEffect)
-  const [view, setView] = useState<CardBattleView>(demo ? 'player' : packIntro ? 'pack' : 'cpu-turn');
+  const [view, setView] = useState<CardBattleView>(demo ? 'player' : packIntro ? 'pack' : encounter ? 'encounter' : 'cpu-turn');
+  const [encounterStep, setEncounterStep] = useState<EncounterStep>('flash');
+  // エンカウントの最中か(飛ばしたあとに 予約の残りで 二重に進まないように)
+  const encounteringRef = useRef(false);
 
   // ---- パック選び・開封(設計書4-1・8章):えらぶ → あける → めくる → バトル スタート ----
   // はじめのカーソル:上の段(3つ。cardbattle.css の .cb-pack-row)の まんなか
@@ -384,15 +400,46 @@ export function useCardBattle({
     packBaseRef.current = null;
     setState(opened);
     placeCursor(opened);
+    beginEncounter();
+  };
+
+  // エンカウント:白く2回光る → 斜めの帯で 画面が割れる → 相手が あらわれる → 自分が出る → VS → 相手のターン。
+  // 段を進めるのは ここ(タイマー)。動きは EncounterIntro.tsx の GSAP(見た目だけ)
+  const beginEncounter = () => {
+    encounteringRef.current = true;
+    setView('encounter');
+    setEncounterStep('flash');
     playSound('start');
+    schedule(() => setEncounterStep('wipe'), CARD_ENCOUNTER_WIPE_MS);
+    schedule(() => {
+      setEncounterStep('cpu');
+      playSound('summon');
+    }, CARD_ENCOUNTER_CPU_MS);
+    schedule(() => {
+      setEncounterStep('player');
+      playSound('select');
+    }, CARD_ENCOUNTER_PLAYER_MS);
+    schedule(() => {
+      setEncounterStep('vs');
+      playSound('impact');
+    }, CARD_ENCOUNTER_VS_MS);
+    schedule(() => endEncounter(), CARD_ENCOUNTER_MS);
+  };
+
+  // エンカウントを終えて 最初の相手のターンへ(どのボタンでも 飛ばせる)
+  const endEncounter = () => {
+    if (!encounteringRef.current) return;
+    encounteringRef.current = false;
+    clearTimers();
     startCpuTurn();
   };
 
-  // はじめ:パック選び(packIntro)か 相手のターンから(StrictMode で2回呼ばれても、片づけで予約は消える)
+  // はじめ:パック選び(packIntro)・エンカウント(encounter)か 相手のターンから(StrictMode で2回呼ばれても、片づけで予約は消える)
   // 演出を見る(demo)ときは 自分のターンから、少し置いて その演出を流す
   useEffect(() => {
     if (demo) schedule(() => runDemo(demo), CARD_DEV_DEMO_LEAD_MS);
     else if (packIntro) schedule(() => openChosenPack(), config.packAutoOpenMs);
+    else if (encounter) beginEncounter();
     else startCpuTurn();
   }, []);
 
@@ -628,6 +675,10 @@ export function useCardBattle({
       beginPack(fresh);
       return;
     }
+    if (encounter) {
+      beginEncounter();
+      return;
+    }
     playSound('start');
     startCpuTurn();
   };
@@ -683,6 +734,11 @@ export function useCardBattle({
     }
     if (view === 'pack') {
       pressPack(button);
+      return;
+    }
+    if (view === 'encounter') {
+      // エンカウントは どのボタンでも 飛ばす
+      endEncounter();
       return;
     }
     if (view !== 'player') return;
@@ -790,6 +846,7 @@ export function useCardBattle({
     state,
     view,
     packStep,
+    encounterStep,
     packCursor,
     packCards,
     flipped,

@@ -42,6 +42,8 @@ interface BattleRun {
   attribute: string | null;
   /** 開発者メニューの「ゴッドパック」:パック選びで かならず出す(外装) */
   godPack: GodPackLook | null;
+  /** 開発者メニューの「エンカウント」:パックを飛ばして エンカウントから */
+  encounter: boolean;
 }
 
 // 自動プレイで押すボタン(決定を多めに。←→で カーソルを動かす)
@@ -67,6 +69,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     demo: null,
     attribute: null,
     godPack: null,
+    encounter: false,
   });
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
   // 開発者メニュー(D キー・⚙)
@@ -105,6 +108,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
       demo: options.demo ?? null,
       attribute: options.attribute ?? null,
       godPack: options.godPack ?? null,
+      encounter: options.encounter ?? false,
     }));
     setOutcome(null);
     setScreen('battle');
@@ -175,6 +179,10 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   const showGodPack = (look: GodPackLook, round: number) => {
     setDevOpen(false);
     startBattle({ round, packIntro: true, godPack: look });
+  };
+  const showEncounter = (round: number) => {
+    setDevOpen(false);
+    startBattle({ round, packIntro: false, encounter: true });
   };
   const sendCommand = (command: CardDevCommand) => {
     setDevOpen(false);
@@ -252,6 +260,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
         setup={run.demo ? demoSetup(run.demo) : undefined}
         forced={forced}
         godPack={run.godPack}
+        encounter={run.encounter}
       />
     );
   }
@@ -282,6 +291,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
         onJump={jumpTo}
         onDemo={showDemo}
         onGodPack={showGodPack}
+        onEncounter={showEncounter}
         onCommand={sendCommand}
         onForced={setForced}
         onAutoplay={(on) => setAutoplay({ on, loops: 0 })}

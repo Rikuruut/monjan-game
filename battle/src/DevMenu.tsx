@@ -190,6 +190,7 @@ export function DevMenu({
   onJump,
   onDemo,
   onGodPack,
+  onEncounter,
   onCommand,
   onForced,
   onAutoplay,
@@ -207,6 +208,8 @@ export function DevMenu({
   onDemo: (kind: CardDemoKind, round: number, attribute?: string | null) => void;
   /** ゴッドパック(仮)を かならず出して パック選びから(外装は 虹 / 金) */
   onGodPack: (look: GodPackLook, round: number) => void;
+  /** エンカウント(パックを飛ばして 相手と出会うところから) */
+  onEncounter: (round: number) => void;
   onCommand: (command: CardDevCommand) => void;
   onForced: (mode: ForcedResult) => void;
   onAutoplay: (on: boolean) => void;
@@ -227,6 +230,11 @@ export function DevMenu({
   const godPack = (label: string, look: GodPackLook) => {
     const replay = () => onGodPack(look, round);
     setLastDemo({ label, replay });
+    replay();
+  };
+  const encounter = () => {
+    const replay = () => onEncounter(round);
+    setLastDemo({ label: 'エンカウント', replay });
     replay();
   };
   const inBattle = screen === 'battle';
@@ -344,6 +352,7 @@ export function DevMenu({
                 <Section title="パック" free>
                   <div className="dev-grid">
                     <Tile icon="🎁" label="パック開封" note="えらぶ → 破れる → めくる" onClick={() => onJump('pack', round)} />
+                    <Tile icon="⚔️" label="エンカウント" note="光る → 割れる → あらわれた! → VS" onClick={encounter} />
                     <Tile icon="🌈" label="ゴッドパック(にじ)" note="本番の外装。どこかに1つ 出る" onClick={() => godPack('ゴッドパック(にじ)', 'rainbow')} />
                     <Tile icon="👑" label="ゴッドパック(きん)" note="見くらべ用の 金の外装" onClick={() => godPack('ゴッドパック(きん)', 'gold')} />
                   </div>
