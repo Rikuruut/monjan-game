@@ -1,11 +1,11 @@
 import { assetUrl } from '../integration';
 
-// 戦闘 BGM「Card Clash!」(2026年11月27日。依頼者が Suno で作った。約55秒)。バトルの画面(パック選び → エンカウント → カードバトル)だけで流す。
+// 戦闘 BGM `battle-bgm.mp3`(2026年11月27日。依頼者が入れた 160 BPM の曲・約90秒。同じ日に 前の「Card Clash!」から差しかえた)。バトルの画面(パック選び → エンカウント → カードバトル)だけで流す。
 // HTMLAudioElement の loop では つなぎ目で 一瞬切れる(MP3 の前後の 約40ms の無音と、巻き戻しの間)ので、
 // Web Audio の AudioBufferSourceNode の loop で サンプル単位に つなぐ。読めないときは HTMLAudio の loop で鳴らす(少し切れる)。
 // 効果音(gameAudio.ts)の masterGain・リミッターを通すと 効果音のたびに BGM が沈むので、AudioContext は 別にする。
 
-export const BATTLE_BGM_PATH = assetUrl('/audio/card-clash.mp3');
+export const BATTLE_BGM_PATH = assetUrl('/audio/battle-bgm.mp3');
 // 音量(タイトルの adorable の GAME_BGM_VOLUME と同じくらい。耳で決める)
 export const BATTLE_BGM_VOLUME = 0.12;
 // ループの位置の上書き(秒)。null は 自動(波形の頭と終わりの無音を切る)。

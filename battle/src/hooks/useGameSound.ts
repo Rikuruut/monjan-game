@@ -24,7 +24,7 @@ import {
   stopBattleBgm,
 } from '../audio/battleBgm';
 
-/** どの BGM を流すか:title = adorable(タイトル・リザルト・カードゲット)/ battle = Card Clash!(バトルの画面) */
+/** どの BGM を流すか:title = adorable(タイトル・リザルト・カードゲット)/ battle = battle-bgm.mp3(バトルの画面) */
 export type BgmTrack = 'title' | 'battle';
 
 /**

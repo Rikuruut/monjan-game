@@ -96,7 +96,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     if (data) preloadBattleImages(data);
   }, [data]);
 
-  // 戦闘 BGM(Card Clash!)は バトルの画面だけ。ほかは adorable
+  // 戦闘 BGM(battle-bgm.mp3)は バトルの画面だけ。ほかは adorable
   const sound = useGameSound(data !== null, screen === 'battle' ? 'battle' : 'title');
   const { playSound } = sound;
 
