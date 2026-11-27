@@ -96,7 +96,8 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     if (data) preloadBattleImages(data);
   }, [data]);
 
-  const sound = useGameSound(data !== null);
+  // 戦闘 BGM(Card Clash!)は バトルの画面だけ。ほかは adorable
+  const sound = useGameSound(data !== null, screen === 'battle' ? 'battle' : 'title');
   const { playSound } = sound;
 
   /** バトルを はじめから(options で 相手・パック・演出を変える) */
@@ -184,6 +185,12 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   const showEncounter = (round: number) => {
     setDevOpen(false);
     startBattle({ round, packIntro: false, encounter: true });
+  };
+  // 戦闘 BGM の つなぎ目を聴く(バトルの画面でなければ バトルを開いてから)
+  const showBgmSeam = (round: number) => {
+    setDevOpen(false);
+    if (screen !== 'battle') startBattle({ round, packIntro: false });
+    sound.previewBgmSeam();
   };
   const sendCommand = (command: CardDevCommand) => {
     setDevOpen(false);
@@ -293,6 +300,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
         onDemo={showDemo}
         onGodPack={showGodPack}
         onEncounter={showEncounter}
+        onBgmSeam={showBgmSeam}
         onCommand={sendCommand}
         onForced={setForced}
         onAutoplay={(on) => setAutoplay({ on, loops: 0 })}

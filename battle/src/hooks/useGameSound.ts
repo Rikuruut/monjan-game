@@ -12,17 +12,41 @@ import {
   setGameBgmMuted,
   setGameBgmVolume,
   startGameBgm,
+  stopGameBgm,
 } from '../audio/gameBgm';
+import {
+  disposeBattleBgm,
+  preloadBattleBgm,
+  previewBattleBgmSeam,
+  setBattleBgmMuted,
+  setBattleBgmVolume,
+  startBattleBgm,
+  stopBattleBgm,
+} from '../audio/battleBgm';
+
+/** どの BGM を流すか:title = adorable(タイトル・リザルト・カードゲット)/ battle = Card Clash!(バトルの画面) */
+export type BgmTrack = 'title' | 'battle';
 
 /**
  * 効果音と BGM(音のオン・オフ、音量、最初の操作で音を出せるようにする、画面を閉じたら止める)。
- * `ready` はゲームのデータが読めたか(読めたら BGM を流し始める)
+ * `ready` はゲームのデータが読めたか(読めたら BGM を流し始める)。`track` は いまの画面で流す BGM
  */
-export function useGameSound(ready: boolean) {
+export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [bgmVolume, setBgmVolume] = useState(0.55);
   const [sfxVolume, setSfxVolumeState] = useState(0.9);
   const enabledRef = useRef(true);
+  const trackRef = useRef(track);
+  trackRef.current = track;
+  // 開発者メニューの「BGM のつなぎ目」:バトルへ移ったあと 頭からではなく つなぎ目の前から鳴らす
+  const seamPendingRef = useRef(false);
+
+  /** いまの画面の BGM を鳴らす(もう鳴っていれば そのまま) */
+  const startCurrentBgm = useCallback(() => {
+    if (!enabledRef.current) return;
+    if (trackRef.current === 'battle') void startBattleBgm();
+    else void startGameBgm();
+  }, []);
 
   // 操作する前に始まったときは、ブラウザが音を止めていることがあるので、最初の操作で音を出せるようにする
   // (展示のキオスクは起動の設定で最初から鳴る)
@@ -30,7 +54,7 @@ export function useGameSound(ready: boolean) {
     const unlock = () => {
       if (!enabledRef.current) return;
       void unlockGameAudio();
-      void startGameBgm();
+      startCurrentBgm();
     };
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
@@ -38,19 +62,34 @@ export function useGameSound(ready: boolean) {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, []);
+  }, [startCurrentBgm]);
 
+  // 画面が変わったら BGM を切りかえる。可能な環境ではタイトル表示から再生する。
+  // 自動再生が止められた場合も、スタートボタンやミュート解除のユーザー操作で必ず再試行する。
   useEffect(() => {
-    if (!ready || !enabledRef.current) return;
-
-    // 可能な環境ではタイトル表示から再生する。自動再生が止められた場合も、
-    // スタートボタンやミュート解除のユーザー操作で必ず再試行する。
-    void startGameBgm();
-  }, [ready]);
+    if (!ready) return;
+    preloadBattleBgm();
+    if (track === 'battle') {
+      pauseGameBgm();
+      if (!enabledRef.current) return;
+      if (seamPendingRef.current) {
+        seamPendingRef.current = false;
+        void previewBattleBgmSeam();
+      } else {
+        void startBattleBgm();
+      }
+    } else {
+      stopBattleBgm();
+      // バトルから もどったときは adorable を頭から
+      stopGameBgm();
+      if (enabledRef.current) void startGameBgm();
+    }
+  }, [ready, track]);
 
   useEffect(() => () => {
     closeGameAudio();
     disposeGameBgm();
+    disposeBattleBgm();
   }, []);
 
   // 音を切っていないときだけ効果音を鳴らす
@@ -63,8 +102,8 @@ export function useGameSound(ready: boolean) {
     if (!enabledRef.current) return;
     void unlockGameAudio();
     playGameSound('start');
-    void startGameBgm();
-  }, []);
+    startCurrentBgm();
+  }, [startCurrentBgm]);
 
   const toggleSound = useCallback(() => {
     const nextEnabled = !enabledRef.current;
@@ -72,13 +111,14 @@ export function useGameSound(ready: boolean) {
     setSoundEnabled(nextEnabled);
     setSfxMuted(!nextEnabled);
     setGameBgmMuted(!nextEnabled);
+    setBattleBgmMuted(!nextEnabled);
     if (nextEnabled) {
       playGameSound('toggle');
-      void startGameBgm();
-    } else {
+      startCurrentBgm();
+    } else if (trackRef.current === 'title') {
       pauseGameBgm();
     }
-  }, []);
+  }, [startCurrentBgm]);
 
   const changeSfxVolume = useCallback((value: number) => {
     setSfxVolumeState(value);
@@ -88,7 +128,24 @@ export function useGameSound(ready: boolean) {
   const changeBgmVolume = useCallback((value: number) => {
     setBgmVolume(value);
     setGameBgmVolume(value);
+    setBattleBgmVolume(value);
   }, []);
 
-  return { soundEnabled, bgmVolume, sfxVolume, playSound, playStart, toggleSound, changeSfxVolume, changeBgmVolume };
+  /** 開発用:戦闘 BGM の つなぎ目(ループの終わりの4秒前から)を聴く。バトルの画面でなければ 移ったあとに鳴らす */
+  const previewBgmSeam = useCallback(() => {
+    if (trackRef.current === 'battle') void previewBattleBgmSeam();
+    else seamPendingRef.current = true;
+  }, []);
+
+  return {
+    soundEnabled,
+    bgmVolume,
+    sfxVolume,
+    playSound,
+    playStart,
+    toggleSound,
+    changeSfxVolume,
+    changeBgmVolume,
+    previewBgmSeam,
+  };
 }

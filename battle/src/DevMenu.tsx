@@ -191,6 +191,7 @@ export function DevMenu({
   onDemo,
   onGodPack,
   onEncounter,
+  onBgmSeam,
   onCommand,
   onForced,
   onAutoplay,
@@ -210,6 +211,8 @@ export function DevMenu({
   onGodPack: (look: GodPackLook, round: number) => void;
   /** エンカウント(パックを飛ばして 相手と出会うところから) */
   onEncounter: (round: number) => void;
+  /** 戦闘 BGM の つなぎ目(ループの終わりの4秒前から)を聴く */
+  onBgmSeam: (round: number) => void;
   onCommand: (command: CardDevCommand) => void;
   onForced: (mode: ForcedResult) => void;
   onAutoplay: (on: boolean) => void;
@@ -356,6 +359,11 @@ export function DevMenu({
                     <Tile icon="⚔️" label="エンカウント" note="光る → 割れる → あらわれた! → VS" onClick={encounter} />
                     <Tile icon="🌈" label="ゴッドパック(にじ)" note="本番の外装。どこかに1つ 出る" onClick={() => godPack('ゴッドパック(にじ)', 'rainbow')} />
                     <Tile icon="👑" label="ゴッドパック(きん)" note="見くらべ用の 金の外装" onClick={() => godPack('ゴッドパック(きん)', 'gold')} />
+                  </div>
+                </Section>
+                <Section title="音" free>
+                  <div className="dev-grid">
+                    <Tile icon="🎵" label="BGM のつなぎ目" note="戦闘 BGM を ループの4秒前から(切れずに つながるか)" onClick={() => onBgmSeam(round)} />
                   </div>
                 </Section>
               </>

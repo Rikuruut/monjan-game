@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { startGameBgm } from './audio/gameBgm';
+import { previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
 import { playGameSound } from './audio/gameAudio';
 import { navigateTo, readLaunch } from './integration';
 import {
@@ -25,6 +26,16 @@ vi.mock('./audio/gameBgm', () => ({
   setGameBgmMuted: vi.fn(),
   setGameBgmVolume: vi.fn(),
   disposeGameBgm: vi.fn(),
+}));
+
+vi.mock('./audio/battleBgm', () => ({
+  preloadBattleBgm: vi.fn(),
+  startBattleBgm: vi.fn(async () => undefined),
+  previewBattleBgmSeam: vi.fn(async () => undefined),
+  stopBattleBgm: vi.fn(),
+  setBattleBgmMuted: vi.fn(),
+  setBattleBgmVolume: vi.fn(),
+  disposeBattleBgm: vi.fn(),
 }));
 
 vi.mock('./integration', async (importOriginal) => ({
@@ -131,6 +142,34 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     press('Enter');
     await flush();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
+  });
+
+  it('戦闘 BGM はバトルの画面だけ。タイトルへ もどると 止めて adorable を流す', async () => {
+    await renderTitle();
+    await flush();
+    expect(startBattleBgm).not.toHaveBeenCalled();
+    press('Enter');
+    await flush();
+    expect(startBattleBgm).toHaveBeenCalled();
+    vi.mocked(startGameBgm).mockClear();
+    vi.mocked(stopBattleBgm).mockClear();
+    openMenu();
+    openTab('画面へとぶ');
+    fireEvent.click(within(menu()).getByRole('button', { name: /タイトル/ }));
+    await flush();
+    expect(stopBattleBgm).toHaveBeenCalled();
+    expect(startGameBgm).toHaveBeenCalled();
+  });
+
+  it('開発者メニューの「BGM のつなぎ目」:バトルを開いて つなぎ目の前から鳴らす', async () => {
+    await renderTitle();
+    openMenu();
+    openTab('演出を見る');
+    fireEvent.click(within(menu()).getByRole('button', { name: /BGM のつなぎ目/ }));
+    await flush();
+    expect(screen.queryByRole('button', { name: /スタート！/ })).not.toBeInTheDocument();
+    expect(previewBattleBgmSeam).toHaveBeenCalled();
+    expect(startBattleBgm).not.toHaveBeenCalled();
   });
 
   it('展示ではタイトルのスタートで撮影・合体の画面へ移る', async () => {
