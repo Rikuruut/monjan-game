@@ -1082,7 +1082,11 @@
       { autoAlpha: 0, scale: 0.15, rotationY: -540, transformPerspective: 1400 },
       { autoAlpha: 1, scale: 1, rotationY: 0, duration: 1.1, ease: "back.out(1.3)" },
       `pop+=${0.2 + cardDelay}`);
-    tl.add(() => { if (window.sfx) sfx.play("fanfare"); }, `pop+=${0.4 + cardDelay}`);
+    // 誕生の音。前奏のある音(sound.js の leadMs。光の誕生は 1.25秒)は、卵が割れそうな ため の あいだに鳴らし始め、
+    // 割れる瞬間(pop。うずが縮んで ピタッと止まった あと = 始まって 1.4秒)に メインの和音が来るようにする。前奏のない音は これまでどおり カードが出てから
+    const birthLead = (window.sfx && sfx.birthLeadMs ? sfx.birthLeadMs() : 0) / 1000;
+    const birthAt = birthLead > 0 ? Math.max(0, tl.labels.pop - birthLead) : `pop+=${0.4 + cardDelay}`;
+    tl.add(() => { if (window.sfx) sfx.play("fanfare"); }, birthAt);
 
     // 5. 名前が1文字ずつ跳ねる
     if (window.SplitText && nameEl.textContent.trim()) {

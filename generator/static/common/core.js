@@ -566,7 +566,9 @@ async function playBirth() {
   const fx = window.themeFx;
   if (!fx || typeof fx.birth !== "function") {
     sound("crack");
-    setTimeout(() => sound("fanfare"), 500);   // CSS のカードの登場(0.5秒あと)に合わせる
+    // CSS のカードの登場(0.5秒あと)に合わせる。前奏のある誕生の音は その分 早く(0.5秒より長い前奏は すぐ鳴らす)
+    const lead = window.sfx && window.sfx.birthLeadMs ? window.sfx.birthLeadMs() : 0;
+    setTimeout(() => sound("fanfare"), Math.max(0, 500 - lead));
     await setScene("s4", { instant: true });
     // CSS のカードの登場が終わるまで待つ(終わってからスマホに絵を見せるため)
     return new Promise((resolve) => setTimeout(resolve, CSS_BIRTH_MS));

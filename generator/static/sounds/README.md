@@ -8,7 +8,7 @@
 | `press` | ボタンを押したとき(どのテーマも) | ポンッ |
 | `tick` | がったい中に進み具合が1段上がったとき(どのテーマも) | コツッ |
 | `crack` | 誕生の瞬間(たまごが割れる・パックが破れる など) | パリーン |
-| `fanfare` | カードが出たとき | ジャーン |
+| `fanfare` | 誕生(既定の「光の誕生」は 卵が割れる瞬間に メインの和音。下の「誕生の音」) | ジャーン |
 | `thunder` | がったい中の嵐(fusion):落雷・誕生のはじめの特大の落雷(落ちるたびに 高さを少し変える) | バリッ + ドーン・ゴロゴロ |
 | `rumble` | がったい中の嵐:遠くの稲光(3段目) | 遠くのゴロゴロ |
 | `gust` | がったい中の嵐:突風(2段目) | ヒューッ |
@@ -17,7 +17,11 @@
 嵐の環境音:`storm.wav`(雨と風。8秒をくり返す)。2段目から誕生まで、がったい中の BGM の上に重ねて流し、段が進むほど大きくする(`sound.js` の `STORM_MAX_VOLUME`・`effects.js` の `STORM_LEVEL`)。誕生のはじめにフェードして止める(晴れて静かになる)。
 嵐の4つと `zap` も**仮の音**(2026年11月16日に `tools/make_storm_sounds.py` で合成。`.venv\Scripts\python.exe -m tools.make_storm_sounds` で作り直せる)。素材を選んだら同じ名前で置きかえる。開発者メニューの「音」の「嵐(fusion)」で聞ける
 
-誕生の音(`fanfare`)の案:`birth_fanfare.wav`(案1 ファンファーレ)・`birth_chiptune.wav`(案2 ピコピコ)・`birth_mystic.wav`(案3 ふしぎ)・`birth_forest.wav`(案4 もりのマリンバ)・`birth_harp.wav`(案5 まほうのハープ。4・5 は 依頼者が気に入った案2 の流れを、ビット音ではなく 森・ファンタジーの音色にしたもの)。2026年11月26日に `tools/make_birth_sounds.py` で合成した(`.venv\Scripts\python.exe -m tools.make_birth_sounds` で作り直せる)。どれを鳴らすかは開発者メニューの「音」の「誕生の音」で選ぶ(押すと1回鳴る。localStorage `monjan-birth-se` に残る。既定は 0 = いまの `fanfare.wav`)。番号とファイル・音量は `sound.js` の `BIRTH_SES`
+誕生の音(`fanfare`)の案:`birth_fanfare.wav`(案1 ファンファーレ)・`birth_chiptune.wav`(案2 ピコピコ)・`birth_mystic.wav`(案3 ふしぎ)・`birth_forest.wav`(案4 もりのマリンバ)・`birth_harp.wav`(案5 まほうのハープ。4・5 は 依頼者が気に入った案2 の流れを、ビット音ではなく 森・ファンタジーの音色にしたもの)。2026年11月26日に `tools/make_birth_sounds.py` で合成した(`.venv\Scripts\python.exe -m tools.make_birth_sounds` で作り直せる)。どれを鳴らすかは開発者メニューの「音」の「誕生の音」で選ぶ(押すと1回鳴る。localStorage `monjan-birth-se-v2` に残る)。番号とファイル・音量は `sound.js` の `BIRTH_SES`
+
+**既定は 6 = `birth_light.mp3`「光の誕生」**(2026年11月27日。依頼者が Suno で作った。約5秒。Git に入れる)。光が立ちのぼる ヒュー(前奏 約1.25秒)→ 明るい和音 → キラキラの残響。
+前奏があるので、卵が割れる瞬間(effects.js の `birth` の `pop`。始まって 1.4秒)より 前奏の長さ `leadMs`(1250)だけ前に鳴らし始め、割れる瞬間に メインの和音を合わせる。
+メインの和音の位置は 波形を測って決めた(1.22〜1.25秒で立ち上がり、1.35秒で いちばん大きい)。ずれて聞こえたら `leadMs` を 50ms ずつ動かす。前奏のない案(0〜5)は これまでどおり カードが出てから(pop + 0.4秒 + 卵の 0.3秒)鳴る
 
 BGM:`bgm.mp3`(「光差し込む森」。OpenTracks(旧 DOVA-SYNDROME)のフリー BGM。2026年11月2日に依頼者が選んだ)。撮影・合体のページを開いたらくり返し流す。音量は `sound.js` の `BGM`
 

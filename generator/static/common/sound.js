@@ -59,9 +59,14 @@
     // 4・5 は 案2 の流れを たんじょうのもり の音色にしたもの(2026年11月26日)
     4: { src: "/static/sounds/birth_forest.wav", volume: 0.6, label: "案4 もりのマリンバ" },
     5: { src: "/static/sounds/birth_harp.wav", volume: 0.6, label: "案5 まほうのハープ" },
+    // 6 は 依頼者が Suno で作った「光が立ちのぼって 明るい和音で終わる」音(2026年11月27日)。約5秒。
+    // 前奏(上がっていく ヒュー)が 約1.25秒あり、そこで メインの和音が鳴る(波形を測った。1.22〜1.25秒で立ち上がり、1.35秒で いちばん大きい)。
+    // leadMs:前奏の長さ。鳴らす側(effects.js の birth)は 卵が割れる瞬間より これだけ前に鳴らし、割れる瞬間に メインの音を合わせる
+    6: { src: "/static/sounds/birth_light.mp3", volume: 0.8, label: "光の誕生", leadMs: 1250 },
   };
-  const DEFAULT_BIRTH_SE = 0;
-  const BIRTH_SE_KEY = "monjan-birth-se";
+  const DEFAULT_BIRTH_SE = 6;
+  // 既定を 6 にしたので、前に選んだ番号(monjan-birth-se)は読まない(2026年11月27日)
+  const BIRTH_SE_KEY = "monjan-birth-se-v2";
 
   function readBirthNumber() {
     try {
@@ -205,6 +210,8 @@
     },
     birthSes: Object.entries(BIRTH_SES).map(([number, conf]) => ({ number: Number(number), label: conf.label, src: conf.src })),
     getBirthSe() { return birthNumber; },
+    // いまの誕生の音の 前奏の長さ(ミリ秒。メインの音が鳴るまで。前奏のない音は 0)。?sound=0 でも同じ値を返す
+    birthLeadMs() { return BIRTH_SES[birthNumber].leadMs || 0; },
     // 誕生の音を選ぶ。選んだら その場で1回 鳴らす(聴きくらべ用)
     setBirthSe(number) {
       if (!BIRTH_SES[number]) return;
