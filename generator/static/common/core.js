@@ -10,9 +10,10 @@
 // 場面は4つ。#stage の data-scene で切りかえる。
 //   s1 しゃしんを とろう      … 中ボタンでスマホに撮影の合図。写真が届いたら s2 へ
 //   s2 しゃしん × どうぶつ = ? … 中ボタン「がったい!」で生成を始めて s3 へ。左ボタンで撮り直し
-//   s3 がったい中            … サーバーからの progress に合わせて、進み具合を画面に渡す。名前の候補が届いたら
-//                              3つのボタンが候補になり、押して名前を決める。結果が届き、名前が決まったら s4 へ
-//   s4 たんじょう            … カードを見せる。左「もう一回」/中「たたかう!」(じゃんけんバトル /battle/ へ)/右「いんさつ」
+//   s3 がったい中            … サーバーからの progress に合わせて、進み具合を画面に渡す。3つのボタンは ずっと連打。
+//                              名前の候補は 裏で受け取るだけ。結果が届いたら 誕生して s4 へ
+//   s4 たんじょう            … カードを見せる。はじめに なまええらび(←→ で えらび、● 2回で けってい)、
+//                              そのあと 左「もう一回」/中「たたかう!」(じゃんけんバトル /battle/ へ)/右「いんさつ」
 // 操作は3つのボタン。キーボードの ← / Enter(Space)/ → でも押せる(USB の大きなボタンはキーとして届く)。
 // 開発者メニューは右下のボタンか D キーで開く(このファイルが画面に足す)。
 //
@@ -23,7 +24,9 @@
 //   #btn-left / #btn-center / #btn-right(中に .knob-label。押せないときは disabled、出さないときは class="empty")、
 //   #toast(class="show" が付く)、#tip、#name-help、#name-list、#st-naming / #st-drawing / #st-soon、
 //   #card-name、#card-element、#card-recipe、#card-desc、#card-img
-//   (なくてもよい)#stage.naming:がったい中に3つのボタンが名前の候補になっているあいだ付く(名前を同じ見た目にするため)
+//   (なくてもよい)#stage.naming:誕生のあとの なまええらびのあいだ付く。data-name-step は wait(連打の勢いを待つ。押せない)/
+//     pick(←→ で えらぶ)/ armed(● を1回押した。もう1回で けってい)。#name-list の li には cursor・armed が付く。
+//     #name-help に いまの案内を書く
 //   (なくてもよい)#partial-img:画像生成の途中の絵。届くと src が入り、#stage に data-partial(何枚目か。1から)が付く。
 //     読みこめたときに #stage に partialchange イベント(detail: { index })も送る
 //   (なくてもよい)がったい中の連打のパワー:#power-meter(なければ #stage)の --power(0〜1)、#stage の data-power-step(0〜3)・data-power-full(満タン)、
@@ -82,42 +85,169 @@ function headlineFor(scene) {
   if (scene === "s1") return "スマホで しゃしんを とってね";
   if (scene === "s2") return "しゃしん × " + (state.animal || "どうぶつ") + " = ?";
   if (scene === "s3") {
-    if (state.chosenName) return "「" + state.chosenName + "」に けってい!";
-    if (state.nameChoices.length) return "なまえを えらんでね!";
     return state.generating ? "ボタンを れんだ! パワーを ためよう" : "なにが うまれるかな...?";
   }
+  if (naming.active) return "なまえを きめよう!";
   return "たんじょう!";
 }
 
-// がったい中の名前えらび:候補が届いて まだ決めていなければ、左・中・右のボタンが そのまま候補1〜3になる
-// (2026年11月9日。それまではスマホで選んでいた。元は archive/20261109_before_pc_naming/)
-const NAME_BUTTON_POSITIONS = ["left", "center", "right"];
-function nameButtons() {
-  if (state.chosenName || !state.nameChoices.length) return null;
-  const buttons = { left: null, center: null, right: null };
-  state.nameChoices.slice(0, NAME_BUTTON_POSITIONS.length).forEach((name, i) => {
-    buttons[NAME_BUTTON_POSITIONS[i]] = { label: name, action: () => chooseName(name) };
+// ----------------------------------------------------------------------
+// なまええらび(2026年11月27日。依頼者と決めた。それまでは がったい中に 3つのボタンが そのまま候補になり 1回で決まった。
+// 卵・天気で 画面の情報が多く、連打の勢いで うっかり決まったので、誕生のあとに 落ち着いて選ぶ形にした。元は archive/20261127_before_name_after_birth/)
+// ← → で カーソル(端で止まる)、● の1回目で「もういちど で けってい!」、2回目で けってい。←→ で 1回目を取り消す。
+// 連打の勢いで決まらないための守り(押しつづけていると、手を止めるまで のびる):
+//   ・出てから NAME_ENTRY_MS は どのボタンも効かない
+//   ・最初の1回は、前に押してから NAME_QUIET_MS あいていないと効かない(がったい中・誕生中の連打も数える)
+//   ・● は いつでも、前に押してから NAME_QUIET_MS あいていないと効かない(●●● の連打では 決まらない。←→ は 続けて押せる)
+//   ・けってい したあとも、NAME_DONE_MS たって 手を止めるまで s4 のボタン(たたかう! など)は効かない
+// ----------------------------------------------------------------------
+const NAME_MAX = 3;               // 候補の数(札の数)
+const NAME_ENTRY_MS = 1200;       // なまええらびが出てから この時間は 押せない
+const NAME_QUIET_MS = 700;        // 前に押してから この時間あいていないと 効かない(上の守り)
+const NAME_OPEN_DELAY_MS = 800;   // 誕生の演出が終わってから なまええらびを出すまで
+const NAME_DONE_MS = 900;         // けってい してから s4 のボタンを出すまで(カードの名前が ポンと出るのを見せる)
+const naming = { active: false, ready: false, hold: false, cursor: 0, armed: false, openedAt: 0 };
+let lastPress = 0;                // 最後に ボタン(キー)が押された時刻。連打も 押せないボタンも 数える
+let namingTimer = null;           // 守りの時間が明けたら 描き直す
+let namedHold = false;            // けってい した直後は s4 のボタンを押せない
+let namedTimer = null;
+let namedAt = 0;
+
+// この1回(pos)を受け付けるか。prev は この1回の前に押した時刻
+function namingAccepts(pos, prev, now) {
+  if (now - naming.openedAt < NAME_ENTRY_MS) return false;
+  const quiet = now - prev >= NAME_QUIET_MS;
+  if (pos === "center") return quiet;
+  return naming.ready || quiet;
+}
+
+// 見せ方の「まってね」(札をうすく・ボタンを暗く・「てを はなしてね」)か
+function namingLocked() {
+  const now = Date.now();
+  if (now - naming.openedAt < NAME_ENTRY_MS) return true;
+  return now - lastPress < NAME_QUIET_MS && (!naming.ready || naming.hold);
+}
+
+// 守りの時間が明ける時刻に 描き直す(ボタンを押せるようにする)
+function scheduleNamingUnlock() {
+  clearTimeout(namingTimer);
+  if (!naming.active) return;
+  const wait = Math.max(naming.openedAt + NAME_ENTRY_MS, lastPress + NAME_QUIET_MS) - Date.now();
+  if (wait > 0) {
+    namingTimer = setTimeout(() => { naming.hold = false; renderNaming(); }, wait + 20);
+  } else {
+    naming.hold = false;
+  }
+}
+
+// けってい した直後の守りを、NAME_DONE_MS たって 手を止めてから 解く
+function scheduleNamedRelease() {
+  clearTimeout(namedTimer);
+  const wait = Math.max(namedAt + NAME_DONE_MS, lastPress + NAME_QUIET_MS) - Date.now();
+  namedTimer = setTimeout(() => {
+    namedHold = false;
+    stage.classList.remove("named");
+    if (state.scene === "s4") renderControls();
+  }, Math.max(0, wait) + 20);
+}
+
+function namingButtons() {
+  const locked = namingLocked();
+  const last = state.nameChoices.length - 1;
+  return {
+    left: { label: "◀", action: () => moveNameCursor(-1), disabled: locked || naming.cursor <= 0 },
+    center: { label: naming.armed ? "けってい!" : "きめる", action: pressNameCenter, disabled: locked },
+    right: { label: "▶", action: () => moveNameCursor(1), disabled: locked || naming.cursor >= last },
+  };
+}
+
+function moveNameCursor(delta) {
+  const next = Math.max(0, Math.min(state.nameChoices.length - 1, naming.cursor + delta));
+  naming.armed = false;   // ←→ で 1回目を取り消す
+  naming.cursor = next;
+  renderNaming();
+}
+
+function pressNameCenter() {
+  if (!naming.armed) {
+    naming.armed = true;
+    renderNaming();
+    return;
+  }
+  chooseName(state.nameChoices[naming.cursor]);
+}
+
+// 札・案内・カードの名前のプレビューを いまの状態に合わせる
+function renderNaming() {
+  if (!naming.active) return;
+  const locked = namingLocked();
+  stage.dataset.nameStep = locked ? "wait" : naming.armed ? "armed" : "pick";
+  el("name-list").querySelectorAll("li").forEach((li, i) => {
+    li.classList.toggle("cursor", i === naming.cursor);
+    li.classList.toggle("armed", i === naming.cursor && naming.armed);
   });
-  return buttons;
+  // 案内の帯(段ごとの色は テーマの CSS が data-name-step で決める)
+  el("name-help").textContent = locked ? "✋ ボタンから てを はなしてね"
+    : naming.armed ? "「" + state.nameChoices[naming.cursor] + "」で いい? もういちど ● で けってい!"
+    : "◀ ▶ で えらんで ● を おしてね";
+  // カードの名前の欄に カーソルの名前を うすく出す
+  const card = el("card-name");
+  card.textContent = state.nameChoices[naming.cursor] || "???";
+  card.classList.add("preview");
+  if (state.scene === "s4") renderControls();
+}
+
+function openNaming() {
+  naming.active = true;
+  naming.ready = false;
+  naming.hold = false;
+  naming.cursor = 0;
+  naming.armed = false;
+  naming.openedAt = Date.now();
+  stage.classList.add("naming");
+  sound("tick");
+  renderNaming();
+  scheduleNamingUnlock();
+}
+
+function closeNaming() {
+  naming.active = false;
+  naming.armed = false;
+  clearTimeout(namingTimer);
+  stage.classList.remove("naming");
+  delete stage.dataset.nameStep;
+  el("card-name").classList.remove("preview");
+}
+
+// 誕生のあと:なまええらびをして、決まったら終わる。候補が1つ以下なら すぐ決める
+async function runNaming(monster) {
+  if (state.chosenName) return;
+  if (!state.nameChoices.length) setNameChoices(nameChoicesFromMonster(monster));
+  if (state.nameChoices.length <= 1) {
+    chooseName(state.nameChoices[0] || (monster && monster.monster_name) || "なぞのモンスター");
+    return;
+  }
+  const run = fusionRun;
+  await new Promise((r) => setTimeout(r, NAME_OPEN_DELAY_MS));
+  if (run !== fusionRun || state.chosenName || state.scene !== "s4") return;
+  const done = waitForName();
+  openNaming();
+  await done;
 }
 
 // がったい中の「雷パワーを ためる」連打(2026年11月16日。待ち時間に 退屈しないように。依頼者が選んだ)。
-// 名前えらびでないとき(候補が届く前・名前を決めたあと)、3つのボタンは どれも「⚡ れんだ!」。押すたびに パワー +1。
+// がったい中の3つのボタンは ずっと「⚡ れんだ!」(名前えらびは 誕生のあと。上の「なまええらび」)。押すたびに パワー +1。
 // たまり具合は #stage の --power(0〜1)・data-power-step(0〜3)・data-power-full、#power-percent(あれば「45%」)、
 // 押すたびに powertap イベント(テーマが見せ方を決める)。
 // できる絵・名前・バトルの数値は 変えない(テーマの誕生の演出が強くなるだけ)
 // 2026年11月16日の調整:30回では 4〜6秒で満タンになり 速すぎたので 100回にし、手を止めると 少しずつ減るようにした
 // (1秒に6回の連打で 約17秒。満タンになったら 減らさない)
 const POWER_MAX = 100;
-const NAME_LOCK_MS = 1000;      // 連打の最後から この時間は、名前の候補を押せない
 const POWER_DECAY_DELAY_MS = 600;   // 最後に押してから この時間たつと 減りはじめる
 const POWER_DECAY_PER_SEC = 4;
 const POWER_DECAY_TICK_MS = 100;
 let lastPowerTap = 0;
-let powerUnlockTimer = null;
 let powerDecayTimer = null;
-
-function powerLocked() { return Date.now() - lastPowerTap < NAME_LOCK_MS; }
 
 function powerButtons() {
   const tap = (pos) => ({ label: "⚡ れんだ!", action: () => tapPower(pos), quiet: true });
@@ -157,9 +287,6 @@ function tapPower(pos) {
   // peak:この回で いちばん たまった値(テーマは 区切りを こえた「はじめての1回」だけ ほめる)
   stage.dispatchEvent(new CustomEvent("powertap", { detail: { power: state.power, peak: state.powerPeak, max: POWER_MAX, pos } }));
   startPowerDecay();
-  // 名前の候補が出ているときは、ロックが解けたら 押せるように描き直す
-  clearTimeout(powerUnlockTimer);
-  powerUnlockTimer = setTimeout(() => { if (state.scene === "s3") renderControls(); }, NAME_LOCK_MS + 20);
 }
 
 // 手を止めると 少しずつ減る(満タンは減らない)。0 になったら タイマーを止める
@@ -182,7 +309,6 @@ function resetPower() {
   state.power = 0;
   state.powerPeak = 0;
   lastPowerTap = 0;
-  clearTimeout(powerUnlockTimer);
   stopPowerDecay();
   showPower();
 }
@@ -196,15 +322,13 @@ function buttonsFor(scene) {
     right: null,
   };
   if (scene === "s3") {
-    const names = nameButtons();
-    if (names) {
-      // 連打の すぐあとは 名前を押せない(連打のまま候補が届いて、うっかり決まらないように)
-      if (powerLocked()) for (const pos of NAME_BUTTON_POSITIONS) if (names[pos]) names[pos].disabled = true;
-      return names;
-    }
     if (state.generating) return powerButtons();
     return { left: null, center: { label: "まってね", disabled: true }, right: null };
   }
+  if (naming.active) return namingButtons();
+  // 誕生したが まだ名前が決まっていない(なまええらびが出るまでの短い間)・けってい した直後は 押せない
+  if (namedHold) return { left: null, center: { label: "けってい!", disabled: true }, right: null };
+  if (!state.chosenName && state.nameChoices.length > 1) return { left: null, center: { label: "まってね", disabled: true }, right: null };
   return {
     left: { label: "もう一回", action: restart },
     center: { label: "たたかう!", action: goBattle },
@@ -326,8 +450,6 @@ function renderControls() {
   const scene = state.scene;
   el("headline").textContent = headlineFor(scene);
   currentButtons = buttonsFor(scene);
-  // 名前えらびのあいだは、3つの名前を同じ見た目にする(テーマの CSS が #stage.naming で見せ方を変える)
-  stage.classList.toggle("naming", scene === "s3" && !!nameButtons());
   ["left", "center", "right"].forEach((pos) => {
     const btn = el("btn-" + pos);
     const conf = currentButtons[pos];
@@ -382,6 +504,26 @@ function flashButton(pos, { quiet = false } = {}) {
 }
 
 function press(pos) {
+  // 押せないボタンも「押した」と数える(連打しつづけているあいだは なまええらびを受け付けない)。
+  // 受け付けるかどうかは、この1回の前に押した時刻で決める
+  const prev = lastPress;
+  const now = Date.now();
+  lastPress = now;
+  if (namedHold) {   // けってい した直後:手を止めるまで のばす
+    scheduleNamedRelease();
+    return;
+  }
+  if (naming.active) {
+    if (!namingAccepts(pos, prev, now)) {
+      naming.hold = true;   // 「てを はなしてね」を 守りが明けるまで出す
+      renderNaming();
+      scheduleNamingUnlock();
+      return;
+    }
+    naming.ready = true;
+    naming.hold = false;
+    renderControls();   // 守りが明けた直後(描き直す前)に押されても 効くように
+  }
   const btn = el("btn-" + pos);
   const conf = currentButtons[pos];
   if (!conf || conf.disabled || btn.disabled) return;
@@ -486,12 +628,13 @@ async function startFusion() {
     } else {
       // 名前の候補が WebSocket で届かなかったとき(つなぎ直しの最中など)は、結果の候補を使う
       if (!state.nameChoices.length) setNameChoices(nameChoicesFromMonster(data.monster));
-      // 名前を選ぶまで誕生を待つ(画面の下で選んでいる途中にカードが出ないように)
+      // 誕生 → なまええらび(名前は 誕生のあとに 落ち着いて選ぶ。2026年11月27日)
       const run = fusionRun;
-      await waitForName();
-      if (run !== fusionRun) return;   // 待っているあいだに「はじめに もどす」などで取り消された
       await birth(data);
-      reportRevealed(state.photoId);   // スマホにも絵を見せてよい(誕生の演出が終わった)
+      if (run !== fusionRun) return;
+      await runNaming(data.monster);
+      if (run !== fusionRun) return;   // 待っているあいだに「はじめに もどす」などで取り消された
+      reportRevealed(state.photoId);   // スマホにも絵と名前を見せてよい(誕生と なまええらびが終わった)
     }
   } catch (e) {
     failFusion("通信に失敗しました: " + e.message);
@@ -519,7 +662,7 @@ function endWithMessage(headline, detail) {
   state.generating = false;
   stopTimers();
   stopNameWait();
-  // 名前のボタンが出ていたら、ふつうのボタンに戻す(撮り直し・失敗のあとに名前を選べないように)
+  // 名前の候補を消す(撮り直し・失敗のあとに なまええらびが出ないように)
   state.nameChoices = [];
   renderControls();
   fusionBgm(false);   // 撮り直し・エラーの表示のあいだは、がったい中の BGM を止める
@@ -598,7 +741,8 @@ const ELEMENT_STYLES = {
 
 function fillCard(data) {
   const m = data.monster || {};
-  el("card-name").textContent = state.chosenName || m.monster_name || "???";
+  // 名前は 誕生のあとの なまええらびで決める。それまでは「???」(候補が1つ以下のときは runNaming が すぐ決める)
+  el("card-name").textContent = state.chosenName || "???";
   const st = ELEMENT_STYLES[m.element] || { icon: "", cls: "" };
   el("card-element").className = "card-element " + st.cls;
   el("card-element").textContent = m.element ? st.icon + " " + m.element + "タイプ" : "";
@@ -614,7 +758,9 @@ function cancelRunning() {
   stopTestPlay();
   stopTimers();
   stopNameWait();
-  fusionRun += 1;   // 名前を待っている「がったい!」の続き(誕生)を動かさない
+  closeNaming();
+  clearNamed();
+  fusionRun += 1;   // 名前を待っている「がったい!」の続き(誕生・なまええらび)を動かさない
   state.generating = false;
 }
 
@@ -643,7 +789,7 @@ const TIPS = [
   "モンスターは 3つの ボタンで たたかうよ",
   "せいしつは 6しゅるい 🔥💧⚡🪨🗡️☁️",
   "いろんな ものを とると ちがう モンスターに なるよ",
-  "なまえは したの 3つの ボタンで えらぶよ",
+  "うまれたら なまえを えらぶよ",
   "うまれた モンスターは カードに なるよ",
 ];
 
@@ -758,9 +904,9 @@ function clearPartial() {
   if (img) { img.onload = null; img.removeAttribute("src"); }
 }
 
-// 名前の候補(ボタンの数 = 3つまで)を受け取り、がったい中なら見出しとボタンを名前えらびにする
+// 名前の候補(3つまで)を受け取り、札を作っておく(見せるのは 誕生のあとの なまええらび)
 function setNameChoices(names) {
-  state.nameChoices = (names || []).slice(0, NAME_BUTTON_POSITIONS.length);
+  state.nameChoices = (names || []).slice(0, NAME_MAX);
   const ul = el("name-list");
   ul.innerHTML = "";
   state.nameChoices.forEach((n) => {
@@ -769,8 +915,10 @@ function setNameChoices(names) {
     li.classList.toggle("chosen", n === state.chosenName);
     ul.appendChild(li);
   });
-  el("name-help").textContent = state.chosenName ? "けってい!" : "したの ボタンで えらんでね";
-  if (state.scene === "s3") renderControls();
+  if (naming.active) {
+    naming.cursor = Math.min(naming.cursor, Math.max(0, state.nameChoices.length - 1));
+    renderNaming();
+  }
 }
 
 // 生成の結果(monster)から名前の候補を作る(サーバーの session.remember_name_choices と同じ並び:採用した名前 → 合格した候補)
@@ -785,17 +933,35 @@ function nameChoicesFromMonster(monster) {
 
 // 名前が決まった(PC のボタン・サーバーからの知らせ・開発者メニュー)
 function applyChosenName(name) {
+  const fromNaming = naming.active;
   state.chosenName = name;
+  closeNaming();
   setNameChoices(state.nameChoices.length ? state.nameChoices : [name]);
-  renderControls();
   const card = el("card-name");
   card.textContent = name;
   replayAnimation(card, "pop");
-  if (state.scene === "s4") toast("なまえは「" + name + "」に けってい!");
+  if (fromNaming) {
+    // なまええらびで決めた:決まった札が はじけて、カードの名前が ポンと出るのを 少し見せてから s4 のボタンを出す
+    sound("tick", { rate: 1.5 });
+    stage.classList.add("named");
+    el("name-help").textContent = "「" + name + "」に けってい!";
+    namedHold = true;
+    namedAt = Date.now();
+    scheduleNamedRelease();
+  } else if (state.scene === "s4") {
+    toast("なまえは「" + name + "」に けってい!");
+  }
+  renderControls();
   finishNameWait();
 }
 
-// 子供が下の3つのボタンで名前を選んだ。サーバーに送って、保存する名前にする(バトル・カードもこの名前)。
+function clearNamed() {
+  namedHold = false;
+  clearTimeout(namedTimer);
+  stage.classList.remove("named");
+}
+
+// 子供が なまええらびで名前を選んだ(自動で決めたときも)。サーバーに送って、保存する名前にする(バトル・カードもこの名前)。
 // テストプレイ・見本(写真の ID がない)は送らない。送れなくても止めない(最初の名前のまま進む)
 function chooseName(name) {
   if (state.chosenName || !name) return;
@@ -811,8 +977,8 @@ function onNameChosen(msg) {
   if (msg.name && msg.name !== state.chosenName) applyChosenName(msg.name);
 }
 
-// 絵ができても名前を選んでいなければ、選ぶまで誕生を待つ。
-// 子供がいなくなったときのために、AUTO_NAME_SECONDS たったら1つ目の名前に決める(2026年11月2日にスマホで 60秒にしたのと同じ)
+// なまええらびで 名前が決まるまで待つ(決まるまで s4 のボタンは出さない)。
+// 子供がいなくなったときのために、AUTO_NAME_SECONDS たったら カーソルの名前に決める(2026年11月2日にスマホで 60秒にしたのと同じ)
 const AUTO_NAME_SECONDS = 60;
 let nameWaiter = null;      // 名前を待っている Promise を終わらせる関数
 let autoNameTimer = null;
@@ -820,11 +986,10 @@ let fusionRun = 0;          // 何回目の「がったい!」か(取り消し�
 
 function waitForName() {
   if (state.chosenName || !state.nameChoices.length) return Promise.resolve();
-  renderControls();
   return new Promise((resolve) => {
     nameWaiter = resolve;
     clearTimeout(autoNameTimer);
-    autoNameTimer = setTimeout(() => chooseName(state.nameChoices[0]), AUTO_NAME_SECONDS * 1000);
+    autoNameTimer = setTimeout(() => chooseName(state.nameChoices[naming.cursor] || state.nameChoices[0]), AUTO_NAME_SECONDS * 1000);
   });
 }
 
@@ -864,7 +1029,9 @@ function resetMachine() {
   state.nameChoices = [];
   state.chosenName = "";
   el("name-list").innerHTML = "";
-  el("name-help").textContent = "したの ボタンで えらんでね";
+  el("name-help").textContent = "";
+  closeNaming();
+  clearNamed();
   el("card-name").textContent = "???";
   clearPartial();
   resetPower();

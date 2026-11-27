@@ -235,10 +235,10 @@ function showProgress(msg) {
   }
 }
 
-// 名前の候補が届いた:PC の大画面で選んでもらう
+// 名前の候補が届いた:PC の大画面を見てもらう(名前は 誕生のあとに PC で選ぶ。2026年11月27日)
 function askToLookAtPc() {
   showView("view-progress");
-  setStage("おおきい がめんで<br>なまえを えらんでね");
+  setStage("おおきい がめんを みてね<br>うまれたら なまえを えらぶよ");
 }
 
 // PC で登場し終わったら、スマホにもモンスターの絵を見せる。name は PC で決めた名前(revealed に入っている)

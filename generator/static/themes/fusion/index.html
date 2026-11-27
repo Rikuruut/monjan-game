@@ -26,14 +26,19 @@
   <!-- 風景:背景は1枚の絵(bg.webp。style.css の .stage)。その上に、ふちを暗くする影・うずの下の光・ゆっくり舞い落ちる葉と花びら -->
   <div class="land" aria-hidden="true">
     <span class="vignette"></span>
-    <!-- がったい中の嵐(2026年11月16日):進むほど 雲がかかり・暗くなり・雨が強くなる(段ごとの見た目は style.css。動きは effects.js)。
-         どれも うずより後ろ(途中の絵・名前えらびを隠さない)。雲の奥が光る幕・雨2層・暗くする幕・画面のふちの光・走りぬける風の筋 -->
-    <!-- 暗くする幕は いちばん下(雲・稲光・雨は 暗さの上に のせて はっきり見せる) -->
+    <!-- がったい中の タイプの天気(2026年11月27日。依頼者と決めた。その前の「進むほど荒れる嵐」は archive/20261127_before_type_weather/):
+         タイプが分かるまでは うすい雲だけ。分かると そのタイプの天気(火 = 火の粉・水 = 雨・雷 = 雲と稲光 など)になり、段が上がるほど 強くなる。
+         段ごと・タイプごとの見た目は style.css、動きは effects.js。どれも うずより後ろ(たまご・名前えらびを隠さない)。
+         ふちを暗くする幕・ふちの色・雲・雲の奥が光る幕・雨2層・天気の粒2層・画面のふちの光・走りぬける風の筋 -->
+    <!-- 暗くする幕は いちばん下。まんなか(たまごの まわり)は 暗くしない -->
     <span class="dim"></span>
+    <span class="wx-tint"></span>
     <span class="clouds"></span>
     <span class="cloud-flash"></span>
     <span class="rain rain-a"></span>
     <span class="rain rain-b"></span>
+    <span class="wx wx-a"></span>
+    <span class="wx wx-b"></span>
     <span class="edge-glow"></span>
     <span class="gale" style="top:250px"></span><span class="gale" style="top:380px"></span>
     <span class="gale" style="top:500px"></span><span class="gale" style="top:610px"></span>
@@ -141,7 +146,19 @@
       <div class="egg" aria-hidden="true">
         <span class="egg-glow"></span>
         <span class="egg-shadow"></span>
+        <!-- 連打のパワー(2026年11月27日。うずの右の縦のゲージの代わり):たまごの足もとの 光の輪。
+             core.js が この要素に --power(0〜1)を書き、style.css が その分だけ 輪を満たす。色は #stage の data-power-step で 緑 → 黄 → 橙 → 金 -->
+        <svg id="power-meter" class="egg-power" viewBox="0 0 400 110">
+          <ellipse class="egg-power-track" cx="200" cy="55" rx="180" ry="40"/>
+          <!-- たまった分は 手前の まんなか(200, 95)から 時計回りに 満ちる楕円(トラックと同じ形)。
+               ※ 2026年11月27日:前は ellipse を rotate(90deg) して書き出しを手前に回していたが、楕円そのものが 縦長に回って
+                 たまごの下に 縦の線(ひびのよう)が出ていた。書き出しの位置を path で決めて、回さない -->
+          <path class="egg-power-glow" d="M200 95 A180 40 0 1 1 200 15 A180 40 0 1 1 200 95" pathLength="1"/>
+          <path class="egg-power-fill" d="M200 95 A180 40 0 1 1 200 15 A180 40 0 1 1 200 95" pathLength="1"/>
+        </svg>
         <div class="egg-hop">
+        <!-- 連打で むにっと つぶれる入れ物(跳ねる .egg-hop・ゆれる .egg-body と 取り合わないよう 分けてある) -->
+        <div class="egg-squish">
         <svg class="egg-body" viewBox="0 0 220 280">
           <defs>
             <!-- 殻を左右に分ける形(縦のヒビと同じ点。effects.js の VERT) -->
@@ -195,23 +212,29 @@
           <!-- 出るときの 白い光(卵と同じ形。effects.js が 灯して うすくする。ふだんは見えない) -->
           <path class="egg-flash" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
         </svg>
-        <!-- ヒビから もれる 光の筋(12本。--a は向き、--at は 出はじめる進捗。強さは style.css が 進捗 + 連打の --crack-boost で決める。
-             入れ物は ゆっくり回る。卵と いっしょに 跳ねるよう .egg-hop の中、殻の 手前) -->
+        <!-- ヒビから もれる 光の筋(2026年11月27日に 作り直した。その前は 卵の まんなかの1点から 放射状に 出て 回っていた):
+             1本ずつ ヒビの線の上の点(ジグザグの かど・枝の先)から 外へ のびる。ヒビが その点に とどいたら(--at)出はじめる。
+             --x・--y は 卵の入れ物(280×358)の中の位置(卵の SVG の点 × 280/220・358/280)、--a は向き(0 = 下・90deg = 左・-90deg = 右・180deg = 上)。
+             ジグザグが 左に出た かどからは 左へ、右に出た かどからは 右へ、枝の先からは 枝の向きへ。強さは style.css が 進捗 + 連打の --crack-boost で決める。
+             外側(.egg-rays)は 誕生で 広がる・消える、内側(.egg-rays-in)は 卵の殻と いっしょに ゆれる(effects.js の rattleEgg)。
+             卵と いっしょに 跳ねる・つぶれるよう .egg-squish の中、殻の 手前 -->
         <div class="egg-rays">
-          <div class="egg-rays-spin">
-              <i style="--a:-90deg;--at:0.52"></i>
-              <i style="--a:-58deg;--at:0.6"></i>
-              <i style="--a:-28deg;--at:0.55"></i>
-              <i style="--a:4deg;--at:0.66"></i>
-              <i style="--a:34deg;--at:0.58"></i>
-              <i style="--a:62deg;--at:0.72"></i>
-              <i style="--a:92deg;--at:0.63"></i>
-              <i style="--a:122deg;--at:0.78"></i>
-              <i style="--a:152deg;--at:0.69"></i>
-              <i style="--a:184deg;--at:0.6"></i>
-              <i style="--a:214deg;--at:0.75"></i>
-              <i style="--a:244deg;--at:0.82"></i>
+          <div class="egg-rays-in">
+            <i style="--x:142.5px;--y:5.1px;--a:180deg;--at:0.51"></i>
+            <i style="--x:133.6px;--y:33.2px;--a:105deg;--at:0.545"></i>
+            <i style="--x:147.6px;--y:61.4px;--a:-100deg;--at:0.58"></i>
+            <i style="--x:134.9px;--y:89.5px;--a:80deg;--at:0.615"></i>
+            <i style="--x:109.5px;--y:115.1px;--a:50deg;--at:0.685"></i>
+            <i style="--x:148.9px;--y:118.9px;--a:-75deg;--at:0.65"></i>
+            <i style="--x:133.6px;--y:148.3px;--a:100deg;--at:0.685"></i>
+            <i style="--x:171.8px;--y:203.3px;--a:-50deg;--at:0.79"></i>
+            <i style="--x:134.9px;--y:207.1px;--a:85deg;--at:0.755"></i>
+            <i style="--x:148.9px;--y:236.5px;--a:-95deg;--at:0.825"></i>
+            <i style="--x:110.7px;--y:291.5px;--a:45deg;--at:0.895"></i>
+            <i style="--x:146.4px;--y:295.4px;--a:-70deg;--at:0.86"></i>
+            <i style="--x:136.2px;--y:324.8px;--a:75deg;--at:0.93"></i>
           </div>
+        </div>
         </div>
         </div>
       </div>
@@ -241,37 +264,31 @@
     </aside>
     <aside class="board board-right">
       <h3>なまえ</h3>
-      <p id="name-help" class="name-help">スマホで えらんでね</p>
-      <ul id="name-list" class="name-list"></ul>
     </aside>
+    <!-- たんじょう:誕生のあとの なまええらび(core.js が #stage に naming と data-name-step を付ける。2026年11月27日)。
+         縮んだカードの下に 名前の札3つ。←→ で カーソル(li.cursor)、● の1回目で li.armed、2回目で けってい -->
+    <div class="name-pick">
+      <!-- いまの段(① えらぶ → ② けってい)。光らせる段は #stage の data-name-step で style.css が決める -->
+      <ol class="name-steps" aria-hidden="true">
+        <li class="name-step-pick">① えらぶ</li>
+        <li class="name-step-arrow">▶</li>
+        <li class="name-step-armed">② けってい</li>
+      </ol>
+      <ul id="name-list" class="name-list"></ul>
+      <p id="name-help" class="name-help"></p>
+    </div>
     <!-- もうすぐ(4段目)の見せ場:大きな「もうすぐ!」が 1文字ずつ はねて出て 消える(effects.js) -->
     <p class="soon-banner" aria-hidden="true">もうすぐ!</p>
-    <!-- 嵐の稲妻(effects.js が 落ちるたびに ジグザグの形を作って 光らせる)。うずの前 -->
+    <!-- 稲妻(雷タイプの天気・段4 の うずへの落雷・雷タイプの誕生。effects.js が 落ちるたびに ジグザグの形を作って 光らせる)。うずの前 -->
     <svg class="bolts" viewBox="0 0 1920 1080" aria-hidden="true">
       <!-- 1本 = 太くて うすい光のにじみ + 白い芯(ぼかしの filter は 重いので使わない) -->
       <g class="bolt"><path class="bolt-glow" d="" /><path class="bolt-core" d="" /></g>
       <g class="bolt"><path class="bolt-glow" d="" /><path class="bolt-core" d="" /></g>
       <g class="bolt"><path class="bolt-glow" d="" /><path class="bolt-core" d="" /></g>
-      <!-- 連打の 細い雷(3本を順に使い回す。押すたびに effects.js が形を作る。画面は光らせない) -->
-      <path class="bolt-tap" d="" /><path class="bolt-tap" d="" /><path class="bolt-tap" d="" />
     </svg>
-    <!-- がったい中の連打:雷パワーの ゲージ(たまり具合は #stage の --power・data-power-step。core.js)と、区切りの ひとこと。
-         中身は 段で色が変わり、ななめの しま模様が 上へ流れ、上はしが光る。1/3・2/3 の目盛りは こえると光る -->
-    <div id="power-meter" class="power-gauge" aria-hidden="true">
-      <p class="power-label">⚡ パワー</p>
-      <div class="power-tube">
-        <span class="power-fill"><span class="power-stripes"></span></span>
-        <span class="power-head"></span>
-        <span class="power-mark power-mark-1">⚡</span>
-        <span class="power-mark power-mark-2">⚡</span>
-      </div>
-      <p id="power-percent" class="power-percent">0%</p>
-    </div>
+    <!-- がったい中の連打の 区切りの ひとこと(「いいぞ!」「もっと!」「パワー MAX!」)。たまごの 右上に はねて出る。
+         たまり具合は たまごの足もとの 光の輪(#power-meter) -->
     <p class="power-pop" aria-hidden="true"></p>
-    <!-- 押すと 雷の落ちたところから ゲージへ 飛ぶ 火花(effects.js が 使い回す) -->
-    <div class="power-sparks" aria-hidden="true">
-      <i></i><i></i><i></i><i></i><i></i><i></i>
-    </div>
     <!-- 誕生:嵐が晴れて、上から差しこむ光の筋 -->
     <span class="sun-break" aria-hidden="true"></span>
     <div class="status-plate">

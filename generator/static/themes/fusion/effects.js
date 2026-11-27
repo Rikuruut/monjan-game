@@ -207,24 +207,32 @@
       .to(vortex, { scale: 1, duration: 0.7, ease: "elastic.out(1, 0.45)" });
     shockwave($(".shock-2"), { scale: 2.4, duration: 0.8 });
     for (let i = 0; i < 8 + level * 3; i++) spawnMote(1.4);
-    // 段ごとの嵐(段がとんだときは、いまの段の分だけ)。雲・暗さ・雨を なめらかに寄せ、続く天気を 段の強さにする
+    // 段ごとの天気(段がとんだときは、いまの段の分だけ)。雲・暗さ・雨・粒を なめらかに寄せ、続く天気を 段の強さにする
     easeWeather();
     const show = LEVEL_SHOWS[level];
     if (show) show();
+    // 土タイプは 段が上がるたびに 地面が ゴゴッと 小さくゆれる
+    if (eggType() === "earth" && level >= 2) { shakeScene(10); sound("rumble", { rate: 0.7, volume: 0.6 }); }
     eggLevel(level, prev);
     startWeather(level);
   });
 
   // ----------------------------------------------------------------------
-  // がったい中:進むほど 天気が悪くなり、嵐の雷で生まれる(2026年11月16日。依頼者と決めた。音は足さない・本格的な嵐)
-  //   段ごとの 雲・暗さ・雨 は style.css の静的な指定。ここは 段が上がった瞬間の見せ場と、段のあいだ続く 風・稲光・落雷
-  //   1 なまえ       … 雲がかかる。写真と動物の玉が ぽわっと ふくらむ
-  //   2 絵をかき始めた … 突風(風の筋が走りぬけ、画面のふちが緑に光る)。小雨。このあと 風の筋が 流れ続ける
-  //   3 半分すぎ     … 大雨。遠くの稲光(雲の奥が光る)が ときどき
-  //   4 もうすぐ     … 「もうすぐ!」+ うずへ 大きな落雷。このあと 2〜3.5秒ごとに落雷(うず と 画面のあちこち)・鼓動
-  //   誕生(birth)  … うずへ 特大の落雷 → はじける → 雲と雨が消え(s4 の CSS)、上から光の筋が差しこむ
-  //   動かすのは 位置・大きさ・回転・透明度だけ。光の点滅は 1秒に3回以下(落雷どうしは 2秒以上あける)
+  // がったい中の天気(2026年11月16日の「進むほど荒れる嵐」を、2026年11月27日に タイプの天気へ。依頼者と決めた。
+  //   主役は たまご。天気は たまごを引き立てる側:まんなかは暗くせず、雷と大きなゆれは 段の節目と誕生だけ。その前は archive/20261127_before_type_weather/)
+  //   段ごと・タイプごとの 雲・暗さ・雨・粒・ふちの色は style.css の静的な指定。ここは 段が上がった瞬間の見せ場と、続く 風・稲光・落雷
+  //   タイプが分かるまで … うすい雲と そよ風だけ
+  //   タイプが分かったら … そのタイプの天気(eggtypechange。たまごの変身と同じ瞬間に 1.2秒で寄せる)。
+  //                        雨と雨風の音は 水、雲・稲光・落雷は 雷、風の筋が続くのは 風、地面のゆれは 土
+  //   1 なまえ       … 写真と動物の玉が ぽわっと ふくらむ
+  //   2 絵をかき始めた … 突風(風の筋が走りぬけ、画面のふちが緑に光る)
+  //   3 半分すぎ     … 小さな衝撃波と粒(雷・水は 遠くの稲光も)
+  //   4 もうすぐ     … 「もうすぐ!」+ うずへ 大きな落雷(どのタイプも。節目)・鼓動。このあと 落雷が続くのは 雷だけ
+  //   誕生(birth)  … 雷は うずへ 特大の落雷。ほかは 白い光で はじける → 晴れて(s4 の CSS)上から光の筋が差しこむ
+  //   動かすのは 位置・大きさ・回転・透明度だけ。光の点滅は 1秒に3回以下(落雷どうしは 4秒以上あける)
   // ----------------------------------------------------------------------
+  // いまのタイプ(core.js が #stage に付ける data-egg-type。fire など。まだ分からないときは "")
+  const eggType = () => stage.dataset.eggType || "";
   const orbs = $$(".orb");
   const gales = $$(".gale");
   const edgeGlow = $(".edge-glow");
@@ -233,13 +241,15 @@
   const clouds = $(".clouds");
   const cloudFlash = $(".cloud-flash");
   const rains = $$(".rain");
+  const wxs = $$(".wx");          // タイプの天気の粒(2層)
+  const wxTint = $(".wx-tint");   // タイプの色の ふちの霧
   const bolts = $$(".bolt");
   const sunBreak = $(".sun-break");
   const land = $(".land");
   const sceneArt = $(".scene-art");
   const halo = $(".vortex-halo");
   const groundGlow = $(".ground-glow");
-  const weatherLayers = [clouds, dim, ...rains];
+  const weatherLayers = [clouds, dim, ...rains, ...wxs, wxTint, sunBreak];
   const showParts = [...orbs, ...gales, edgeGlow, soonBanner, cloudFlash, ...bolts, sunBreak, flash, ...weatherLayers, halo, groundGlow];
   // 消すのは 動かした transform と opacity だけ(風の筋の top など、HTML に書いた style は残す)
   const clear = (targets) => () => gsap.set(targets, { clearProps: "transform,opacity" });
@@ -352,7 +362,7 @@
       .to(used, { opacity: 0.25, duration: 0.06 })
       .to(used, { opacity: 1, duration: 0.04 })
       .to(used, { opacity: 0, duration: big ? 0.5 : 0.3, ease: "power2.in" });
-    // 画面ぜんたいの白い光は、前の光から FLASH_GAP_MS 以上あいたときだけ(嵐・パワー MAX・誕生が重なっても 1秒に3回を こえない)
+    // 画面ぜんたいの白い光は、前の光から FLASH_GAP_MS 以上あいたときだけ(落雷・パワー MAX・誕生が重なっても 1秒に3回を こえない)
     if (performance.now() - lastFlashAt >= FLASH_GAP_MS) {
       lastFlashAt = performance.now();
       gsap.killTweensOf(flash);
@@ -391,7 +401,8 @@
       shakeScene(14);
     },
     3() {
-      distantGlow();
+      // 遠くの稲光は 雲の出ている 雷・水だけ(雲のない空が光ると おかしい)
+      if (eggType() === "thunder" || eggType() === "water") distantGlow();
       shockwave($(".shock-1"), { scale: 3, duration: 0.9, delay: 0.1 });
       for (let i = 0; i < 20; i++) spawnMote(1.8);
     },
@@ -436,11 +447,13 @@
   const eggFlash = $(".egg-flash");
   const eggLeft = $(".egg-left");     // 縦のヒビで 左右に分けた殻(誕生で 左右へ飛ぶ)
   const eggRight = $(".egg-right");
-  const eggRays = $(".egg-rays");     // ヒビから もれる 光の筋
+  const eggRays = $(".egg-rays");     // ヒビから もれる 光の筋(誕生で 広がる・消える)
+  const eggRaysIn = $(".egg-rays-in"); // その内側(殻と いっしょに ゆれる)
   const eggWhole = $(".egg-whole");   // 割れる前の 1枚の絵(つなぎ目かくし。割れる瞬間に消す)
   const eggShards = $$(".egg-shards i");
   const cracks = $(".cracks");
-  const eggParts = [egg, eggHop, eggShadow, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays, ...eggShards];
+  // ※ 足もとの 光の輪(#power-meter)は 入れない(誕生のあとに clearProps: "all" で消すと、core.js が書いた --power まで消えるため)
+  const eggParts = [egg, eggHop, $(".egg-squish"), eggShadow, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays, eggRaysIn, ...eggShards];
   const caption = $(".peek-caption-text");
   const eggVisible = () => stage.dataset.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
   // いまの進み具合(0〜1。core.js が #stage に書く --progress)
@@ -628,16 +641,18 @@
     if (hopCall) { hopCall.kill(); hopCall = null; }
   }
 
-  // 卵を 左右に ゆらす(strength:強さ。1 で ±7度)
+  // 卵を 左右に ゆらす(strength:強さ。1 で ±7度)。
+  // ヒビから もれる 光の筋(.egg-rays-in)も 同じだけ ゆらす(光が ヒビの点から はなれないように。軸は どちらも 底の近く)
   function rattleEgg(strength = 1, duration = 0.5) {
     const r = 7 * strength;
     const s = 4 * strength;
-    gsap.killTweensOf(eggBody, "rotation,x");
-    gsap.to(eggBody, {
+    const shell = [eggBody, eggRaysIn];
+    gsap.killTweensOf(shell, "rotation,x");
+    gsap.to(shell, {
       keyframes: { rotation: [0, -r, r * 0.8, -r * 0.55, r * 0.3, 0], x: [0, -s, s, -s * 0.5, 0, 0] },
       duration,
       ease: "none",
-      onComplete: () => gsap.set(eggBody, { clearProps: "transform" }),
+      onComplete: () => gsap.set(shell, { clearProps: "transform" }),
     });
   }
 
@@ -735,17 +750,37 @@
 
   stage.addEventListener("eggtypechange", (ev) => {
     const { key, element } = ev.detail;
+    // 天気も そのタイプに(たまごの変身と 同じ瞬間に 1.2秒で寄せる)
+    changeWeather(key);
     if (!eggVisible() || appearing) { setEggArt(key); return; }
     eggTransform(key, element);
   });
 
-  // 段のあいだ続く天気:風の筋・遠くの稲光・落雷の間隔(秒。[最小, 最大] は その間でばらつく)。
-  // 4段目は 遠くの稲光をやめて 落雷だけ(光の点滅が 1秒に3回を こえないように)。
+  // タイプが変わったときの天気の切りかえ(がったい中だけ)。ひと吹きの合図は 風だけ(ほかは たまごの変身が 合図)
+  function changeWeather(key) {
+    if (stage.dataset.scene !== "s3") return;
+    const level = Number(stage.dataset.level || 0);
+    if (level < 1) return;
+    easeWeather();
+    startWeather(level);
+    if (key === "wind") { gales.forEach((_, i) => blowGale(i * 0.09)); sound("gust"); }
+    if (key === "thunder") distantGlow();
+  }
+
+  // 段のあいだ続く天気:タイプ → 段 → 風の筋・遠くの稲光・落雷の間隔(秒。[最小, 最大] は その間でばらつく)。
+  // "" は タイプが分かる前(と タイプなし):そよ風だけ。
+  // 雷の4段目は 遠くの稲光をやめて 落雷だけ(光の点滅が 1秒に3回を こえないように)。
   // (卵の動きは ここではなく、出たときから続く 跳ねるループ startHops)
   const WEATHER = {
-    2: { gale: 0.5 },
-    3: { gale: 0.35, glow: [3, 5] },
-    4: { gale: 0.2, strike: [2, 3.5] },
+    "": { 2: { gale: 1.4 }, 3: { gale: 1.2 }, 4: { gale: 1.0 } },
+    wind: { 1: { gale: 0.8 }, 2: { gale: 0.55 }, 3: { gale: 0.4 }, 4: { gale: 0.28 } },
+    thunder: { 2: { glow: [4, 6] }, 3: { glow: [3, 5] }, 4: { strike: [4, 6] } },
+    water: { 3: { glow: [6, 9] } },
+  };
+  // 雨風の環境音(0〜1。sound.js の STORM_MAX_VOLUME に対する割合)。雨の降る 水と、嵐の 雷だけ
+  const STORM_LEVEL = {
+    water: { 1: 0.25, 2: 0.4, 3: 0.6, 4: 0.75 },
+    thunder: { 2: 0.4, 3: 0.7, 4: 0.9 },
   };
   const weatherCalls = new Set();
   function every(interval, fn) {
@@ -761,12 +796,12 @@
     };
     schedule();
   }
-  // 嵐の環境音(雨と風)の大きさ(0〜1。sound.js の STORM_MAX_VOLUME に対する割合)。2段目から
-  const STORM_LEVEL = { 2: 0.4, 3: 0.75, 4: 1 };
   function startWeather(level) {
     stopWeather();
-    if (window.sfx && window.sfx.storm) window.sfx.storm(STORM_LEVEL[Math.min(level, 4)] || 0);
-    const weather = WEATHER[Math.min(level, 4)];
+    const type = eggType();
+    const lv = Math.min(level, 4);
+    if (window.sfx && window.sfx.storm) window.sfx.storm((STORM_LEVEL[type] || {})[lv] || 0);
+    const weather = (WEATHER[type] || {})[lv];
     if (!weather) return;
     if (weather.gale) every(weather.gale, () => blowGale());
     if (weather.glow) every(weather.glow, distantGlow);
@@ -798,7 +833,7 @@
     if (beat) { beat.kill(); beat = null; }
     gsap.set([halo, groundGlow, area, egg], { clearProps: "transform" });
   }
-  // 嵐の動きを ぜんぶ止めて、style.css の見た目に戻す(誕生のはじめ・場面が変わったとき)
+  // 天気の動きを ぜんぶ止めて、style.css の見た目に戻す(誕生のはじめ・場面が変わったとき)
   function stopShows() {
     stopWeather();
     // 雨と風の音も フェードして止める(誕生では 晴れて静かになり、はじける音が よく聞こえる)
@@ -812,73 +847,24 @@
   }
 
   // ----------------------------------------------------------------------
-  // がったい中の連打:雷パワーを ためる(2026年11月16日。core.js が数えて powertap を送る。ゲージの たまり具合は style.css)
-  //   押すたびに 細い雷が 落ちる(3本を使い回す。7割は うずの ふち、3割は 地面。始まりは 上の はしの どこでも。画面は光らせない)
-  //   → 落ちたところから 火花が ゲージの たまった先へ 飛び、着くと ゲージが はずむ・画面が 小さく揺れる(たまるほど強く)
-  //   見た目は 0.08秒に1回まで。1/3「いいぞ!」・2/3「もっと!」・満タン「パワー MAX!」+ 落雷(この回で はじめて こえたときだけ)
-  //   満タンのあいだは ゲージが 脈打つ
+  // がったい中の連打:パワーを ためる(2026年11月16日。core.js が数えて powertap を送る)
+  //   2026年11月27日に うずの右の ゲージ・押すたびの細い雷・火花をやめて、たまごに一本化した(依頼者と決めた。
+  //   目を向ける先を たまご1つにするため。その前は archive/20261127_before_type_weather/)
+  //   たまり具合 … たまごの足もとの 光の輪(#power-meter。満ちる量と色は style.css)
+  //   押すたびに … たまごが むにっと つぶれる・うしろの光が ぽわっ・光の輪が はずむ・粒が うずへ吸いこまれる(画面は ゆらさない)。
+  //                ヒビの先取り(boostCracks)は これまでどおり。たまごが出る前は 粒だけ
+  //   見た目は 0.08秒に1回まで。1/3「いいぞ!」・2/3「もっと!」・満タン「パワー MAX!」(この回で はじめて こえたときだけ)。
+  //   満タンは たまごの うしろの光が 金に脈打つ(雷タイプだけ 落雷も)
   // ----------------------------------------------------------------------
-  const boltTaps = $$(".bolt-tap");
-  const powerGauge = $(".power-gauge");
-  const powerTube = $(".power-tube");
-  const powerLabel = $(".power-label");
+  const powerMeter = $("#power-meter");
   const powerPop = $(".power-pop");
-  const sparks = $$(".power-sparks i");
-  const powerParts = [...boltTaps, powerGauge, powerTube, powerLabel, powerPop, ...sparks];
+  const eggSquish = $(".egg-squish");
+  const powerParts = [powerMeter, powerPop, eggSquish];
   const POWER_MARKS = [[1 / 3, "いいぞ!"], [2 / 3, "もっと!"], [1, "パワー MAX!"]];
   const TAP_FX_GAP_MS = 80;
-  const TUBE_HEIGHT = 460;   // style.css の .power-tube の 中の高さ
   let lastTapFx = -Infinity;
-  let boltTapIndex = 0;
-  let sparkIndex = 0;
   let fullPulse = null;
   let seenPeak = 0;   // ひとことを出し終えた いちばん高い値
-
-  // 連打の雷の 落ちる先(舞台の座標)
-  function tapTarget() {
-    if (Math.random() < 0.7) {
-      const angle = gsap.utils.random(0, Math.PI * 2);
-      const radius = gsap.utils.random(40, 150);
-      return [960 + Math.cos(angle) * radius, 520 + Math.sin(angle) * radius * 0.8];
-    }
-    const left = Math.random() < 0.5;
-    return [left ? gsap.utils.random(300, 760) : gsap.utils.random(1160, 1560), gsap.utils.random(760, 840)];
-  }
-
-  // ゲージの たまった先(舞台の座標。舞台は 画面に合わせて 縮めて映しているので、見た目の px を 舞台の px に直す)
-  // ※ 軽くするため(2026年11月16日):押すたびに getBoundingClientRect で測ると、そのたびに 画面の形を計算し直させて重かった。
-  //   ゲージは動かないので、舞台の中での位置(offset。揺れ・はずみ・舞台の拡大縮小の影響を受けない)を 1回だけ測って覚える
-  let tubeAt = null;
-  function gaugeTip(ratio) {
-    if (!tubeAt && powerTube.offsetWidth) {
-      tubeAt = {
-        x: powerGauge.offsetLeft + powerTube.offsetLeft + powerTube.offsetWidth / 2,
-        top: powerGauge.offsetTop + powerTube.offsetTop + 6,   // 6:管のふちの太さ
-      };
-    }
-    const at = tubeAt || { x: 1660, top: 330 };
-    return [at.x, at.top + (1 - ratio) * TUBE_HEIGHT];
-  }
-
-  // 火花:(x, y) から ゲージへ 弧を描いて飛び、着いたら(withBounce なら)ゲージが はずむ
-  function flySpark(x, y, ratio, withBounce) {
-    const spark = sparks[sparkIndex++ % sparks.length];
-    const [tx, ty] = gaugeTip(ratio);
-    gsap.killTweensOf(spark);
-    gsap.timeline({ onComplete: clear(spark) })
-      .set(spark, { x, y, opacity: 1, scale: gsap.utils.random(0.8, 1.4) })
-      .to(spark, {
-        keyframes: { x: [x, (x + tx) / 2 + gsap.utils.random(-60, 60), tx], y: [y, Math.min(y, ty) - gsap.utils.random(80, 180), ty] },
-        duration: gsap.utils.random(0.32, 0.42),
-        ease: "power1.in",
-      })
-      .add(() => {
-        if (!withBounce) return;
-        gsap.fromTo(powerTube, { scaleX: 1.16, scaleY: 0.95 },
-          { scaleX: 1, scaleY: 1, duration: 0.35, ease: "back.out(3)", overwrite: "auto", onComplete: clear(powerTube) });
-      })
-      .to(spark, { scale: 2.2, opacity: 0, duration: 0.15, ease: "power2.out" });
-  }
 
   stage.addEventListener("powertap", (ev) => {
     if (stage.dataset.scene !== "s3") return;
@@ -901,19 +887,19 @@
     const now = performance.now();
     if (now - lastTapFx < TAP_FX_GAP_MS) return;
     lastTapFx = now;
-    const [x, y] = tapTarget();
-    const bolt = boltTaps[boltTapIndex++ % boltTaps.length];
-    bolt.setAttribute("d", toD(boltPath(x, y, 35)));
-    gsap.killTweensOf(bolt);
-    gsap.timeline({ onComplete: clear(bolt) })
-      .set(bolt, { opacity: 1 })
-      .to(bolt, { opacity: 0.3, duration: 0.05 })
-      .to(bolt, { opacity: 1, duration: 0.04 })
-      .to(bolt, { opacity: 0, duration: 0.2, ease: "power2.in" });
-    flySpark(x, y, ratio, true);
-    flySpark(x, y, ratio, false);
-    shakeScene(3 + 4 * ratio);
-    for (let i = 0; i < 3; i++) spawnMote(2.4);
+    // 粒が うずへ 吸いこまれる(うずの中心 = たまご)。たまるほど 多く
+    for (let i = 0; i < 2 + Math.round(2 * ratio); i++) spawnMote(2.4);
+    if (!eggVisible() || appearing) return;
+    // たまごが むにっ(底を軸に。たまるほど 強く)
+    const k = 0.04 + 0.05 * ratio;
+    gsap.fromTo(eggSquish, { scaleX: 1 + k, scaleY: 1 - k },
+      { scaleX: 1, scaleY: 1, duration: 0.35, ease: "elastic.out(1, 0.5)", overwrite: "auto" });
+    // うしろの光が ぽわっ(満タンで 脈打っているときは 脈に まかせる)
+    if (!fullPulse) {
+      gsap.fromTo(eggGlow, { scale: 1.12 + 0.12 * ratio }, { scale: 1, duration: 0.4, ease: "power2.out", overwrite: "auto", onComplete: clear(eggGlow) });
+    }
+    // 光の輪が はずむ
+    gsap.fromTo(powerMeter, { scale: 1.06 }, { scale: 1, duration: 0.3, ease: "back.out(3)", overwrite: "auto", onComplete: clear(powerMeter) });
   });
 
   function popPower(text, full) {
@@ -922,11 +908,15 @@
     gsap.timeline({ onComplete: clear(powerPop) })
       .fromTo(powerPop, { opacity: 1, scale: 0.3, y: 30 }, { scale: 1, y: 0, duration: 0.4, ease: "back.out(3)" })
       .to(powerPop, { opacity: 0, y: -30, duration: 0.35, ease: "power2.in" }, "+=0.6");
-    if (full) {
-      strike({ onVortex: true });
-      gsap.fromTo(powerLabel, { scale: 1.4 }, { scale: 1, duration: 0.5, ease: "back.out(3)", onComplete: clear(powerLabel) });
-      // 満タンのあいだ ゲージが 脈打つ(誕生・場面が変わったら stopPowerFx で止める)
-      if (!fullPulse) fullPulse = gsap.to(powerGauge, { scale: 1.06, duration: 0.35, ease: "sine.inOut", repeat: -1, yoyo: true });
+    if (!full) return;
+    // 満タン:たまごから 衝撃波と粒。雷タイプだけ うずへ落雷も
+    shockwave($(".shock-1"), { scale: 2.8, duration: 0.9 });
+    for (let i = 0; i < 16; i++) spawnMote(2.2);
+    if (eggType() === "thunder") strike({ onVortex: true });
+    // 満タンのあいだ たまごの うしろの光が 脈打つ(誕生・場面が変わったら stopPowerFx で止める)
+    if (!fullPulse) {
+      gsap.killTweensOf(eggGlow, "scale");
+      fullPulse = gsap.fromTo(eggGlow, { scale: 1 }, { scale: 1.18, duration: 0.35, ease: "sine.inOut", repeat: -1, yoyo: true });
     }
   }
 
@@ -937,8 +927,8 @@
     clear(powerParts)();
   }
 
-  // いまの パワー(0〜1。core.js が #stage に付ける --power)
-  const powerRatio = () => Number(powerGauge.style.getPropertyValue("--power")) || 0;   // core.js が #power-meter に書く
+  // いまの パワー(0〜1。core.js が #power-meter に書く --power)
+  const powerRatio = () => Number(powerMeter.style.getPropertyValue("--power")) || 0;
 
   // ----------------------------------------------------------------------
   // がったい中:途中の絵が届いたら(2026年11月26日から 絵は見せない。卵に置きかえた)
@@ -971,6 +961,9 @@
     if (lastScene === "s4") {
       gsap.killTweensOf(moved());
       gsap.set(moved(), { clearProps: "all" });
+      // 光の輪は 誕生で消した透明度だけ もどす(core.js が書いた --power は残す)
+      gsap.killTweensOf(powerMeter);
+      gsap.set(powerMeter, { clearProps: "transform,opacity" });
     }
     // がったい中から 誕生以外(撮り直し・エラー・開発者メニュー)へ移ったら、段ごとの見せ場を止める。
     // 誕生(s4)へは birth() が先に止めている(ここで止めると、誕生の揺れまで消してしまう)
@@ -990,13 +983,20 @@
     // 途中の絵が届いたときの 中心の光の動きが残っていたら止める
     gsap.killTweensOf(core);
     gsap.set(core, { clearProps: "transform" });
-    // 嵐(落雷・風・鼓動)・卵の動きも止める。雲・雨・暗さは style.css の [data-level="5"] のまま残り、s4 で消える(= 晴れる)
+    // 天気(落雷・風・鼓動)・卵の動きも止める。雲・雨・粒・暗さは style.css の [data-level="5"] のまま残り、s4 で消える(= 晴れる)
+    const type = eggType();
     stopShows();
-    // 嵐の しめくくり:うずへ 特大の落雷(このあと うずが縮んで はじける)
-    strike({ onVortex: true, big: true });
-    // 連打のパワーが 満タンなら、特大の落雷を もう1本(画面の白い光は 1回目だけ。strike の見張り)
+    // 雷タイプの しめくくり:うずへ 特大の落雷(このあと うずが縮んで はじける)。
+    // 連打のパワーが 満タンなら、特大の落雷を もう1本(画面の白い光は 1回目だけ。strike の見張り)。
+    // ほかのタイプは 落雷なし(はじける瞬間の 白い光と 衝撃波・葉と花びらで 見せる。2026年11月27日)
     const power = powerRatio();
-    if (power >= 1) gsap.delayedCall(0.3, () => strike({ onVortex: true, big: true }));
+    if (type === "thunder") {
+      strike({ onVortex: true, big: true });
+      if (power >= 1) gsap.delayedCall(0.3, () => strike({ onVortex: true, big: true }));
+    } else {
+      // 縮みはじめに うずのまわりへ 小さな衝撃波(ためが はじまる合図。画面は光らせない)
+      shockwave($(".shock-2"), { scale: 2.4, duration: 0.8 });
+    }
     // カードの絵を、うずが縮んでいるあいだに先に展開しておく(カードを出す瞬間に、大きな絵の展開で止まらないように)
     const img = $("#card-img");
     if (img.getAttribute("src") && img.decode) img.decode().catch(() => {});
@@ -1034,11 +1034,13 @@
       tl.to(eggRays, { scale: 3, opacity: 0, duration: 0.5, ease: "power2.out" }, "pop");
       tl.to(cracks, { opacity: 0, duration: 0.1 }, "pop");
       tl.set(eggWhole, { opacity: 0 }, "pop");
-      tl.to(eggBody, { keyframes: { rotation: [0, -3, 3, -5, 5, -7, 7, -9, 9, -11, 11, -12, 12, 0] }, duration: 1.4, ease: "power1.in" }, 0);
+      tl.to([eggBody, eggRaysIn], { keyframes: { rotation: [0, -3, 3, -5, 5, -7, 7, -9, 9, -11, 11, -12, 12, 0] }, duration: 1.4, ease: "power1.in" }, 0);
       tl.to(eggGlow, { scale: 1.5, duration: 1.4, ease: "power2.in" }, 0);
       tl.to(eggBody, { scaleX: 1.1, scaleY: 0.88, duration: 0.15, ease: "power2.in" }, "pop-=0.15");
       tl.set(eggBody, { scaleX: 1, scaleY: 1, rotation: 0 }, "pop");
       tl.to(eggShadow, { opacity: 0, duration: 0.3 }, "pop");
+      // 足もとの 光の輪も 割れた瞬間に消す(誕生のあとも 卵の入れ物は 見えたままなので)
+      tl.to(powerMeter, { opacity: 0, duration: 0.2 }, "pop");
       // 縦のヒビで 左右に割れる:左の殻は 左へ、右の殻は 右へ、回りながら 飛んで 少し落ち、消える(SVG の座標。卵は 1 = 約1.3px)
       [[eggLeft, -1, "30% 60%"], [eggRight, 1, "70% 60%"]].forEach(([half, dir, origin]) => {
         tl.to(half, {
@@ -1064,7 +1066,7 @@
     }, "pop");
     // 葉と花びらは 連打のパワーに合わせて 60〜120
     tl.add(() => particlesReady.then(() => burstShards(60 + Math.round(60 * power))), "pop");
-    // 嵐が晴れる:雲・雨・暗さは s4 の CSS で消え、上から光の筋が差しこんで ゆっくり消える
+    // 晴れる:雲・雨・粒・暗さは s4 の CSS で消え、上から光の筋が差しこんで ゆっくり消える
     // (tl とは別の動きにする。光が消えるまで 誕生の終わりを 待たせない)
     tl.add(() => {
       gsap.timeline({ onComplete: clear(sunBreak) })
@@ -1107,7 +1109,7 @@
       tl.eventCallback("onComplete", () => {
         clearMotes();
         // 割れた卵を 消す(style.css の s4 の見た目 = 卵なし に戻す)
-        gsap.set([egg, eggHop, eggShadow, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays], { clearProps: "transform,opacity,display" });
+        gsap.set([egg, eggHop, eggShadow, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays, eggRaysIn], { clearProps: "transform,opacity,display" });
         resolve();
       });
     });

@@ -388,7 +388,12 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
     el("demo-progress").value = progress;
     el("demo-progress-value").textContent = Number(progress).toFixed(2);
   }
-  if (scene === "s4") fillCard(demoSample());
+  if (scene === "s4") {
+    // たんじょうは なまええらびから(2026年11月27日。名前は 誕生のあとに選ぶ)
+    setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
+    fillCard(demoSample());
+    runNaming(demoSample().monster);
+  }
 }
 
 // 誕生の演出を、がったいの終わり(進み具合 1)から誕生後(カードと名前が出た所)まで流す。
@@ -396,7 +401,7 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
 const BIRTH_DEMO_DELAY_MS = 300;   // がったい中の画面が描かれるのを待つだけの短い間
 function playBirthDemo() {
   showDemo("s3", { progress: 1 });
-  setTimeout(() => birth(demoSample()), BIRTH_DEMO_DELAY_MS);
+  setTimeout(() => birth(demoSample()).then(() => runNaming(demoSample().monster)), BIRTH_DEMO_DELAY_MS);
 }
 
 function runDemo() {
@@ -452,13 +457,21 @@ function playTestRun(onDone) {
     // 途中の絵(うずの中心に透けて見える)
     afterSeconds(3 + draw * 0.4, () => onProgress({ stage: "partial", image_url: img, index: 1, total: 2, photo_id: photoId }));
     afterSeconds(3 + draw * 0.75, () => onProgress({ stage: "partial", image_url: img, index: 2, total: 2, photo_id: photoId }));
-    // 子供が下の3つのボタンで名前を選んだことにする(中のボタン = 2つ目の候補)。
-    // 絵ができる前に選ぶ(選ばないと誕生が待つので、通しの自動プレイが止まらないように)
-    afterSeconds(3 + draw * 0.55, () => press("center"));
-    // できあがり → 誕生
+    // できあがり → 誕生 → なまええらび
     afterSeconds(3 + draw, () => {
       onProgress({ stage: "done", photo_id: photoId, image_url: img });
-      birth(demoSample()).then(() => { if (run === testPlayRun && onDone) onDone(); });
+      birth(demoSample()).then(async () => {
+        if (run !== testPlayRun) return;
+        // 子供が ▶ で2つ目の候補へ動かし、● ● で けってい したことにする(本物の操作の道 press を通る)。
+        // 守りの時間(出るまで + 出てから)が明けてから押す。押さないと 誕生のあとで止まり、通しの自動プレイが進まない
+        const open = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6;
+        // ● は 前に押してから NAME_QUIET_MS あける(連打の守り)
+        afterSeconds(open, () => press("right"));
+        afterSeconds(open + 1.0, () => press("center"));
+        afterSeconds(open + 2.0, () => press("center"));
+        await runNaming(demoSample().monster);
+        if (run === testPlayRun && onDone) onDone();
+      });
     });
   });
 }
