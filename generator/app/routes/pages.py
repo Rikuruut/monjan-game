@@ -37,3 +37,9 @@ async def page_card() -> FileResponse:
     /card?id=<photo_id か outputs のフォルダ名か demo>(&print=1 で印刷)。
     """
     return FileResponse(config.STATIC_DIR / "card" / "card.html")
+
+
+@router.get("/sound-test")
+async def page_sound_test() -> FileResponse:
+    """誕生のジングルの聴きくらべ(開発用。2026年11月26日。static/sound-test/)。Web Audio で合成し、WAV に書き出せる。"""
+    return FileResponse(config.STATIC_DIR / "sound-test" / "index.html")

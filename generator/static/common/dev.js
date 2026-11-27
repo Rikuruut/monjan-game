@@ -80,6 +80,22 @@ document.body.insertAdjacentHTML("beforeend", `
       </p>
     </section>
     <section>
+      <h4>たまごのタイプ</h4>
+      <p class="dev-desc">押すと がったい中(進み具合 0.6)にして、卵を そのタイプの卵に変身させます(メニューは開いたまま。続けて押せます)。「無地」は タイプが分かる前の卵。選んだタイプは テストプレイと 誕生の演出にも使います(このページを開き直すまで)。</p>
+      <p class="dev-row" id="demo-egg-types">
+        <button data-demo-egg="" title="タイプが分かる前の 無地の卵">無地</button>
+        <button data-demo-egg="火">🔥 火</button>
+        <button data-demo-egg="水">💧 水</button>
+        <button data-demo-egg="草">🌿 草</button>
+        <button data-demo-egg="光">✨ 光</button>
+        <button data-demo-egg="雷">⚡ 雷</button>
+        <button data-demo-egg="闇">🌙 闇</button>
+        <button data-demo-egg="風">🌪️ 風</button>
+        <button data-demo-egg="土">🪨 土</button>
+        <button data-demo-egg="無">⚪ 無</button>
+      </p>
+    </section>
+    <section>
       <h4>カード</h4>
       <p class="dev-desc">いまのモンスターのカード(テストプレイ・見本なら ゴリラ × はさみ)。</p>
       <p class="dev-row">
@@ -95,6 +111,10 @@ document.body.insertAdjacentHTML("beforeend", `
         <button data-demo-sfx="crack" title="crack">割れる</button>
         <button data-demo-sfx="fanfare" title="fanfare">誕生</button>
       </p>
+      <p class="dev-row dev-field"><span class="dev-label">誕生の音</span>
+        <span id="birth-se-choices" class="dev-row"></span>
+      </p>
+      <p class="dev-desc">押すと選んで1回鳴らします(上の「誕生」ボタンも同じ音)。選んだものは このブラウザに残り、次の誕生から使います。</p>
       <p class="dev-row dev-field"><span class="dev-label">嵐(fusion)</span>
         <button data-demo-sfx="thunder" title="thunder">落雷</button>
         <button data-demo-sfx="rumble" title="rumble">遠雷</button>
@@ -329,6 +349,13 @@ const DEMO_PARTIAL_COUNT = 2;   // 途中の絵の枚数(サーバーの IMAGE_P
 
 function demoName() { return params.get("name") || "ゴリザミ"; }
 
+// 開発者メニューの「たまごのタイプ」で選んだタイプ(null = まだ選んでいない。"" = 無地)
+let demoEggType = null;
+// 見本で使う タイプ:メニューで選んだもの → URL の &element= → 見本の 風
+function demoElement() {
+  return demoEggType ?? (params.get("element") || demoSample().monster.element);
+}
+
 function demoSample() {
   return {
     monster: { monster_name: demoName(), element: "風", object_name: "はさみ",
@@ -339,7 +366,8 @@ function demoSample() {
 }
 
 // 見本のデータで、その場面を表示する。progress は s3 の進み具合(0〜1)
-function showDemo(scene, { progress = 0.55 } = {}) {
+// eggType:がったい中の卵のタイプ(省くと メニューで選んだもの → URL の &element=。どちらもなければ 無地)
+function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get("element") ?? "" } = {}) {
   cancelRunning();
   state.chosenName = "";
   state.animal = params.get("animal") || "ゴリラ";
@@ -355,6 +383,8 @@ function showDemo(scene, { progress = 0.55 } = {}) {
     startTips();
     showProgressAt(progress);
     setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
+    // そのタイプの卵(開発者メニューの「たまごのタイプ」か &element=火。なければ 無地の卵)
+    if (eggType) setEggType(eggType);
     el("demo-progress").value = progress;
     el("demo-progress-value").textContent = Number(progress).toFixed(2);
   }
@@ -416,7 +446,9 @@ function playTestRun(onDone) {
     // すぐ要る判定(3秒)→ 画像生成を始める
     afterSeconds(3, () => onProgress({ stage: "drawing", expected_seconds: draw, photo_id: photoId }));
     // 名前・説明は、画像生成と同時に作られて先に届く
-    afterSeconds(3 + 5, () => onProgress({ stage: "names", name_choices: names, monster_name: names[0], photo_id: photoId }));
+    // タイプも いっしょに届く(卵が そのタイプの卵に変わる。開発者メニューの「たまごのタイプ」か &element=火 で ほかのタイプも見られる)
+    const element = demoElement();
+    afterSeconds(3 + 5, () => onProgress({ stage: "names", name_choices: names, monster_name: names[0], photo_id: photoId, element }));
     // 途中の絵(うずの中心に透けて見える)
     afterSeconds(3 + draw * 0.4, () => onProgress({ stage: "partial", image_url: img, index: 1, total: 2, photo_id: photoId }));
     afterSeconds(3 + draw * 0.75, () => onProgress({ stage: "partial", image_url: img, index: 2, total: 2, photo_id: photoId }));
@@ -460,6 +492,21 @@ el("demo-partial").addEventListener("click", () => {
   const next = (Number(stage.dataset.partial || 0) % DEMO_PARTIAL_COUNT) + 1;
   showPartial(params.get("img") || DEMO_IMG, next);
 });
+// たまごのタイプ(2026年11月27日):がったい中にして、卵を そのタイプに変身させる。
+// 卵が まだ出ていなければ がったい中(0.6)を出し、卵が出終わってから(約2秒)変身させる(出ている途中だと 絵が変わるだけで 変身が見えない)
+const EGG_APPEAR_WAIT_MS = 2200;
+let demoEggTimer = null;
+document.querySelectorAll("[data-demo-egg]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    demoEggType = btn.dataset.demoEgg;
+    document.querySelectorAll("[data-demo-egg]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    clearTimeout(demoEggTimer);
+    const eggShown = state.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
+    if (eggShown) { setEggType(demoEggType); return; }
+    showDemo("s3", { progress: 0.6, eggType: "" });   // 無地で出してから
+    demoEggTimer = setTimeout(() => setEggType(demoEggType), EGG_APPEAR_WAIT_MS);
+  });
+});
 el("demo-retake").addEventListener("click", () => {
   showDemo("s3");
   endWithMessage("もういちど とってね", "ひとが うつっているよ");
@@ -497,6 +544,26 @@ function renderFusionBgmChoices() {
   });
 }
 renderFusionBgmChoices();
+
+// 誕生の音を選ぶ(いまの音・案1〜3。tools/make_birth_sounds.py)。選んでいるものを太字にする
+function renderBirthSeChoices() {
+  const box = el("birth-se-choices");
+  if (!window.sfx || !window.sfx.birthSes) return;
+  box.replaceChildren();
+  const current = window.sfx.getBirthSe();
+  window.sfx.birthSes.forEach(({ number, label, src }) => {
+    const btn = document.createElement("button");
+    btn.textContent = label;
+    btn.title = src;
+    btn.setAttribute("aria-pressed", String(number === current));
+    btn.addEventListener("click", () => {
+      window.sfx.setBirthSe(number);
+      renderBirthSeChoices();
+    });
+    box.appendChild(btn);
+  });
+}
+renderBirthSeChoices();
 
 // ----------------------------------------------------------------------
 // 開発者メニューの共通の項目(バトルの開発者メニュー battle/src/DevMenu.tsx と同じ中身)

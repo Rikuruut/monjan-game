@@ -325,15 +325,169 @@ body {
   opacity: 0;
   pointer-events: none;
 }
-/* 1枚目「かげ」:色をぬいて 明暗を強め、モンスターの形が 影のように うかぶ(暗くしすぎると ただの黒い円になる) */
-[data-scene="s3"][data-partial="1"] .vortex-peek { opacity: 0.9;  filter: grayscale(1) contrast(2.2) brightness(0.6) blur(6px); }
-/* 2枚目「ぼんやり」:形と うすい色が 分かる */
-[data-scene="s3"][data-partial="2"] .vortex-peek { opacity: 0.95; filter: brightness(0.75) saturate(0.5) blur(4px); }
-/* 3枚目(枚数を増やしたとき用) */
-[data-scene="s3"][data-partial="3"] .vortex-peek { opacity: 1;    filter: brightness(0.9) saturate(0.8) blur(2px); }
-[data-scene="s3"][data-partial] .peek-ring { opacity: 0.85; }
+/* 2026年11月26日:途中の絵の窓は モンスターのたまごに置きかえたので、がったい中も見せない(.vortex-peek・.peek-ring は opacity 0 のまま)。
+   段ごとの「かげ → ぼんやり」の見せ方は archive/20261126_before_egg/ */
 
-/* がったい中の ひとこと。うずの下・進み具合の札の上。途中の絵の段で文を変える(GSAP がなくても出る) */
+/* ------------------------------------------------------------------ */
+/* モンスターのたまご(がったい中の段2から。うずの中心 (960, 520))        */
+/*   見える・ヒビの長さ・光は 静的な指定だけ(transition・アニメーションは使わない。CLAUDE.md)。 */
+/*   出る・跳ねる・ゆれる・割れる 動きは effects.js(GSAP)                */
+/*   2026年11月26日:200×256 → 280×358 に大きくし、ヒビを1つの網にして 進捗どおりに伸ばす */
+/* ------------------------------------------------------------------ */
+.egg {
+  position: absolute;
+  z-index: 3;
+  left: 160px;
+  top: 121px;
+  width: 280px;
+  height: 358px;
+  opacity: 0;
+  pointer-events: none;
+}
+/* タイプの色(2026年11月27日)。core.js が #stage に付ける data-egg-type で決まり、うしろの光・ヒビの光・ひとことに使う。
+   暗い嵐の中で光って見えるよう、カードの .el-* より 明るい色。まだタイプが分からないときは 木もれ日の金 */
+.stage { --egg-color: var(--sun); }
+.stage[data-egg-type="fire"]    { --egg-color: #ff8a4c; }
+.stage[data-egg-type="water"]   { --egg-color: #6fc3ff; }
+.stage[data-egg-type="nature"]  { --egg-color: #8fe07a; }
+.stage[data-egg-type="light"]   { --egg-color: #fff3a8; }
+.stage[data-egg-type="thunder"] { --egg-color: #ffe14a; }
+.stage[data-egg-type="dark"]    { --egg-color: #b48cff; }
+.stage[data-egg-type="wind"]    { --egg-color: #8ff0d8; }
+.stage[data-egg-type="earth"]   { --egg-color: #e8b070; }
+.stage[data-egg-type="neutral"] { --egg-color: #e6eef2; }
+/* 卵のうしろの光(段4 で強くなる)。まんなかは白く、まわりは タイプの色 */
+.egg-glow {
+  position: absolute;
+  inset: -98px -112px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fffbe0 0%, color-mix(in srgb, var(--egg-color) 70%, transparent) 45%, transparent 100%);
+  opacity: 0.55;
+}
+/* 足もとの影(跳ねて上がるほど effects.js が 小さく うすくする) */
+.egg-shadow {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -12px;
+  height: 36px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #173a2e99, #173a2e00);
+  transform-origin: 50% 50%;
+}
+/* 跳ねる入れ物(y と つぶれ・伸び。底を軸に) */
+.egg-hop { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.egg-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 92%;   /* ゆれるときは 底を軸に かたむく */
+}
+/* 動く層は がったい中だけ 別の層にする(重くしないための約束) */
+[data-scene="s3"] .egg-hop,
+[data-scene="s3"] .egg-body { will-change: transform; }
+/* 殻の絵(AI で作った eggs/*.webp)の ふち。絵に つやと陰影があるので 線は 細め */
+.egg-line { fill: none; stroke: var(--ink); stroke-width: 4; }
+/* 出るときの白い光(effects.js が 灯して うすくする) */
+.egg-flash { fill: #fffbe8; stroke: #fffbe8; stroke-width: 8; opacity: 0; }   /* ふちの線(6)まで覆う */
+/* ヒビ:金の光のにじみ(太く うすい)+ 濃い芯。1つの網で、区間ごとに 伸びる進捗の範囲(--from〜+--span)が HTML に書いてある。
+   伸びた割合 = (--progress − --from) ÷ --span を 0〜1 に収めたもの。pathLength="1" なので dashoffset で その割合だけ見せる。
+   ※ 1.02 倍と すきま 2:0 のとき 線の始まりに 丸い はしだけが 点で残らないように */
+.cracks { opacity: 0; }
+[data-scene="s3"] .cracks { opacity: 1; }
+.crack path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 2;
+  /* --crack-boost:連打で ヒビが 先取りして伸びる分(effects.js が .egg に書く。2026年11月27日) */
+  stroke-dashoffset: calc((1 - clamp(0, (var(--progress, 0) + var(--crack-boost, 0) - var(--from)) / var(--span), 1)) * 1.02);
+}
+/* ヒビからもれる光は ほぼ白(タイプの色を 少しだけ)。縦の細いヒビの まわりが 明るく光る(2026年11月27日) */
+.crack-glow { stroke: color-mix(in srgb, var(--egg-color) 30%, white); stroke-width: 12; opacity: 0.85; }
+
+/* ヒビから もれる 光の筋(2026年11月27日。参考画像:暗い中で 縦のヒビから 放射状に 光が もれる)。
+   進捗 + 連打のブースト(--p)で 強まる:1本ずつ --at から 見えはじめ、--g(0〜1)で 長くなる。
+   どれも 静的な指定(CLAUDE.md の約束)。入れ物は ゆっくり回るだけ。filter は使わない */
+.egg-rays {
+  --p: calc(var(--progress, 0) + var(--crack-boost, 0));
+  --g: clamp(0, (var(--p) - 0.5) / 0.5, 1);
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0;
+  height: 0;
+  display: none;
+  pointer-events: none;
+}
+/* 回るのは 内側の入れ物(外側は 誕生のとき effects.js が 大きさ・透明度を動かす) */
+.egg-rays-spin { position: absolute; left: 0; top: 0; width: 0; height: 0; animation: spin 40s linear infinite; }
+[data-scene="s3"] .egg-rays { display: block; will-change: transform, opacity; }
+[data-scene="s3"] .egg-rays-spin { will-change: transform; }
+.egg-rays i {
+  position: absolute;
+  left: -14px;
+  top: 0;
+  width: 28px;
+  height: 540px;
+  transform-origin: 50% 0;
+  transform: rotate(var(--a)) scaleY(calc(0.45 + 0.55 * var(--g)));
+  /* 根もとは 細く(ヒビの所)、先へ行くほど 広がる くさび形 */
+  clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+  background: linear-gradient(to bottom,
+    #fffdf2 0%,
+    color-mix(in srgb, var(--egg-color) 45%, #fff8e0) 22%,
+    color-mix(in srgb, var(--egg-color) 40%, transparent) 60%,
+    transparent 100%);
+  opacity: calc(clamp(0, (var(--p) - var(--at)) * 8, 1) * 0.9);
+}
+.egg-rays i:nth-child(3n) { width: 50px; left: -25px; }
+.egg-rays i:nth-child(4n) { width: 20px; left: -10px; height: 420px; }
+/* タイプが分かったときの ひとこと(effects.js が 文を入れて 出して消す。ふだんは見えない) */
+.egg-type-pop {
+  position: absolute;
+  z-index: 6;
+  left: -200px;
+  right: -200px;
+  top: 64px;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-title);
+  font-size: 44px;
+  color: var(--egg-color);
+  text-shadow:
+    -3px -3px 0 var(--ink), 3px -3px 0 var(--ink), -3px 3px 0 var(--ink), 3px 3px 0 var(--ink),
+    0 6px 0 var(--ink);
+  opacity: 0;
+  pointer-events: none;
+}
+.crack-core { stroke: var(--ink); stroke-width: 3; }   /* 縦の 細いヒビ(2026年11月27日に 5 → 3) */
+/* 段2 から見える。段4〜 は ヒビの光と うしろの光が強くなる */
+[data-scene="s3"]:is([data-level="2"], [data-level="3"], [data-level="4"], [data-level="5"]) .egg { opacity: 1; }
+[data-scene="s3"]:is([data-level="4"], [data-level="5"]) .crack-glow { opacity: 1; stroke-width: 15; }
+[data-scene="s3"][data-level="3"] .egg-glow { opacity: 0.75; }
+[data-scene="s3"]:is([data-level="4"], [data-level="5"]) .egg-glow { opacity: 1; }
+/* 誕生で はじけ飛ぶ 殻のかけら(卵の色。形は clip-path で ばらばらに)。
+   うずの外(.scene-art の直下)で、中心 (960, 520) に置く。カード(z-index 6)より手前を飛ぶ */
+.egg-shards { position: absolute; z-index: 7; left: 960px; top: 520px; width: 0; height: 0; pointer-events: none; }
+.egg-shards i {
+  position: absolute;
+  left: -18px;
+  top: -18px;
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(135deg, #fffff8, #e9d9a8);
+  clip-path: polygon(10% 20%, 90% 0%, 75% 70%, 25% 100%);
+  opacity: 0;
+}
+.egg-shards i:nth-child(3n + 1) { clip-path: polygon(0% 30%, 70% 0%, 100% 60%, 40% 100%); width: 44px; height: 30px; }
+.egg-shards i:nth-child(3n + 2) { clip-path: polygon(20% 0%, 100% 35%, 60% 100%, 0% 75%); width: 28px; height: 34px; }
+.egg-shards i:nth-child(4n) { background: linear-gradient(135deg, var(--leaf), #9fd86c); }
+.egg-shards i:nth-child(5n) { background: linear-gradient(135deg, var(--petal), #ffd3e2); }
+
+/* がったい中の ひとこと。うずの下・進み具合の札の上。卵の段で文を変える(GSAP がなくても出る) */
 .peek-caption {
   position: absolute;
   z-index: 3;
@@ -353,9 +507,9 @@ body {
 .peek-caption-text { display: inline-block; }
 .peek-caption-text::after { content: "なにが うまれるかな…?"; }
 [data-scene="s3"] .peek-caption { display: block; }
-[data-scene="s3"][data-partial="1"] .peek-caption-text::after { content: "なにか みえてきた…!"; }
-[data-scene="s3"][data-partial="2"] .peek-caption-text::after,
-[data-scene="s3"][data-partial="3"] .peek-caption-text::after { content: "もうすこしで うまれるよ!"; }
+[data-scene="s3"][data-level="2"] .peek-caption-text::after { content: "たまごが あらわれた!"; }
+[data-scene="s3"][data-level="3"] .peek-caption-text::after { content: "ヒビが はいった…!"; }
+[data-scene="s3"]:is([data-level="4"], [data-level="5"]) .peek-caption-text::after { content: "もうすぐ うまれるよ!"; }
 
 .center-mark {
   position: absolute;

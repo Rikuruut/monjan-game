@@ -93,6 +93,14 @@ def test_themes_and_pc_page(client, monkeypatch):
     assert client.get("/").headers["cache-control"] == "no-cache"
 
 
+def test_sound_test_page_is_served(client):
+    res = client.get("/sound-test")
+    assert res.status_code == 200
+    assert 'id="sets"' in res.text
+    for name in ("sound-test.js", "synth.js", "mystic.js", "jingles.js", "wav.js"):
+        assert client.get(f"/static/sound-test/{name}").status_code == 200
+
+
 def test_cache_header_only_on_pages(client):
     assert client.get("/phone").headers["cache-control"] == "no-cache"
     assert client.get("/static/common/core.js").headers["cache-control"] == "no-cache"

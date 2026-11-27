@@ -1,8 +1,10 @@
 // 森のつむじ風テーマの演出(GSAP と tsParticles)。core.js より前に読む
 //
 //   - s2・がったい中(s3):葉・花びら・光の粒・風の筋が、うずのふちから らせんを描いて中心へ吸いこまれる(段が上がるほど増える)。
-//                         段が上がるたびに、うずが「どくん」と脈打ち、小さな衝撃波が広がる
-//   - 誕生(s3 → s4):うずと、まわりを回る玉が、加速しながら中心の一点に縮む → ピタッと止まる
+//                         段が上がるたびに、うずが「どくん」と脈打ち、小さな衝撃波が広がる。
+//                         段2 で うずの中心に モンスターのたまごが出て、段3・段4 で ヒビが入る(2026年11月26日)
+//   - 誕生(s3 → s4):うずと、まわりを回る玉が、加速しながら中心の一点に縮む(卵は どんどん速く ゆれる)→ ピタッと止まる
+//                     → 卵が はじけて 殻が飛ぶ
 //                     → 風が はじける(白い風の三日月が回りながら広がる)・閃光・衝撃波 → 葉と花びらが舞い、ゆっくり落ちる
 //                     → 画面がゆれ、うずが大きく広がって残る → カードが回りながら出る → 名前が1文字ずつ跳ねる
 //
@@ -28,7 +30,7 @@
   const area = $(".vortex-area");
 
   // 演出で動かした要素(場面が s4 から変わったら、GSAP が付けた style を消して元に戻す)
-  const moved = () => [vortex, point, gust, flash, area, ...$$(".orb"), $("#card"), ...$$(".shock")];
+  const moved = () => [vortex, point, gust, flash, area, ...$$(".orb"), $("#card"), ...$$(".shock"), ...eggParts];
 
   // ----------------------------------------------------------------------
   // 吸いこまれる粒(DOM の小さな点。外側を回しながら、中の点を中心へ動かして、らせんを描く)
@@ -209,6 +211,7 @@
     easeWeather();
     const show = LEVEL_SHOWS[level];
     if (show) show();
+    eggLevel(level, prev);
     startWeather(level);
   });
 
@@ -412,8 +415,333 @@
     },
   };
 
+  // ----------------------------------------------------------------------
+  // モンスターのたまご(2026年11月26日。依頼者と決めた。途中の絵の丸い窓の代わり。元は archive/20261126_before_egg/、
+  // 大きさ・ヒビ・跳ねる・出方の調整の前は archive/20261126_before_egg_tune/)
+  //   段2 … 中心の光が ぎゅっと集まり、卵の形の白い光が 灯って ふくらむ → 光がうすれて 卵の色が見え、ふわっと下りて 着地 → 跳ねはじめる
+  //   ずっと … ぴょこぴょこ跳ねる。進むほど 高く・速く(段4 では ときどき 2連続)
+  //   ヒビ … 1つの網で、長さは style.css が --progress で決める(進捗と いつも同じ)。
+  //          段3(幹が伸びはじめる)・段4(割れ線に とどく)に入った瞬間だけ ピシッと ゆれて 音・かけら
+  //   段4 … もうすぐ の鼓動で ふくらむ
+  //   誕生 … うずが縮むあいだ どんどん速く ゆれて つぶれる → はじけて 上の殻は上へ・下の殻は下へ・かけらが 弧を描いて飛ぶ
+  //   見える・ヒビの長さ・光の強さは style.css の静的な指定。ここは 動きだけ(終わったら style を消す)
+  //   動かす要素を分けて 取り合わないようにしている:.egg = 出る・鼓動 / .egg-hop = 跳ねる / .egg-body = ゆれる
+  //   段がとんだとき(開発者メニューなど)は、とばした段の動きを 順に まとめて見せる
+  // ----------------------------------------------------------------------
+  const egg = $(".egg");
+  const eggHop = $(".egg-hop");
+  const eggShadow = $(".egg-shadow");
+  const eggBody = $(".egg-body");
+  const eggGlow = $(".egg-glow");
+  const eggFlash = $(".egg-flash");
+  const eggLeft = $(".egg-left");     // 縦のヒビで 左右に分けた殻(誕生で 左右へ飛ぶ)
+  const eggRight = $(".egg-right");
+  const eggRays = $(".egg-rays");     // ヒビから もれる 光の筋
+  const eggWhole = $(".egg-whole");   // 割れる前の 1枚の絵(つなぎ目かくし。割れる瞬間に消す)
+  const eggShards = $$(".egg-shards i");
+  const cracks = $(".cracks");
+  const eggParts = [egg, eggHop, eggShadow, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays, ...eggShards];
+  const caption = $(".peek-caption-text");
+  const eggVisible = () => stage.dataset.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
+  // いまの進み具合(0〜1。core.js が #stage に書く --progress)
+  const progressNow = () => Number(stage.style.getPropertyValue("--progress")) || 0;
+  // ----- ヒビ:まんなかを 縦に1本 + 小さな枝3本(2026年11月27日。依頼者が 参考画像を見せて 決めた)-----
+  //   本線(固定):卵の てっぺんから 底まで 細かいジグザグ。進捗 GROW(0.50 → 0.92)で 上から下へ伸びる。
+  //     殻を 左右に分ける形(HTML の #egg-clip-left / -right)も 同じ点 → 誕生で このヒビの所から 左右に割れる
+  //   枝(固定):本線の 1/4・1/2・3/4 あたりから 左・右・左 へ ななめ下に 短く。本線が その点に とどいてから 伸びる
+  //   形は いつも同じ(規則的に。ランダムは使わない)。伸び方(長さ)は style.css が 進捗 + 連打の --crack-boost で決める。
+  //   ヒビから もれる 光の筋(.egg-rays)も 同じ値で 強まる(style.css)。座標は 卵の SVG(220×280)。
+  //   HTML に 同じ形が 控えとして 書いてある(GSAP がないとき)。その前(網のヒビ・上下に割れる)は archive/20261127_before_vertical_crack/
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const crackGlows = $(".crack-glows");
+  const crackCores = $(".crack-cores");
+  const R = gsap.utils.random;
+  const toPath = (list) => "M" + list.map(([x, y]) => `${x} ${y}`).join(" L");
+  // 卵の SVG の点 → うずの中心からの px(卵は 280×358 で 中心が (110, 140))
+  const toStage = ([sx, sy]) => [(sx - 110) * 280 / 220, (sy - 140) * 358 / 280];
+  const VERT = [[112, 4], [105, 26], [116, 48], [106, 70], [117, 93], [105, 116], [116, 139],
+    [106, 162], [117, 185], [106, 208], [115, 231], [107, 254], [111, 278]];
+  const GROW = [0.5, 0.42];   // 本線が 伸びる進捗(はじめ, 長さ)
+  // 枝:本線の何番目の点から、どの点を通るか
+  const BRANCHES = [
+    [3, [[106, 70], [95, 78], [86, 90]]],
+    [6, [[116, 139], [127, 147], [135, 159]]],
+    [9, [[106, 208], [95, 216], [87, 228]]],
+  ];
+  const BRANCH_SPAN = 0.06;
+  // かけらの飛び出す所(.egg-shards の中心 = うずの中心 からの px)。ヒビの上の先 と まんなか
+  const crackTopAt = toStage(VERT[1]);
+  const crackSplitAt = toStage(VERT[6]);
+
+  // ヒビ1本(光のにじみ と 芯)を足す。進捗 from〜from+span で 伸びる
+  function addCrackPath(d, from, span) {
+    [crackGlows, crackCores].forEach((group, i) => {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("class", i ? "crack-core" : "crack-glow");
+      path.setAttribute("pathLength", "1");
+      path.setAttribute("d", d);
+      path.setAttribute("style", `--from:${from.toFixed(3)};--span:${span.toFixed(3)}`);
+      group.appendChild(path);
+    });
+  }
+
+  function buildCracks() {
+    crackGlows.replaceChildren();
+    crackCores.replaceChildren();
+    addCrackPath(toPath(VERT), GROW[0], GROW[1]);
+    BRANCHES.forEach(([index, points]) => {
+      const at = GROW[0] + (GROW[1] * index) / (VERT.length - 1);
+      addCrackPath(toPath(points), at + 0.01, BRANCH_SPAN);
+    });
+    tapCount = 0;
+    setCrackBoost(0);
+  }
+
+  // ----- 連打で ヒビが 早く伸びる(2026年11月27日。依頼者と決めた)-----
+  //   新しい線は 足さない。卵が出ているあいだ TAP_CRACK_EVERY 回 押すごとに、いまのヒビ(と 光の筋)が
+  //   CRACK_BOOST_STEP だけ 先取りして伸びる(style.css が 進捗 + --crack-boost で 長さを決める。CRACK_BOOST_MAX まで。減らない。新しい卵で 0)。
+  //   実際に ヒビが伸びたとき(進捗 + ブーストが 0.5〜1.0)だけ 小さく ピシッ。
+  //   その前(ランダムな向きの 枝を 足していた)は archive/20261127_before_crack_boost/
+  const TAP_CRACK_EVERY = 5;
+  const CRACK_BOOST_STEP = 0.02;
+  const CRACK_BOOST_MAX = 0.3;
+  const CRACK_GROW_FROM = GROW[0];   // ヒビが 伸びはじめる進捗
+  let tapCount = 0;
+  let crackBoost = 0;
+  function setCrackBoost(value) {
+    crackBoost = value;
+    // #stage ではなく .egg に書く(重くしないための約束。ヒビと 光の筋の 両方が読む)
+    egg.style.setProperty("--crack-boost", value.toFixed(2));
+  }
+  function boostCracks() {
+    if (crackBoost >= CRACK_BOOST_MAX) return;
+    const before = progressNow() + crackBoost;
+    setCrackBoost(Math.min(CRACK_BOOST_MAX, crackBoost + CRACK_BOOST_STEP));
+    const after = progressNow() + crackBoost;
+    // ヒビが 伸びはじめる前・伸びきったあとは 見た目が変わらないので 何もしない
+    if (after <= CRACK_GROW_FROM || before >= 1) return;
+    rattleEgg(0.35, 0.22);
+    flyShard(eggShards[Math.floor(Math.random() * 8)], crackTopAt[0], crackTopAt[1], 0.35);
+    sound("crack", { volume: 0.25, rate: R(1.4, 1.7) });
+  }
+  buildCracks();   // 最初の卵の形(出るたびに eggAppear が 作り直す)
+
+  const APPEAR_SECONDS = 2.0;   // 出る演出の長さ(この あとに ピシッ を続ける)
+  const eggCalls = new Set();
+
+  function eggLevel(level, prev) {
+    let at = 0;
+    const later = (fn) => {
+      const call = gsap.delayedCall(at, () => { eggCalls.delete(call); if (eggVisible()) fn(); });
+      eggCalls.add(call);
+    };
+    // 出るのは 遅らせない(段2 になった瞬間に CSS が卵を見せるので、同じコマで 隠してから 出す。ちらつかないように)
+    if (prev < 2 && level >= 2) { eggAppear(); at = APPEAR_SECONDS; }
+    if (prev < 3 && level >= 3) { later(crackSmall); at += 0.6; }
+    if (prev < 4 && level >= 4) later(crackBig);
+  }
+
+  // ひとことが はずむ(文は style.css が 段で変える)
+  function popCaption() {
+    gsap.fromTo(caption, { scale: 0.6, y: 10 },
+      { scale: 1, y: 0, duration: 0.5, ease: "back.out(3)", overwrite: "auto", onComplete: clear(caption) });
+  }
+
+  // 卵が出る:中心の光が ぎゅっと集まる → 卵の形の白い光が 灯って ふくらむ → 光がうすれて 卵の色が見えてくる
+  //   → 少し浮いたところから ふわっと下りて 着地で つぶれる → 跳ねはじめる。影も いっしょに ふくらむ
+  function eggAppear() {
+    buildCracks();
+    // 殻の絵:タイプが もう分かっていれば その絵、まだなら 無地の卵
+    setEggArt(stage.dataset.eggType || "base");
+    stopHops();
+    appearing = true;
+    gsap.killTweensOf([egg, eggGlow, core, eggFlash, eggHop, eggShadow]);
+    // 最初のコマから 隠しておく
+    gsap.set(egg, { opacity: 0, scale: 0.4 });
+    gsap.set(eggFlash, { opacity: 1 });
+    gsap.set(eggHop, { y: -46 });
+    gsap.set(eggShadow, { scale: 0, opacity: 0 });
+    if (eggTl) eggTl.kill();
+    eggTl = gsap.timeline({
+      onComplete: () => {
+        appearing = false;
+        clear([egg, eggGlow, core, eggHop, eggShadow])();
+        gsap.set(eggFlash, { clearProps: "opacity" });
+        startHops(0.4);
+      },
+    })
+      // 中心の光の大きさは style.css が --progress で決めているので、いまの大きさからの相対で
+      .to(core, { scale: "+=0.7", duration: 0.45, ease: "power2.in" }, 0)
+      .to(core, { scale: "-=0.7", duration: 0.7, ease: "power2.out" }, 0.45)
+      .to(egg, { opacity: 1, scale: 0.75, duration: 0.45, ease: "power2.out" }, 0.25)
+      .to(egg, { scale: 1, duration: 0.75, ease: "power2.out" }, 0.7)
+      .to(eggFlash, { opacity: 0, duration: 0.8, ease: "power1.inOut" }, 0.75)
+      .fromTo(eggGlow, { scale: 2 }, { scale: 1, duration: 1.0, ease: "power2.out" }, 0.45)
+      .to(eggHop, { y: 0, duration: 0.45, ease: "power2.in" }, 1.05)
+      .to(eggShadow, { scale: 1, opacity: 1, duration: 0.45, ease: "power2.in" }, 1.05)
+      .to(eggHop, { scaleX: 1.1, scaleY: 0.88, duration: 0.07, ease: "power2.out" }, 1.5)
+      .to(eggHop, { scaleX: 1, scaleY: 1, duration: 0.4, ease: "elastic.out(1, 0.5)" }, 1.57)
+      .add(() => {
+        shockwave($(".shock-1"), { scale: 2.2, duration: 0.9 });
+        for (let i = 0; i < 14; i++) spawnMote(1.8);
+        sound("tick", { rate: 1.2 });
+        popCaption();
+      }, 0.45)
+      .add(() => { for (let i = 0; i < 6; i++) spawnMote(2); }, 1.5);
+  }
+
+  // ぴょこぴょこ跳ねる:かがむ → 伸びて 上へ → 落ちる → 着地で つぶれる → 戻る。上がるほど 影が 小さく うすく。
+  // 進むほど 高く(10 → 40px)・間が短く(約1.6 → 0.15秒あけて)。段4 では ときどき 2連続
+  let hopCall = null;
+  function hopOnce(p) {
+    const k = gsap.utils.clamp(0, 1, (p - 0.3) / 0.7);
+    const height = 10 + 30 * k;
+    const up = 0.2 + 0.06 * k;
+    gsap.killTweensOf([eggHop, eggShadow]);
+    const tl = gsap.timeline({ onComplete: () => gsap.set([eggHop, eggShadow], { clearProps: "transform,opacity" }) })
+      .to(eggHop, { scaleX: 1.08, scaleY: 0.9, duration: 0.08, ease: "power2.out" })
+      .to(eggHop, { y: -height, scaleX: 0.94, scaleY: 1.08, duration: up, ease: "power2.out" })
+      .to(eggShadow, { scale: 0.65, opacity: 0.5, duration: up, ease: "power2.out" }, "<")
+      .to(eggHop, { y: 0, scaleX: 1, scaleY: 1, duration: up * 0.9, ease: "power2.in" })
+      .to(eggShadow, { scale: 1, opacity: 1, duration: up * 0.9, ease: "power2.in" }, "<")
+      .to(eggHop, { scaleX: 1.12, scaleY: 0.86, duration: 0.06, ease: "power2.out" })
+      .to(eggHop, { scaleX: 1, scaleY: 1, duration: 0.3, ease: "elastic.out(1, 0.5)" });
+    return tl.duration();
+  }
+  function startHops(wait = 0.5) {
+    stopHops();
+    const next = (delay) => {
+      hopCall = gsap.delayedCall(delay, () => {
+        hopCall = null;
+        if (!eggVisible()) return;
+        const p = progressNow();
+        const length = hopOnce(p);
+        const k = gsap.utils.clamp(0, 1, (p - 0.3) / 0.7);
+        // 2連続は 着地の戻りの途中で 次を始める
+        const twice = p >= 0.7 && Math.random() < 0.35;
+        next(twice ? length - 0.2 : length + gsap.utils.interpolate(1.6, 0.15, k) * gsap.utils.random(0.8, 1.2));
+      });
+    };
+    next(wait);
+  }
+  function stopHops() {
+    if (hopCall) { hopCall.kill(); hopCall = null; }
+  }
+
+  // 卵を 左右に ゆらす(strength:強さ。1 で ±7度)
+  function rattleEgg(strength = 1, duration = 0.5) {
+    const r = 7 * strength;
+    const s = 4 * strength;
+    gsap.killTweensOf(eggBody, "rotation,x");
+    gsap.to(eggBody, {
+      keyframes: { rotation: [0, -r, r * 0.8, -r * 0.55, r * 0.3, 0], x: [0, -s, s, -s * 0.5, 0, 0] },
+      duration,
+      ease: "none",
+      onComplete: () => gsap.set(eggBody, { clearProps: "transform" }),
+    });
+  }
+
+  // 殻のかけらを1つ (x, y) から 弧を描いて飛ばす。power:飛ぶ遠さ。all:まわり全部へ(誕生)/ 上の半分へ(ヒビ)
+  function flyShard(shard, x, y, power = 1, all = false) {
+    const angle = all ? gsap.utils.random(0, Math.PI * 2) : gsap.utils.random(-Math.PI * 0.9, -Math.PI * 0.1);
+    const dist = gsap.utils.random(140, 300) * power;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+    const duration = gsap.utils.random(0.8, 1.1);
+    gsap.killTweensOf(shard);
+    gsap.timeline({ onComplete: clear(shard) })
+      .set(shard, { x, y, opacity: 1, rotation: gsap.utils.random(0, 360), scale: gsap.utils.random(0.7, 1.2) * (all ? 1.2 : 0.8) })
+      // 上へ はねてから 落ちる(重さがあるように)
+      .to(shard, { keyframes: { x: [x, x + dx * 0.6, x + dx], y: [y, y + dy * 0.6 - 70 * power, y + dy + 200 * power] }, duration, ease: "none" }, 0)
+      .to(shard, { rotation: `+=${gsap.utils.random(-540, 540)}`, duration, ease: "power1.out" }, 0)
+      .to(shard, { opacity: 0, duration: 0.3 }, duration - 0.3);
+  }
+
+  // 段3:ピシッ(ヒビの幹が 上の先から 伸びはじめる)
+  function crackSmall() {
+    rattleEgg(0.8, 0.35);
+    eggShards.slice(0, 3).forEach((shard) => flyShard(shard, crackTopAt[0], crackTopAt[1], 0.5));
+    sound("crack", { volume: 0.45, rate: 1.35 });
+    popCaption();
+  }
+
+  // 段4:バキッ(ヒビが 割れ線に とどいて 左右へ。光が強くもれる)
+  function crackBig() {
+    rattleEgg(1.3, 0.5);
+    eggShards.slice(3, 8).forEach((shard) => flyShard(shard, crackSplitAt[0], crackSplitAt[1], 0.7));
+    gsap.fromTo(eggGlow, { scale: 1.6 }, { scale: 1, duration: 0.8, ease: "power2.out", onComplete: clear(eggGlow) });
+    sound("crack", { volume: 0.6, rate: 1.15 });
+    popCaption();
+  }
+
+  // 卵の動きを ぜんぶ止めて、style.css の見た目に戻す(stopShows から)
+  function stopEggFx() {
+    eggCalls.forEach((call) => call.kill());
+    eggCalls.clear();
+    stopHops();
+    appearing = false;
+    if (eggTl) { eggTl.kill(); eggTl = null; }
+    gsap.killTweensOf([...eggParts, caption, typePop]);
+    gsap.set([...eggParts, caption, typePop], { clearProps: "transform,opacity" });
+  }
+
+  // ----- タイプの卵に 変身する(2026年11月27日。依頼者と決めた)-----
+  //   卵は 無地(base)で出て、タイプが分かると(core.js の eggtypechange)そのタイプの絵(eggs/<key>.webp。tools/make_eggs.py)に変わる。
+  //   卵が出ていれば:ぎゅっと縮む → 卵だけ 白く光る(.egg-flash。画面全体は 光らせない)→ そのあいだに 絵を差しかえ
+  //   → 光がうすれて 新しい殻 → ポンと はずむ・衝撃波・粒・「🔥 火タイプの たまご!」。
+  //   卵が まだ出ていない・出ている とちゅうなら 絵だけ差しかえる(出るときから その絵)。
+  //   うしろの光・ヒビの光の色は style.css が data-egg-type で決める
+  const EGG_ART_DIR = "/static/themes/fusion/eggs/";
+  const EGG_KEYS = ["base", "fire", "water", "nature", "light", "thunder", "dark", "wind", "earth", "neutral"];
+  const TYPE_ICONS = { 火: "🔥", 水: "💧", 草: "🌿", 光: "✨", 雷: "⚡", 闇: "🌙", 風: "🌪️", 土: "🪨", 無: "⚪" };
+  const eggArts = $$(".egg-art");
+  const typePop = $(".egg-type-pop");
+  let appearing = false;
+  // いま動いている 出る / 変身 の まとまり(止めるときは まるごと止める。中の動きだけ止めても、終わりの処理が あとで 卵の style を消してしまう)
+  let eggTl = null;
+  // 10枚を 先に読んでおく(差しかえたときに 空の殻が 一瞬 出ないように)
+  EGG_KEYS.forEach((key) => { const img = new Image(); img.src = EGG_ART_DIR + key + ".webp"; });
+
+  function setEggArt(key) {
+    const href = EGG_ART_DIR + (EGG_KEYS.includes(key) ? key : "base") + ".webp";
+    eggArts.forEach((art) => art.setAttribute("href", href));
+  }
+
+  function popType(element) {
+    gsap.killTweensOf(typePop);
+    typePop.textContent = `${TYPE_ICONS[element] || ""} ${element}タイプの たまご!`;
+    gsap.timeline({ onComplete: clear(typePop) })
+      .fromTo(typePop, { opacity: 1, scale: 0.3, y: 30 }, { scale: 1, y: 0, duration: 0.45, ease: "back.out(3)" })
+      .to(typePop, { opacity: 0, y: -20, duration: 0.4, ease: "power2.in" }, "+=1.4");
+  }
+
+  function eggTransform(key, element) {
+    gsap.killTweensOf([egg, eggFlash, eggGlow]);
+    if (eggTl) eggTl.kill();
+    eggTl = gsap.timeline({ onComplete: () => { clear([egg, eggGlow])(); gsap.set(eggFlash, { clearProps: "opacity" }); } })
+      .to(egg, { scale: 0.88, duration: 0.25, ease: "power2.in" }, 0)
+      .to(eggFlash, { opacity: 1, duration: 0.25, ease: "power2.in" }, 0)
+      .add(() => {
+        setEggArt(key);
+        shockwave($(".shock-1"), { scale: 2.6, duration: 0.9 });
+        for (let i = 0; i < 18; i++) spawnMote(2);
+        sound("tick", { rate: 1.4 });
+        if (element) popType(element);   // 無地に戻したとき(開発者メニュー)は ひとことを出さない
+      }, 0.25)
+      .to(egg, { scale: 1, duration: 0.6, ease: "back.out(3)" }, 0.25)
+      .to(eggFlash, { opacity: 0, duration: 0.7, ease: "power2.out" }, 0.35)
+      .fromTo(eggGlow, { scale: 1.8 }, { scale: 1, duration: 0.9, ease: "power2.out" }, 0.25);
+  }
+
+  stage.addEventListener("eggtypechange", (ev) => {
+    const { key, element } = ev.detail;
+    if (!eggVisible() || appearing) { setEggArt(key); return; }
+    eggTransform(key, element);
+  });
+
   // 段のあいだ続く天気:風の筋・遠くの稲光・落雷の間隔(秒。[最小, 最大] は その間でばらつく)。
-  // 4段目は 遠くの稲光をやめて 落雷だけ(光の点滅が 1秒に3回を こえないように)
+  // 4段目は 遠くの稲光をやめて 落雷だけ(光の点滅が 1秒に3回を こえないように)。
+  // (卵の動きは ここではなく、出たときから続く 跳ねるループ startHops)
   const WEATHER = {
     2: { gale: 0.5 },
     3: { gale: 0.35, glow: [3, 5] },
@@ -461,11 +789,14 @@
       .to(groundGlow, { scale: 1.25, duration: 0.12, ease: "power2.out" }, 0)
       .to(groundGlow, { scale: 1, duration: 0.4, ease: "power2.inOut" }, 0.12)
       .to(area, { keyframes: { x: [0, -8, 6, -2, 0] }, duration: 0.24, ease: "none" }, 0)
+      // 卵も どくん と ふくらむ
+      .to(egg, { scale: 1.05, duration: 0.12, ease: "power2.out" }, 0)
+      .to(egg, { scale: 1, duration: 0.4, ease: "power2.inOut" }, 0.12)
       .to({}, { duration: 0.6 }, 0);   // 1拍の長さ
   }
   function stopBeat() {
     if (beat) { beat.kill(); beat = null; }
-    gsap.set([halo, groundGlow, area], { clearProps: "transform" });
+    gsap.set([halo, groundGlow, area, egg], { clearProps: "transform" });
   }
   // 嵐の動きを ぜんぶ止めて、style.css の見た目に戻す(誕生のはじめ・場面が変わったとき)
   function stopShows() {
@@ -477,6 +808,7 @@
     clear([...showParts, land, sceneArt])();
     shownOpacity.clear();
     stopPowerFx();
+    stopEggFx();
   }
 
   // ----------------------------------------------------------------------
@@ -552,6 +884,8 @@
     if (stage.dataset.scene !== "s3") return;
     const { power, peak, max } = ev.detail;
     const ratio = power / max;
+    // 卵が出ていれば、何回かに1回 ヒビが 先取りして伸びる(見た目の間引き TAP_FX_GAP_MS より前で数える)
+    if (eggVisible() && ++tapCount % TAP_CRACK_EVERY === 0) boostCracks();
     // 区切りを この回で はじめて こえた1回だけ ひとこと(減ってから また こえても・満タンのまま押しても 出さない)。
     // いちばん たまった値(peak)が 上がったときだけ 見る。peak が下がった = 新しい がったい
     if (peak < seenPeak) seenPeak = 0;
@@ -607,37 +941,21 @@
   const powerRatio = () => Number(powerGauge.style.getPropertyValue("--power")) || 0;   // core.js が #power-meter に書く
 
   // ----------------------------------------------------------------------
-  // がったい中:途中の絵が届いたら「みえてきた!」(game-feel の small〜medium。揺れ・ヒットストップは使わない)
-  //   中心の光が ぽわっと ふくらむ → 窓が強いぼかしから 段の見た目(style.css)へ晴れる → 金の輪が 広がって戻る
-  //   → ひとことが はずむ → 粒が吸いこまれる。光るのは 1回だけ(点滅は 1秒に3回以下)
-  //   終わったら style を消す(style.css の段の指定と s4 の見た目を上書きしないように)
+  // がったい中:途中の絵が届いたら(2026年11月26日から 絵は見せない。卵に置きかえた)
+  //   中心の光が ぽわっと ふくらみ、卵が出ていれば ゴトッと1回 ゆれる(中で 何かが 動いている)。揺れ・ヒットストップは使わない
   // ----------------------------------------------------------------------
-  const peek = $(".vortex-peek");
-  const peekRing = $(".peek-ring");
-  const peekCaption = $(".peek-caption-text");
   const core = $(".vortex-core");
-  const peekParts = [peek, peekRing, peekCaption, core];
   stage.addEventListener("partialchange", () => {
     if (stage.dataset.scene !== "s3") return;
-    gsap.killTweensOf(peekParts);
-    gsap.set(peekParts, { clearProps: "all" });
-    const done = () => gsap.set(peekParts, { clearProps: "all" });
-    // 窓は「まぶしく・強くぼかした」ところから 段の見た目へ晴れる。
-    // filter は関数の並びがそろっていないと なめらかに動かないので、いまの段の値(style.css)から 明るさとぼかしだけを変えて作る
-    const { filter: target, opacity: targetOpacity } = getComputedStyle(peek);
-    const glare = target === "none" ? "brightness(1.6) blur(24px)"
-      : target.replace(/brightness\([^)]*\)/, "brightness(1.6)").replace(/blur\([^)]*\)/, "blur(24px)");
-    gsap.timeline({ onComplete: done })
+    gsap.killTweensOf(core);
+    gsap.set(core, { clearProps: "transform" });
+    gsap.timeline({ onComplete: clear(core) })
       // 中心の光の大きさは style.css が --progress で決めているので、いまの大きさからの相対で ふくらませて戻す
       .to(core, { scale: "+=0.5", duration: 0.18, ease: "power2.out" }, 0)
-      .to(core, { scale: "-=0.5", duration: 0.6, ease: "power2.inOut" }, 0.18)
-      .fromTo(peek, { scale: 0.85, opacity: 0, filter: glare }, { scale: 1, opacity: targetOpacity, filter: target, duration: 0.8, ease: "power2.out" }, 0.1)
-      .fromTo(peekRing, { scale: 0.9, opacity: 1 }, { scale: 1.12, duration: 0.25, ease: "power2.out" }, 0.1)
-      .to(peekRing, { scale: 1, duration: 0.6, ease: "back.out(2)" }, 0.35)
-      .fromTo(peekCaption, { scale: 0.6, y: 10 }, { scale: 1, y: 0, duration: 0.5, ease: "back.out(3)" }, 0.2);
-    shockwave($(".shock-2"), { scale: 2, duration: 0.7 });
+      .to(core, { scale: "-=0.5", duration: 0.6, ease: "power2.inOut" }, 0.18);
+    if (eggVisible()) rattleEgg(0.9, 0.45);
     for (let i = 0; i < 12; i++) spawnMote(1.6);
-    if (window.sfx) window.sfx.play("tick");
+    sound("tick");
   });
 
   // 場面が変わったら、粒を出す・止める。s4 から離れたら、演出で動かした要素を元に戻す
@@ -667,10 +985,12 @@
   // ----------------------------------------------------------------------
   function birth(showCard) {
     stopMotes();
-    // 途中の絵の「みえてきた!」の動きが残っていたら止める(s4 で 途中の絵が見えないように)
-    gsap.killTweensOf(peekParts);
-    gsap.set(peekParts, { clearProps: "all" });
-    // 嵐(落雷・風・鼓動)も止める。雲・雨・暗さは style.css の [data-level="5"] のまま残り、s4 で消える(= 晴れる)
+    // 卵が出ていたか(stopShows の前に見る。テストプレイ・確認用でも 段2 より前なら 卵なしで これまでどおり)
+    const eggOn = eggVisible();
+    // 途中の絵が届いたときの 中心の光の動きが残っていたら止める
+    gsap.killTweensOf(core);
+    gsap.set(core, { clearProps: "transform" });
+    // 嵐(落雷・風・鼓動)・卵の動きも止める。雲・雨・暗さは style.css の [data-level="5"] のまま残り、s4 で消える(= 晴れる)
     stopShows();
     // 嵐の しめくくり:うずへ 特大の落雷(このあと うずが縮んで はじける)
     strike({ onVortex: true, big: true });
@@ -700,6 +1020,37 @@
 
     // 3. 風がはじける:白い風の三日月が、回りながら一気に広がって消える。同時に閃光・衝撃波・葉と花びら・画面のゆれ
     tl.add("pop");
+
+    // 卵:うずが縮むあいだ どんどん速く ゆれ・光が強まり、最後に ぎゅっと つぶれて(ため)→ はじけて 殻が飛ぶ。
+    // 卵が割れるのを見せるため、卵があったときは カード(と ファンファーレ・名前)を 0.3秒 おくらせる(カードは うずより手前なので、すぐ出ると 殻が隠れる)
+    const cardDelay = eggOn ? 0.3 : 0;
+    if (eggOn) {
+      // s4 になると style.css では卵が消えるので、割れ終わるまで ここで見せておく(終わったら消す)
+      // ヒビも(style.css では s3 のときだけ見える)。割れた瞬間に消す
+      gsap.set([egg, cracks], { opacity: 1 });
+      // 光の筋も(style.css では s3 のときだけ見える)。割れるまで ふくらんで 明るくなり、割れた瞬間に 大きく広がって 消える
+      gsap.set(eggRays, { display: "block" });
+      tl.fromTo(eggRays, { scale: 1, opacity: 1 }, { scale: 1.35, duration: 1.4, ease: "power2.in" }, 0);
+      tl.to(eggRays, { scale: 3, opacity: 0, duration: 0.5, ease: "power2.out" }, "pop");
+      tl.to(cracks, { opacity: 0, duration: 0.1 }, "pop");
+      tl.set(eggWhole, { opacity: 0 }, "pop");
+      tl.to(eggBody, { keyframes: { rotation: [0, -3, 3, -5, 5, -7, 7, -9, 9, -11, 11, -12, 12, 0] }, duration: 1.4, ease: "power1.in" }, 0);
+      tl.to(eggGlow, { scale: 1.5, duration: 1.4, ease: "power2.in" }, 0);
+      tl.to(eggBody, { scaleX: 1.1, scaleY: 0.88, duration: 0.15, ease: "power2.in" }, "pop-=0.15");
+      tl.set(eggBody, { scaleX: 1, scaleY: 1, rotation: 0 }, "pop");
+      tl.to(eggShadow, { opacity: 0, duration: 0.3 }, "pop");
+      // 縦のヒビで 左右に割れる:左の殻は 左へ、右の殻は 右へ、回りながら 飛んで 少し落ち、消える(SVG の座標。卵は 1 = 約1.3px)
+      [[eggLeft, -1, "30% 60%"], [eggRight, 1, "70% 60%"]].forEach(([half, dir, origin]) => {
+        tl.to(half, {
+          keyframes: { x: [0, dir * 160, dir * 300], y: [0, -90, 60] },
+          rotation: dir * gsap.utils.random(70, 130), transformOrigin: origin,
+          duration: 0.9, ease: "power1.out",
+        }, "pop");
+        tl.to(half, { opacity: 0, duration: 0.3 }, "pop+=0.6");
+      });
+      tl.to(eggGlow, { scale: 2.6, opacity: 0, duration: 0.5, ease: "power2.out" }, "pop");
+      tl.add(() => eggShards.forEach((shard) => flyShard(shard, 0, 0, 1.6, true)), "pop");
+    }
     tl.fromTo(gust, { opacity: 1, scale: 0.1, rotation: -160 },
       { scale: 2.1, rotation: 40, duration: 1.0, ease: "power2.out" }, "pop");
     tl.to(gust, { opacity: 0, duration: 0.5, ease: "power1.in" }, "pop+=0.5");
@@ -730,8 +1081,8 @@
       // ※ filter(明るさ)を動かすと、大きなカードを毎フレーム描き直して重いので、大きさと回転だけにする
       { autoAlpha: 0, scale: 0.15, rotationY: -540, transformPerspective: 1400 },
       { autoAlpha: 1, scale: 1, rotationY: 0, duration: 1.1, ease: "back.out(1.3)" },
-      "pop+=0.2");
-    tl.add(() => { if (window.sfx) sfx.play("fanfare"); }, "pop+=0.4");
+      `pop+=${0.2 + cardDelay}`);
+    tl.add(() => { if (window.sfx) sfx.play("fanfare"); }, `pop+=${0.4 + cardDelay}`);
 
     // 5. 名前が1文字ずつ跳ねる
     if (window.SplitText && nameEl.textContent.trim()) {
@@ -743,14 +1094,16 @@
           // 途中で名前が選ばれて書きかわっていたら、元に戻さない
           onComplete: () => { if (nameEl.contains(split.chars[0])) split.revert(); },
         });
-      }, "pop+=1.1");
+      }, `pop+=${1.1 + cardDelay}`);
       // 名前の演出が終わるまで待つ
-      tl.to({}, { duration: 0.55 + 0.07 * nameEl.textContent.length }, "pop+=1.1");
+      tl.to({}, { duration: 0.55 + 0.07 * nameEl.textContent.length }, `pop+=${1.1 + cardDelay}`);
     }
 
     return new Promise((resolve) => {
       tl.eventCallback("onComplete", () => {
         clearMotes();
+        // 割れた卵を 消す(style.css の s4 の見た目 = 卵なし に戻す)
+        gsap.set([egg, eggHop, eggShadow, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays], { clearProps: "transform,opacity,display" });
         resolve();
       });
     });

@@ -56,7 +56,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 
 - WebSocket は `/ws?role=pc|phone`。メッセージ:`capture_request` / `photo_received` / `phone_status` / `upload_done` /
   `progress`(`stage`:naming・drawing・names・partial・done・retake・error。drawing に `expected_seconds`(detailed では `name_choices` も)、
-  names に `name_choices`(simple。絵を作っているあいだに届く)、partial に途中の絵の `image_url`・`index`・`total`、done に `image_url`)/ `name_chosen` / `revealed`(PC の誕生の演出が終わった。スマホはここで絵と決まった名前 `name` を見せる。PC が `POST /api/revealed` で知らせる)
+  names に `name_choices` と タイプ `element`(simple。絵を作っているあいだに届く。detailed では drawing に入る。2026年11月27日に element を足した)、partial に途中の絵の `image_url`・`index`・`total`、done に `image_url`)/ `name_chosen` / `revealed`(PC の誕生の演出が終わった。スマホはここで絵と決まった名前 `name` を見せる。PC が `POST /api/revealed` で知らせる)
 - バトルとの受け渡し(`/api/battle-monster/{id}`・`/api/recent-monsters`・`/api/output-image/{フォルダ名}`)は `../CLAUDE.md`
 - そのほかの API:`/api/photo/{photo_id}`・`/api/monster-image/{photo_id}`・`/api/partial-image/{photo_id}/{index}`(写真と絵と途中の絵。`uploads/`・`outputs/` は公開しない)・`/api/capture-request`・`/api/name-test`(名前だけを作る。1回0.1円以下)・`/api/themes`・`/api/qr`・`/api/info`
 - 動物は一覧(`animals.py`:ライオン・ゾウ・ウサギ・ペンギン・ネコ・鷹・ワニ・ゴリラ・サメ・ティラノサウルス)から選ぶが、
@@ -69,9 +69,37 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 - **見た目はテーマで切りかえる**:`static/themes/<名前>/`(index.html・style.css・theme.json)。`/?theme=名前`、なければ `.env` の `PC_THEME`(既定 fusion。`.env` が知らない名前のときも fusion)。フォルダを足すだけで選べる
   - 今あるテーマは fusion(たんじょうのもり)だけ(2026年11月2日に依頼者が決めた。ほかのテーマと元の背景 bg.png は `archive/20261102_before_fusion_only/`)。
     写真と動物がうずのまわりを回りながら吸いこまれ、一点に縮んでから風がはじけて葉と花びらが舞う。背景は `static/themes/fusion/bg.webp`(依頼者の絵を 1920×1080 の WebP に)
-  - がったい中の待ち時間に飽きないよう、途中の絵を うずの中心の丸い窓(金の輪)で だんだん見せる(2026年11月16日。依頼者が選んだ。元は `archive/20261116_before_partial_reveal/`):
-    まだ =「なにが うまれるかな…?」→ 1枚目「かげ」(灰色で明暗を強め、ぼかす)→ 2枚目「ぼんやり」(うすい色)。色つきの絵は誕生で はじめて見せる。ひとことは `.peek-caption`(段ごとに CSS の content)。
-    届いた瞬間は core.js の `partialchange` イベントで effects.js が 中心の光をふくらませ・窓をまぶしい状態から晴らし・輪と ひとことを はずませる(揺れ・ヒットストップなし)
+  - がったい中は うずの中心に **モンスターのたまご**(2026年11月26日。依頼者と決めた。SVG で描く。280×358。元は `archive/20261126_before_egg/`、大きさ・ヒビ・跳ねる・出方の調整の前は `archive/20261126_before_egg_tune/`):
+    **殻の絵は タイプごと**(2026年11月27日。依頼者と決めた。それまでの SVG の水玉の卵は `archive/20261127_before_egg_types/`):
+    AI で作った 10枚 `static/themes/fusion/eggs/<key>.webp`(base = 無地、fire・water・nature・light・thunder・dark・wind・earth・neutral。`ELEMENT_STYLES` の el-◯◯ と同じ英字)。
+    卵は 無地で出て、タイプが届くと(`names` の `element` → core.js の `setEggType` が `#stage` に `data-egg-type` と `eggtypechange`)、
+    卵だけ 白く光って そのタイプの絵に**変身**し「🔥 火タイプの たまご!」(`.egg-type-pop`)。まだ出ていなければ 出るときから その絵。
+    うしろの光・ヒビの光の色も タイプの色(style.css の `--egg-color`)。絵は SVG の `<image class="egg-art">` に 卵の外接 (14,8)〜(206,272) で のばして はり、卵の形・殻の上下で切りぬく(割れる前は 1枚の `.egg-whole` を敷いて つなぎ目を隠す)。
+    絵の作り方は `tools/make_eggs.py`(base を `images.generate` → 9タイプは base を手本に `images.edit`。`--dry-run` で 仮の卵、`--recrop` で 切りぬき直し(API なし)。2026年11月27日は 10枚で 約32円)。
+    確認用は **開発者メニューの「演出を見る」→「たまごのタイプ」**(無地 + 9タイプのボタン。押すと がったい中(0.6)にして 卵が出終わってから そのタイプに変身。
+    メニューは開いたままで 続けて押せる。選んだタイプは テストプレイ・誕生の演出にも使う。`dev.js` の `demoEggType`)、
+    または `&element=火`(`/?demo=1&scene=s3&progress=0.6&element=火`。テストプレイも同じ。どちらもなければ テストプレイは 見本の 風)。
+    段2(絵をかき始めた)で 中心の光が集まり、卵の形の白い光(`.egg-flash`)が灯って ふくらむ → 光がうすれて 卵の色が見え、ふわっと下りて 着地 →
+    ずっと **ぴょこぴょこ跳ねる**(`startHops`。進むほど 高く 10 → 40px・間が短く、段4 では ときどき2連続。足もとの影 `.egg-shadow` が 上がるほど小さく)→
+    段3・段4 に入った瞬間に ピシッと ゆれて 音・かけら、段4 は 鼓動で ふくらむ →
+    誕生で うずが縮むあいだ どんどん速くゆれ、光の筋が ふくらみ、つぶれて はじける(**縦のヒビで 左右に割れ**、左の殻は左へ・右の殻は右へ・光の筋は 大きく広がって消える・かけらは カードより手前を飛ぶ)。卵があったときは 割れるのを見せるため カードの登場を 0.3秒 おくらせる。
+    **ヒビは まんなかを 縦に1本 + 小さな枝3本、そこから 光の筋が もれる**(2026年11月27日。依頼者が 参考画像を見せて決めた。形は固定で ランダムは使わない。effects.js の `buildCracks`・`VERT`・`BRANCHES`):
+    本線は てっぺんから 底まで 細かいジグザグで、進捗 0.50 → 0.92 で 上から下へ伸びる。枝は 本線の 1/4・1/2・3/4 から 左・右・左へ ななめ下に短く(本線が とどいてから)。
+    殻を 左右に分ける切りぬき(`#egg-clip-left`/`-right`・`.egg-left`/`.egg-right`)は 本線と同じ点 → そこから割れる。芯は細く(3)、光のにじみは ほぼ白。
+    **光の筋** `.egg-rays`(12本。`.egg-hop` の中、殻の手前。卵の まんなか少し上から 放射状。内側の `.egg-rays-spin` が 40秒で1周):
+    1本ずつ 出はじめる進捗 `--at`(0.52〜0.82)があり、進捗 + ブースト で 本数・長さ・明るさが 増える(style.css の静的な指定)。色は 白 → タイプの色。
+    長さの決め方:path ごとの `--from`・`--span` と style.css の `stroke-dashoffset: calc(… clamp(…) …)`(pathLength="1")。光のにじみを ぜんぶ先に・芯を ぜんぶあとに描く(区間ごとだと つなぎ目が切れて見えた)。
+    HTML の形は GSAP がないときの控え(effects.js の定数と そろえる)。その前の形の控え:網のヒビ・上下に割れる `archive/20261127_before_vertical_crack/`、
+    ランダムな枝 `archive/20261126_before_egg_lower/`・`_before_egg_tree/`・`_before_egg_random/`。
+    **連打すると いまのヒビ(と 光の筋)が 先取りして 早く伸びる**(2026年11月27日。依頼者と決めた。`boostCracks`):新しい線は足さない。卵が出ているあいだ 5回押すごとに
+    `--crack-boost`(effects.js が `.egg` に書く)を +0.02(0.3 まで。減らない。新しい卵で 0)。style.css は 進捗 + ブースト で ヒビの長さと 光の筋の強さを決める。
+    実際にヒビが伸びたとき(進捗 + ブーストが 0.5〜1.0)だけ 小さく ピシッ(ゆれ・かけら1つ・小さな crack の音)。
+    その前は 5回ごとに ランダムな向きの細いヒビを足していたが、ヒビが ごちゃつくと言われて やめた(`archive/20261127_before_crack_boost/`)。ヒビは 卵の形で切りぬく(`#egg-clip-shape`)。
+    かけらは `.egg-shards`。動かす要素は分けてある:`.egg` = 出る・鼓動 / `.egg-hop` = 跳ねる / `.egg-body` = ゆれる / `.egg-rays` = 誕生の ふくらみ(回るのは `.egg-rays-spin`)。
+    見える・ヒビの長さ・光の強さは style.css の静的な指定、動きは effects.js(`eggLevel`・`eggAppear`・`startHops`・`crackSmall`・`crackBig`・`birth`)。
+    ひとこと `.peek-caption` は段で変わる(なにが うまれるかな…? → たまごが あらわれた! → ヒビが はいった…! → もうすぐ うまれるよ!)。
+    **途中の絵は見せない**(何が生まれるかは誕生まで ひみつ。`#partial-img` は core.js の約束なので残し、届いた合図 `partialchange` で 卵が ゴトッと ゆれる)。
+    その前(2026年11月16日〜)は 途中の絵を 丸い窓で「かげ → ぼんやり」と見せていた(元は `archive/20261116_before_partial_reveal/`)
   - **進むほど天気が悪くなり、嵐の雷で生まれる**(2026年11月16日。依頼者と決めた:本格的な嵐・音は足さない。
     その前の「段ごとの見せ場」は `archive/20261116_before_storm/`、さらに前は `archive/20261116_before_level_shows/`):
     1 雲がかかる / 2 突風(風の筋・画面のふちが緑に光る)・小雨、このあと風の筋が流れ続ける / 3 大雨・遠くの稲光 /
@@ -93,7 +121,10 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
   - 場面転換は `#stage.shut` を CSS で見せる。時間は `--scene-close-ms` / `--scene-open-ms`
   - JavaScript の演出は任意:`window.themeFx.birth(showCard)` で誕生をまかせられる(失敗しても `core.js` がカードを出す)。段が変わると `#stage` に `levelchange`。
     今は fusion の `effects.js`(GSAP・tsParticles)。ライブラリが読めないときは `<html>` に `fx` が付かず、CSS の演出で動く
-  - 効果音 `window.sfx.play(名前, { rate, volume })`:press・tick(段が上がった)・crack・fanfare、嵐の thunder・rumble・gust と 雨風の環境音 `window.sfx.storm(0〜1)`(仮の音は `tools/make_storm_sounds.py`。くわしくは `static/sounds/README.md`)。themeFx のあるテーマは誕生の音を自分で鳴らす。BGM は `sounds/bgm.mp3` をくり返す。がったい中(s3)は `fusion1〜3.mp3` の1つを流し、`bgm.mp3` を小さくする(開発者メニューで選ぶ)。`?sound=0` で消す
+  - 効果音 `window.sfx.play(名前, { rate, volume })`:press・tick(段が上がった)・crack・fanfare、嵐の thunder・rumble・gust と 雨風の環境音 `window.sfx.storm(0〜1)`(仮の音は `tools/make_storm_sounds.py`。くわしくは `static/sounds/README.md`)。themeFx のあるテーマは誕生の音を自分で鳴らす。fanfare は 開発者メニューの「誕生の音」で いまの音・合成した案1〜3(`tools/make_birth_sounds.py`。2026年11月26日)から選べる(`sound.js` の `BIRTH_SES`)。BGM は `sounds/bgm.mp3` をくり返す。がったい中(s3)は `fusion1〜3.mp3` の1つを流し、`bgm.mp3` を小さくする(開発者メニューで選ぶ)。`?sound=0` で消す
+- **神秘の誕生音**(2026年11月26日。試作中):`/sound-test` の上の組。光の中から生まれる「ふぁーーーん」。A 合唱メイン・B ベル・キラキラメイン・C バランス型。ステレオ 4.2秒(0〜0.5秒 ふわっと立ち上がる → 〜2秒 合唱の「アー」+ ベル → 深い残響で消える)。
+  和音は Cmaj9♯11(9度・リディアン)。合唱は デチューンした のこぎり波5本を 母音「ア」のフォルマント(帯域フィルター)に通す。`static/sound-test/mystic.js`(共通の道具は `synth.js`)。ピコピコ・8bit・暗い音にはしない(依頼者)
+- 誕生のジングル(2026年11月26日。試作中。`/sound-test` の下の組「前回のジングル」):3パターン(A 明るい王道・B おごそか・C たんじょうのもり)を聴きくらべ、WAV に書き出す。Web Audio で合成(`static/sound-test/jingles.js`。素材・ライブラリなし)。構成は 溜め 0〜0.8秒 → ドン! → ファンファーレ 〜2.2秒 → キラキラ 〜3秒。DQM3 の誕生の雰囲気を参考にしたが、借りたのは構成と雰囲気だけ(旋律はオリジナル)。決まったら `sounds/birth_jingle.wav` にして fanfare と差しかえ、前の案1〜5(`BIRTH_SES`・`tools/make_birth_sounds.py`)は片づける予定
 - 確認用(API なし):`/?theme=…&demo=1&scene=s3&progress=0.8&photo=…&img=…&animal=…&name=…`、`&play=birth` で割れる直前から誕生後まで流す、`&dev=1` で開発者メニュー。`photo`・`img` を付けなければ見本(`static/demo/`)を使う
 
 ### スマホ(`/phone`)

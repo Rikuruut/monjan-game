@@ -1,0 +1,77 @@
+/* /sound-test(開発用のページ。キオスクの画面ではない) */
+:root {
+  --bg: #f4f1e6;
+  --ink: #2b2a26;
+  --sub: #6b675c;
+  --card: #fffdf6;
+  --line: #ddd6c2;
+  --accent: #c58b12;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1d1a;
+    --ink: #eeeae0;
+    --sub: #a8a395;
+    --card: #272824;
+    --line: #3d3e38;
+    --accent: #e2b04a;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "M PLUS Rounded 1c", system-ui, sans-serif;
+  line-height: 1.6;
+}
+main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 32px; margin: 0 0 8px; }
+.intro { color: var(--sub); margin: 0 0 28px; }
+.lead { color: var(--sub); margin: 0 0 14px; }
+code { font-size: 0.9em; }
+
+.set { margin: 0 0 48px; }
+.set > h2 { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 24px; margin: 0 0 4px; }
+.set--jingle { opacity: 0.85; }
+
+.timeline {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px;
+  list-style: none; padding: 0; margin: 0 0 24px; font-size: 13px;
+}
+.timeline li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.timeline b { display: block; font-size: 14px; }
+
+.cards { display: grid; gap: 16px; }
+.card {
+  --wave: #2f9e6a;
+  background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 16px 18px;
+  transition: border-color 0.15s;
+}
+.card--A { --wave: #e0901c; }
+.card--B { --wave: #7a62c9; }
+.card--C { --wave: #2f9e6a; }
+.card.selected { border-color: var(--accent); }
+.card.playing { box-shadow: 0 0 0 4px color-mix(in srgb, var(--wave) 35%, transparent); }
+.set--mystic .card--A { --wave: #c0699b; }
+.set--mystic .card--B { --wave: #3b8fd1; }
+.set--mystic .card--C { --wave: #b08a1e; }
+.card h3 { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 22px; margin: 0; color: var(--wave); }
+.desc { margin: 4px 0 10px; }
+.wave { position: relative; }
+.wave canvas { display: block; width: 100%; height: 90px; background: color-mix(in srgb, var(--wave) 8%, transparent); border-radius: 8px; }
+.cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); opacity: 0; pointer-events: none; }
+.info { color: var(--sub); font-size: 13px; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
+.buttons, .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.actions { margin-top: 20px; }
+button {
+  font: inherit; font-size: 16px; padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  border: 2px solid var(--line); background: var(--bg); color: var(--ink);
+}
+button:hover { border-color: var(--accent); }
+.card button[data-act="play"] { background: var(--wave); border-color: var(--wave); color: #fff; }
+
+@media (max-width: 560px) {
+  .timeline { grid-template-columns: repeat(2, 1fr); }
+}

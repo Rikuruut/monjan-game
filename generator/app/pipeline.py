@@ -171,6 +171,8 @@ async def _generate_detailed(run: _Run) -> JSONResponse:
         photo_id=run.photo_id,
         # 名前の候補(PC の3つのボタンに出す)。採用した名前を先頭にする
         name_choices=session.remember_name_choices(run.photo_id, monster),
+        # タイプ(PC の がったい中の卵が そのタイプの卵に変わる。2026年11月27日)
+        element=monster.get("element", ""),
     )
     try:
         generation = await _draw(run, monster["object_name"], monster["element"],
@@ -232,6 +234,8 @@ async def _generate_split(run: _Run) -> JSONResponse:
         monster_name=monster.get("monster_name", ""),
         photo_id=run.photo_id,
         name_choices=session.remember_name_choices(run.photo_id, monster),
+        # タイプ(PC の がったい中の卵が そのタイプの卵に変わる。2026年11月27日)
+        element=monster.get("element", ""),
     )
     try:
         generation = await draw_task

@@ -695,6 +695,7 @@ function onProgress(msg) {
     setSteps("drawing");
     // 詳しいプロンプトでは、名前の候補はここで届く(短いプロンプトでは届かないので、空で上書きしない)
     if (nameChoicesOf(msg).length) setNameChoices(nameChoicesOf(msg));
+    if (msg.element) setEggType(msg.element);
     // 画像生成の目安の時間にあわせて、30% → 95% まで進める(目安を過ぎても 95% で止める)
     const expected = Math.max(5, msg.expected_seconds || 30);
     const started = Date.now();
@@ -707,6 +708,8 @@ function onProgress(msg) {
   } else if (msg.stage === "names") {
     // 短いプロンプトでは、名前の候補は絵を作っているあいだに届く
     setNameChoices(nameChoicesOf(msg));
+    // タイプも このとき届く(2026年11月27日。fusion は がったい中の卵が そのタイプの卵に変わる)
+    if (msg.element) setEggType(msg.element);
   } else if (msg.stage === "partial") {
     showPartial(msg.image_url, msg.index);
   } else if (msg.stage === "done") {
@@ -728,8 +731,27 @@ function showPartial(url, index) {
   img.src = url;
 }
 
+// がったい中に分かった タイプ(火 など)。#stage に data-egg-type(fire など。ELEMENT_STYLES の el-◯◯ の英字)を付け、
+// eggtypechange イベント(detail: { element, key })を送る。見せ方は テーマが決める(fusion:卵が そのタイプの卵に変わる)
+// element が空なら タイプなし(無地。key は base)に戻す(開発者メニューの「無地」)
+function setEggType(element) {
+  if (!element) {
+    if (!stage.dataset.eggType) return;
+    delete stage.dataset.eggType;
+    stage.dispatchEvent(new CustomEvent("eggtypechange", { detail: { element: "", key: "base" } }));
+    return;
+  }
+  const st = ELEMENT_STYLES[element];
+  if (!st) return;
+  const key = st.cls.replace(/^el-/, "");
+  if (stage.dataset.eggType === key) return;
+  stage.dataset.eggType = key;
+  stage.dispatchEvent(new CustomEvent("eggtypechange", { detail: { element, key } }));
+}
+
 function clearPartial() {
   delete stage.dataset.partial;
+  delete stage.dataset.eggType;   // タイプも 新しい がったいで 消す
   const img = el("partial-img");
   if (img) { img.onload = null; img.removeAttribute("src"); }
 }

@@ -64,6 +64,8 @@ def test_split_flow_order(client, stages):
     assert "names" in order and order.index("names") < order.index("done")
     names = dict(stages)["names"]
     assert names["name_choices"] and names["photo_id"] == photo_id
+    # タイプも いっしょに届く(PC の卵が そのタイプの卵に変わる)。からうちの判定は「土」
+    assert names["element"] == "土"
     # drawing では、まだ名前を送らない
     assert "name_choices" not in dict(stages)["drawing"]
     # 途中の絵が2枚届き、どれも取り出せる

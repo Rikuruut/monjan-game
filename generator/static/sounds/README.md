@@ -17,6 +17,8 @@
 嵐の環境音:`storm.wav`(雨と風。8秒をくり返す)。2段目から誕生まで、がったい中の BGM の上に重ねて流し、段が進むほど大きくする(`sound.js` の `STORM_MAX_VOLUME`・`effects.js` の `STORM_LEVEL`)。誕生のはじめにフェードして止める(晴れて静かになる)。
 嵐の4つと `zap` も**仮の音**(2026年11月16日に `tools/make_storm_sounds.py` で合成。`.venv\Scripts\python.exe -m tools.make_storm_sounds` で作り直せる)。素材を選んだら同じ名前で置きかえる。開発者メニューの「音」の「嵐(fusion)」で聞ける
 
+誕生の音(`fanfare`)の案:`birth_fanfare.wav`(案1 ファンファーレ)・`birth_chiptune.wav`(案2 ピコピコ)・`birth_mystic.wav`(案3 ふしぎ)・`birth_forest.wav`(案4 もりのマリンバ)・`birth_harp.wav`(案5 まほうのハープ。4・5 は 依頼者が気に入った案2 の流れを、ビット音ではなく 森・ファンタジーの音色にしたもの)。2026年11月26日に `tools/make_birth_sounds.py` で合成した(`.venv\Scripts\python.exe -m tools.make_birth_sounds` で作り直せる)。どれを鳴らすかは開発者メニューの「音」の「誕生の音」で選ぶ(押すと1回鳴る。localStorage `monjan-birth-se` に残る。既定は 0 = いまの `fanfare.wav`)。番号とファイル・音量は `sound.js` の `BIRTH_SES`
+
 BGM:`bgm.mp3`(「光差し込む森」。OpenTracks(旧 DOVA-SYNDROME)のフリー BGM。2026年11月2日に依頼者が選んだ)。撮影・合体のページを開いたらくり返し流す。音量は `sound.js` の `BGM`
 
 がったい中の BGM:`fusion1.mp3`・`fusion2.mp3`・`fusion3.mp3`(2026年11月2日に依頼者が足した。元のファイル名の #1・#2・#4 の順)。がったい中(場面 s3。誕生の演出まで)だけくり返し流し、そのあいだ `bgm.mp3` は小さくする(`sound.js` の `BGM_DUCK_VOLUME`)。どれを流すかは開発者メニューの「がったい中の BGM」で選ぶ(1〜3・なし。ブラウザの localStorage `monjan-fusion-bgm` に残る。既定は 1)。音量は `FUSION_BGM_VOLUME`

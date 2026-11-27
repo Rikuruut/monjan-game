@@ -49,6 +49,28 @@
   const FUSION_BGM_KEY = "monjan-fusion-bgm";   // localStorage。開発者メニューで選んだ番号
   const FADE_MS = 600;   // BGM の切りかえのフェード
 
+  // 誕生の音(play("fanfare") で鳴る音。番号 → ファイル)。0 は いままでの仮の音。
+  // 1〜3 は tools/make_birth_sounds.py で合成した案(2026年11月26日)。開発者メニューで選び、localStorage に残す
+  const BIRTH_SES = {
+    0: { src: "/static/sounds/fanfare.wav", volume: 0.6, label: "いまの音" },
+    1: { src: "/static/sounds/birth_fanfare.wav", volume: 0.6, label: "案1 ファンファーレ" },
+    2: { src: "/static/sounds/birth_chiptune.wav", volume: 0.45, label: "案2 ピコピコ" },
+    3: { src: "/static/sounds/birth_mystic.wav", volume: 0.6, label: "案3 ふしぎ" },
+    // 4・5 は 案2 の流れを たんじょうのもり の音色にしたもの(2026年11月26日)
+    4: { src: "/static/sounds/birth_forest.wav", volume: 0.6, label: "案4 もりのマリンバ" },
+    5: { src: "/static/sounds/birth_harp.wav", volume: 0.6, label: "案5 まほうのハープ" },
+  };
+  const DEFAULT_BIRTH_SE = 0;
+  const BIRTH_SE_KEY = "monjan-birth-se";
+
+  function readBirthNumber() {
+    try {
+      const value = localStorage.getItem(BIRTH_SE_KEY);
+      if (value !== null && BIRTH_SES[value]) return Number(value);
+    } catch (e) { /* 読めなければ既定の音 */ }
+    return DEFAULT_BIRTH_SE;
+  }
+
   function readFusionNumber() {
     try {
       const value = localStorage.getItem(FUSION_BGM_KEY);
@@ -87,6 +109,16 @@
     // 自動再生を止められたら、最初の操作のあとに鳴らす(Howler の README の書き方)
     bgm.once("playerror", () => bgm.once("unlock", () => bgm.play()));
   }
+
+  // 誕生の音:選んでいる案で fanfare を差しかえる(呼び出す側は play("fanfare") のまま)
+  let birthNumber = readBirthNumber();
+  function loadBirthSe() {
+    if (!window.Howl || muted) return;
+    const conf = BIRTH_SES[birthNumber];
+    howls.fanfare = new Howl({ src: [conf.src], volume: conf.volume, preload: true });
+    usingLab.fanfare = false;
+  }
+  loadBirthSe();
 
   let fusionNumber = readFusionNumber();
   let fusionOn = false;
@@ -170,6 +202,20 @@
       if (on) startFusionBgm();
       else stopFusionBgm();
       duckBgm();
+    },
+    birthSes: Object.entries(BIRTH_SES).map(([number, conf]) => ({ number: Number(number), label: conf.label, src: conf.src })),
+    getBirthSe() { return birthNumber; },
+    // 誕生の音を選ぶ。選んだら その場で1回 鳴らす(聴きくらべ用)
+    setBirthSe(number) {
+      if (!BIRTH_SES[number]) return;
+      birthNumber = number;
+      try { localStorage.setItem(BIRTH_SE_KEY, String(number)); } catch (e) { /* 残せなくても、このページでは切りかわる */ }
+      loadBirthSe();
+      const h = howls.fanfare;
+      if (h) {
+        if (h.state() === "loaded") h.play();
+        else h.once("load", () => h.play());
+      }
     },
     fusionBgmNumbers: Object.keys(FUSION_BGMS).map(Number),
     getFusionBgm() { return fusionNumber; },

@@ -119,8 +119,9 @@
           <path d="M0.8 -10.0 L2.6 -9.0 L4.2 -8.3 L5.6 -7.6 L7.0 -6.8 L8.3 -5.8 L9.5 -4.7 L10.7 -3.4 L11.8 -2.0 L12.7 -0.4 L13.6 1.4 L14.3 3.5 L14.8 5.7 L15.0 8.2 L15.0 10.9 L14.6 13.7 L13.9 16.8 L12.6 20.0 L10.9 23.3 L8.5 26.5 L5.5 29.8 L1.8 32.8 L-2.6 35.6 L-7.7 38.0 L-13.6 39.8 L-20.1 40.9 L-27.3 41.1 L-35.1 40.2 L-43.4 38.2 L-51.9 34.9 L-60.5 30.0 L-69.1 23.5 L-77.2 15.3 L-84.8 5.3 L-91.3 -6.5 L-96.6 -20.0 L-100.2 -35.2 L-101.8 -52.0 L-101.0 -70.1 L-97.5 -89.2 L-90.9 -109.1 L-81.0 -129.3 L-67.4 -149.3 L-50.1 -168.6 L-28.8 -186.5 L-3.5 -202.5 L25.8 -215.6 L58.7 -225.4 L95.2 -231.2 L95.2 -231.2 L58.4 -227.3 L24.7 -218.7 L-5.4 -206.3 L-31.9 -191.0 L-54.5 -173.3 L-73.2 -154.0 L-88.1 -133.7 L-99.4 -112.8 L-107.3 -91.9 L-111.9 -71.5 L-113.6 -51.9 L-112.6 -33.4 L-109.3 -16.3 L-104.1 -0.8 L-97.2 13.0 L-88.9 25.0 L-79.7 35.1 L-69.8 43.4 L-59.4 49.8 L-48.9 54.4 L-38.5 57.4 L-28.3 58.8 L-18.6 58.8 L-9.6 57.5 L-1.3 55.1 L6.2 51.8 L12.7 47.6 L18.3 42.9 L22.8 37.7 L26.4 32.3 L29.0 26.7 L30.7 21.1 L31.5 15.7 L31.5 10.5 L30.8 5.6 L29.4 1.2 L27.5 -2.7 L25.3 -6.1 L22.6 -8.9 L19.8 -11.2 L16.9 -12.8 L13.9 -13.9 L11.0 -14.4 L8.3 -14.4 L5.9 -14.0 L3.7 -13.1 L1.9 -11.9 L0.8 -10.0Z"/>
         </svg>
         <div class="vortex-core"></div>
-        <!-- 画像生成の途中の絵(core.js が src と #stage の data-partial を付ける)。丸い窓に「かげ → ぼんやり」と だんだん見えてくる。
-             色つきの はっきりした絵は 誕生で はじめて見せる。まわりに金の光の輪(届いた瞬間に effects.js が広げる) -->
+        <!-- 画像生成の途中の絵(core.js が src と #stage の data-partial を付ける)。
+             2026年11月26日から このテーマでは見せない(モンスターのたまごに置きかえた。何が生まれるかは誕生まで ひみつ)。
+             core.js の約束の要素なので残し、届いた合図(partialchange)で 卵を ゆらす -->
         <img id="partial-img" class="vortex-peek" alt="" decoding="async">
         <span class="peek-ring" aria-hidden="true"></span>
         <svg class="arms bands" viewBox="-300 -300 600 600" aria-hidden="true">
@@ -131,6 +132,91 @@
       <!-- 吸いこまれる 葉・花びら・光の粒・風の筋(effects.js が足す) -->
       <div class="inflow" aria-hidden="true"></div>
       </div>
+      <!-- モンスターのたまご(2026年11月26日。途中の絵の丸い窓の代わり。元は archive/20261126_before_egg/、大きさ・ヒビ・跳ねるの調整の前は archive/20261126_before_egg_tune/)。
+           がったい中の段2(絵をかき始めた)から うずの中心に 光から生まれ、進むほど 高く速く ぴょこぴょこ跳ねる。
+           ヒビは まんなかを 縦に1本(+ 小さな枝3本)、進捗どおりに 上から下へ伸び、そこから 光の筋が もれる → 誕生で 縦のヒビで 左右に割れる(2026年11月27日。
+           その前の 網のヒビ・上下に割れる形は archive/20261127_before_vertical_crack/)。
+           見える・ヒビの長さ・光の筋は style.css の静的な指定、出る・跳ねる・ゆれる・割れる動きは effects.js。
+           動かす要素を分けてある:.egg = 出る・鼓動(scale・opacity)/ .egg-hop = 跳ねる(y・scale)/ .egg-body = ゆれる(rotation・x) -->
+      <div class="egg" aria-hidden="true">
+        <span class="egg-glow"></span>
+        <span class="egg-shadow"></span>
+        <div class="egg-hop">
+        <svg class="egg-body" viewBox="0 0 220 280">
+          <defs>
+            <!-- 殻を左右に分ける形(縦のヒビと同じ点。effects.js の VERT) -->
+            <clipPath id="egg-clip-left">
+              <path d="M0 0 H112 V4 L105 26 L116 48 L106 70 L117 93 L105 116 L116 139 L106 162 L117 185 L106 208 L115 231 L107 254 L111 278 V280 H0 Z"/>
+            </clipPath>
+            <clipPath id="egg-clip-right">
+              <path d="M220 0 H112 V4 L105 26 L116 48 L106 70 L117 93 L105 116 L116 139 L106 162 L117 185 L106 208 L115 231 L107 254 L111 278 V280 H220 Z"/>
+            </clipPath>
+            <!-- ヒビが 卵の外へ はみ出さないように 卵の形で切る -->
+            <clipPath id="egg-clip-shape">
+              <path d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+            </clipPath>
+          </defs>
+          <!-- 殻の絵(2026年11月27日。AI で作った タイプごとの卵の絵 eggs/<タイプ>.webp。tools/make_eggs.py)。
+               はじめは 無地の卵(base)で、タイプが分かると effects.js が href を そのタイプの絵に差しかえる。
+               左の殻と右の殻は 同じ絵を それぞれの形で切りぬいたもの(中身は同じにしておく)。絵は 卵の外形の外接 (14,8)〜(206,272) に のばして はる -->
+          <!-- 割れる前の 1枚の絵(左右の殻の つなぎ目に うすい線が出ないよう 下に敷く。誕生で割れる瞬間に effects.js が消す) -->
+          <g class="egg-whole" clip-path="url(#egg-clip-shape)">
+            <image class="egg-art" href="/static/themes/fusion/eggs/base.webp" x="14" y="8" width="192" height="264" preserveAspectRatio="none"/>
+          </g>
+          <g class="egg-left" clip-path="url(#egg-clip-left)">
+            <g clip-path="url(#egg-clip-shape)">
+              <image class="egg-art" href="/static/themes/fusion/eggs/base.webp" x="14" y="8" width="192" height="264" preserveAspectRatio="none"/>
+            </g>
+            <path class="egg-line" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+          </g>
+          <g class="egg-right" clip-path="url(#egg-clip-right)">
+            <g clip-path="url(#egg-clip-shape)">
+              <image class="egg-art" href="/static/themes/fusion/eggs/base.webp" x="14" y="8" width="192" height="264" preserveAspectRatio="none"/>
+            </g>
+            <path class="egg-line" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+          </g>
+          <!-- ヒビ:縦の本線(てっぺん → 底)+ 小さな枝3本。形は固定(effects.js の buildCracks も 同じ形を作る)。
+               区間ごとに 伸びる進捗の範囲(--from から --span)を決め、style.css が 進捗 + 連打の --crack-boost で 長さを決める。
+               光のにじみ(太くうすい線)+ 細い芯の2本。pathLength="1"。光のにじみを ぜんぶ先に、芯を ぜんぶ あとに描く -->
+          <g class="cracks" clip-path="url(#egg-clip-shape)">
+            <g class="crack crack-glows">
+              <path class="crack-glow" pathLength="1" style="--from:0.5;--span:0.42" d="M112 4 L105 26 L116 48 L106 70 L117 93 L105 116 L116 139 L106 162 L117 185 L106 208 L115 231 L107 254 L111 278"/>
+              <path class="crack-glow" pathLength="1" style="--from:0.615;--span:0.06" d="M106 70 L95 78 L86 90"/>
+              <path class="crack-glow" pathLength="1" style="--from:0.72;--span:0.06" d="M116 139 L127 147 L135 159"/>
+              <path class="crack-glow" pathLength="1" style="--from:0.825;--span:0.06" d="M106 208 L95 216 L87 228"/>
+            </g>
+            <g class="crack crack-cores">
+              <path class="crack-core" pathLength="1" style="--from:0.5;--span:0.42" d="M112 4 L105 26 L116 48 L106 70 L117 93 L105 116 L116 139 L106 162 L117 185 L106 208 L115 231 L107 254 L111 278"/>
+              <path class="crack-core" pathLength="1" style="--from:0.615;--span:0.06" d="M106 70 L95 78 L86 90"/>
+              <path class="crack-core" pathLength="1" style="--from:0.72;--span:0.06" d="M116 139 L127 147 L135 159"/>
+              <path class="crack-core" pathLength="1" style="--from:0.825;--span:0.06" d="M106 208 L95 216 L87 228"/>
+            </g>
+          </g>
+          <!-- 出るときの 白い光(卵と同じ形。effects.js が 灯して うすくする。ふだんは見えない) -->
+          <path class="egg-flash" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+        </svg>
+        <!-- ヒビから もれる 光の筋(12本。--a は向き、--at は 出はじめる進捗。強さは style.css が 進捗 + 連打の --crack-boost で決める。
+             入れ物は ゆっくり回る。卵と いっしょに 跳ねるよう .egg-hop の中、殻の 手前) -->
+        <div class="egg-rays">
+          <div class="egg-rays-spin">
+              <i style="--a:-90deg;--at:0.52"></i>
+              <i style="--a:-58deg;--at:0.6"></i>
+              <i style="--a:-28deg;--at:0.55"></i>
+              <i style="--a:4deg;--at:0.66"></i>
+              <i style="--a:34deg;--at:0.58"></i>
+              <i style="--a:62deg;--at:0.72"></i>
+              <i style="--a:92deg;--at:0.63"></i>
+              <i style="--a:122deg;--at:0.78"></i>
+              <i style="--a:152deg;--at:0.69"></i>
+              <i style="--a:184deg;--at:0.6"></i>
+              <i style="--a:214deg;--at:0.75"></i>
+              <i style="--a:244deg;--at:0.82"></i>
+          </div>
+        </div>
+        </div>
+      </div>
+      <!-- タイプが分かって 卵が変わったときの ひとこと(「🔥 ほのおタイプの たまご!」。effects.js が 文を入れて 出して消す) -->
+      <p class="egg-type-pop" aria-hidden="true"></p>
       <p id="center-mark" class="center-mark">?</p>
       <!-- 誕生:中心の一点の光、はじける風(白い風の三日月8枚。--i で向きを変える)、衝撃波の輪 -->
       <span class="vortex-point" aria-hidden="true"></span>
@@ -208,6 +294,10 @@
         <p id="card-desc" class="card-desc"></p>
       </footer>
     </article>
+    <!-- たまごの殻のかけら(effects.js が飛ばす。ふだんは見えない)。誕生で カードより手前を飛ぶよう、うずの外・カードのあとに置く -->
+    <div class="egg-shards" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
   </section>
 
   <!-- 下:操作盤(3つのボタン。キーボードの ← / Enter / → でも押せる) -->
