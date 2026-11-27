@@ -6,8 +6,9 @@ import { assetUrl } from '../integration';
 // 効果音(gameAudio.ts)の masterGain・リミッターを通すと 効果音のたびに BGM が沈むので、AudioContext は 別にする。
 
 export const BATTLE_BGM_PATH = assetUrl('/audio/battle-bgm.mp3');
-// 音量(耳で決める。2026年11月27日に「小さい」と言われて 0.12 → 0.3。音量のつまみ(既定 0.55)を かけた値が 実際の大きさ)
-export const BATTLE_BGM_VOLUME = 0.3;
+// 音量(耳で決める。2026年11月27日に「小さい」と言われて 0.12 → 0.3 → 0.9(3倍)。音量のつまみ(既定 0.55)を かけた値が 実際の大きさ。
+// つまみを最大にしても 0.9 で 1 をこえないので 音は割れない)
+export const BATTLE_BGM_VOLUME = 0.9;
 // ループの位置の上書き(秒)。null は 自動(波形の頭と終わりの無音を切る)。
 // つなぎ目の拍がずれて聞こえたら、小節の頭に合わせて ここを決める(開発者メニューの「BGM のつなぎ目」で聴ける)
 export const BATTLE_BGM_LOOP_START_SEC: number | null = null;
