@@ -20,6 +20,10 @@ export function handGuide(battle: CardBattleApi): string | null {
     case 'round-end':
       return battle.destination === 'next-round' ? '● で つぎの あいてへ！' : '● で つぎへ';
     case 'notice':
+    // 指南の あそびかた・部品の説明 のあいだは 出さない
+    case 'tutorial-intro':
+    case 'tutorial-tour':
+    case 'tutorial-tip':
       return null;
     case 'player':
       break;
@@ -27,9 +31,8 @@ export function handGuide(battle: CardBattleApi): string | null {
       return 'しょうぶ！';
   }
   if (mergePick !== null) return '◀ ▶ で くみを えらんで ● で がったい';
-  // 指南のあいだは 指南の文言(TutorialGuide.tsx)
-  const tutorialLine = tutorialGuideLine(battle);
-  if (tutorialLine) return tutorialLine;
+  // 指南で えらばせているあいだは 出さない(押し方は 光るカードの真上の吹き出し。TutorialGuide.tsx の TutorialPressTip)
+  if (tutorialGuideLine(battle)) return null;
   const item = items[cursor];
   if (item?.kind === 'card' && skillBlockedReason(state, item.card)) return 'この カードは いま つかえないよ';
   // 新しくペアができたターンの はじめ:合体できることを 知らせる(少しのあいだ)
@@ -43,10 +46,12 @@ export function handGuide(battle: CardBattleApi): string | null {
 /** 手札のゾーン(暗いトレイ)と、その上のふちの1行:左に 説明(HandInfo)、右に 案内。右はしに 山札 */
 export function HandZone({ battle }: { battle: CardBattleApi }) {
   const guide = handGuide(battle);
+  // 指南で えらばせているあいだは、説明パネルを出さず 押すボタンだけを 真ん中に大きく(読むところを1つにする)
+  const tutorial = battle.guideIndex >= 0;
   return (
-    <div className={`cb-hand-zone${battle.armed && battle.view === 'player' ? ' cb-hand-zone--armed' : ''}`}>
+    <div className={`cb-hand-zone${battle.armed && battle.view === 'player' ? ' cb-hand-zone--armed' : ''}${tutorial ? ' cb-hand-zone--tutorial' : ''}`}>
       <div className="cb-hand-zone__bar">
-        <HandInfo battle={battle} />
+        {!tutorial && <HandInfo battle={battle} />}
         {/* key で出しなおして、文言が変わるたびに はねて出る */}
         {guide && <p key={guide} className="cb-guide" role="status" aria-live="polite" data-testid="hand-guide">{guide}</p>}
       </div>

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card, JankenCard } from '../game/cards';
 import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from '../game/config';
+import { TUTORIAL_TIPS, TUTORIAL_TOUR } from '../game/tutorial';
 import type { BattleState } from '../game/engine';
 import { seededRandom } from '../game/simulate';
 import {
@@ -35,6 +36,8 @@ import {
   CARD_SKILL_DRAW_MS,
   CARD_SKILL_MS,
   CARD_TUTORIAL_END_MS,
+  CARD_TUTORIAL_INTRO_AUTO_MS,
+  CARD_TUTORIAL_TOUR_AUTO_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   SPECIAL_DISPLAY_MS,
@@ -87,6 +90,8 @@ const cursorIndex = () => handItems().findIndex((item) => item.getAttribute('ari
 const info = () => screen.queryByTestId('hand-info')?.textContent ?? '';
 /** 手札の上の 案内の1行(出ていなければ 空) */
 const guide = () => screen.queryByTestId('hand-guide')?.textContent ?? '';
+// 指南の 押し方の吹き出し(光るカードの真上)
+const pressTip = () => screen.queryByTestId('tutorial-press-tip')?.textContent ?? '';
 const GUIDE_PICK = '◀ ▶ で えらんで ● で けってい';
 const hpOf = (side: 0 | 1) => screen.getAllByLabelText(/^HP \d+ \/ \d+$/)[side].getAttribute('aria-label');
 
@@ -1142,7 +1147,7 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
   const first = monster('c1', 'ドライオン', 1000);
   const boss = monster('c2', 'ティラノ', 3000);
 
-  function renderReal(options: { setup?: (state: BattleState) => BattleState; onFinish?: (outcome: CardBattleOutcome) => void } = {}) {
+  function renderReal(options: { setup?: (state: BattleState) => BattleState; onFinish?: (outcome: CardBattleOutcome) => void; encounter?: boolean } = {}) {
     const playSound = vi.fn();
     render(
       <CardBattle
@@ -1154,9 +1159,10 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
         random={seededRandom(1)}
         setup={options.setup}
         onFinish={options.onFinish}
+        encounter={options.encounter}
       />,
     );
-    wait(CARD_CPU_TURN_MS);
+    if (!options.encounter) wait(CARD_CPU_TURN_MS);
     return { playSound };
   }
 
@@ -1164,22 +1170,30 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     renderReal();
     // 「あなたの ターン!」の あと 吹き出し
     wait(1000);
+    expect(bubble()).toContain('れんしゅう 1/2');
     expect(bubble()).toContain('グー で チョキ に かとう！');
-    expect(bubble()).toContain('あいては チョキ しか もっていないよ');
+    // 相手の手札の角に「チョキ だけ!」
+    expect(screen.getByTestId('cpu-hand-tip').textContent).toContain('チョキ だけ！');
     // はじめの カーソルは グー(じゃんけんカードの先頭)。グーに 目印
     expect(cursorIndex()).toBe(1);
     expect(handItems()[1].className).toContain('cb-hand__slot--guide');
-    expect(guide()).toBe('● を おしてね');
+    expect(pressTip()).toBe('● を おしてね');
+    // 吹き出しは 光るカードの中(真上)。右はしの 案内の1行は 出さない
+    expect(handItems()[1].querySelector('.cb-press-tip')).not.toBeNull();
+    expect(guide()).toBe('');
     // チョキへ 動かして 決定 → 浮かない・吹き出しが はずむ
     press('ArrowRight');
-    expect(guide()).toBe('◀ で 「グー」を えらぼう');
+    expect(pressTip()).toBe('◀ で ここへ！');
+    expect(handItems()[1].querySelector('.cb-press-tip')).not.toBeNull();
     press('Enter');
     expect(document.querySelector('.cb-hand__slot--armed')).toBeNull();
     expect(document.querySelector('.cb-tutorial--nudge')).not.toBeNull();
+    expect(document.querySelector('.cb-press-tip--nudge')).not.toBeNull();
     // グーにもどして 2回 → 出す
     press('ArrowLeft');
     press('Enter');
-    expect(guide()).toBe('● もういちど で だす！');
+    expect(pressTip()).toBe('もういちど ● で だす！');
+    expect(document.querySelector('.cb-press-tip--armed')).not.toBeNull();
     press('Enter');
     expect(document.querySelector('.cb-screen--place')).not.toBeNull();
   });
@@ -1190,15 +1204,17 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     press('Enter');
     wait(TURN_MS);
     // ターン2:相手は グーだけ。がったいの枠(左はし)に 目印
-    expect(bubble()).toContain('おなじ カード 2まいで がったい！');
+    expect(bubble()).toContain('れんしゅう 2/2');
+    expect(bubble()).toContain('パー 2まいを がったい しよう！');
+    expect(screen.getByTestId('cpu-hand-tip').textContent).toContain('グー だけ！');
     expect(handItems()[0].className).toContain('cb-hand__slot--guide');
-    expect(guide()).toBe('◀ で 「がったい」を えらぼう');
+    expect(pressTip()).toBe('◀ で ここへ！');
     while (cursorIndex() > 0) press('ArrowLeft');
     press('Enter');
     press('Enter');
     wait(CARD_MERGE_MS);
     // 合体のあとは パー★2 を出す
-    expect(bubble()).toContain('パー で グー に かとう！');
+    expect(bubble()).toContain('パー★2 で グー に かとう！');
     expect(screen.getAllByTestId(/^hand-item-/).some((item) => item.className.includes('cb-hand__slot--guide') && item.textContent?.includes('パー'))).toBe(true);
     const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
     while (cursorIndex() > target) press('ArrowLeft');
@@ -1213,6 +1229,177 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     expect(bubble()).toBe('');
     expect(document.querySelector('.cb-hand__slot--guide')).toBeNull();
+    expect(screen.queryByTestId('cpu-hand-tip')).toBeNull();
+  });
+
+  // 指南の はじめ:エンカウント → あそびかた → 画面の部品の説明(8つ)→ 相手のターン
+  const tourTip = () => screen.queryByTestId('tutorial-tour-tip')?.textContent ?? '';
+
+  it('エンカウントのあと あそびかた → ● で 部品の説明へ(←→ では 閉じない)', () => {
+    renderReal({ encounter: true });
+    wait(CARD_ENCOUNTER_MS);
+    expect(screen.getByTestId('tutorial-intro')).toBeInTheDocument();
+    expect(screen.getByText('カードで じゃんけん バトル！')).toBeInTheDocument();
+    // あそびかたの あいだは 手札を出さない
+    expect(screen.queryByTestId(/^hand-item-/)).not.toBeInTheDocument();
+    press('ArrowRight');
+    press('ArrowLeft');
+    expect(screen.getByTestId('tutorial-intro')).toBeInTheDocument();
+    press('Enter');
+    expect(screen.queryByTestId('tutorial-intro')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tutorial-tour')).toBeInTheDocument();
+    expect(tourTip()).toBe(TUTORIAL_TOUR[0].text);
+    // 部品の説明のあいだは 手札を出す(手札と山札を説明するため)。相手のターンには まだ行かない
+    expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThan(0);
+    expect(document.querySelector('.cb-screen--cpu-turn')).toBeNull();
+  });
+
+  it('あそびかたは 押さなくても 少したつと 閉じて 部品の説明へ', () => {
+    renderReal({ encounter: true });
+    wait(CARD_ENCOUNTER_MS + CARD_TUTORIAL_INTRO_AUTO_MS);
+    expect(screen.queryByTestId('tutorial-intro')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tutorial-tour')).toBeInTheDocument();
+  });
+
+  it('部品の説明:● と ▶ で つぎへ、◀ で もどる(1つ目では もどらない)。最後の ● で 相手のターン', () => {
+    renderReal({ encounter: true });
+    wait(CARD_ENCOUNTER_MS);
+    press('Enter');
+    press('ArrowLeft');
+    expect(tourTip()).toBe(TUTORIAL_TOUR[0].text);
+    press('Enter');
+    expect(tourTip()).toBe(TUTORIAL_TOUR[1].text);
+    press('ArrowRight');
+    expect(tourTip()).toBe(TUTORIAL_TOUR[2].text);
+    press('ArrowLeft');
+    expect(tourTip()).toBe(TUTORIAL_TOUR[1].text);
+    expect(screen.getByText('◀ もどる')).toBeInTheDocument();
+    for (let i = 1; i < TUTORIAL_TOUR.length - 1; i += 1) press('Enter');
+    expect(tourTip()).toBe(TUTORIAL_TOUR[TUTORIAL_TOUR.length - 1].text);
+    expect(screen.getByText('● はじめる')).toBeInTheDocument();
+    press('Enter');
+    expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
+    expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
+    // 自動で進む予約は 消えている(二重に 相手のターンへ進まない)
+    wait(CARD_CPU_TURN_MS + CARD_TUTORIAL_TOUR_AUTO_MS);
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+    expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
+  });
+
+  // エンカウント → あそびかた → 部品の説明(3つ)を ● で進めて、ターン1 の 自分のターンまで
+  function toTutorialTurn1() {
+    renderReal({ encounter: true });
+    wait(CARD_ENCOUNTER_MS);
+    press('Enter');
+    for (let i = 0; i < TUTORIAL_TOUR.length; i += 1) press('Enter');
+    wait(CARD_CPU_TURN_MS + 1000);
+  }
+
+  it('その時の説明:勝つと 攻撃の前に こうげき → 命中のあと HP → 引く前に やまふだ → ターン2 の前に がったい', () => {
+    toTutorialTurn1();
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+    // グー(カーソル)を出す → じゃんけん → めくったあと「こうげき」の説明で止まる
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    expect(document.querySelector('.cb-screen--tutorial-tip')).not.toBeNull();
+    expect(tourTip()).toBe(TUTORIAL_TIPS.power.text);
+    expect(screen.getByText('● OK')).toBeInTheDocument();
+    // ←→ では 進まない。● で 攻撃
+    press('ArrowRight');
+    expect(tourTip()).toBe(TUTORIAL_TIPS.power.text);
+    press('Enter');
+    expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
+    // 命中のあと「HP」→ ●「やまふだ」→ ● ドロー
+    wait(CARD_ATTACK_MS + CARD_DAMAGE_MS);
+    expect(tourTip()).toBe(TUTORIAL_TIPS.hp.text);
+    press('Enter');
+    expect(tourTip()).toBe(TUTORIAL_TIPS.deck.text);
+    press('Enter');
+    expect(document.querySelector('.cb-screen--draw')).not.toBeNull();
+    // ターン2:相手のターンのあと、自分のターンの前に「がったい」(枠は 出ている)
+    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS);
+    expect(tourTip()).toBe(TUTORIAL_TIPS.merge.text);
+    expect(document.querySelector('.cb-hand__merge-panel')).not.toBeNull();
+    press('Enter');
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+    expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
+  });
+
+  it('その時の説明は 押さなくても 少したつと つづきへ進み、同じ説明は 2回 出ない', () => {
+    toTutorialTurn1();
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    expect(tourTip()).toBe(TUTORIAL_TIPS.power.text);
+    wait(CARD_TUTORIAL_TOUR_AUTO_MS);
+    expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
+    wait(CARD_ATTACK_MS + CARD_DAMAGE_MS);
+    expect(tourTip()).toBe(TUTORIAL_TIPS.hp.text);
+    wait(CARD_TUTORIAL_TOUR_AUTO_MS);
+    expect(tourTip()).toBe(TUTORIAL_TIPS.deck.text);
+    wait(CARD_TUTORIAL_TOUR_AUTO_MS);
+    expect(document.querySelector('.cb-screen--draw')).not.toBeNull();
+    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS + CARD_TUTORIAL_TOUR_AUTO_MS + 1000);
+    // ターン2:がったい → パー★2 で勝っても、こうげき・HP・やまふだ は もう出ない
+    while (cursorIndex() > 0) press('ArrowLeft');
+    press('Enter');
+    press('Enter');
+    wait(CARD_MERGE_MS);
+    const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
+    while (cursorIndex() > target) press('ArrowLeft');
+    while (cursorIndex() < target) press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
+    expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
+    expect(screen.getByText('ここからは じぶんで！')).toBeInTheDocument();
+  });
+
+  it('エンカウントのない はじめ方(テスト・?pack=0)では その時の説明は 出ない', () => {
+    renderReal();
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    expect(document.querySelector('.cb-screen--tutorial-tip')).toBeNull();
+    expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
+  });
+
+  it('部品の説明は 押さなくても 1つずつ 進み、終わると 相手のターン', () => {
+    renderReal({ encounter: true });
+    wait(CARD_ENCOUNTER_MS);
+    press('Enter');
+    wait(CARD_TUTORIAL_TOUR_AUTO_MS);
+    expect(tourTip()).toBe(TUTORIAL_TOUR[1].text);
+    wait(CARD_TUTORIAL_TOUR_AUTO_MS * (TUTORIAL_TOUR.length - 1));
+    expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
+    expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
+  });
+
+  it('実況:相手のターン → えらぶ → こうげき で いま何をしているかが かわる', () => {
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={boss}
+        opponents={[first, boss]}
+        config={config}
+        playSound={vi.fn()}
+        random={seededRandom(1)}
+      />,
+    );
+    expect(bubble()).toBe('れんしゅう 1/2あいてが カードを えらんでいるよ');
+    wait(CARD_CPU_THINK_MS);
+    expect(bubble()).toContain('あいては カードを ふせたよ');
+    wait(CARD_CPU_PLACE_MS + 1000);
+    expect(bubble()).toContain('グー で チョキ に かとう！');
+    // 指南で えらばせているあいだは 説明パネルを出さず、押すボタンだけ
+    expect(document.querySelector('.cb-hand-zone--tutorial')).not.toBeNull();
+    expect(document.querySelector('.cb-hand--tutorial')).not.toBeNull();
+    expect(document.querySelectorAll('.cb-press-tip')).toHaveLength(1);
+    press('Enter');
+    press('Enter');
+    wait(TO_IMPACT);
+    expect(bubble()).toContain('かった！ あいてに こうげき！');
   });
 
   it('1体目に勝つと「ボスへ すすむ」→ ボス(相手が かわる)→ 勝つと 結果(倒した数・合計ターン)', () => {

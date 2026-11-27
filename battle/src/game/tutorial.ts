@@ -45,3 +45,37 @@ export function tutorialStepAt(tutorial: boolean, turn: number): TutorialStep | 
   if (!tutorial || turn < 1 || turn > TUTORIAL_TURNS) return null;
   return TUTORIAL_STEPS[turn - 1];
 }
+
+/**
+ * 画面の部品の説明(指南の はじめ。あそびかた のあと、操作の前。2026年11月24日 依頼者と決めた)。
+ * 1つずつ スポットライトで 切りぬいて、そばに 吹き出しを出す(card/TutorialTour.tsx)。
+ * target は 切りぬく部品の CSS セレクタ、place は 吹き出しを 部品の どちら側に出すか
+ */
+export interface TutorialTourStep {
+  target: string;
+  text: string;
+  place: 'right' | 'left' | 'above' | 'below';
+}
+
+// はじめに見せるのは 3つだけ。HP・こうげき・山札・★(合体)は、はじめて動いた その時に 1つずつ 見せる(TUTORIAL_TIPS)。
+// (カードバトル系の チュートリアルの調査で、説明は 必要になった その時に 短く が効くとわかったため。2026年11月24日)
+export const TUTORIAL_TOUR: TutorialTourStep[] = [
+  { target: '.monster-panel--player .monster-card-motion', text: 'これが きみの モンスター！', place: 'right' },
+  { target: '.monster-panel--cpu .monster-card-motion', text: 'これが あいて！ たおしたら かち', place: 'left' },
+  // 手札は 区画(.cb-hand)が 横いっぱいなので、カードの並びだけを囲む
+  { target: '.cb-hand__cell, .cb-hand__merge-panel', text: 'きみの カード。これで じゃんけん！', place: 'above' },
+];
+
+/** その時の説明(指南のターンで、その物が はじめて動いた瞬間に 試合を止めて 1回だけ 見せる。useCardBattle.ts の pauseForTip) */
+export type TutorialTipId = 'power' | 'hp' | 'deck' | 'merge';
+
+export const TUTORIAL_TIPS: Record<TutorialTipId, TutorialTourStep> = {
+  // じゃんけんに 勝って、攻撃する直前
+  power: { target: '.monster-panel--player .cb-power', text: 'かったら こうげき！ ⚔ が おおいほど つよい', place: 'right' },
+  // 命中して 相手の HP が へったあと
+  hp: { target: '.monster-panel--cpu .cb-hp', text: 'あいての HP が へった！ 0 に したら かち', place: 'left' },
+  // ターンの終わりに カードを引く直前
+  deck: { target: '.cb-deck', text: 'まいターン やまふだ から 1まい ひくよ', place: 'left' },
+  // ターン2 の 自分のターンに入る直前(パー★1 が2枚 そろった)
+  merge: { target: '.cb-hand__merge-panel', text: 'おなじ カード 2まいで がったい！ ★ が ふえる', place: 'right' },
+};

@@ -1738,35 +1738,31 @@
 .cb-encounter__flash { position: absolute; inset: 0; background: var(--white); opacity: 0; }
 
 /* ==================================================================
-   指南(1体目の はじめの2ターン。TutorialGuide.tsx)
-     吹き出し:場の下の ひとこと の欄に、白い吹き出しで「グー で チョキ に かとう!」と 理由の1行。
+   指南(1体目の はじめの2ターン。TutorialGuide.tsx・TutorialIntro.tsx)
+     実況の札:場の下の ひとこと の欄(高さ 66px)に収まる 1行の札。左に「れんしゅう 1/2」、右に いま何をしているか。
        違うところで 決定を押すと 左右に ゆれる(--nudge)
-     目印:えらばせる カード・がったいの枠 が 金色に ゆっくり光り、上で ▼ が はねる(点滅ではない。1秒に1回より遅い)
+     相手の手札:金のふちと、右下の角の札「▲ チョキ だけ!」
+     目印:えらばせる カード・がったいの枠 が 金色に ゆっくり光る(点滅ではない。1秒に1回より遅い)。ほかのカードは 暗くする
+     押し方:その真上の吹き出し「● を おしてね」「もういちど ● で だす!」(.cb-press-tip)。
+       カーソルの光(::before / ::after)と 取り合わないよう 別の要素。指南のあいだは 帯の 説明パネル・案内の1行を出さない
+     はじめの説明:画面の真ん中に ルールの1枚(.cb-tutorial-intro)
    ================================================================== */
 .cb-tutorial {
   position: relative;
   /* 場の円(.cb-field)より 手前に */
   z-index: 6;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 10px 30px 12px;
+  gap: 14px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 58px;
+  padding: 0 26px 0 8px;
   border: 4px solid var(--ink);
-  border-radius: 26px;
+  border-radius: 999px;
   background: #fffbea;
-  box-shadow: 0 6px 0 var(--ink), 0 0 0 8px #ffd34d88;
+  box-shadow: 0 5px 0 var(--ink), 0 0 0 6px #ffd34d88;
   animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both;
-}
-/* 吹き出しの しっぽ(下の 手札のほうを さす) */
-.cb-tutorial::after {
-  content: '';
-  position: absolute;
-  bottom: -20px;
-  left: 50%;
-  translate: -50% 0;
-  border: 14px solid transparent;
-  border-top: 16px solid var(--ink);
 }
 .cb-tutorial--nudge { animation: cbTutorialNudge 0.45s ease-out both; }
 @keyframes cbTutorialNudge {
@@ -1776,59 +1772,228 @@
   100% { translate: 0 0; }
 }
 .cb-tutorial__badge {
-  position: absolute;
-  top: -18px;
-  left: 22px;
-  padding: 1px 14px 2px;
+  flex: none;
+  padding: 2px 14px 3px;
   border: 3px solid var(--ink);
   border-radius: 999px;
-  background: var(--sun);
+  background: var(--gold);
   font-family: var(--font-title);
   font-size: 18px;
   line-height: 1.3;
   color: var(--ink);
+  white-space: nowrap;
 }
 .cb-tutorial__main {
   font-family: var(--font-title);
   font-weight: 400;
-  font-size: 34px;
+  font-size: 30px;
   line-height: 1.2;
   color: var(--ink);
   white-space: nowrap;
 }
-.cb-tutorial__sub {
-  font-family: var(--font-body);
-  font-weight: 800;
-  font-size: 20px;
-  line-height: 1.3;
-  color: #4a3b12;
-  white-space: nowrap;
-}
 
-/* えらばせる カード・枠:金色に ゆっくり光る + 上で ▼ が はねる */
+/* 相手の手札:金のふち + 右下の角の札(上の カードを さす。右は 相手のモンスターなので 横には はみ出さない) */
+.cb-cpu-hand { position: relative; }
+.cb-cpu-hand--tutorial { border-color: var(--gold); box-shadow: 0 6px 16px #0006, 0 0 0 3px #f2c14e88, 0 0 24px 4px #f2c14e66; }
+.cb-cpu-hand__tip {
+  position: absolute;
+  /* カード(.cb-cpu-hand__slot)より 手前に */
+  z-index: 3;
+  right: -18px;
+  bottom: -32px;
+  padding: 4px 16px 5px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: var(--sun);
+  box-shadow: 0 4px 0 var(--ink);
+  font-family: var(--font-title);
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+  animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both, cbTipNudge 1.6s ease-in-out 0.3s infinite;
+}
+@keyframes cbTipNudge { 50% { translate: 0 -6px; } }
+
+/* 手札:えらばせる カード・枠 のほかは 暗く(えらぶものだけが 浮いて見える) */
+/* (カーソルの カードと、合体のペアは 暗くしない。.cb-hand--choosing の 暗くする決まりより 強く) */
+.cb-hand--tutorial.cb-hand--choosing .cb-hand__slot:not(.cb-hand__slot--guide):not(.cb-hand__slot--selected):not(.cb-hand__slot--pair) { filter: brightness(0.5) saturate(0.7); }
+/* えらばせる カード・枠:金色に ゆっくり光る */
 .cb-hand__slot--guide .cb-card,
 .cb-hand__slot--guide .cb-merge { animation: cbGuideGlow 1.4s ease-in-out infinite alternate; }
 @keyframes cbGuideGlow {
   from { box-shadow: 0 0 0 4px var(--ink), 0 0 0 8px #ffd34d, 0 0 18px 6px #ffd34d88; }
   to { box-shadow: 0 0 0 4px var(--ink), 0 0 0 10px #ffe98a, 0 0 42px 16px #ffd34dcc; }
 }
-.cb-hand__slot--guide::before {
-  content: '▼';
+/* 押し方の吹き出し:カードの真上(しっぽが カードを指す)。ゆっくり上下に はねる。
+   高さは 手札のゾーンの上の帯(y 740〜800)に来る(指南のあいだは 帯に字を出さないので ぶつからない) */
+.cb-press-tip {
   position: absolute;
-  z-index: 3;
-  top: -58px;
+  z-index: 4;
+  bottom: calc(100% + 18px);
   left: 50%;
   translate: -50% 0;
-  font-size: 40px;
-  line-height: 1;
-  color: var(--sun);
-  text-shadow: -3px -3px 0 var(--ink), 3px -3px 0 var(--ink), -3px 3px 0 var(--ink), 3px 3px 0 var(--ink);
-  animation: cbGuideHop 0.9s ease-in-out infinite;
+  padding: 6px 22px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #fffbea;
+  box-shadow: 0 5px 0 var(--ink), 0 0 0 5px #ffd34d99;
+  font-family: var(--font-title);
+  font-size: 30px;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+  animation: cbPressTipHop 1.2s ease-in-out infinite;
   pointer-events: none;
 }
-@keyframes cbGuideHop { 50% { translate: -50% -14px; } }
+/* しっぽ(下の カードを 指す) */
+.cb-press-tip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% 0;
+  border: 13px solid transparent;
+  border-top: 15px solid var(--ink);
+}
+/* 1回目を押したあと:橙のふち(「もういちど」) */
+.cb-press-tip--armed { background: #fff0dc; box-shadow: 0 5px 0 var(--ink), 0 0 0 6px #ff9a3c; }
+/* 違うところで 決定を押した:左右に ゆれる */
+.cb-press-tip--nudge { animation: cbPressTipNudge 0.45s ease-out both, cbPressTipHop 1.2s ease-in-out 0.45s infinite; }
+@keyframes cbPressTipHop { 50% { translate: -50% -10px; } }
+@keyframes cbPressTipNudge {
+  20% { translate: calc(-50% - 16px) 0; }
+  45% { translate: calc(-50% + 14px) 0; }
+  70% { translate: calc(-50% - 8px) 0; }
+  100% { translate: -50% 0; }
+}
+
+/* はじめの説明(ルールの1枚)。うしろを暗くして 真ん中に 白いカード */
+.cb-tutorial-intro {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0b0c09b0;
+  animation: cbIntroFade 0.3s ease-out both;
+}
+@keyframes cbIntroFade { from { opacity: 0; } }
+.cb-tutorial-intro__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 860px;
+  padding: 36px 48px 30px;
+  border: 6px solid var(--ink);
+  border-radius: 40px;
+  background: #fffbea;
+  box-shadow: 0 10px 0 var(--ink), 0 0 0 12px #ffd34d99, 0 30px 80px #000a;
+}
+.cb-tutorial-intro__badge {
+  padding: 2px 20px 4px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--gold);
+  font-family: var(--font-title);
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.cb-tutorial-intro__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 54px;
+  line-height: 1.15;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* 三すくみ:グー → チョキ → パー → グー(矢印は「かつ」の向き) */
+.cb-tutorial-intro__rule { display: flex; align-items: center; gap: 10px; }
+.cb-tutorial-intro__hand { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cb-tutorial-intro__hand .hand-icon { width: 120px; height: 120px; }
+.cb-tutorial-intro__hand b { font-family: var(--font-title); font-weight: 400; font-size: 26px; color: var(--ink); }
+.cb-tutorial-intro__win { display: flex; flex-direction: column; align-items: center; font-family: var(--font-title); color: #c0392b; }
+.cb-tutorial-intro__win i { font-style: normal; font-size: 44px; line-height: 1; }
+.cb-tutorial-intro__win small { font-size: 18px; }
+.cb-tutorial-intro__lines { margin: 0; padding: 0; list-style: none; text-align: center; }
+.cb-tutorial-intro__lines li { font-family: var(--font-body); font-weight: 800; font-size: 32px; line-height: 1.45; color: var(--ink); }
+.cb-tutorial-intro__lines em { font-style: normal; color: #c0392b; }
+.cb-tutorial-intro__go {
+  margin: 6px 0 0;
+  padding: 8px 34px 10px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  font-family: var(--font-title);
+  font-size: 34px;
+  line-height: 1.2;
+  color: var(--sun);
+  animation: cbIntroGo 1.2s ease-in-out infinite;
+}
+@keyframes cbIntroGo { 50% { scale: 1.06; } }
+
 @media (prefers-reduced-motion: reduce) {
   .cb-hand__slot--guide .cb-card,
   .cb-hand__slot--guide .cb-merge,
-  .cb-hand__slot--guide::before { animation: none; }
+  .cb-press-tip,
+  .cb-cpu-hand__tip,
+  .cb-tutorial-intro__go { animation: none; }
+}
+
+/* ==================================================================
+   指南の 画面の部品の説明(TutorialTour.tsx)
+     画面を暗くして、説明する部品だけを 金のふちの穴で 切りぬく(穴の外を 大きな影で 暗くする)。
+     穴は 次の部品へ すっと動く。そばに 白い吹き出し(下に「● つぎへ」「◀ もどる」「1/8」)
+   ================================================================== */
+.cb-tour {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: cbIntroFade 0.3s ease-out both;
+}
+/* 部品が見つからないときは 全体を暗く */
+.cb-tour--dim { background: #000000b8; }
+.cb-tour__hole {
+  position: absolute;
+  border: 5px solid var(--gold);
+  border-radius: 24px;
+  box-shadow: 0 0 0 9999px #000000b8, 0 0 26px 6px #f2c14eaa, inset 0 0 18px 2px #f2c14e66;
+  transition: left 0.35s cubic-bezier(.3, 1.2, .5, 1), top 0.35s cubic-bezier(.3, 1.2, .5, 1), width 0.35s cubic-bezier(.3, 1.2, .5, 1), height 0.35s cubic-bezier(.3, 1.2, .5, 1);
+}
+.cb-tour__tip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  /* 画面のはしの近くでも 縮んで 折り返さないよう、中身の幅のまま */
+  width: max-content;
+  max-width: 820px;
+  padding: 18px 30px 14px;
+  border: 5px solid var(--ink);
+  border-radius: 26px;
+  background: #fffbea;
+  box-shadow: 0 7px 0 var(--ink), 0 0 0 7px #ffd34d99;
+  animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both;
+}
+.cb-tour__text {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.3;
+  color: var(--ink);
+  text-align: center;
+  white-space: nowrap;
+}
+.cb-tour__foot { display: flex; align-items: center; gap: 22px; font-family: var(--font-title); font-size: 24px; line-height: 1.2; white-space: nowrap; }
+.cb-tour__next { padding: 4px 20px 6px; border-radius: 999px; background: var(--ink); color: var(--sun); }
+.cb-tour__back { color: #6b5a2a; }
+.cb-tour__count { color: #6b5a2a; font-size: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  .cb-tour__hole { transition: none; }
 }

@@ -20,7 +20,7 @@ import {
   type RoundDestination,
   type Side,
 } from '../game/engine';
-import type { TutorialStep } from '../game/tutorial';
+import { TUTORIAL_TOUR, type TutorialStep, type TutorialTipId } from '../game/tutorial';
 import { pickCpuMash, type RandomSource } from '../game/logic';
 import { useTimers } from '../hooks/useTimers';
 import type { PadButton } from '../integration';
@@ -60,6 +60,8 @@ import {
   CARD_SKILL_DRAW_MS,
   CARD_RESET_MS,
   CARD_TUTORIAL_END_MS,
+  CARD_TUTORIAL_INTRO_AUTO_MS,
+  CARD_TUTORIAL_TOUR_AUTO_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   SPECIAL_CUTIN_SLAM_MS,
@@ -82,6 +84,12 @@ import {
 export type CardBattleView =
   | 'pack'
   | 'encounter'
+  // 指南のラウンドの はじめ(エンカウントのあと):ルールを1枚で見せる。● で閉じる(TutorialIntro.tsx)
+  | 'tutorial-intro'
+  // そのあと:画面の部品を 1つずつ スポットライトで説明する(TutorialTour.tsx)
+  | 'tutorial-tour'
+  // 指南のターンで その物が はじめて動いた瞬間:1つだけ スポットライトで説明する(TUTORIAL_TIPS)
+  | 'tutorial-tip'
   | 'cpu-turn'
   | 'player'
   | 'notice'
@@ -265,6 +273,9 @@ export function useCardBattle({
 
   // 画面に見せている状態。じゃんけんの あいだは「出す前」のままにして、ダメージのところで「出したあと」に入れかえる
   const [state, setState] = useState<BattleState>(() => (packIntro ? fresh() : deal()));
+  // タイマーから読む いまの状態(エンカウントの終わりで 指南のラウンドかを見る)
+  const stateRef = useRef(state);
+  stateRef.current = state;
   // 前のラウンドまでの ターン数の合計(リザルトに 全ラウンドの合計を出す)
   const pastTurnsRef = useRef(0);
   // ラウンドのはじめは パック選び(packIntro)か 相手のターンから(はじめの予約は 下の useEffect)
@@ -365,10 +376,15 @@ export function useCardBattle({
       playSound('cpu-put');
     }, CARD_CPU_THINK_MS);
     schedule(() => {
-      setView('player');
-      playSound('reveal');
-      setTurnBanner(true);
-      schedule(() => setTurnBanner(false), CARD_PLAYER_TURN_BANNER_MS);
+      const toPlayer = () => {
+        setView('player');
+        playSound('reveal');
+        setTurnBanner(true);
+        schedule(() => setTurnBanner(false), CARD_PLAYER_TURN_BANNER_MS);
+      };
+      // 指南の 合体のターン:自分のターンに入る前に「がったい」の説明(1回だけ)
+      if (tutorialStep(stateRef.current)?.merge) pauseForTip('merge', toPlayer);
+      else toPlayer();
     }, CARD_CPU_THINK_MS + CARD_CPU_PLACE_MS);
   };
 
@@ -469,7 +485,84 @@ export function useCardBattle({
     if (!encounteringRef.current) return;
     encounteringRef.current = false;
     clearTimers();
-    startCpuTurn();
+    // 指南のラウンドの ターン1:先に ルールの説明を1枚(● で閉じる。押さなくても 少したつと 閉じる)
+    if (tutorialStep(stateRef.current) && stateRef.current.turn === 1) beginTutorialIntro();
+    else startCpuTurn();
+  };
+
+  // はじめの説明(指南):閉じたら 相手のターンへ。二重に閉じないよう ref で見る
+  const introOpenRef = useRef(false);
+  const beginTutorialIntro = () => {
+    introOpenRef.current = true;
+    // 本番の道(エンカウント → 指南)だけ、その時の説明も出す
+    tipsOnRef.current = true;
+    setView('tutorial-intro');
+    schedule(() => endTutorialIntro(), CARD_TUTORIAL_INTRO_AUTO_MS);
+  };
+  const endTutorialIntro = () => {
+    if (!introOpenRef.current) return;
+    introOpenRef.current = false;
+    clearTimers();
+    playSound('select');
+    beginTutorialTour();
+  };
+
+  // 画面の部品の説明(あそびかた のあと、操作の前):1つずつ スポットライト。● / → で次へ、← で前へ。
+  // 押さなくても CARD_TUTORIAL_TOUR_AUTO_MS で 次へ進む。最後のあとは 相手のターン
+  const [tourStep, setTourStep] = useState(0);
+  const tourStepRef = useRef(0);
+  const tourOpenRef = useRef(false);
+  const showTourStep = (step: number) => {
+    tourStepRef.current = step;
+    setTourStep(step);
+    clearTimers();
+    schedule(() => moveTour(1), CARD_TUTORIAL_TOUR_AUTO_MS);
+  };
+  const beginTutorialTour = () => {
+    tourOpenRef.current = true;
+    setView('tutorial-tour');
+    showTourStep(0);
+  };
+  const moveTour = (delta: 1 | -1) => {
+    if (!tourOpenRef.current) return;
+    const next = tourStepRef.current + delta;
+    if (next < 0) return;
+    if (next >= TUTORIAL_TOUR.length) {
+      tourOpenRef.current = false;
+      clearTimers();
+      playSound('select');
+      startCpuTurn();
+      return;
+    }
+    playSound(delta > 0 ? 'select' : 'toggle');
+    showTourStep(next);
+  };
+
+  // その時の説明(game/tutorial.ts の TUTORIAL_TIPS):指南のターンで、その物が はじめて動いた瞬間に 試合を止めて 1回だけ 見せる。
+  // ● で つづき(next)へ。押さなくても CARD_TUTORIAL_TOUR_AUTO_MS で つづく。出さないときは すぐ next
+  const [tipId, setTipId] = useState<TutorialTipId | null>(null);
+  const tipsOnRef = useRef(false);
+  const seenTipsRef = useRef<Set<TutorialTipId>>(new Set());
+  const tipNextRef = useRef<(() => void) | null>(null);
+  const pauseForTip = (id: TutorialTipId, next: () => void) => {
+    if (!tipsOnRef.current || seenTipsRef.current.has(id)) {
+      next();
+      return;
+    }
+    seenTipsRef.current.add(id);
+    tipNextRef.current = next;
+    setTipId(id);
+    setView('tutorial-tip');
+    playSound('select');
+    schedule(() => resumeTip(), CARD_TUTORIAL_TOUR_AUTO_MS);
+  };
+  const resumeTip = () => {
+    const next = tipNextRef.current;
+    if (!next) return;
+    tipNextRef.current = null;
+    clearTimers();
+    setTipId(null);
+    next();
   };
 
   // はじめ:パック選び(packIntro)・エンカウント(encounter)か 相手のターンから(StrictMode で2回呼ばれても、片づけで予約は消える)
@@ -524,9 +617,15 @@ export function useCardBattle({
       showImpact(after, false);
       return;
     }
-    setView('attack');
-    playSound('attack', { attribute: attributeOf(shown.target === 'cpu' ? 'player' : 'cpu', after.round) });
-    schedule(() => showImpact(after, finisher), finisher ? CARD_FINISHER_ATTACK_MS : CARD_ATTACK_MS);
+    const target = shown.target;
+    const attack = () => {
+      setView('attack');
+      playSound('attack', { attribute: attributeOf(target === 'cpu' ? 'player' : 'cpu', after.round) });
+      schedule(() => showImpact(after, finisher), finisher ? CARD_FINISHER_ATTACK_MS : CARD_ATTACK_MS);
+    };
+    // 指南で 自分が はじめて攻撃する:その前に「こうげき」の説明(1回だけ)
+    if (tutorialStep(stateRef.current) && target === 'cpu') pauseForTip('power', attack);
+    else attack();
   };
 
   // 命中:HP が減る → ラウンドが終わりなら round-end、続くなら 次のターン(お互い1枚引く)
@@ -549,23 +648,28 @@ export function useCardBattle({
         playSound(after.roundResult === 'win' ? 'victory' : 'defeat');
         return;
       }
-      const step = beginNextTurn(after, random);
-      const next = step.state;
-      const draw = step.events.find((event) => event.type === 'draw');
-      const card = draw && draw.type === 'draw' ? draw.card : null;
-      setState(next);
-      placeCursor(next);
-      setDrawn(card);
-      setView('draw');
-      // 必殺技のカードは 金色に光って来る(専用の音)
-      playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
-      // 指南が このターンで終わったら、相手のターンの前に「ここからは じぶんで!」
-      const notices = cpuNotices(step.events);
-      if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
-      schedule(() => {
-        setDrawn(null);
-        showCpuNotices(notices);
-      }, card?.kind === 'finisher' ? CARD_FINISHER_DRAW_MS : CARD_DRAW_MS);
+      const drawNext = () => {
+        const step = beginNextTurn(after, random);
+        const next = step.state;
+        const draw = step.events.find((event) => event.type === 'draw');
+        const card = draw && draw.type === 'draw' ? draw.card : null;
+        setState(next);
+        placeCursor(next);
+        setDrawn(card);
+        setView('draw');
+        // 必殺技のカードは 金色に光って来る(専用の音)
+        playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
+        // 指南が このターンで終わったら、相手のターンの前に「ここからは じぶんで!」
+        const notices = cpuNotices(step.events);
+        if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
+        schedule(() => {
+          setDrawn(null);
+          showCpuNotices(notices);
+        }, card?.kind === 'finisher' ? CARD_FINISHER_DRAW_MS : CARD_DRAW_MS);
+      };
+      // 指南:相手の HP が はじめて へったら「HP」の説明 → 引く前に「やまふだ」の説明(それぞれ1回だけ)
+      if (tutorialStep(after) && after.cpu.hp < after.cpu.maxHp) pauseForTip('hp', () => pauseForTip('deck', drawNext));
+      else drawNext();
     }, CARD_DAMAGE_MS);
   };
 
@@ -819,6 +923,21 @@ export function useCardBattle({
       endEncounter();
       return;
     }
+    if (view === 'tutorial-intro') {
+      // はじめの説明は ● で閉じる(←→ は 押しまちがいで 飛ばさないよう 何もしない)
+      if (button === 'center') endTutorialIntro();
+      return;
+    }
+    if (view === 'tutorial-tour') {
+      // 部品の説明:● / → で次へ、← で前へ
+      moveTour(button === 'left' ? -1 : 1);
+      return;
+    }
+    if (view === 'tutorial-tip') {
+      // その時の説明は ● で つづきへ(←→ は 押しまちがいで 飛ばさないよう 何もしない)
+      if (button === 'center') resumeTip();
+      return;
+    }
     if (view !== 'player') return;
     if (mergePick !== null) {
       pressMergePick(button, mergePick);
@@ -960,6 +1079,8 @@ export function useCardBattle({
     tutorial,
     guideIndex,
     tutorialNudge,
+    tourStep,
+    tipId,
     destination,
     press,
     pressMash,

@@ -20,7 +20,10 @@ import { FighterPanel } from './FighterPanel';
 import { HandZone } from './HandGuide';
 import { PackOpening } from './PackOpening';
 import { EncounterIntro } from './EncounterIntro';
-import { TutorialBubble, tutorialCopy } from './TutorialGuide';
+import { TutorialBubble, tutorialCaption, tutorialCpuTip, TutorialPressTip } from './TutorialGuide';
+import { TutorialIntro } from './TutorialIntro';
+import { TutorialSpotlight, TutorialTour } from './TutorialTour';
+import { TUTORIAL_TIPS } from '../game/tutorial';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
 import { Flip, gsap, useGSAP } from '../fx/gsap';
@@ -194,6 +197,7 @@ function MergePanel({ battle, index }: { battle: CardBattleApi; index: number })
           <span className="cb-merge__stars" aria-hidden="true">★{pair[0].star} → ★{result.star}</span>
           {pairs.length > 1 && <span className="cb-merge__count">{pairs.length}くみ</span>}
         </div>
+        {index === battle.guideIndex && <TutorialPressTip battle={battle} />}
       </div>
     </div>
   );
@@ -208,7 +212,8 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
     .filter(({ item }) => item.kind === 'card' && item.card.id !== clash?.playerCard.id);
   // 「がったい」の枠(扇形とは別)。じゃんけんのあいだは出さない
   const mergeIndex = items.findIndex((item) => item.kind === 'merge');
-  const showMerge = mergeIndex >= 0 && (choosing || view === 'notice' || view === 'cpu-turn');
+  // (指南の その時の説明「がったい」のあいだも 出す。照らすため)
+  const showMerge = mergeIndex >= 0 && (choosing || view === 'notice' || view === 'cpu-turn' || view === 'tutorial-tip');
   const highlighted = pairCardIds(battle);
   const mergeable = new Set(pairs.flat().map((card) => card.id));
   const skillUsed = state.player.skillsUsed >= state.config.skillPerTurn;
@@ -443,6 +448,8 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
           aria-current={selected ? 'true' : undefined}
         >
           <CardView card={card} />
+          {/* 指南:押し方の吹き出し(カードの真上。カーソルの光の ::before / ::after と 取り合わないよう 別の要素) */}
+          {index === battle.guideIndex && <TutorialPressTip battle={battle} />}
           {/* 合体できるカードには いつも小さな札(どれと どれが がったいできるかが わかる) */}
           {choosing && mergeable.has(card.id) && <span className="cb-pair-tag" aria-label="がったい できる">✨</span>}
         </div>
@@ -456,7 +463,7 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
     : null;
 
   return (
-    <section ref={sectionRef} className={cx('cb-hand', choosing ? 'cb-hand--choosing' : 'cb-hand--locked')} style={handStyle} aria-label="じぶんの てふだ">
+    <section ref={sectionRef} className={cx('cb-hand', choosing ? 'cb-hand--choosing' : 'cb-hand--locked', battle.guideIndex >= 0 && 'cb-hand--tutorial')} style={handStyle} aria-label="じぶんの てふだ">
       {showMerge && <MergePanel battle={battle} index={mergeIndex} />}
       {/* スキルを使ったターンは、置き場所が「しようずみ」になる */}
       {skillUsed && (
@@ -495,11 +502,14 @@ function CpuHand({
   clash,
   revealed,
   view,
+  tip,
 }: {
   state: BattleState;
   clash: CardBattleApi['clash'];
   revealed: boolean;
   view: CardBattleApi['view'];
+  /** 指南のあいだ、よこに出す札(「チョキ だけ!」) */
+  tip: string | null;
 }) {
   const sealed = state.cpu.sealedHand;
   // 封じ手は 命中のところで解ける(engine の closeTurn)。鎖は ターンの終わり(ドロー)まで残して、そこで パキッと割る(設計書8章)
@@ -521,9 +531,11 @@ function CpuHand({
   }, [leftover, view]);
   const chained = sealed ?? leftover;
   return (
-    <div className="cb-cpu-hand" aria-label="あいての てふだ">
+    <div className={cx('cb-cpu-hand', tip && 'cb-cpu-hand--tutorial')} aria-label="あいての てふだ">
       {/* うっすら桃色の暗い板。見出しは 板の上のふち(読み上げは 上の aria-label) */}
       <p className="cb-cpu-hand__title" aria-hidden="true">あいての てふだ</p>
+      {/* 指南:相手の手が 1つだけ なのを、手札の よこで 知らせる */}
+      {tip && <span className="cb-cpu-hand__tip" data-testid="cpu-hand-tip">▲ {tip}</span>}
       <div className="cb-cpu-hand__cards">
         {state.cpu.hand.map((card: JankenCard, index) => (
           // --i:相手のターンに 1枚ずつ ずらして ゆらす
@@ -678,8 +690,10 @@ export function CardBattle({
     ? clash.winner
     : ['rendan-result', 'attack', 'damage'].includes(view) ? rendanWinner : null;
   const copy = fieldCopy(battle);
-  // 指南の 吹き出し(「あなたの ターン!」の あと。場の ひとこと の欄に出す)
-  const tutorialShown = tutorialCopy(battle) !== null && !battle.turnBanner;
+  // 指南の 実況の札(いま何をしているか。場の ひとこと の欄に、ひとこと の代わりに出す)
+  const caption = tutorialCaption(battle);
+  // 手札を出すか(パック選び・エンカウント・はじめの説明 のあいだは出さない。終わったら 配る)
+  const handShown = view !== 'pack' && view !== 'encounter' && view !== 'tutorial-intro';
   // ため技:予告してから その結果が出るまで、相手にオーラ(こちらが勝ったら すぐ消す)
   const charging = (state.cpu.chargeAnnounced || state.cpu.charging) && chargeNote !== 'blocked';
   // 立て札の横の ターンの札(相手のターン:考えている・相手のスキル / 自分のターン:えらぶ・自分のスキル)
@@ -783,7 +797,7 @@ export function CardBattle({
 
       {/* 真ん中:相手の手札(箱なし)・場の円の中の2枚(自分の出したカード・相手の ふせたカード)・場の ひとこと */}
       <section className="cb-center">
-        <CpuHand state={state} clash={clash} revealed={revealed} view={view} />
+        <CpuHand state={state} clash={clash} revealed={revealed} view={view} tip={tutorialCpuTip(battle)} />
         {/* 場:自分(緑の枠)と 相手(ピンクの枠)。上に「あなた」「あいて」の札 */}
         <div className={cx('cb-field', staging && 'cb-field--staging')}>
           <div className="cb-field__side cb-field__side--player">
@@ -838,18 +852,24 @@ export function CardBattle({
           </div>
         </div>
         <div className="cb-copy-area">
-          {tutorialShown ? <TutorialBubble battle={battle} /> : copy && <FieldCopyBand copy={copy} />}
+          {caption ? <TutorialBubble battle={battle} text={caption} /> : copy && <FieldCopyBand copy={copy} />}
         </div>
       </section>
 
       {/* 手札のゾーン(うすい線の囲み)と、その上の1行(説明・案内)。手札は その上に重ねる */}
       {/* パック選び・エンカウントのあいだは出さない(終わったら 1枚ずつ配られる) */}
-      {view !== 'pack' && view !== 'encounter' && <HandZone battle={battle} />}
-      {view !== 'pack' && view !== 'encounter' && <HandRow battle={battle} />}
+      {handShown && <HandZone battle={battle} />}
+      {handShown && <HandRow battle={battle} />}
       {/* ラウンドのはじめ:パック選び・開封(手札は バトル スタートで 配られる) */}
       {view === 'pack' && <PackOpening battle={battle} />}
       {/* バトル スタートのあと:相手と出会う(ワイプ + 登場) */}
       {view === 'encounter' && <EncounterIntro key={state.round} player={player} cpu={opponent} step={battle.encounterStep} boss={boss} />}
+      {/* 指南の はじめ:ルールを1枚で(● で閉じる) */}
+      {view === 'tutorial-intro' && <TutorialIntro />}
+      {/* そのあと:画面の部品を 1つずつ スポットライトで(● / → で次へ、← で前へ) */}
+      {view === 'tutorial-tour' && <TutorialTour step={battle.tourStep} />}
+      {/* 指南のターンで その物が はじめて動いた瞬間:1つだけ 照らして説明(● で つづき) */}
+      {view === 'tutorial-tip' && battle.tipId && <TutorialSpotlight step={TUTORIAL_TIPS[battle.tipId]} stepKey={battle.tipId} nextLabel="● OK" />}
 
       {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} />}
 
