@@ -51,6 +51,7 @@ const ALL_SOUNDS: GameSound[] = [
   'pack-tear',
   'card-flip',
   'toggle',
+  'mash',
   'merge',
   'shuffle',
   'cpu-put',
@@ -186,6 +187,14 @@ describe('会場用効果音', () => {
     expect(firstFrequency(oscillators[1])).toBeGreaterThan(firstFrequency(oscillators[0]));
     playGameSound('card-flip', { step: 0, rare: true });
     expect(oscillators).toHaveLength(5);
+  });
+
+  it('連打勝負の音:回数が ふえるほど 音程が上がる', () => {
+    const { oscillators } = installFakeAudioContext();
+    playGameSound('mash', { step: 1 });
+    playGameSound('mash', { step: 12 });
+    expect(oscillators).toHaveLength(2);
+    expect(firstFrequency(oscillators[1])).toBeGreaterThan(firstFrequency(oscillators[0]));
   });
 
   it('召喚・公開・星勝負・あいこ・カード獲得に専用の音列を生成する', () => {

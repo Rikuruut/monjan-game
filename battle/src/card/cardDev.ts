@@ -133,7 +133,8 @@ export function demoSetup(kind: CardDemoKind): (state: BattleState) => BattleSta
     const keep = jk('dev-keep', 'rock', 2);
     switch (kind) {
       case 'merge':
-        return withHand(state, [jk(DEMO_CARD_ID, 'rock', 1), jk('dev-pair', 'rock', 1), ...filler]);
+        // 2組を同時に → できた★2 と 前からの★2 で もう1段(れんさ)。グー・パーとも ★3 まで
+        return withHand(state, [jk(DEMO_CARD_ID, 'rock', 1), jk('dev-pair', 'rock', 1), jk('dev-pair2', 'rock', 2), jk('dev-pair3', 'paper', 1), jk('dev-pair4', 'paper', 1), ...filler]);
       case 'heal':
         return withHand(state, [{ id: DEMO_CARD_ID, kind: 'skill', skill: 'heal' }, keep, ...filler], Math.floor(state.player.maxHp * 0.4));
       case 'seal':

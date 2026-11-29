@@ -760,33 +760,54 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* あいこの連打勝負:あなた と CPU の2本のゲージ                         */
+/* 同じ手・同じ★の連打勝負(つなひき。2026年11月30日に 作り直した)      */
+/*   左 = 自分(緑のふち)・右 = 相手(ピンクのふち)。玉が 相手のはし(MAX)に着いたら その場で勝ち。 */
+/*   --pos(0〜100。玉の位置)と --heat(0〜1。勢い)は MashDuel.tsx が 毎フレーム入れる       */
 /* ------------------------------------------------------------------ */
-/* 中央寄せは transform ではなく translate で。登場の bannerIn(transform: scaleY)と ぶつかって
-   右へずれないようにする。場(上のヘッダーと下の帯のあいだ)の真ん中、2枚のカードの中央に置く */
+/* 中央寄せは transform ではなく translate で(登場の bannerIn の transform と ぶつからないように) */
 .mash-duel {
   position: absolute;
   z-index: 26;
   left: 50%;
   top: 470px;
-  width: 1240px;
-  max-width: calc(100% - 80px);
+  width: 1400px;
+  max-width: calc(100% - 60px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding: 20px 44px 28px;
+  gap: 14px;
+  padding: 34px 40px 26px;
   translate: -50% -50%;
   border: 6px solid var(--ink);
   border-radius: 36px;
-  background: #102a1ff2;
+  background:
+    radial-gradient(ellipse 60% 80% at calc(var(--pos) * 1%) 58%, color-mix(in srgb, #ffb13b calc(var(--heat) * 45%), transparent), transparent 70%),
+    #102a1ff2;
   box-shadow: 0 0 0 4px var(--sun), 0 12px 0 4px #061510, 0 30px 80px #000a;
   animation: bannerIn 0.3s cubic-bezier(.2, 1.4, .4, 1) both;
 }
+/* 上のふちに かかる札「おなじ て！」:はじめに たたきつけて出る */
+.mash-duel__same {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% -55%;
+  padding: 4px 30px 8px;
+  border: 5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--petal);
+  font-family: var(--font-title);
+  font-size: 40px;
+  line-height: 1.1;
+  color: var(--ink);
+  white-space: nowrap;
+  animation: mashSame 0.45s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+@keyframes mashSame { from { transform: scale(2.4) rotate(-8deg); opacity: 0; } }
 .mash-duel__title {
   font-family: var(--font-title);
-  font-size: 76px;
+  font-size: 74px;
   font-weight: 400;
   line-height: 1.1;
   color: var(--sun);
@@ -794,18 +815,22 @@
   white-space: nowrap;
 }
 .mash-duel:not(.mash-duel--done) .mash-duel__title { animation: mashCall 0.25s ease-in-out infinite alternate; }
-@keyframes mashCall { to { transform: scale(1.08); } }
-/* のこり時間のバー:いっぱいから 0 へ。最後の方は赤くなる */
+@keyframes mashCall { to { transform: scale(1.06); } }
+.mash-duel--done .mash-duel__title { animation: finalSlam 0.4s cubic-bezier(.2, 1.4, .4, 1) both; }
+
+/* のこり時間のバー:いっぱいから 0 へ。最後の 0.8秒は 赤く 脈打つ(1秒に 2.5回。3回より少なく) */
 .mash-duel__timer {
   position: relative;
   display: block;
-  width: 70%;
+  width: 62%;
   height: 18px;
   overflow: hidden;
   border: 4px solid var(--ink);
   border-radius: 999px;
   background: #1c2b24;
+  animation: mashTimerPulse 0.4s ease-in-out 1.7s 2 both;
 }
+@keyframes mashTimerPulse { 50% { box-shadow: 0 0 0 4px #ff4b3b, 0 0 24px 6px #ff4b3bcc; } }
 .mash-duel__timer-fill {
   position: absolute;
   inset: 0;
@@ -818,88 +843,167 @@
   70%  { background: #ffb13b; }
   100% { transform: scaleX(0); background: #ff4b3b; }
 }
-/* 行:[あなた/CPU のタグ][ゲージ][回数のバッジ]。左に側の色の帯 */
-.mash-duel__row {
+
+/* つなひきの段:[自分の絵][バー][相手の絵] */
+.mash-duel__arena {
+  display: grid;
+  grid-template-columns: 190px 1fr 190px;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  margin-top: 4px;
+}
+.mash-duel__side {
   --side-color: var(--leaf);
   display: grid;
-  grid-template-columns: 200px 1fr 120px;
-  align-items: center;
-  gap: 20px;
-  width: 100%;
-  padding: 10px 14px 10px 0;
-  box-sizing: border-box;
-  border-radius: 24px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--side-color) 30%, transparent), transparent 60%);
+  justify-items: center;
+  gap: 6px;
   transition: filter 0.2s;
 }
-.mash-duel__row--cpu { --side-color: var(--petal); }
+.mash-duel__side--cpu { --side-color: var(--petal); }
+.mash-duel__avatar {
+  display: block;
+  width: 170px;
+  height: 170px;
+  overflow: hidden;
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: var(--cream);
+  box-shadow: 0 0 0 6px var(--side-color), 0 0 0 10px var(--ink), 0 0 30px var(--type-color);
+}
+.mash-duel__avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .mash-duel__label {
-  justify-self: center;
-  min-width: 170px;
-  padding: 6px 18px 8px;
+  min-width: 140px;
+  padding: 2px 16px 6px;
   box-sizing: border-box;
   border: 5px solid var(--ink);
   border-radius: 999px;
   background: var(--side-color);
   font-family: var(--font-title);
-  font-size: 44px;
+  font-size: 34px;
   line-height: 1.1;
   color: var(--ink);
   text-align: center;
 }
-.mash-duel__gauge {
+
+/* バー:下は 相手のタイプの色、その上に 玉の位置まで 自分のタイプの色 */
+.mash-duel__rope {
   position: relative;
   display: block;
-  height: 72px;
+  height: 96px;
   padding: 0;
-  overflow: hidden;
-  border: 6px solid var(--ink);
+  border: 7px solid var(--ink);
   border-radius: 999px;
   background: #1c2b24;
   cursor: pointer;
+  font: inherit;
 }
-.mash-duel__row--cpu .mash-duel__gauge { cursor: default; }
-.mash-duel__fill {
+.mash-duel__half {
   position: absolute;
-  inset: 0 auto 0 0;
-  background: linear-gradient(90deg, #ffd23f, #ff8a1f, #ff3b1f);
-  /* 伸びは幅でなく横の拡大(scaleX。MashDuel.tsx が style で渡す)。左はしを軸にする。
-     色の帯もいっしょに縮むので、幅を変えていたころと同じ見た目のまま、描き直しなしで動く(2026年11月9日) */
-  width: 100%;
-  transform-origin: left center;
-  transition: transform 0.08s ease-out;
+  inset: 0;
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(115deg, #fff3 0 18px, transparent 18px 40px),
+    linear-gradient(180deg, color-mix(in srgb, var(--type-color) 60%, #fff), var(--type-color) 55%, color-mix(in srgb, var(--type-color) 70%, #000));
 }
-/* CPU は青。連打の時間をかけて 0 から一定の速さで伸ばす(時間は MashDuel.tsx が style で渡す。終わったら止める) */
-.mash-duel__fill--cpu { background: linear-gradient(90deg, #9ff3ff, #3fa9ff, #1f5bff); transition: none; animation: cpuFill linear both; }
-.mash-duel--done .mash-duel__fill--cpu { animation: none; }
-@keyframes cpuFill { from { transform: scaleX(0); } }
-/* 回数:白い丸のバッジ。押すたびに弾む */
-.mash-duel__count {
-  display: grid;
-  place-items: center;
-  width: 108px;
-  height: 108px;
+.mash-duel__half--cpu { filter: saturate(0.85); }
+.mash-duel__half--player {
+  right: auto;
+  width: calc(var(--pos) * 1%);
+  border-radius: 999px 0 0 999px;
+  /* 勢いが強いほど しまが流れて 明るくなる */
+  filter: brightness(calc(1 + var(--heat) * 0.35));
+  animation: mashFlow 0.6s linear infinite;
+}
+@keyframes mashFlow { to { background-position: 44px 0, 0 0; } }
+/* 右はしの ゴール */
+.mash-duel__goal {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  translate: 0 -50%;
+  font-family: var(--font-title);
+  font-size: 34px;
+  line-height: 1;
+  color: var(--white);
+  text-shadow: var(--ink-outline);
+}
+/* ぶつかる所の 光の玉 */
+.mash-duel__ball {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pos) * 1%);
+  width: 130px;
+  height: 130px;
+  translate: -50% -50%;
   border: 6px solid var(--ink);
   border-radius: 50%;
   box-sizing: border-box;
-  background: var(--cream);
-  box-shadow: 0 0 0 4px var(--side-color);
-  font-family: var(--font-title);
-  font-size: 60px;
-  font-weight: 400;
-  line-height: 1;
-  color: var(--ink);
-  animation: mashCountPop 0.18s cubic-bezier(.2, 1.6, .4, 1) both;
+  background: radial-gradient(circle at 38% 34%, #fff 0 18%, #fff3b0 32%, #ffb13b 62%, #ff5a1f);
+  box-shadow: 0 0 calc(24px + var(--heat) * 50px) calc(6px + var(--heat) * 18px) #ffd23fcc;
+  scale: calc(1 + var(--heat) * 0.18);
 }
-@keyframes mashCountPop { from { transform: scale(1.35); } }
-/* 押すボタン:会場の3つのボタンの形 + どれでも れんだ! */
-.mash-duel__keys { display: flex; align-items: center; gap: 28px; }
+.mash-duel__ball::after {
+  content: "💥";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 58px;
+}
+/* 火花:玉から 5方向へ 飛ぶ */
+.mash-duel__sparks { position: absolute; inset: 50% auto auto 50%; }
+.mash-duel__sparks i {
+  --angle: 0deg;
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px;
+  border-radius: 50%;
+  background: #fff6c0;
+  box-shadow: 0 0 10px 3px #ffd23f;
+  animation: mashSpark 0.34s ease-out both;
+}
+.mash-duel__sparks i:nth-child(1) { --angle: -150deg; }
+.mash-duel__sparks i:nth-child(2) { --angle: -105deg; }
+.mash-duel__sparks i:nth-child(3) { --angle: -60deg; }
+.mash-duel__sparks i:nth-child(4) { --angle: 150deg; }
+.mash-duel__sparks i:nth-child(5) { --angle: 40deg; }
+@keyframes mashSpark {
+  from { transform: rotate(var(--angle)) translateX(30px) scale(1); opacity: 1; }
+  to   { transform: rotate(var(--angle)) translateX(110px) scale(0.2); opacity: 0; }
+}
+/* はげましの ひとこと:玉の上に ポンと出て、ふわっと上がる */
+.mash-duel__cheer {
+  position: absolute;
+  bottom: calc(100% + 30px);
+  left: calc(var(--pos) * 1%);
+  translate: -50% 0;
+  font-family: var(--font-title);
+  font-size: 52px;
+  line-height: 1;
+  color: var(--sun);
+  text-shadow: var(--ink-outline);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: mashCheer 0.9s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+@keyframes mashCheer {
+  0%   { transform: scale(0.3); opacity: 0; }
+  25%  { transform: scale(1.2); opacity: 1; }
+  45%  { transform: scale(1); }
+  100% { transform: translateY(-30px); opacity: 0; }
+}
+
+/* 下の段:[◀ ● ▶] どれでも れんだ!  12 / 15 */
+.mash-duel__foot { display: flex; align-items: center; justify-content: center; gap: 28px; min-height: 96px; }
 .mash-duel__buttons { display: flex; gap: 14px; }
 .mash-duel__buttons i {
   display: grid;
   place-items: center;
-  width: 72px;
-  height: 72px;
+  width: 76px;
+  height: 76px;
   border: 5px solid var(--ink);
   border-radius: 50%;
   box-sizing: border-box;
@@ -913,10 +1017,87 @@
 @keyframes mashButtonPress {
   from { transform: translateY(6px); box-shadow: 0 0 0 var(--ink), 0 0 30px 10px #fff; background: #fff; }
 }
-.mash-duel__keys-text { font-family: var(--font-title); font-size: 48px; color: var(--white); text-shadow: var(--ink-outline); white-space: nowrap; }
-/* 終わったら、勝った方のゲージを光らせる */
-.mash-duel--winner-player .mash-duel__row--player .mash-duel__gauge,
-.mash-duel--winner-cpu .mash-duel__row--cpu .mash-duel__gauge { box-shadow: 0 0 0 4px #fff, 0 0 60px 16px #ffd23fcc; }
-.mash-duel--winner-player .mash-duel__row--cpu,
-.mash-duel--winner-cpu .mash-duel__row--player { filter: grayscale(0.8) brightness(0.7); }
-.mash-duel--done .mash-duel__title { animation: finalSlam 0.4s cubic-bezier(.2, 1.4, .4, 1) both; }
+/* まだ押していないあいだは、ボタンが 順に沈んで「押して!」と呼ぶ */
+.mash-duel--waiting .mash-duel__buttons i { animation: mashButtonCall 0.5s ease-in-out infinite; }
+.mash-duel--waiting .mash-duel__buttons i:nth-child(2) { animation-delay: 0.08s; }
+.mash-duel--waiting .mash-duel__buttons i:nth-child(3) { animation-delay: 0.16s; }
+@keyframes mashButtonCall { 50% { transform: translateY(6px); box-shadow: 0 0 0 var(--ink); } }
+.mash-duel__keys-text { font-family: var(--font-title); font-size: 50px; color: var(--white); text-shadow: var(--ink-outline); white-space: nowrap; }
+.mash-duel__count {
+  min-width: 190px;
+  padding: 4px 20px 8px;
+  border: 6px solid var(--ink);
+  border-radius: 999px;
+  box-sizing: border-box;
+  background: var(--cream);
+  box-shadow: 0 0 0 4px var(--leaf);
+  font-family: var(--font-title);
+  font-size: 58px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--ink);
+  text-align: center;
+  animation: mashCountPop 0.18s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+.mash-duel__count small { font-size: 32px; }
+@keyframes mashCountPop { from { transform: scale(1.3); } }
+/* 終わったら:回数を くらべて出す */
+.mash-duel__score {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  font-family: var(--font-title);
+  font-size: 48px;
+  color: var(--white);
+  text-shadow: var(--ink-outline);
+  white-space: nowrap;
+  animation: finalSlam 0.4s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.mash-duel__score b { font-size: 70px; font-weight: 400; color: var(--sun); }
+
+/* 勝った側は 光り、負けた側は 暗くなる */
+.mash-duel--winner-player .mash-duel__side--player .mash-duel__avatar,
+.mash-duel--winner-cpu .mash-duel__side--cpu .mash-duel__avatar { box-shadow: 0 0 0 6px #fff, 0 0 0 10px var(--ink), 0 0 60px 20px #ffd23fcc; }
+.mash-duel--winner-player .mash-duel__side--cpu,
+.mash-duel--winner-cpu .mash-duel__side--player { filter: grayscale(0.8) brightness(0.7); }
+
+/* MAX:白く1回 光って、大きな「MAX!!」が たたきつけられる */
+.mash-duel__flash {
+  position: absolute;
+  inset: -1200px; /* translate のある箱の中なので fixed でも箱が基準。大きく はみ出して画面を覆う */
+  z-index: 3;
+  background: #fff;
+  pointer-events: none;
+  animation: mashFlash 0.35s ease-out both;
+}
+@keyframes mashFlash { from { opacity: 0.85; } to { opacity: 0; } }
+.mash-duel__max {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  translate: -50% -50%;
+  font-family: var(--font-title);
+  font-size: 190px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--sun);
+  text-shadow: 0 0 40px #ff8a1f, var(--ink-outline);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: mashMax 0.9s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+@keyframes mashMax {
+  0%   { transform: scale(3) rotate(-10deg); opacity: 0; }
+  30%  { transform: scale(1) rotate(-4deg); opacity: 1; }
+  80%  { transform: scale(1.05) rotate(-4deg); opacity: 1; }
+  100% { transform: scale(1.1) rotate(-4deg); opacity: 0; }
+}
+.mash-duel--max .mash-duel__ball { box-shadow: 0 0 80px 30px #fff6; }
+
+/* 動きを減らす:しまの流れ・呼ぶボタン・見出しの拡大を止める */
+@media (prefers-reduced-motion: reduce) {
+  .mash-duel__half--player,
+  .mash-duel--waiting .mash-duel__buttons i,
+  .mash-duel:not(.mash-duel--done) .mash-duel__title { animation: none; }
+}

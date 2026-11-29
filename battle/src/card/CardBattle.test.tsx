@@ -5,6 +5,7 @@ import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from '../game/config';
 import { TUTORIAL_TIPS, TUTORIAL_TOUR } from '../game/tutorial';
 import type { BattleState } from '../game/engine';
 import { seededRandom } from '../game/simulate';
+import { MASH_MAX } from '../game/logic';
 import {
   CARD_ATTACK_MS,
   CARD_CLASH_IN_MS,
@@ -266,6 +267,18 @@ describe('カードバトル:手札と じゃんけん', () => {
     press('Enter');
     wait(TO_IMPACT);
     expect(document.querySelector('.battlefield--shake-3')).not.toBeNull();
+    // 白い光は 当たった側(相手)から広がる
+    expect(document.querySelector('.hit-flash--cpu')).not.toBeNull();
+  });
+
+  it('連打で勝っても 揺れは 出したカードの★の強さ(★3 どうしは shake-3)', () => {
+    renderBattle({ setup: withHands([janken('d', 'rock', 3)], [janken('x', 'rock', 3)]) });
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    for (let count = 0; count < MASH_MAX; count += 1) press('Enter');
+    wait(MASH_RESULT_MS + CARD_ATTACK_MS);
+    expect(document.querySelector('.battlefield--shake-3')).not.toBeNull();
   });
 
   it('連打勝負:同じ手・同じ★なら どのボタンでも1回に数える', () => {
@@ -274,13 +287,70 @@ describe('カードバトル:手札と じゃんけん', () => {
     press('Enter');
     press('Enter');
     wait(TO_REVEAL);
-    expect(screen.getByText('れんだ しょうぶ！')).toBeInTheDocument();
+    expect(screen.getByText('れんだ で おしかえせ！')).toBeInTheDocument();
     press('ArrowLeft');
     press('Enter');
     press('ArrowRight');
     expect(screen.getByLabelText('あなたの れんだ 3かい')).toBeInTheDocument();
     wait(MASH_DUEL_MS);
     expect(screen.getByText(/の かち！/)).toBeInTheDocument();
+    // 時間切れのときは MAX は出ない
+    expect(screen.queryByLabelText('MAX')).toBeNull();
+  });
+
+  it('連打勝負:同じ数なら いたみわけ。自分 → 相手 の順に 半分ずつ 撃ち合う', () => {
+    // random を いつも 0 にして、CPU の連打を いちばん少ない 6回にする(相手の HP・攻撃力も いちばん小さい値)
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={oneRound()}
+        playSound={vi.fn()}
+        random={() => 0}
+        setup={basic}
+      />,
+    );
+    wait(CARD_CPU_TURN_MS);
+    const cpuHp = hpOf(1);
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    for (let count = 0; count < 6; count += 1) press('Enter');
+    wait(MASH_DUEL_MS);
+    expect(screen.getAllByText('いたみわけ！').length).toBeGreaterThan(0);
+    // 1回目:自分の攻撃 → 相手の HP だけ減る
+    wait(MASH_RESULT_MS + CARD_ATTACK_MS);
+    expect(hpOf(1)).not.toBe(cpuHp);
+    expect(hpOf(0)).toBe('HP 100 / 100');
+    // 2回目:相手の攻撃 → 自分の HP も減る
+    wait(CARD_DAMAGE_MS + CARD_ATTACK_MS);
+    expect(hpOf(0)).not.toBe('HP 100 / 100');
+    expect(screen.getAllByText('いたみわけ！').length).toBeGreaterThan(0);
+  });
+
+  it('連打勝負:MAX(15回)まで押すと 時間を待たずに その場で勝ち、16回目からは数えない', () => {
+    const { playSound } = renderBattle({ setup: basic });
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    for (let count = 0; count < MASH_MAX - 1; count += 1) press('Enter');
+    expect(screen.getByText('れんだ で おしかえせ！')).toBeInTheDocument();
+    // 押すたびに 音程の上がる音(回数を渡す)
+    expect(playSound).toHaveBeenCalledWith('mash', { step: MASH_MAX - 1 });
+    press('Enter');
+    // 時間を進めなくても 終わっている
+    expect(screen.getByLabelText('MAX')).toBeInTheDocument();
+    expect(screen.getByText('あなたの かち！')).toBeInTheDocument();
+    expect(playSound).toHaveBeenCalledWith('impact-big');
+    press('Enter');
+    press('ArrowLeft');
+    expect(screen.queryByLabelText('あなたの れんだ 16かい')).toBeNull();
+    // 結果を見せたあと 攻撃 → 命中へ
+    wait(MASH_RESULT_MS + CARD_ATTACK_MS);
+    expect(document.querySelector('.hit-flash')).not.toBeNull();
+    // 時間切れの予約が あとから来ても 2回目の結果は出ない
+    wait(MASH_DUEL_MS);
+    expect(document.querySelector('.mash-duel')).toBeNull();
   });
 
   it('どちらかの HP が0になるまで続き、決定で はじめから やり直せる', () => {
@@ -346,32 +416,29 @@ describe('カードバトル:合成', () => {
     expect(screen.queryByLabelText('スキルは しようずみ')).not.toBeInTheDocument();
   });
 
-  it('ペアが2組あるときは ←→でペアをえらぶ。「やめる」で もどる', () => {
-    const hand = [janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 2), janken('d', 'paper', 2)];
+  it('ペアが2組あっても 決定2回で まとめて合体し、れんさで できたペアも 続けて合体する', () => {
+    // グー★1×2・パー★1×2・パー★2:1段目で グー★2・パー★2 → 2段目で パー★2×2 が パー★3
+    const hand = [janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 1), janken('d', 'paper', 1), janken('e', 'paper', 2)];
     renderBattle({ setup: withHands(hand, cpu) });
     press('ArrowLeft');
+    expect(info()).toContain('まとめて がったい！');
+    expect(info()).toContain('2くみ が いっきに ★アップ！');
+    expect(screen.getByLabelText('がったい')).toHaveTextContent('まとめて 2くみ');
+    expect(handItems().filter((item) => item.className.includes('cb-hand__slot--pair'))).toHaveLength(4);
     press('Enter');
     press('Enter');
-    // 1組め:説明パネルに その式と「1/2」、手札では その2枚だけが 持ち上がる。枠も そのペアの できあがり
-    expect(info()).toContain('どれを がったいする？ 1/2');
-    expect(screen.getByRole('img', { name: 'グー ★1 2まいで グー ★2' })).toBeInTheDocument();
-    expect(handItems().filter((item) => item.className.includes('cb-hand__slot--pair'))).toHaveLength(2);
-    expect(guide()).toBe('◀ ▶ で くみを えらんで ● で がったい');
-    press('ArrowRight');
-    expect(screen.getByRole('img', { name: 'パー ★2 2まいで パー ★3' })).toBeInTheDocument();
-    expect(within(screen.getByLabelText('がったい')).getByLabelText('パー ★3')).toBeInTheDocument();
-    press('ArrowRight');
-    expect(info()).toContain('がったいを やめる');
-    press('Enter');
-    expect(info()).not.toContain('がったいを やめる');
-    expect(handItems()).toHaveLength(5);
-
-    // もういちど:2組めの パー★2 を合成
-    press('Enter');
-    press('Enter');
-    press('ArrowRight');
-    press('Enter');
+    // 1段目:2組を 同時に
+    expect(screen.getByText('まとめて がったい！')).toBeInTheDocument();
+    expect(screen.getByText('2まい つよく なった')).toBeInTheDocument();
+    wait(CARD_MERGE_MS);
+    // 2段目(れんさ):押さなくても 続けて合体
     expect(screen.getByText('パー ★3 に なった')).toBeInTheDocument();
+    wait(CARD_MERGE_MS);
+    // ペアがなくなったので 枠も消えて 手札えらびへ。グー★2・パー★3 の2枚
+    expect(screen.queryByLabelText('がったい')).not.toBeInTheDocument();
+    expect(handItems()).toHaveLength(2);
+    expect(handItems()[cursorIndex()].querySelector('[aria-label="パー ★3"]')).not.toBeNull();
+    expect(guide()).toBe('◀ ▶ で えらんで ● で けってい');
   });
 
   it('新しいペアができたターンの はじめは「がったい できるよ!」と知らせ、合体できるカードには ✨ の札', () => {
@@ -727,7 +794,7 @@ describe('カードバトル:相手のターンと じゃんけんの見せ場',
     expect(screen.getByText('★も おなじ！ れんだで しょうぶ！')).toBeInTheDocument();
     expect(document.querySelectorAll('.cb-clash__slot--even')).toHaveLength(2);
     wait(CARD_REVEAL_MS);
-    expect(screen.getByText('れんだ しょうぶ！')).toBeInTheDocument();
+    expect(screen.getByText('れんだ で おしかえせ！')).toBeInTheDocument();
     expect(document.querySelector('.cb-clash')).toBeNull();
   });
 });

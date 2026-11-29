@@ -17,6 +17,7 @@ import {
   canUseSkill,
   healAmount,
   isLastRound,
+  mergeAllPairs,
   mergeCards,
   openPack,
   playCard,
@@ -169,7 +170,7 @@ describe('じゃんけんの勝負', () => {
     expect(lose.state.player.hp).toBe(100 - 60);
   });
 
-  it('★も同じなら連打勝負。多く押した方が勝ち、同じ数はユーザーの勝ち', () => {
+  it('★も同じなら連打勝負。多く押した方が勝ち', () => {
     const start = playerTurn({ hand: [janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1)] });
     const tie = playCard(start, 'r');
     expect(tie.state.phase).toBe('rendan');
@@ -178,10 +179,38 @@ describe('じゃんけんの勝負', () => {
 
     expect(resolveRendan(tie.state, 3, 8).state.player.hp).toBe(80);
     expect(resolveRendan(tie.state, 9, 8).state.cpu.hp).toBe(40);
+  });
+
+  it('連打が同じ数なら いたみわけ:自分 → 相手 の順に、おたがい ふつうのダメージの半分(切り上げ)', () => {
+    const tie = playCard(playerTurn({ hand: [janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1)] }), 'r');
     const same = resolveRendan(tie.state, 8, 8);
-    expect(same.events[0]).toMatchObject({ type: 'rendan', winner: 'player' });
-    expect(same.state.cpu.hp).toBe(40);
+    expect(same.events.map((event) => event.type)).toEqual(['rendan', 'damage', 'damage']);
+    expect(same.events[0]).toMatchObject({ type: 'rendan', winner: 'none' });
+    expect(same.events[1]).toMatchObject({ target: 'cpu', amount: 10 });
+    expect(same.events[2]).toMatchObject({ target: 'player', amount: 10, charged: false });
+    expect(same.state.cpu.hp).toBe(50);
+    expect(same.state.player.hp).toBe(90);
     expect(same.state.phase).toBe('turn_end');
+
+    // 半端は 切り上げ(★1 の 10 + 攻撃力 11 = 21 → 11)
+    const odd = playCard(playerTurn({ hand: [janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1)], cpuAttack: 11 }), 'r');
+    expect(resolveRendan(odd.state, 7, 7).state.player.hp).toBe(100 - 11);
+  });
+
+  it('いたみわけ:自分の一撃で 相手が倒れたら 撃ち返さない(自分の勝ち)', () => {
+    const tie = playCard(playerTurn({ hand: [janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1)], cpuHp: 8 }), 'r');
+    const same = resolveRendan(tie.state, 6, 6);
+    expect(same.events.filter((event) => event.type === 'damage')).toHaveLength(1);
+    expect(same.state).toMatchObject({ phase: 'round_end', roundResult: 'win' });
+    expect(same.state.player.hp).toBe(100);
+  });
+
+  it('いたみわけ:ため技は 2倍の半分。「ふせいだ」には ならない', () => {
+    const tie = playCard(playerTurn({ hand: [janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1)], charging: true }), 'r');
+    const same = resolveRendan(tie.state, 9, 9);
+    expect(same.events.some((event) => event.type === 'charge-blocked')).toBe(false);
+    expect(same.events[2]).toMatchObject({ target: 'player', amount: 20, charged: true });
+    expect(same.state.player.hp).toBe(80);
   });
 
   it('スキルカードは出せない。自分のターン以外は出せない', () => {
@@ -285,6 +314,22 @@ describe('合成', () => {
     expect(() => mergeCards(start, 'a', 'c')).toThrow();
     expect(() => mergeCards(start, 'd', 'e')).toThrow();
     expect(() => mergeCards(start, 'a', 'a')).toThrow();
+  });
+
+  it('まとめて合成:いまある ペアを ぜんぶ1段で合成し、れんさは もう一度 呼ぶと 次の段', () => {
+    const start = playerTurn({
+      hand: [janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 1), janken('d', 'paper', 1), janken('e', 'paper', 2)],
+      cpuHand: [janken('x', 'rock', 1)],
+    });
+    const first = mergeAllPairs(start);
+    expect(first.events).toHaveLength(2);
+    expect(first.events.map((event) => event.type)).toEqual(['merge', 'merge']);
+    expect(first.state.player.hand.map((card) => card.kind === 'janken' && `${card.hand}${card.star}`)).toEqual(['rock2', 'paper2', 'paper2']);
+    expect(first.state.player.skillsUsed).toBe(0);
+    const second = mergeAllPairs(first.state);
+    expect(second.events).toHaveLength(1);
+    expect(second.state.player.hand.map((card) => card.kind === 'janken' && `${card.hand}${card.star}`)).toEqual(['rock2', 'paper3']);
+    expect(() => mergeAllPairs(second.state)).toThrow();
   });
 });
 

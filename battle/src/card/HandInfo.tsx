@@ -21,8 +21,6 @@ export interface CardInfo {
   tone: Tone;
   /** 合体の式([カード] ＋ [カード] → [できあがり])。合体の枠のときだけ */
   equation?: { from: JankenCard; result: JankenFace };
-  /** ペアえらびの「いま 何組めか」(1 から。total を こえたら「やめる」) */
-  pick?: { current: number; total: number };
 }
 
 const ACTION_PICK = '● で えらぶ';
@@ -35,7 +33,7 @@ function titleSize(text: string): number {
 
 /** 説明パネルの中身(出さないときは null) */
 export function cardInfo(battle: CardBattleApi): CardInfo | null {
-  const { state, view, items, cursor, armed, mergePick, drawn } = battle;
+  const { state, view, items, cursor, armed, drawn } = battle;
   if (view === 'draw') {
     if (drawn?.kind === 'finisher') {
       return { card: drawn, title: '必殺技が 来た！', lines: ['どんな 手にも 勝って', '相手を 必ず たおす！'], action: '', tone: 'special' };
@@ -44,33 +42,28 @@ export function cardInfo(battle: CardBattleApi): CardInfo | null {
   }
   if (view !== 'player') return null;
   // 合体:何と何で 何になるかを 式で見せ、ダメージが どれだけ上がるかを くらべる
-  const mergeInfo = (title: string, action: string, tone: Tone, pick?: CardInfo['pick']): CardInfo | null => {
+  // ペアが2組以上なら「まとめて」(1回で ぜんぶ合体する。式は 1組目を見本に)
+  const mergeInfo = (action: string, tone: Tone): CardInfo | null => {
     const pair = shownPair(battle);
     if (!pair) return null;
     const result = mergedFace(pair[0]);
     const before = cardDamage(state.config, pair[0], state.player.attack);
     const after = cardDamage(state.config, { ...pair[0], ...result }, state.player.attack);
+    const many = battle.pairs.length > 1;
     return {
       card: 'merge',
-      title,
-      lines: [`勝つと ${before} → ${after} ダメージ！`],
+      title: many ? 'まとめて がったい！' : 'がったい！',
+      lines: [many ? `${battle.pairs.length}くみ が いっきに ★アップ！` : `勝つと ${before} → ${after} ダメージ！`],
       action,
       tone,
       equation: { from: pair[0], result },
-      pick,
     };
   };
-  if (mergePick !== null) {
-    if (mergePick >= battle.pairs.length) {
-      return { card: 'merge', title: 'がったいを やめる', lines: ['● で 手札に もどる'], action: '', tone: 'armed', pick: { current: mergePick + 1, total: battle.pairs.length } };
-    }
-    return mergeInfo('どれを がったいする？', '◀▶ で えらぶ ● で けってい', 'armed', { current: mergePick + 1, total: battle.pairs.length });
-  }
   const item = items[cursor];
   if (!item) return null;
   const action = armed ? ACTION_ARMED : ACTION_PICK;
   const tone: Tone = armed ? 'armed' : 'normal';
-  if (item.kind === 'merge') return mergeInfo('がったい！', action, tone);
+  if (item.kind === 'merge') return mergeInfo(action, tone);
   const { card } = item;
   const blocked = skillBlockedReason(state, card);
   if (blocked) return { card, title: cardLabel(card), lines: [blocked], action: 'いまは つかえない', tone: 'blocked' };
@@ -104,28 +97,20 @@ export function HandInfo({ battle }: { battle: CardBattleApi }) {
   const info = cardInfo(battle);
   if (!info) return <div className="cb-info cb-info--empty" aria-hidden="true" />;
   // 合体:上に 式([カード] ＋ [カード] → [できあがり])、下に 1行(見出しは 式で わかるので 小さく 右上)
-  if (info.equation || info.pick) {
-    const { equation, pick } = info;
+  if (info.equation) {
+    const { equation } = info;
     return (
       <aside className={cx('cb-info', 'cb-info--merge', `cb-info--${info.tone}`)} data-testid="hand-info" aria-live="polite">
-        {/* 見出しは 読み上げ用(見た目は 式で わかる)。ペアえらびの「1/2」は 式の右に */}
-        <span className="cb-info__merge-title">
-          {info.title}
-          {pick && ` ${Math.min(pick.current, pick.total)}/${pick.total}`}
-        </span>
+        {/* 見出しは 読み上げ用(見た目は 式で わかる) */}
+        <span className="cb-info__merge-title">{info.title}</span>
         <span className="cb-info__equation-row">
-          {equation ? (
-            <span className="cb-info__equation" role="img" aria-label={`${cardLabel(equation.from)} 2まいで ${cardLabel(equation.result)}`}>
-              <CardView card={equation.from} size="tiny" />
-              <b aria-hidden="true">＋</b>
-              <CardView card={equation.from} size="tiny" />
-              <b aria-hidden="true">→</b>
-              <CardView card={equation.result} size="tiny" className="cb-info__result" />
-            </span>
-          ) : (
-            <span className="cb-info__equation cb-info__equation--cancel">やめる？</span>
-          )}
-          {pick && <span className="cb-info__pick" aria-hidden="true">{Math.min(pick.current, pick.total)}/{pick.total}</span>}
+          <span className="cb-info__equation" role="img" aria-label={`${cardLabel(equation.from)} 2まいで ${cardLabel(equation.result)}`}>
+            <CardView card={equation.from} size="tiny" />
+            <b aria-hidden="true">＋</b>
+            <CardView card={equation.from} size="tiny" />
+            <b aria-hidden="true">→</b>
+            <CardView card={equation.result} size="tiny" className="cb-info__result" />
+          </span>
         </span>
         <span className="cb-info__line">{info.lines[0]}</span>
       </aside>

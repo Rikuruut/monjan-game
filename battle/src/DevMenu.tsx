@@ -38,7 +38,7 @@ const JUMPS: { target: DevJump; icon: string; label: string; note: string }[] = 
 ];
 
 const CARD_DEMOS: { kind: CardDemoKind; icon: string; label: string; note: string }[] = [
-  { kind: 'merge', icon: '✨', label: '合体', note: '2枚が重なって ★が上がる' },
+  { kind: 'merge', icon: '✨', label: '合体', note: '2組が同時に → れんさで ★3 まで' },
   { kind: 'heal', icon: '💚', label: '回復', note: 'HP 4割 → まんたん' },
   { kind: 'seal', icon: '⛓', label: '封じ手', note: '相手の手に鎖' },
   { kind: 'draw3', icon: '🃏', label: '3まい ひく', note: '山札から 3枚 つづけて' },

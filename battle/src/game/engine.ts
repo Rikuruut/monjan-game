@@ -13,6 +13,7 @@ import {
   drawRates,
   GOD_PACK,
   isJanken,
+  mergeablePairs,
   mergedFace,
   pickIndex,
   randomInt,
@@ -95,7 +96,7 @@ export type BattleEvent =
   | { type: 'reset'; discarded: Card[]; cards: Card[] }
   // by:勝ち負けが決まった理由(hand = じゃんけん、star = あいこで★が多い)。winner が rendan なら連打勝負へ
   | { type: 'janken'; playerCard: JankenCard; cpuCard: JankenCard; winner: Side | 'rendan'; by: 'hand' | 'star' }
-  | { type: 'rendan'; playerPresses: number; cpuPresses: number; winner: Side }
+  | { type: 'rendan'; playerPresses: number; cpuPresses: number; winner: Side | 'none' }  // none:同じ数(いたみわけ)
   | { type: 'finisher' }
   // charged:ため技で倍になった
   | { type: 'damage'; target: Side; amount: number; charged: boolean }
@@ -289,6 +290,23 @@ export function mergeCards(state: BattleState, cardIdA: string, cardIdB: string)
   };
 }
 
+/**
+ * まとめて合成(1段):いま手札にある 合成できるペアを ぜんぶ同時に合成する(画面の「がったい」は これ)。
+ * できたカードで また ペアができたら(★1×2 + ★2 → ★2×2 など)、もう一度 呼ぶと 次の段を合成する
+ */
+export function mergeAllPairs(state: BattleState): Step {
+  need(state, 'player');
+  const pairs = mergeablePairs(state.player.hand);
+  if (pairs.length === 0) fail('合成できるペアがありません');
+  const { cards, cardSeq } = withIds(state, pairs.map(([a]) => mergedFace(a)));
+  const used = new Set(pairs.flat().map((card) => card.id));
+  const hand = sortHand([...state.player.hand.filter((card) => !used.has(card.id)), ...cards]);
+  return {
+    state: { ...state, cardSeq, player: { ...state.player, hand } },
+    events: pairs.map((from, index) => ({ type: 'merge', from, card: cards[index] as JankenCard })),
+  };
+}
+
 /** スキルの ドローで いま引ける枚数(使ったドローの分 1枚空くので、手札が上限でも 1枚は引ける) */
 export function skillDrawCount(state: BattleState): number {
   const room = state.config.handLimit - (state.player.hand.length - 1);
@@ -463,13 +481,33 @@ export function playCard(state: BattleState, cardId: string): Step {
   };
 }
 
-/** 連打勝負の結果:多く押した方の勝ち。同じ数は mashTieWinner の勝ち */
+/** 連打勝負の結果:多く押した方の勝ち。同じ数は いたみわけ(splitStrike) */
 export function resolveRendan(state: BattleState, playerPresses: number, cpuPresses: number): Step {
   need(state, 'rendan');
   const pending = state.pending ?? fail('連打勝負のカードがありません');
   const duel = decideMashDuel(playerPresses, cpuPresses);
-  const winner: Side = duel === 'none' ? state.config.mashTieWinner : duel;
-  return strike(state, winner, pending.playerCard, pending.cpuCard, [{ type: 'rendan', playerPresses, cpuPresses, winner }]);
+  if (duel === 'none') {
+    return splitStrike(state, pending.playerCard, pending.cpuCard, [{ type: 'rendan', playerPresses, cpuPresses, winner: 'none' }]);
+  }
+  return strike(state, duel, pending.playerCard, pending.cpuCard, [{ type: 'rendan', playerPresses, cpuPresses, winner: duel }]);
+}
+
+// いたみわけ(連打が同じ数。2026年11月30日 依頼者と決めた):順番に撃ち合い、おたがい ふつうのダメージの半分(切り上げ)。
+// 先に 自分 → 相手。その一撃で 相手が倒れたら 撃ち返さない(自分の勝ち)。相手が残ったら 相手 → 自分(ため技なら 2倍の半分)。
+// ため技は「ふせいだ」にしない(負けては いないので)
+function splitStrike(state: BattleState, playerCard: JankenCard, cpuCard: JankenCard, events: BattleEvent[]): Step {
+  const { config } = state;
+  const toCpu = Math.ceil(cardDamage(config, playerCard, state.player.attack) / 2);
+  const cpu = { ...state.cpu, hp: Math.max(0, state.cpu.hp - toCpu) };
+  const hitCpu: BattleEvent = { type: 'damage', target: 'cpu', amount: toCpu, charged: false };
+  if (cpu.hp <= 0) return closeTurn({ ...state, cpu }, [...events, hitCpu]);
+  const charged = state.cpu.charging;
+  const toPlayer = Math.ceil((cardDamage(config, cpuCard, state.cpu.attack) * (charged ? config.chargeMultiplier : 1)) / 2);
+  const hp = Math.max(tutorialStep(state) ? TUTORIAL_HP_FLOOR : 0, state.player.hp - toPlayer);
+  return closeTurn(
+    { ...state, cpu, player: { ...state.player, hp: Math.min(state.player.hp, hp) } },
+    [...events, hitCpu, { type: 'damage', target: 'player', amount: toPlayer, charged }],
+  );
 }
 
 // ---- 次のターン・次のラウンド ----

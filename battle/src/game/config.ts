@@ -74,8 +74,6 @@ export interface BattleConfig {
   mashMs: number;
   cpuMashMin: number;
   cpuMashMax: number;
-  /** 連打が同じ数のときに勝ちにする側 */
-  mashTieWinner: 'player' | 'cpu';
   packAutoOpenMs: number;
   /**
    * ゴッドパック(仮):最初のラウンドのパック選びで、並んだパックの1つが 虹色のゴッドパックになる確率(1試合に1回の判定)。
@@ -122,7 +120,6 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   mashMs: 2500,
   cpuMashMin: 6,
   cpuMashMax: 11,
-  mashTieWinner: 'player',
   packAutoOpenMs: 10000,
   // ゴッドパック(2026年11月19日 依頼者が決めた):20%
   godPackRate: 0.2,
@@ -166,9 +163,6 @@ export function parseBattleConfig(value: unknown): BattleConfig {
   if (isRecord(value) && Array.isArray(value.rounds) && value.rounds.length > 0) {
     const defaults = DEFAULT_BATTLE_CONFIG.rounds;
     config.rounds = value.rounds.map((round, index) => mergeKnown(defaults[Math.min(index, defaults.length - 1)], round));
-  }
-  if (config.mashTieWinner !== 'player' && config.mashTieWinner !== 'cpu') {
-    config.mashTieWinner = DEFAULT_BATTLE_CONFIG.mashTieWinner;
   }
   return config;
 }

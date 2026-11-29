@@ -27,6 +27,7 @@ export type GameSound =
   | 'pack-tear'
   | 'card-flip'
   | 'toggle'
+  | 'mash'         // 連打勝負の1回(回数で 音程が上がる)
   // 2026年11月18日に足した場面(効果音ラボの音。読めないときは SYNTH_FALLBACK の合成音)
   | 'merge'        // 合体
   | 'shuffle'      // 3まい ひく・いれかえ
@@ -37,7 +38,7 @@ export type GameSound =
 
 export type GameSoundOptions = {
   attribute?: string;
-  /** card-flip:何枚目か(0 から。1枚ごとに 全音ずつ上がる) */
+  /** card-flip:何枚目か(0 から。1枚ごとに 全音ずつ上がる)/ mash:何回目か(1回ごとに 半音ずつ上がる) */
   step?: number;
   /** card-flip:レアなカード(★3・スキル・必殺技) */
   rare?: boolean;
@@ -469,6 +470,13 @@ function scheduleGameSound(context: AudioContext, kind: GameSound, options: Game
         scheduleTone(context, now + 0.06, base * 2, 0.32, 0.05, 'sine');
         scheduleTone(context, now + 0.12, base * 2.5, 0.36, 0.04, 'sine');
       }
+      break;
+    }
+    case 'mash': {
+      // 連打勝負の1回:短い はじく音。回数(step)ごとに 半音ずつ上がって、MAX へ近づくほど 高く・明るく
+      const step = Math.max(0, options.step ?? 0);
+      const base = 330 * 2 ** (Math.min(step, 24) / 12);
+      scheduleTone(context, now, base, 0.07, 0.05, 'square', base * 1.25);
       break;
     }
     case 'toggle':

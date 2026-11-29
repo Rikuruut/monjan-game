@@ -268,16 +268,16 @@ describe('開発者メニュー(D キー)', () => {
     fireEvent.click(within(menu()).getByRole('button', { name: /合体/ }));
     await flush();
     expect(screen.queryByRole('complementary', { name: '開発者メニュー' })).not.toBeInTheDocument();
-    // 相手のターンを飛ばして 自分のターンから。少し置いて 合体
+    // 相手のターンを飛ばして 自分のターンから。少し置いて 2組を まとめて合体(そのあと れんさで もう1段)
     await advance(CARD_DEV_DEMO_LEAD_MS);
-    expect(screen.getByText(/グー ★2 に なった/)).toBeInTheDocument();
+    expect(screen.getByText(/2まい つよく なった/)).toBeInTheDocument();
 
     const replay = screen.getByRole('button', { name: /もう一度:合体/ });
     fireEvent.click(replay);
     await flush();
-    expect(screen.queryByText(/に なった/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/つよく なった/)).not.toBeInTheDocument();
     await advance(CARD_DEV_DEMO_LEAD_MS);
-    expect(screen.getByText(/グー ★2 に なった/)).toBeInTheDocument();
+    expect(screen.getByText(/2まい つよく なった/)).toBeInTheDocument();
   });
 
   it('攻撃のタイプ:えらんだタイプで じゃんけんを飛ばして すぐ 攻撃 を流す', async () => {

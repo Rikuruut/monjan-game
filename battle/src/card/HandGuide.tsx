@@ -8,7 +8,7 @@ import { skillBlockedReason, type CardBattleApi } from './useCardBattle';
 
 /** 案内の1行の文言(出さないときは null) */
 export function handGuide(battle: CardBattleApi): string | null {
-  const { state, view, items, cursor, armed, mergePick } = battle;
+  const { state, view, items, cursor, armed } = battle;
   switch (view) {
     case 'cpu-turn':
       return 'あいての ばん… まってね';
@@ -30,7 +30,6 @@ export function handGuide(battle: CardBattleApi): string | null {
     default:
       return 'しょうぶ！';
   }
-  if (mergePick !== null) return '◀ ▶ で くみを えらんで ● で がったい';
   // 指南で えらばせているあいだは 出さない(押し方は 光るカードの真上の吹き出し。TutorialGuide.tsx の TutorialPressTip)
   if (tutorialGuideLine(battle)) return null;
   const item = items[cursor];

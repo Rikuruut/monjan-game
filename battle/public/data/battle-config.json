@@ -32,7 +32,6 @@
   "mashMs": 2500,
   "cpuMashMin": 6,
   "cpuMashMax": 11,
-  "mashTieWinner": "player",
   "packAutoOpenMs": 10000,
   "godPackRate": 0.2,
   "rounds": [

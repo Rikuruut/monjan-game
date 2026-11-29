@@ -5,7 +5,7 @@ import type { BattleConfig } from '../game/config';
 import {
   beginNextTurn,
   canUseSkill,
-  mergeCards,
+  mergeAllPairs,
   openPack,
   playCard,
   resolveRendan,
@@ -21,7 +21,7 @@ import {
   type Side,
 } from '../game/engine';
 import { TUTORIAL_TOUR, type TutorialStep, type TutorialTipId } from '../game/tutorial';
-import { pickCpuMash, type RandomSource } from '../game/logic';
+import { MASH_MAX, pickCpuMash, type RandomSource } from '../game/logic';
 import { useTimers } from '../hooks/useTimers';
 import type { PadButton } from '../integration';
 import type { Hand } from '../types';
@@ -138,7 +138,8 @@ export interface DamageShown {
 
 /** 合成・スキルを使ったあとに少し見せる ひとこと */
 export type Notice =
-  | { type: 'merge'; card: JankenCard }
+  // 合体(1段。同時に合成したペアの できたカード。れんさがあれば 段ごとに出しなおす)
+  | { type: 'merge'; cards: JankenCard[] }
   | { type: 'heal'; amount: number }
   | { type: 'seal'; hand: Hand }
   // スキルの ドロー(引いたカード)/ リセット(すてたカード・引きなおしたカード)
@@ -190,11 +191,9 @@ export function handItems(hand: Card[]): HandItem[] {
   return mergeablePairs(hand).length > 0 ? [{ kind: 'merge' }, ...cards] : cards;
 }
 
-/** 「がったい」の枠に見せるペア(ペアえらびの途中は えらんでいるペア、ほかは 1組目) */
-export function shownPair(battle: { pairs: [JankenCard, JankenCard][]; mergePick: number | null }): [JankenCard, JankenCard] | null {
-  const { pairs, mergePick } = battle;
-  if (mergePick !== null && mergePick < pairs.length) return pairs[mergePick];
-  return pairs[0] ?? null;
+/** 「がったい」の枠・説明パネルに 見本として見せるペア(1組目。押すと ぜんぶ まとめて合体する) */
+export function shownPair(battle: { pairs: [JankenCard, JankenCard][] }): [JankenCard, JankenCard] | null {
+  return battle.pairs[0] ?? null;
 }
 
 /** レアなカード(パックで めくる前から 裏のふちが光る):★3・スキル・必殺技 */
@@ -316,11 +315,9 @@ export function useCardBattle({
   const [cursor, setCursor] = useState(() => itemCursor(handItems(state.player.hand)));
   // 決定の1回目で カードが浮いている(2回目で使う。←→で取り消し)
   const [armed, setArmed] = useState(false);
-  // 合成できるペアが2組以上のとき、どれを合成するかを えらんでいる(0 から。ペアの数 = やめる)
-  const [mergePick, setMergePick] = useState<number | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  // いま合体した2枚の id(合体の演出で、手札から 枠へ寄せる)。次の合体まで残す
-  const [mergedFrom, setMergedFrom] = useState<[string, string] | null>(null);
+  // いま合体したペアの id(ペアごとに2枚。notice.cards と同じ順。合体の演出で、手札から できたカードへ寄せる)。次の合体まで残す
+  const [mergedFrom, setMergedFrom] = useState<[string, string][] | null>(null);
   const [clash, setClash] = useState<Clash | null>(null);
   // じゃん(1)・けん(2)・ぽん(3)
   const [beat, setBeat] = useState(0);
@@ -329,7 +326,12 @@ export function useCardBattle({
   const [mash, setMash] = useState(0);
   const mashRef = useRef(0);
   const [cpuMash, setCpuMash] = useState(0);
-  const [rendanWinner, setRendanWinner] = useState<Side | null>(null);
+  // none:同じ数(いたみわけ)
+  const [rendanWinner, setRendanWinner] = useState<Side | 'none' | null>(null);
+  // MAX まで押して 時間より先に勝った(画面で「MAX!!」を出す)
+  const [rendanByMax, setRendanByMax] = useState(false);
+  // いまの連打勝負を終わらせる処理(時間切れ・MAX の どちらか先の1回だけ動く。終わったら null)
+  const finishRendanRef = useRef<(() => void) | null>(null);
   // ドローで引いたカード(必殺技なら 長めに知らせる)
   const [drawn, setDrawn] = useState<Card | null>(null);
   const [chargeNote, setChargeNote] = useState<ChargeNote | null>(null);
@@ -340,7 +342,7 @@ export function useCardBattle({
   const pairs = mergeablePairs(state.player.hand);
   // 指南:いまのターンの手順と、えらばせる位置(手札をえらんでいるときだけ)。違うところで決定を押すと 吹き出しが はずむ(nudge)
   const tutorial = tutorialStep(state);
-  const guideIndex = view === 'player' && mergePick === null ? tutorialTarget(items, tutorial) : -1;
+  const guideIndex = view === 'player' ? tutorialTarget(items, tutorial) : -1;
   const [tutorialNudge, setTutorialNudge] = useState(0);
 
   // 合体に気づかせる:自分のターンに入ったとき、前のターンにはなかったペアが できていたら、
@@ -592,15 +594,32 @@ export function useCardBattle({
   const attributeOf = (side: Side, round: number) =>
     side === 'cpu' ? opponentAttributes?.[round - 1] ?? attributes.cpu : attributes.player;
 
-  // 勝負がついたあと:攻撃(勝った側が前へ出て 飛び道具)→ 命中(showImpact)
-  const strike = (after: BattleState, events: BattleEvent[]) => {
+  // 勝負がついたあと:攻撃(勝った側が前へ出て 飛び道具)→ 命中(showImpact)。
+  // いたみわけ(連打が同じ数。damage が2つ)は 2回に分けて見せる:自分の一撃(自分の HP は まだ減っていない state)→ 相手の一撃。
+  // before は 連打勝負の前の state(自分の HP を もどすのに使う)
+  const strike = (after: BattleState, events: BattleEvent[], before?: BattleState) => {
+    // 連打のあとは イベントに じゃんけんが ないので、命中の強さ(★)は 連打の前の 両方のカードから取る
+    const cards = before?.pending ? { player: before.pending.playerCard, cpu: before.pending.cpuCard } : undefined;
+    const hits = events.filter((event) => event.type === 'damage');
+    if (hits.length > 1 && before) {
+      const second = hits[1];
+      const middle: BattleState = { ...after, phase: 'turn_end', player: { ...after.player, hp: before.player.hp } };
+      strikeOne(middle, events.filter((event) => event !== second), cards, () => strikeOne(after, [second], cards));
+      return;
+    }
+    strikeOne(after, events, cards);
+  };
+
+  // 1回の 攻撃 → 命中。then があれば 命中のあと ドローへ進まず then を呼ぶ(いたみわけの 2回目へ)
+  // cards:じゃんけんの イベントが ないとき(連打のあと)の 両方のカード
+  const strikeOne = (after: BattleState, events: BattleEvent[], cards?: Record<Side, JankenCard>, then?: () => void) => {
     const hit = events.find((event) => event.type === 'damage');
     const finisher = events.some((event) => event.type === 'finisher');
     const janken = events.find((event) => event.type === 'janken');
     let shown: DamageShown | null = null;
     if (hit && hit.type === 'damage') {
       const winner: Side = hit.target === 'cpu' ? 'player' : 'cpu';
-      const card = janken && janken.type === 'janken' ? (winner === 'player' ? janken.playerCard : janken.cpuCard) : null;
+      const card = janken && janken.type === 'janken' ? (winner === 'player' ? janken.playerCard : janken.cpuCard) : cards?.[winner] ?? null;
       shown = {
         target: hit.target,
         amount: hit.amount,
@@ -621,7 +640,7 @@ export function useCardBattle({
     const attack = () => {
       setView('attack');
       playSound('attack', { attribute: attributeOf(target === 'cpu' ? 'player' : 'cpu', after.round) });
-      schedule(() => showImpact(after, finisher), finisher ? CARD_FINISHER_ATTACK_MS : CARD_ATTACK_MS);
+      schedule(() => showImpact(after, finisher, then), finisher ? CARD_FINISHER_ATTACK_MS : CARD_ATTACK_MS);
     };
     // 指南で 自分が はじめて攻撃する:その前に「こうげき」の説明(1回だけ)
     if (tutorialStep(stateRef.current) && target === 'cpu') pauseForTip('power', attack);
@@ -629,7 +648,7 @@ export function useCardBattle({
   };
 
   // 命中:HP が減る → ラウンドが終わりなら round-end、続くなら 次のターン(お互い1枚引く)
-  const showImpact = (after: BattleState, finisher: boolean) => {
+  const showImpact = (after: BattleState, finisher: boolean, then?: () => void) => {
     setState(after);
     setView('damage');
     // とどめ(相手の HP が 0)と 必殺技は 重い命中の音
@@ -639,6 +658,13 @@ export function useCardBattle({
     if (finisher) schedule(() => playSound('impact-big'), SPECIAL_SECOND_IMPACT_MS);
 
     schedule(() => {
+      if (then) {
+        // いたみわけの 1回目のあと:見せ場(clash)は 残したまま 2回目の攻撃へ
+        setDamage(null);
+        setChargeNote(null);
+        then();
+        return;
+      }
       setDamage(null);
       setClash(null);
       setChargeNote(null);
@@ -673,25 +699,34 @@ export function useCardBattle({
     }, CARD_DAMAGE_MS);
   };
 
-  // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる
+  // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
   const startRendan = (pending: BattleState) => {
     const cpuPresses = pickCpuMash(random);
     mashRef.current = 0;
     setMash(0);
     setCpuMash(cpuPresses);
     setRendanWinner(null);
+    setRendanByMax(false);
     setView('rendan');
     playSound('tie');
 
-    schedule(() => {
+    // 時間切れの予約と MAX の どちらが先でも 1回だけ動く(あとから来たほうは 何もしない)
+    const finish = (byMax: boolean) => {
+      if (finishRendanRef.current === null) return;
+      finishRendanRef.current = null;
       const step = resolveRendan(pending, mashRef.current, cpuPresses);
       const result = step.events.find((event) => event.type === 'rendan');
-      const winner = result && result.type === 'rendan' ? result.winner : 'player';
+      const winner: Side | 'none' = result && result.type === 'rendan' ? result.winner : 'player';
       setRendanWinner(winner);
+      setRendanByMax(byMax);
       setView('rendan-result');
-      playSound(winner === 'player' ? 'victory' : 'reveal');
-      schedule(() => strike(step.state, step.events), MASH_RESULT_MS);
-    }, MASH_DUEL_MS);
+      // いたみわけ(none)は 負けの音を使わない
+      playSound(byMax ? 'impact-big' : winner === 'player' ? 'victory' : 'reveal');
+      if (byMax) schedule(() => playSound('victory'), 250);
+      schedule(() => strike(step.state, step.events, pending), MASH_RESULT_MS);
+    };
+    finishRendanRef.current = () => finish(true);
+    schedule(() => finish(false), MASH_DUEL_MS);
   };
 
   // カードを出す:じゃん・けん・ぽん → めくる →(連打勝負)→ ダメージ
@@ -748,29 +783,33 @@ export function useCardBattle({
 
   // 合成・スキルの結果を少し見せて、手札えらびにもどる(focusId のカードにカーソルを置く)
   // 回復は 粒・✚・「+○○」・HP の数え上がりを見せるので 長め(CARD_HEAL_MS)
-  const showNotice = (next: BattleState, shown: Notice, focusId?: string) => {
+  // after:見せ終わったときの続き(ないときは 手札えらびへ)
+  const showNotice = (next: BattleState, shown: Notice, focusId?: string, after?: () => void) => {
     setState(next);
     setArmed(false);
-    setMergePick(null);
     setNotice(shown);
     placeCursor(next, focusId);
     setView('notice');
     schedule(() => {
       setNotice(null);
-      setView('player');
+      if (after) after();
+      else setView('player');
     }, noticeMs(shown));
   };
 
-  // 合成:同じ手・同じ★の2枚を、★が1つ上の1枚に(スキルの枠は使わない)
-  const merge = (pair: [JankenCard, JankenCard]) => {
-    const step = mergeCards(state, pair[0].id, pair[1].id);
-    const event = step.events.find((item) => item.type === 'merge');
-    if (!event || event.type !== 'merge') return;
+  // 合成:「がったい」を押すと、合成できるペアを ぜんぶ同時に合成する(スキルの枠は使わない)。
+  // できたカードで また ペアができたら(★1×2 + ★2 → ★2×2 など)、見せ終わってから 次の段も 続けて合成する
+  const mergeAll = (from: BattleState) => {
+    const step = mergeAllPairs(from);
+    const events = step.events.flatMap((item) => (item.type === 'merge' ? [item] : []));
+    if (events.length === 0) return;
     playSound('merge');
     setMergeHint(false);
-    // 合体の演出(2枚が 枠へ寄って重なる)が どの2枚かを知るため
-    setMergedFrom(pair.map((card) => card.id) as [string, string]);
-    showNotice(step.state, { type: 'merge', card: event.card }, event.card.id);
+    // 合体の演出(ペアの2枚が できたカードへ寄って重なる)が どの2枚かを知るため
+    setMergedFrom(events.map((event) => event.from.map((card) => card.id) as [string, string]));
+    const cards = events.map((event) => event.card);
+    const more = mergeablePairs(step.state.player.hand).length > 0;
+    showNotice(step.state, { type: 'merge', cards }, cards[0].id, more ? () => mergeAll(step.state) : undefined);
   };
 
   // スキルを使う(回復:HP が満タンに / 封じ手:相手の手を1つ封じ、相手は出し直す /
@@ -807,7 +846,6 @@ export function useCardBattle({
   // ラウンドが かわるときに 見せていたものを 消す
   const clearShown = () => {
     setArmed(false);
-    setMergePick(null);
     setNotice(null);
     setClash(null);
     setDamage(null);
@@ -865,25 +903,6 @@ export function useCardBattle({
     startCpuTurn();
   };
 
-  // 合成のペアえらび(ペアが2組以上のとき):←→でえらび、決定で合成(右はしの「やめる」で もどる)
-  const pressMergePick = (button: PadButton, pick: number) => {
-    if (button !== 'center') {
-      const next = Math.min(pairs.length, Math.max(0, pick + (button === 'left' ? -1 : 1)));
-      if (next !== pick) {
-        setMergePick(next);
-        playSound('select');
-      }
-      return;
-    }
-    if (pick >= pairs.length) {
-      setMergePick(null);
-      setArmed(false);
-      playSound('toggle');
-      return;
-    }
-    merge(pairs[pick]);
-  };
-
   // パック選び:←→ で えらぶ(端で止まる)、決定1回で 開ける。めくり終わったら 決定で バトル スタート
   const pressPack = (button: PadButton) => {
     if (packStepRef.current === 'choose') {
@@ -904,10 +923,12 @@ export function useCardBattle({
   /** 会場の3つのボタン */
   const press = (button: PadButton) => {
     if (view === 'rendan') {
-      // 連打勝負は どのボタンでも1回
+      // 連打勝負は どのボタンでも1回。押すたびに 音程が上がる。MAX に届いたら その場で終わる
+      if (mashRef.current >= MASH_MAX) return;
       mashRef.current += 1;
       setMash(mashRef.current);
-      playSound('select');
+      if (mashRef.current >= MASH_MAX) finishRendanRef.current?.();
+      else playSound('mash', { step: mashRef.current });
       return;
     }
     if (view === 'round-end') {
@@ -939,10 +960,6 @@ export function useCardBattle({
       return;
     }
     if (view !== 'player') return;
-    if (mergePick !== null) {
-      pressMergePick(button, mergePick);
-      return;
-    }
 
     if (button !== 'center') {
       // ←→:カードが浮いていれば取り消し。そうでなければカーソルを動かす(端で止まる)
@@ -980,12 +997,8 @@ export function useCardBattle({
       return;
     }
     if (item.kind === 'merge') {
-      if (pairs.length === 1) merge(pairs[0]);
-      else {
-        // ペアが2組以上:どれを合成するかを えらぶ
-        setMergePick(0);
-        playSound('select');
-      }
+      // ペアが何組あっても、れんさも ふくめて まとめて合体
+      mergeAll(state);
       return;
     }
     if (item.card.kind === 'skill') castSkill(item.card);
@@ -1004,7 +1017,6 @@ export function useCardBattle({
     }
     setState(next);
     setArmed(false);
-    setMergePick(null);
     placeCursor(next, focusId);
     playSound('toggle');
   };
@@ -1023,7 +1035,7 @@ export function useCardBattle({
   const runDemo = (kind: CardDemoKind) => {
     const card = state.player.hand.find((item) => item.id === DEMO_CARD_ID);
     if (kind === 'merge') {
-      if (pairs[0]) merge(pairs[0]);
+      if (pairs[0]) mergeAll(state);
       return;
     }
     if (!card) return;
@@ -1061,7 +1073,6 @@ export function useCardBattle({
     pairs,
     cursor,
     armed,
-    mergePick,
     notice,
     clash,
     beat,
@@ -1069,6 +1080,7 @@ export function useCardBattle({
     mash,
     cpuMash,
     rendanWinner,
+    rendanByMax,
     drawn,
     turnBanner,
     mergeHint,

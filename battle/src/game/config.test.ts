@@ -13,14 +13,12 @@ describe('カードバトルの設定', () => {
       starDamage: [5, 20, 40],
       handLimit: 'たくさん',
       playerHp: [100],
-      mashTieWinner: 'だれか',
       rounds: [{ cpuHp: [20, 20] }, {}, { finisherChance: 0.5 }],
       unknown: 1,
     });
     expect(config.starDamage).toEqual([5, 20, 40]);
     expect(config.handLimit).toBe(DEFAULT_BATTLE_CONFIG.handLimit);
     expect(config.playerHp).toEqual(DEFAULT_BATTLE_CONFIG.playerHp);
-    expect(config.mashTieWinner).toBe('player');
     expect(config.rounds[0].cpuHp).toEqual([20, 20]);
     expect(config.rounds[0].tutorial).toBe(true);
     expect(config.rounds[2].finisherChance).toBe(0.5);

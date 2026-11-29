@@ -6,7 +6,7 @@ import {
   beginNextTurn,
   canUseSkill,
   cardDamage,
-  mergeCards,
+  mergeAllPairs,
   openPack,
   playCard,
   resolveRendan,
@@ -78,6 +78,13 @@ function pick<T>(items: T[], random: RandomSource): T {
   return items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 }
 
+// 「がったい」を1回押したとき:合成できるペアが なくなるまで 1段ずつ まとめて合成する(画面と同じ)
+function mergeAll(start: BattleState): BattleState {
+  let state = start;
+  while (mergeablePairs(state.player.hand).length > 0) state = mergeAllPairs(state).state;
+  return state;
+}
+
 // 自分のターン:合成 → スキル → カードを出す(→ 連打)。出したあとの状態を返す
 function playTurn(start: BattleState, policy: Policy, random: RandomSource, mashWinRate: number): BattleState {
   let state = start;
@@ -85,17 +92,13 @@ function playTurn(start: BattleState, policy: Policy, random: RandomSource, mash
   // 指南のターン:画面は 指南の手しか出させないので、どちらの子も 指南どおり(合体 → 指南の手を出す)
   const step = tutorialStep(state);
   if (step) {
-    const pair = mergeablePairs(state.player.hand).find(([card]) => card.hand === step.play);
-    if (step.merge && pair) state = mergeCards(state, pair[0].id, pair[1].id).state;
+    if (step.merge) state = mergeAll(state);
     const card = state.player.hand.find((item) => isJanken(item) && item.hand === step.play);
     if (card) return playCard(state, card.id).state;
   }
 
-  // 合成:考えて遊ぶ子は できるだけ合成する。なんとなく選ぶ子は 半々
-  for (let pairs = mergeablePairs(state.player.hand); pairs.length > 0; pairs = mergeablePairs(state.player.hand)) {
-    if (policy === 'random' && random() < 0.5) break;
-    state = mergeCards(state, pairs[0][0].id, pairs[0][1].id).state;
-  }
+  // 合成:「がったい」は 1回押すと れんさまで ぜんぶ合成する。考えて遊ぶ子は いつも押す。なんとなく選ぶ子は 半々
+  if (policy === 'smart' || random() >= 0.5) state = mergeAll(state);
 
   // スキル:考えて遊ぶ子は HP が減ったら回復 → 封じ手 → ドロー → 得になるカードがないときだけ リセット(必殺技があれば リセットしない)。
   // なんとなく選ぶ子は 持っていれば半々で使う
