@@ -71,6 +71,11 @@ export interface BattleConfig {
   cpuMashMax: number;
   packAutoOpenMs: number;
   /**
+   * 手札えらび(自分のターン)の 時間制限(ms)。0 で なし。時間切れは 手札の じゃんけんカードから ランダムに1枚を 自動で出す。
+   * 子供が焦らない長さにする(2026年11月30日。長さは未定で 仮の30秒)。合体・スキルの演出のあいだは 数えない・指南のターンは なし
+   */
+  handTimeLimitMs: number;
+  /**
    * ゴッドパック(仮):最初のラウンドのパック選びで、並んだパックの1つが 虹色のゴッドパックになる確率(1試合に1回の判定)。
    * 選ぶと 中身は決まった5枚(cards.ts の GOD_PACK)。選ばなければ ふつうのパック
    */
@@ -114,6 +119,8 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   cpuMashMin: 6,
   cpuMashMax: 11,
   packAutoOpenMs: 10000,
+  // 手札えらびの 時間制限(仮。2026年11月30日)
+  handTimeLimitMs: 30000,
   // ゴッドパック(2026年11月19日 依頼者が決めた):20%
   godPackRate: 0.2,
   rounds: [

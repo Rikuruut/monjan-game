@@ -339,6 +339,17 @@ export function useCardBattle({
   const guideIndex = view === 'player' ? tutorialTarget(items, tutorial) : -1;
   const [tutorialNudge, setTutorialNudge] = useState(0);
 
+  // 手札えらびの 時間制限(config.handTimeLimitMs):数えるのは player のあいだだけ。合体・スキルの notice のあいだは止めて、もどったら つづきから。
+  // 指南のターン・演出を見る(demo)では なし。useTimers に 取り消しが無いので、世代(token)がちがう予約は 何もしない
+  const handLimitMs = demo || tutorial ? 0 : config.handTimeLimitMs;
+  // このターンで 使った ms(player から出るたびに足す)と、player に入った時刻
+  const handElapsedRef = useRef(0);
+  const handStartedRef = useRef(0);
+  const handTokenRef = useRef(0);
+  // バーに渡す 使った ms(player に入ったとき・出たときに入れる)と、手札えらびの ターンの途中か(カードを出すまで)
+  const [handElapsed, setHandElapsed] = useState(0);
+  const [handOpen, setHandOpen] = useState(false);
+
   // 合体に気づかせる:自分のターンに入ったとき、前のターンにはなかったペアが できていたら、
   // 少しのあいだ「がったい」の枠を はずませて、案内の1行を「がったい できるよ!」にする(操作は止めない)
   const [mergeHint, setMergeHint] = useState(false);
@@ -373,6 +384,10 @@ export function useCardBattle({
     }, CARD_CPU_THINK_MS);
     schedule(() => {
       const toPlayer = () => {
+        // 手札えらびの 時間制限は ここから 0 で数えはじめる
+        handElapsedRef.current = 0;
+        setHandElapsed(0);
+        setHandOpen(true);
         setView('player');
         playSound('reveal');
         setTurnBanner(true);
@@ -727,6 +742,7 @@ export function useCardBattle({
     const step = playCard(base, card.id);
     const janken = step.events.find((event) => event.type === 'janken');
     setArmed(false);
+    setHandOpen(false);
     if (!janken || janken.type !== 'janken') {
       // 必殺技:じゃんけんぽんの かけ声は入れず、すぐカットイン → 相手を かならず倒す
       setView('finisher');
@@ -847,6 +863,7 @@ export function useCardBattle({
     setMergeHint(false);
     setMergedFrom(null);
     setTutorialNudge(0);
+    setHandOpen(false);
     seenPairsRef.current = new Set();
   };
 
@@ -1043,6 +1060,41 @@ export function useCardBattle({
     strike(step.state, step.events);
   };
 
+  // 手札えらびの 時間切れ:手札の じゃんけんカードから ランダムに1枚を出す(なければ 必殺技)。スキル・合体は 自動では使わない。
+  // タイマーの中は 予約したときの描画の値になるので、いまの state と play は ref から読む
+  const playRef = useRef(play);
+  playRef.current = play;
+  const autoPlayHand = () => {
+    const current = stateRef.current;
+    const janken = current.player.hand.filter(isJanken);
+    const pool: Card[] = janken.length > 0 ? janken : current.player.hand.filter((card) => card.kind === 'finisher');
+    if (pool.length === 0) return;
+    const card = pool[pickIndex(random, pool.length)];
+    placeCursor(current, card.id);
+    playRef.current(card);
+  };
+  useEffect(() => {
+    if (view !== 'player' || handLimitMs <= 0) return;
+    handTokenRef.current += 1;
+    const token = handTokenRef.current;
+    handStartedRef.current = Date.now();
+    setHandElapsed(handElapsedRef.current);
+    schedule(() => {
+      if (handTokenRef.current === token) autoPlayHand();
+    }, Math.max(0, handLimitMs - handElapsedRef.current));
+    return () => {
+      // player から出た(合体・スキル・カードを出した):使った分を足して、予約を無効にする
+      handTokenRef.current += 1;
+      handElapsedRef.current += Date.now() - handStartedRef.current;
+      setHandElapsed(handElapsedRef.current);
+    };
+  }, [view, handLimitMs]);
+  // バーに出す:手札えらびの ターンの途中(notice のあいだは 止めて見せる)
+  const handTimer =
+    handLimitMs > 0 && handOpen && (view === 'player' || view === 'notice')
+      ? { limitMs: handLimitMs, elapsedMs: handElapsed, running: view === 'player', key: `${state.round}-${state.turn}-${handElapsed}` }
+      : null;
+
   /** 連打勝負の画面のゲージを押した(マウス) */
   const pressMash = () => {
     if (view === 'rendan') press('center');
@@ -1077,6 +1129,7 @@ export function useCardBattle({
     mergedFrom,
     cpuStep,
     finisherHit,
+    handTimer,
     tutorial,
     guideIndex,
     tutorialNudge,

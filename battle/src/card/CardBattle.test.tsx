@@ -1473,3 +1473,84 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(onFinish.mock.calls[0][0].cpu.name).toBe('ティラノ');
   });
 });
+
+describe('カードバトル:手札えらびの 時間制限', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const LIMIT = DEFAULT_BATTLE_CONFIG.handTimeLimitMs;
+  const hands = withHands(
+    [janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'scissors', 1), janken('d', 'paper', 1), heal],
+    [janken('x', 'rock', 1), janken('y', 'paper', 2), janken('z', 'scissors', 1)],
+  );
+
+  it('自分のターンに 細いバーが出て、時間切れで じゃんけんカードが 1枚 自動で出る(スキルは 出さない)', () => {
+    renderBattle({ setup: hands });
+    expect(screen.getByTestId('hand-timer')).toBeInTheDocument();
+    expect(handItems()).toHaveLength(6);
+    wait(LIMIT - 100);
+    expect(guide()).toBe(GUIDE_PICK);
+    wait(200);
+    expect(screen.queryByTestId('hand-timer')).toBeNull();
+    expect(guide()).toBe('しょうぶ！');
+    // 出たのは じゃんけんカード(回復は 手札に残る)
+    expect(handItems().some((item) => item.textContent?.includes('回復'))).toBe(true);
+  });
+
+  it('カードを浮かせたままでも 時間切れで 出る', () => {
+    renderBattle({ setup: hands });
+    press('Enter');
+    wait(LIMIT + 100);
+    expect(guide()).toBe('しょうぶ！');
+  });
+
+  it('合体の演出の あいだは 数えない(もどったら つづきから)', () => {
+    renderBattle({ setup: hands });
+    wait(10000);
+    // 左はしの「がったい」へ → 決定2回
+    press('ArrowLeft');
+    press('ArrowLeft');
+    press('Enter');
+    press('Enter');
+    wait(CARD_MERGE_MS);
+    expect(guide()).toBe(GUIDE_PICK);
+    wait(LIMIT - 10000 - 100);
+    expect(guide()).toBe(GUIDE_PICK);
+    wait(200);
+    expect(guide()).toBe('しょうぶ！');
+  });
+
+  it('handTimeLimitMs が 0 なら バーも出さず、待っても 出ない', () => {
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={{ ...oneRound(), handTimeLimitMs: 0 }}
+        playSound={vi.fn()}
+        random={seededRandom(1)}
+        setup={hands}
+      />,
+    );
+    wait(CARD_CPU_TURN_MS);
+    expect(screen.queryByTestId('hand-timer')).toBeNull();
+    wait(LIMIT * 2);
+    expect(guide()).toBe(GUIDE_PICK);
+  });
+
+  it('指南のターンでは バーを出さず、待っても 出ない', () => {
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={DEFAULT_BATTLE_CONFIG}
+        playSound={vi.fn()}
+        random={seededRandom(1)}
+      />,
+    );
+    wait(CARD_CPU_TURN_MS);
+    expect(screen.queryByTestId('hand-timer')).toBeNull();
+    const before = handItems().length;
+    wait(LIMIT * 2);
+    expect(handItems()).toHaveLength(before);
+  });
+});

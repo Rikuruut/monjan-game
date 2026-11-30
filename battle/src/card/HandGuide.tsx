@@ -42,6 +42,27 @@ export function handGuide(battle: CardBattleApi): string | null {
   return '● を もういちど おすと だすよ！';
 }
 
+/**
+ * 手札えらびの のこり時間:案内の1行の横の 細いバー(パック選びの バーと同じ見た目)。子供が焦らないよう 数字・色の変化・点滅は 付けない。
+ * 減り方は CSS の animation。止まる(合体・スキルの演出)たびに key が変わり、使った分だけ 進めた位置(負の delay)から 出しなおす
+ */
+function HandTimer({ battle }: { battle: CardBattleApi }) {
+  const timer = battle.handTimer;
+  if (!timer) return null;
+  return (
+    <span key={timer.key} className="cb-hand-timer" aria-hidden="true" data-testid="hand-timer">
+      <i
+        style={{
+          '--limit': `${timer.limitMs}ms`,
+          animationDuration: `${timer.limitMs}ms`,
+          animationDelay: `${-timer.elapsedMs}ms`,
+          animationPlayState: timer.running ? 'running' : 'paused',
+        } as CSSProperties}
+      />
+    </span>
+  );
+}
+
 /** 手札のゾーン(暗いトレイ)と、その上のふちの1行:左に 説明(HandInfo)、右に 案内。右はしに 山札 */
 export function HandZone({ battle }: { battle: CardBattleApi }) {
   const guide = handGuide(battle);
@@ -53,6 +74,7 @@ export function HandZone({ battle }: { battle: CardBattleApi }) {
         {!tutorial && <HandInfo battle={battle} />}
         {/* key で出しなおして、文言が変わるたびに はねて出る */}
         {guide && <p key={guide} className="cb-guide" role="status" aria-live="polite" data-testid="hand-guide">{guide}</p>}
+        <HandTimer battle={battle} />
       </div>
       {/* 山札:裏向きのカードを3枚 少しずらして重ねる。ターンのはじめは ここから1枚 引く(動きは CardBattle.tsx の HandRow)。
           カードは 引くたびに作るので 数は出さない。「ふせたカード」の読み上げと まざらないよう CardView は使わない */}
