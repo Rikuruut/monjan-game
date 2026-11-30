@@ -36,8 +36,9 @@
   const STORM_MAX_VOLUME = 0.45;
   // 撮影・合体の BGM(2026年11月30日に 依頼者が入れた曲に差しかえた。前は「光差し込む森」bgm.mp3)。
   // 曲の大きさ(音のある部分の RMS)は -17.2dB で 前の曲より 5.5dB 大きいので、聞こえる大きさが 前と同じになるよう 0.3 → 0.16。
-  // がったい中の曲の音量(FUSION_BGM_VOLUMES)は この大きさを基準に そろえてある
-  const BGM = { src: "/static/sounds/generator-bgm.mp3", volume: 0.16 };
+  // がったい中の曲の音量(FUSION_BGM_VOLUMES)は この大きさを基準に そろえてある。
+  // 同じ日に「大きくして」と言われて 0.16 → 0.25(約 +3.9dB)。がったい中に下げる音量(BGM_DUCK_VOLUME)は そのまま
+  const BGM = { src: "/static/sounds/generator-bgm.mp3", volume: 0.25 };
   const BGM_DUCK_VOLUME = 0.045;   // がったい中の、いつもの BGM の音量(前の 0.08 と同じ大きさ)
 
   // がったい中の BGM(番号 → ファイル)。2026年11月2日に依頼者が足した3曲
