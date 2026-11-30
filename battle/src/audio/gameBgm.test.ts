@@ -81,8 +81,9 @@ describe('ゲームBGM', () => {
     setGameBgmVolume(0.4);
     expect(audio.volume).toBeCloseTo(TITLE_VOLUME * 0.4);
 
+    // つまみの上限は 1。係数が 1 をこえても HTMLAudio の volume は 1 で止める
     setGameBgmVolume(2);
-    expect(audio.volume).toBe(TITLE_VOLUME);
+    expect(audio.volume).toBe(Math.min(1, TITLE_VOLUME));
 
     setGameBgmVolume(-1);
     expect(audio.volume).toBe(0);

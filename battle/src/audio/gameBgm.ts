@@ -13,12 +13,22 @@ interface TrackSpec {
   volume: number;
 }
 
+// 音量の係数(2026年11月30日。「曲ごとに差がある・基準は すこし大きめに」と言われて そろえた)。
+// 曲の大きさ(音のある部分の RMS。Edge の decodeAudioData で測った):タイトル -18.5dB・勝利 -18.3dB・リザルト -18.3dB・
+// 敗北 -16.1dB・戦闘 -18.5dB。差は ほぼ係数だった(戦闘 0.9・ほか 0.5 で 戦闘だけ 約5dB 大きかった)ので、
+// 基準を 戦闘の 0.9 から +1.7dB の 1.1 にして、どれも同じ大きさになるように 敗北だけ 2.3dB 下げた。
+// 曲を差しかえたら 測りなおす。HTMLAudio の volume は 1 までなので、つまみを最大近くにすると 1 で止まる
 export const GAME_BGM_TRACKS: Record<GameBgmTrack, TrackSpec> = {
-  title: { path: assetUrl('/audio/title-bgm.mp3'), loop: true, volume: 0.5 },
-  win: { path: assetUrl('/audio/win-bgm.mp3'), loop: false, volume: 0.5 },
-  lose: { path: assetUrl('/audio/lose-bgm.mp3'), loop: false, volume: 0.5 },
-  result: { path: assetUrl('/audio/result-bgm.mp3'), loop: true, volume: 0.5 },
+  title: { path: assetUrl('/audio/title-bgm.mp3'), loop: true, volume: 1.1 },
+  win: { path: assetUrl('/audio/win-bgm.mp3'), loop: false, volume: 1.1 },
+  lose: { path: assetUrl('/audio/lose-bgm.mp3'), loop: false, volume: 0.85 },
+  result: { path: assetUrl('/audio/result-bgm.mp3'), loop: true, volume: 1.1 },
 };
+
+/** HTMLAudio に入れる音量(1 をこえると エラーになるので 止める) */
+function audioVolume(track: GameBgmTrack) {
+  return Math.min(1, GAME_BGM_TRACKS[track].volume * bgmVolume);
+}
 
 const players = new Map<GameBgmTrack, HTMLAudioElement>();
 let bgmVolume = 0.55;
@@ -32,7 +42,7 @@ function getPlayer(track: GameBgmTrack): HTMLAudioElement | null {
     audio = new Audio(spec.path);
     audio.loop = spec.loop;
     audio.preload = 'auto';
-    audio.volume = spec.volume * bgmVolume;
+    audio.volume = audioVolume(track);
     audio.muted = bgmMuted;
     const created = audio;
     audio.addEventListener?.('error', () => {
@@ -67,7 +77,7 @@ export function pauseGameBgm() {
 
 export function setGameBgmVolume(value: number) {
   bgmVolume = Math.min(1, Math.max(0, value));
-  players.forEach((audio, key) => { audio.volume = GAME_BGM_TRACKS[key].volume * bgmVolume; });
+  players.forEach((audio, key) => { audio.volume = audioVolume(key); });
 }
 
 export function setGameBgmMuted(value: boolean) {
