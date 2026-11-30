@@ -1031,12 +1031,18 @@
 .cb-deck__card:not(:last-child) { filter: brightness(0.7); }
 /* 説明がないときも 案内は 右に */
 .cb-hand-zone__bar .cb-guide { margin-left: auto; }
-/* 手札えらびの のこり時間(HandGuide.tsx の HandTimer):案内の1行の右に 細いバー。焦らせないよう 色は変えず 点滅もしない。
+/* 手札えらびの のこり時間(HandGuide.tsx の HandTimer):案内の1行の右に ⏳ と 太いバー。焦らせないよう 色は変えず 点滅もしない。
    減り方は パック選びの バーと同じ cbPackTimer。長さは --limit(「動きを減らす」でも 時間どおりに減らす) */
-.cb-hand-timer { flex: 0 0 140px; height: 8px; margin-left: -16px; overflow: hidden; border: 2px solid var(--ink); border-radius: 999px; background: #0d2219; }
-.cb-hand-timer i { display: block; height: 100%; background: var(--sun); opacity: 0.85; transform-origin: left; animation: cbPackTimer linear both; }
+.cb-hand-timer { flex: none; display: flex; align-items: center; gap: 10px; margin-left: -12px; }
+.cb-hand-timer__icon { display: block; font-size: 32px; line-height: 1; filter: drop-shadow(0 2px 0 var(--ink)); animation: cbHandTimerTilt 2s ease-in-out infinite; }
+.cb-hand-timer--paused .cb-hand-timer__icon { animation-play-state: paused; }
+.cb-hand-timer__track { display: block; width: 260px; height: 18px; overflow: hidden; border: 3px solid var(--ink); border-radius: 999px; background: #0d2219; box-shadow: 0 0 0 2px #ffe9a866; }
+.cb-hand-timer__track i { display: block; height: 100%; background: var(--sun); transform-origin: left; animation: cbPackTimer linear both; }
+/* 砂時計が ゆっくり 左右に傾く(1往復 2秒) */
+@keyframes cbHandTimerTilt { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .cb-hand-timer i { animation-duration: var(--limit) !important; }
+  .cb-hand-timer__track i { animation-duration: var(--limit) !important; }
+  .cb-hand-timer__icon { animation: none; }
 }
 /* 案内の1行:いま やることを 大きく1行で */
 .cb-guide {

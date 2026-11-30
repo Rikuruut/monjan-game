@@ -72,7 +72,7 @@ export interface BattleConfig {
   packAutoOpenMs: number;
   /**
    * 手札えらび(自分のターン)の 時間制限(ms)。0 で なし。時間切れは 手札の じゃんけんカードから ランダムに1枚を 自動で出す。
-   * 子供が焦らない長さにする(2026年11月30日。長さは未定で 仮の30秒)。合体・スキルの演出のあいだは 数えない・指南のターンは なし
+   * 子供が焦らない長さにする(2026年11月30日。はじめ 30秒 → 同じ日に「もう少し短く」と言われて 15秒)。合体・スキルの演出のあいだは 数えない・指南のターンは なし
    */
   handTimeLimitMs: number;
   /**
@@ -119,8 +119,8 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   cpuMashMin: 6,
   cpuMashMax: 11,
   packAutoOpenMs: 10000,
-  // 手札えらびの 時間制限(仮。2026年11月30日)
-  handTimeLimitMs: 30000,
+  // 手札えらびの 時間制限(2026年11月30日。依頼者が 15秒に)
+  handTimeLimitMs: 15000,
   // ゴッドパック(2026年11月19日 依頼者が決めた):20%
   godPackRate: 0.2,
   rounds: [

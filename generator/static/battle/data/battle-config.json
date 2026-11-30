@@ -31,7 +31,7 @@
   "cpuMashMin": 6,
   "cpuMashMax": 11,
   "packAutoOpenMs": 10000,
-  "handTimeLimitMs": 30000,
+  "handTimeLimitMs": 15000,
   "godPackRate": 0.2,
   "rounds": [
     {

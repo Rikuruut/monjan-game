@@ -50,15 +50,24 @@ function HandTimer({ battle }: { battle: CardBattleApi }) {
   const timer = battle.handTimer;
   if (!timer) return null;
   return (
-    <span key={timer.key} className="cb-hand-timer" aria-hidden="true" data-testid="hand-timer">
-      <i
-        style={{
-          '--limit': `${timer.limitMs}ms`,
-          animationDuration: `${timer.limitMs}ms`,
-          animationDelay: `${-timer.elapsedMs}ms`,
-          animationPlayState: timer.running ? 'running' : 'paused',
-        } as CSSProperties}
-      />
+    <span
+      key={timer.key}
+      className={`cb-hand-timer${timer.running ? '' : ' cb-hand-timer--paused'}`}
+      aria-hidden="true"
+      data-testid="hand-timer"
+    >
+      {/* 砂時計:動いているあいだ ゆっくり 傾く(点滅はしない) */}
+      <span className="cb-hand-timer__icon">⏳</span>
+      <span className="cb-hand-timer__track">
+        <i
+          style={{
+            '--limit': `${timer.limitMs}ms`,
+            animationDuration: `${timer.limitMs}ms`,
+            animationDelay: `${-timer.elapsedMs}ms`,
+            animationPlayState: timer.running ? 'running' : 'paused',
+          } as CSSProperties}
+        />
+      </span>
     </span>
   );
 }
