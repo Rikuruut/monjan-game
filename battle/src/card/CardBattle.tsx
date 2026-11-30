@@ -33,7 +33,6 @@ import {
   skillBlockedReason,
   useCardBattle,
   type CardBattleApi,
-  type ChargeNote,
   type DamageShown,
   type GodPackLook,
   type HandItem,
@@ -85,11 +84,6 @@ interface FieldCopy {
   sub?: string;
 }
 
-const CHARGE_COPY: Record<ChargeNote, FieldCopy> = {
-  charged: { main: 'ダメージ 2ばい！', sub: 'ためわざが きまった…' },
-  blocked: { main: 'ふせいだ！', sub: 'ためわざを はねかえした！' },
-};
-
 function noticeCopy(notice: Notice): FieldCopy {
   if (notice.type === 'merge') {
     return notice.cards.length === 1
@@ -101,22 +95,18 @@ function noticeCopy(notice: Notice): FieldCopy {
   if (notice.type === 'skill-draw') return { main: 'カードを ひいた！', sub: `${notice.cards.length}まい ふえた` };
   if (notice.type === 'reset') return { main: 'いれかえ！', sub: `${notice.cards.length}まい ひきなおした` };
   if (notice.type === 'cpu-heal') return { main: 'あいての かいふく！', sub: `HPが ${notice.amount} もどった` };
-  if (notice.type === 'tutorial-end') return { main: 'ここからは じぶんで！', sub: 'あいては グー・チョキ・パー を だしてくるよ' };
-  return { main: 'ちからを ためている…！', sub: 'つぎの ターン まけると ダメージ 2ばい' };
+  return { main: 'ここからは じぶんで！', sub: 'あいては グー・チョキ・パー を だしてくるよ' };
 }
 
 function fieldCopy(battle: CardBattleApi): FieldCopy | null {
-  const { view, clash, notice, chargeNote, state, turnBanner, cpuStep, rendanWinner } = battle;
+  const { view, clash, notice, turnBanner, cpuStep, rendanWinner } = battle;
   if (view === 'notice' && notice) return noticeCopy(notice);
   if (view === 'cpu-turn') {
     return cpuStep === 'think'
       ? { main: 'あいての ターン', sub: 'カードを えらんでいる…' }
       : { main: 'カードを ふせた！', sub: 'なにを だしたかな？' };
   }
-  // ため技のターン:手札をえらぶあいだ 注意を出す(「あなたの ターン!」より さき)
-  if (view === 'player' && state.cpu.charging) return { main: 'ためわざ が くる！', sub: 'まけると ダメージ 2ばい！' };
   if (view === 'player' && turnBanner) return { main: 'あなたの ターン！', sub: 'カードを えらぼう' };
-  if (view === 'damage' && chargeNote) return CHARGE_COPY[chargeNote];
   // じゃんけんと めくった結果は 見せ場(ClashStage)が出す
   if (!clash || !['rendan-result', 'attack', 'damage'].includes(view)) return null;
   // 連打が同じ数:いたみわけ(順番に 撃ち合う あいだも 出しつづける)
@@ -685,7 +675,7 @@ export function CardBattle({
     godPack,
     encounter,
   });
-  const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, chargeNote, finisherHit } = battle;
+  const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, finisherHit } = battle;
   usePadButtons(battle.press);
   // いまのラウンドの相手(ラウンドごとに かわる)
   const opponent = opponents?.[state.round - 1] ?? cpu;
@@ -707,8 +697,6 @@ export function CardBattle({
   const caption = tutorialCaption(battle);
   // 手札を出すか(パック選び・エンカウント・はじめの説明 のあいだは出さない。終わったら 配る)
   const handShown = view !== 'pack' && view !== 'encounter' && view !== 'tutorial-intro';
-  // ため技:予告してから その結果が出るまで、相手にオーラ(こちらが勝ったら すぐ消す)
-  const charging = (state.cpu.chargeAnnounced || state.cpu.charging) && chargeNote !== 'blocked';
   // 立て札の横の ターンの札(相手のターン:考えている・相手のスキル / 自分のターン:えらぶ・自分のスキル)
   const turnSide: Side | null = view === 'cpu-turn' || (view === 'notice' && notice?.type.startsWith('cpu-'))
     ? 'cpu'
@@ -801,7 +789,6 @@ export function CardBattle({
           attacking={view === 'attack' && attacker === 'cpu'}
           striking={striking && attacker === 'cpu'}
           healed={notice?.type === 'cpu-heal' ? notice.amount : null}
-          charging={charging}
           defeated={state.cpu.hp <= 0}
         />
         {view === 'attack' && attacker && <AttackProjectile from={attacker} theme={themes[attacker]} />}

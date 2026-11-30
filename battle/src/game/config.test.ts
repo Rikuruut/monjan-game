@@ -26,11 +26,11 @@ describe('カードバトルの設定', () => {
   });
 
   it('rounds は 読んだ並びの長さを使う(3体にもできる)。空なら既定値', () => {
-    const two = parseBattleConfig({ rounds: [{}, { cpuHp: [70, 70], cpuCharge: true }] });
+    const two = parseBattleConfig({ rounds: [{}, { cpuHp: [70, 70], cpuHeal: true }] });
     expect(two.rounds).toHaveLength(2);
     expect(two.rounds[0]).toEqual(DEFAULT_BATTLE_CONFIG.rounds[0]);
-    expect(two.rounds[1]).toMatchObject({ cpuHp: [70, 70], cpuCharge: true, tutorial: false });
-    expect(parseBattleConfig({ rounds: [{}, {}, {}, { cpuHp: [99, 99] }] }).rounds[3]).toMatchObject({ cpuHp: [99, 99], cpuCharge: true });
+    expect(two.rounds[1]).toMatchObject({ cpuHp: [70, 70], cpuHeal: true, tutorial: false });
+    expect(parseBattleConfig({ rounds: [{}, {}, {}, { cpuHp: [99, 99] }] }).rounds[3]).toMatchObject({ cpuHp: [99, 99], cpuHeal: true });
     expect(parseBattleConfig({ rounds: [] }).rounds).toEqual(DEFAULT_BATTLE_CONFIG.rounds);
   });
 

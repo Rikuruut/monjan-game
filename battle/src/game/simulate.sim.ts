@@ -51,7 +51,6 @@ it('数値の案ごとの結果', () => {
         '1試合のターン': summary.totalTurns.toFixed(1),
         全クリアした試合のターン: summary.clearedTurns.toFixed(1),
         必殺技を見た: percent(summary.finisherRate),
-        'ため技の予告/ためたターン(ボスまで来た子)': `${percent(summary.chargeAnnouncedRate)} / ${percent(summary.chargeTurnRate)}`,
       };
     }),
   );

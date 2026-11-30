@@ -4,7 +4,7 @@ import { gsap } from './gsap';
 // ゲーム全体で つりあいが そろうようにする。
 //   small  :カードを えらぶ・ドロー・ふせる など(揺れは ほんの少し、止めない)
 //   medium :ふつうの攻撃の命中
-//   large  :ため技の2倍・とどめ・必殺技
+//   large  :とどめ・必殺技
 // 数字は 画面で見て調整する(ここだけ変えれば 全部に効く)
 
 export type Tier = 'small' | 'medium' | 'large';
@@ -24,13 +24,12 @@ export const TIERS: Record<Tier, TierSpec> = {
   large: { trauma: [0.8, 1], hitStop: [0.11, 0.15], zoom: 1.04 },
 };
 
-/** 攻撃力の はば(ユーザー 6〜14・相手 10〜14。ため技の2倍は 20〜28) */
+/** 攻撃力の はば(ユーザー 6〜14・相手 10〜14)。とどめ(large)は 強さを 12〜28 の中の位置で決める */
 const NORMAL_DAMAGE: readonly [number, number] = [6, 14];
-const CHARGED_DAMAGE: readonly [number, number] = [12, 28];
+const LARGE_DAMAGE: readonly [number, number] = [12, 28];
 
 export interface Impact {
   amount: number;
-  charged: boolean;
   finisher: boolean;
   final: boolean;
 }
@@ -49,14 +48,14 @@ function pick(range: readonly [number, number], value: number, from: readonly [n
   return gsap.utils.clamp(range[0], range[1], gsap.utils.mapRange(from[0], from[1], range[0], range[1], value));
 }
 
-/** 命中の強さ:必殺技・とどめ・ため技は large、ほかは medium(ダメージが大きいほど強く) */
+/** 命中の強さ:必殺技・とどめは large、ほかは medium(ダメージが大きいほど強く) */
 export function impactFeedback(impact: Impact): ImpactFeedback {
-  const tier: Tier = impact.finisher || impact.final || impact.charged ? 'large' : 'medium';
+  const tier: Tier = impact.finisher || impact.final ? 'large' : 'medium';
   const spec = TIERS[tier];
   if (impact.finisher) {
     return { tier, trauma: spec.trauma[1], hitStop: spec.hitStop[1], zoom: spec.zoom * 1.02, knockback: 90 };
   }
-  const from = tier === 'large' ? CHARGED_DAMAGE : NORMAL_DAMAGE;
+  const from = tier === 'large' ? LARGE_DAMAGE : NORMAL_DAMAGE;
   return {
     tier,
     trauma: pick(spec.trauma, impact.amount, from),

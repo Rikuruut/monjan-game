@@ -7,7 +7,7 @@ import { createShaker } from './shake';
 
 describe('強さの段(feedback.ts)', () => {
   const hit = (amount: number, more: Partial<Parameters<typeof impactFeedback>[0]> = {}) =>
-    impactFeedback({ amount, charged: false, finisher: false, final: false, ...more });
+    impactFeedback({ amount, finisher: false, final: false, ...more });
 
   it('ふつうの命中は medium で、ダメージが大きいほど強い', () => {
     expect(hit(6).tier).toBe('medium');
@@ -18,8 +18,8 @@ describe('強さの段(feedback.ts)', () => {
     expect(hit(99).trauma).toBe(TIERS.medium.trauma[1]);
   });
 
-  it('ため技・とどめ・必殺技は large で、ふつうより強い', () => {
-    for (const more of [{ charged: true }, { final: true }, { finisher: true }]) {
+  it('とどめ・必殺技は large で、ふつうより強い', () => {
+    for (const more of [{ final: true }, { finisher: true }]) {
       const feedback = hit(20, more);
       expect(feedback.tier).toBe('large');
       expect(feedback.trauma).toBeGreaterThan(hit(14).trauma);

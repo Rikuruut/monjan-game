@@ -701,40 +701,6 @@ describe('カードバトル:相手のスキル(ボス)', () => {
     wait(CARD_HEAL_MS + CARD_CPU_TURN_MS);
     expect(guide()).toBe(GUIDE_PICK);
   });
-
-  it('ため技:3ターン目に予告して オーラが出る', () => {
-    const cpu = [janken('x', 'rock', 1), janken('y', 'rock', 2), janken('z', 'scissors', 1)];
-    renderBoss(withHands([janken('a', 'paper', 1), janken('b', 'rock', 1)], cpu, (state) => ({ ...state, turn: 2, finisherUsed: true })));
-    expect(screen.queryByText('⚡ ためている')).not.toBeInTheDocument();
-    press('Enter');
-    press('Enter');
-    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
-    expect(screen.getByText('ちからを ためている…！')).toBeInTheDocument();
-    expect(screen.getByText('⚡ ためている')).toBeInTheDocument();
-  });
-
-  it('ためたターン:相手が勝つと ダメージ2倍、こちらが勝つと「ふせいだ!」', () => {
-    const charging = (state: BattleState): BattleState => ({ ...state, finisherUsed: true, cpu: { ...state.cpu, charging: true, attack: 10 } });
-    // 負ける:チョキ★1 と グー★1 → (10 + 10) × 2
-    const lose = renderBoss(withHands([janken('a', 'scissors', 1)], [janken('x', 'rock', 1)], charging));
-    expect(screen.getByText('ためわざ が くる！')).toBeInTheDocument();
-    press('Enter');
-    press('Enter');
-    wait(TO_IMPACT);
-    expect(screen.getByText('ダメージ 2ばい！')).toBeInTheDocument();
-    expect(screen.getByLabelText('40ダメージ')).toBeInTheDocument();
-    // ため技の2倍は いちばん強い揺れ
-    expect(document.querySelector('.battlefield--shake-3')).not.toBeNull();
-    lose.unmount();
-
-    // 勝つ:パー★1 と グー★1
-    renderBoss(withHands([janken('a', 'paper', 1)], [janken('x', 'rock', 1)], charging));
-    press('Enter');
-    press('Enter');
-    wait(TO_IMPACT);
-    expect(screen.getByText('ふせいだ！')).toBeInTheDocument();
-    expect(screen.queryByText('⚡ ためている')).not.toBeInTheDocument();
-  });
 });
 
 describe('カードバトル:相手のターンと じゃんけんの見せ場', () => {
@@ -859,15 +825,13 @@ describe('カードバトル:HP のピンチ・こうげきの表示・開発者
     expect(hpOf(1)).toMatch(/^HP 0 \//);
   });
 
-  it('開発者メニュー:HP・ため技を変えられる。自分のターン以外では効かない', () => {
+  it('開発者メニュー:HP を変えられる。自分のターン以外では効かない', () => {
     renderBattle({ keepCpuTurn: true, setup: withHands([janken('a', 'rock', 1)], cpu) });
     act(() => sendCardDev('player-pinch'));
     expect(hpOf(0)).toBe('HP 100 / 100');
     wait(CARD_CPU_TURN_MS);
     act(() => sendCardDev('player-pinch'));
     expect(hpOf(0)).toBe('HP 30 / 100');
-    act(() => sendCardDev('cpu-charge'));
-    expect(screen.getByText('⚡ ためている')).toBeInTheDocument();
     act(() => sendCardDev('add-heal'));
     act(() => sendCardDev('add-seal'));
     expect(handItems()).toHaveLength(3);

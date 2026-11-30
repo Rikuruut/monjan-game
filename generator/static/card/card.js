@@ -1,5 +1,5 @@
 // モンスターカードのページ(/card?id=<photo_id か outputs のフォルダ名か demo>)。
-//   ?print=1:絵とフォントを読み終えたら印刷する(撮影の画面の「いんさつ」が、見えない iframe で開く)
+//   ?print=1:絵とフォントを読み終えたら印刷する(撮影の画面の 開発者メニューの「いんさつ」が、見えない iframe で開く)
 //   ?name=  :demo のときの名前
 // 中身は /api/card-data/<id>(app/card.py の to_card)。載せる項目を変えるときは、そこと card.html を直す
 "use strict";

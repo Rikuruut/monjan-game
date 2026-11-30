@@ -57,7 +57,6 @@ const ALL_SOUNDS: GameSound[] = [
   'cpu-put',
   'seal',
   'impact-big',
-  'charge',
 ];
 
 function installFakeAudioContext(options: {
@@ -272,11 +271,10 @@ describe('会場用効果音', () => {
     expect(bufferSources[2].stop).toHaveBeenCalledTimes(1);
     expect(bufferSources[0].stop).not.toHaveBeenCalled();
 
-    // 無タイプの攻撃・ため技の予告(star-showdown の録音ではなく 合成音)は 合成音
+    // 無タイプの攻撃は 合成音
     expect(await playGameSound('attack', { attribute: '無' })).toBe(true);
-    expect(await playGameSound('charge')).toBe(true);
     expect(bufferSources).toHaveLength(3);
-    expect(oscillators.length).toBe(2 + 3);
+    expect(oscillators.length).toBe(2);
   });
 
   it('録音の効果音:読めないときは 新しい場面も 代わりの合成音で鳴る', async () => {

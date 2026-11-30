@@ -33,8 +33,7 @@ export type GameSound =
   | 'shuffle'      // 3まい ひく・いれかえ
   | 'cpu-put'      // 相手が カードを ふせる
   | 'seal'         // 封じ手の鎖
-  | 'impact-big'   // とどめ・必殺技の命中
-  | 'charge';      // ボスの ため技の予告(合成音のまま。star-showdown の合成音)
+  | 'impact-big';  // とどめ・必殺技の命中
 
 export type GameSoundOptions = {
   attribute?: string;
@@ -145,14 +144,13 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   seal: { file: 'metal1.mp3' },
   heal: { file: 'gauge-recovery1.mp3' },
 };
-// 録音が読めないときに鳴らす合成音(新しく足した場面。charge は いつも合成音)
+// 録音が読めないときに鳴らす合成音(新しく足した場面)
 const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
   merge: 'card-get',
   shuffle: 'card-get',
   'cpu-put': 'select',
   seal: 'reveal',
   'impact-big': 'impact',
-  charge: 'star-showdown',
 };
 const sampleBuffers = new Map<string, AudioBuffer>();
 let samplesContext: AudioContext | null = null;
@@ -382,7 +380,7 @@ function scheduleGameSound(context: AudioContext, kind: GameSound, options: Game
     return false;
   }
   // 録音があれば それを鳴らす(攻撃は タイプごと)。なければ 下の合成音
-  // (代わりの合成音を鳴らすときは synthOnly。charge が star-showdown の録音にならないように)
+  // (代わりの合成音を鳴らすときは synthOnly。代わりの音が 録音にならないように)
   const sampleKey: SampleKey = kind === 'attack' ? `attack-${getAttributeTheme(options.attribute)}` : kind;
   if (!synthOnly && playSample(context, sampleKey, now)) return true;
   const fallback = SYNTH_FALLBACK[kind];

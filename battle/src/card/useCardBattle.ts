@@ -127,8 +127,7 @@ export interface Clash {
 export interface DamageShown {
   target: Side;
   amount: number;
-  charged: boolean;
-  /** 当たりの強さ(揺れ・粒の大きさ):勝ったカードの★の数。ため技の2倍は 3 */
+  /** 当たりの強さ(揺れ・粒の大きさ):勝ったカードの★の数。必殺技は 3 */
   power: 1 | 2 | 3;
   /** 必殺技の一撃 */
   finisher: boolean;
@@ -145,20 +144,15 @@ export type Notice =
   // スキルの ドロー(引いたカード)/ リセット(すてたカード・引きなおしたカード)
   | { type: 'skill-draw'; cards: Card[] }
   | { type: 'reset'; discarded: Card[]; cards: Card[] }
-  // 相手のスキル(ターンのはじめ):回復・ため技の予告
+  // 相手のスキル(ターンのはじめ):回復
   | { type: 'cpu-heal'; amount: number }
-  | { type: 'cpu-charge' }
   // 指南が終わった(次のターンの はじめに1回。「ここからは じぶんで!」)
   | { type: 'tutorial-end' };
-
-/** ため技のターンの結果:ためた相手が勝って2倍 / こちらが勝って ふせいだ */
-export type ChargeNote = 'charged' | 'blocked';
 
 // 次のターンのはじめに起きた 相手のスキルを、順に見せる ひとことにする
 function cpuNotices(events: BattleEvent[]): Notice[] {
   return events.flatMap((event): Notice[] => {
     if (event.type === 'cpu-heal') return [{ type: 'cpu-heal', amount: event.amount }];
-    if (event.type === 'cpu-charge-announce') return [{ type: 'cpu-charge' }];
     return [];
   });
 }
@@ -334,7 +328,6 @@ export function useCardBattle({
   const finishRendanRef = useRef<(() => void) | null>(null);
   // ドローで引いたカード(必殺技なら 長めに知らせる)
   const [drawn, setDrawn] = useState<Card | null>(null);
-  const [chargeNote, setChargeNote] = useState<ChargeNote | null>(null);
   // 必殺技の一撃(ダメージを特大で見せる)
   const [finisherHit, setFinisherHit] = useState(false);
 
@@ -576,7 +569,7 @@ export function useCardBattle({
     else startCpuTurn();
   }, []);
 
-  // 相手のスキル(回復・ため技の予告)を1つずつ見せてから、相手のターンへ
+  // 相手のスキル(回復)・指南の終わりを1つずつ見せてから、相手のターンへ
   const showCpuNotices = (list: Notice[]) => {
     const [first, ...rest] = list;
     if (!first) {
@@ -586,7 +579,7 @@ export function useCardBattle({
     }
     setNotice(first);
     setView('notice');
-    playSound(first.type === 'cpu-heal' ? 'heal' : first.type === 'tutorial-end' ? 'start' : 'charge');
+    playSound(first.type === 'cpu-heal' ? 'heal' : 'start');
     schedule(() => showCpuNotices(rest), noticeMs(first));
   };
 
@@ -623,14 +616,12 @@ export function useCardBattle({
       shown = {
         target: hit.target,
         amount: hit.amount,
-        charged: hit.charged,
-        power: finisher || hit.charged ? 3 : card?.star ?? 1,
+        power: finisher ? 3 : card?.star ?? 1,
         finisher,
         final: after.phase === 'round_end',
       };
     }
     setDamage(shown);
-    setChargeNote(shown?.charged ? 'charged' : events.some((event) => event.type === 'charge-blocked') ? 'blocked' : null);
     setFinisherHit(finisher);
     if (!shown) {
       showImpact(after, false);
@@ -661,14 +652,12 @@ export function useCardBattle({
       if (then) {
         // いたみわけの 1回目のあと:見せ場(clash)は 残したまま 2回目の攻撃へ
         setDamage(null);
-        setChargeNote(null);
         then();
         return;
       }
       setDamage(null);
       setClash(null);
-      setChargeNote(null);
-      setFinisherHit(false);
+            setFinisherHit(false);
       if (after.phase === 'round_end') {
         setView('round-end');
         playSound(after.roundResult === 'win' ? 'victory' : 'defeat');
@@ -850,8 +839,7 @@ export function useCardBattle({
     setClash(null);
     setDamage(null);
     setDrawn(null);
-    setChargeNote(null);
-    setFinisherHit(false);
+        setFinisherHit(false);
     setBeat(0);
     setTurnBanner(false);
     setMergeHint(false);
@@ -1086,7 +1074,6 @@ export function useCardBattle({
     mergeHint,
     mergedFrom,
     cpuStep,
-    chargeNote,
     finisherHit,
     tutorial,
     guideIndex,

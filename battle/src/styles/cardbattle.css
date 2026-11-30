@@ -82,7 +82,7 @@
 .cb-screen .monster-panel--player { left: 15px; }
 .cb-screen .monster-panel--cpu { left: 1275px; }
 /* 「あなた」「あいて」の札は 場の枠の上だけにする(パネルは 緑・桃の色で わかる)。
-   札の段(.monster-tag。高さ 48px)は 残すので、絵の中心 y 422 は 変わらない。ため技の札は 出る */
+   札の段(.monster-tag。高さ 48px)は 残すので、絵の中心 y 422 は 変わらない */
 .cb-screen .monster-panel .side-label { visibility: hidden; }
 /* 相手のカードは 赤むらさき系(自分は 緑のまま)。これまでのバトルと共通の .monster-card は変えず、ここだけ上書き */
 .cb-screen .monster-panel--cpu .monster-card {
@@ -473,7 +473,6 @@
 }
 .cb-screen--notice-heal .cb-copy__main,
 .cb-screen--notice-cpu-heal .cb-copy__main { color: #a6ec7c; }
-.cb-screen--notice-cpu-charge .cb-copy__main,
 .cb-screen--player .cb-copy__main { color: #d9c8ff; }
 
 /* ---- 説明(手札のゾーンの上のふちの1行の左。箱で囲まず、字のふち取りで読ませる) ---- */
@@ -654,7 +653,7 @@
   text-align: center;
 }
 
-/* ---- 封じ手・回復・ため技・必殺技のカード ---- */
+/* ---- 封じ手・回復・必殺技のカード ---- */
 
 /* 封じ手:封じた手のカードに鎖がかかって暗くなる(ターンの終わりに解ける) */
 .cb-cpu-hand__slot--sealed .cb-card { filter: grayscale(1) brightness(0.5); }
@@ -734,30 +733,6 @@
 .cb-card--tiny.cb-card--finisher::after { inset: -5px; box-shadow: 0 0 12px 4px #ffd23f; }
 @keyframes cbFinisherGlow { from { opacity: 0.35; } }
 .cb-screen--draw .cb-hand__slot:has(.cb-card--finisher) { animation: cbNewCard 0.7s cubic-bezier(.2, 1.6, .4, 1); }
-
-/* ため技:相手のカードに紫のオーラ(予告してから、そのターンの結果が出るまで) */
-.cb-fighter--charging .monster-card::before {
-  position: absolute;
-  z-index: -1;
-  inset: -22px;
-  border-radius: 34px;
-  background: radial-gradient(closest-side, #8a5cff 40%, #4b1fbf99 70%, transparent);
-  content: '';
-  pointer-events: none;
-  animation: cbAura 1s ease-in-out infinite alternate;
-}
-@keyframes cbAura { from { opacity: 0.45; } }
-.cb-charge-chip {
-  padding: 3px 16px 5px;
-  border: 3px solid var(--ink);
-  border-radius: 999px;
-  background: #8a5cff;
-  color: var(--white);
-  font-family: var(--font-title);
-  font-size: 22px;
-  line-height: 1.2;
-  white-space: nowrap;
-}
 
 /* ---- 攻撃と命中(main と同じ部品。カードの絵の中心 (330, 422) / (1590, 422) に合わせる。CardBattle.tsx の CARD_IMAGE_Y・CARD_CENTER_X と同じ)
    main(effects.css)は 中心 510 / 1410・飛ぶ距離 ±900。ここでは 2枚の あいだ 1260(出会う点は ±630) ---- */

@@ -27,8 +27,6 @@
   "comebackHpRatio": 0.3,
   "cpuHealAmount": 30,
   "cpuHealHpRatio": 0.4,
-  "chargeInterval": 3,
-  "chargeMultiplier": 2,
   "mashMs": 2500,
   "cpuMashMin": 6,
   "cpuMashMax": 11,
@@ -40,7 +38,6 @@
       "cpuAttack": [10, 14],
       "tutorial": true,
       "cpuHeal": false,
-      "cpuCharge": false,
       "finisherChance": 0.1,
       "comebackChance": 0.5,
       "extraSkills": true
@@ -50,7 +47,6 @@
       "cpuAttack": [10, 14],
       "tutorial": false,
       "cpuHeal": true,
-      "cpuCharge": true,
       "finisherChance": 1,
       "comebackChance": 0.5,
       "extraSkills": true

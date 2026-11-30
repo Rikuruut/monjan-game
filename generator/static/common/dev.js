@@ -100,7 +100,7 @@ document.body.insertAdjacentHTML("beforeend", `
       <p class="dev-desc">いまのモンスターのカード(テストプレイ・見本なら ゴリラ × はさみ)。</p>
       <p class="dev-row">
         <button id="dev-card-open" title="カードを画面に重ねて見る">カードを見る</button>
-        <button id="dev-card-print" title="誕生の「いんさつ」と同じ。プリンターに送る">いんさつ</button>
+        <button id="dev-card-print" title="いまのモンスターのカードを プリンターに送る(確認用)">いんさつ</button>
       </p>
     </section>
     <section>

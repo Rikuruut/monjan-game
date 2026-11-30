@@ -50,7 +50,6 @@ const CLASH_DEMOS: { kind: CardDemoKind; icon: string; label: string; note: stri
   { kind: 'win', icon: '✊', label: 'かつ', note: 'じゃんけん → 自分の攻撃' },
   { kind: 'lose', icon: '✋', label: 'まける', note: 'じゃんけん → 相手の攻撃' },
   { kind: 'rendan', icon: '👊', label: '連打勝負', note: '同じ手・同じ★' },
-  { kind: 'charge', icon: '🔥', label: 'ため技', note: 'ためた相手に負けて 2ばい' },
 ];
 
 const FORCED: { mode: ForcedResult; label: string }[] = [
@@ -73,7 +72,6 @@ const HP_COMMANDS: { command: CardDevCommand; label: string }[] = [
   { command: 'player-pinch', label: '自分の HP を3割に' },
   { command: 'cpu-half', label: '相手の HP を半分に' },
   { command: 'cpu-one', label: '相手の HP を1に' },
-  { command: 'cpu-charge', label: '相手に ため技を予告させる' },
 ];
 
 // 最後に開いたタブを覚えておく(読めなければ「よく使う」)
@@ -388,7 +386,7 @@ export function DevMenu({
                     ))}
                   </div>
                 </Section>
-                <Section title="HP・ため技" free desc="相手の HP を半分にすると、ボスは 次のドローで必殺技が来ます。ため技は 次のターンに ためます。">
+                <Section title="HP" free desc="相手の HP を半分にすると、ボスは 次のドローで必殺技が来ます。">
                   <p className="dev-row">
                     {HP_COMMANDS.map((item) => (
                       <button type="button" key={item.command} onClick={() => onCommand(item.command)}>{item.label}</button>

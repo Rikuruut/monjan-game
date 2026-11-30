@@ -141,7 +141,7 @@ export function useCardFx(
 
   // ---- スキル・相手のスキル(notice) ----
   // 回復:回復した側のカードが ふわっと ふくらんで もどる(うれしいことは 揺らさない)
-  // 封じ手:鎖が 上から たたきつけられて、少し揺れる / ため技の予告:相手のカードが ぶるぶる ふるえる
+  // 封じ手:鎖が 上から たたきつけられて、少し揺れる
   // 合成は 手札(HandRow)が ポンと出す
   useGSAP(() => {
     const root = rootRef.current;
@@ -162,10 +162,6 @@ export function useCardFx(
           .to(chain, { scaleX: 1.25, scaleY: 0.8, duration: 0.05 })
           .to(chain, { scaleX: 1, scaleY: 1, duration: 0.4, ease: 'elastic.out(1, 0.4)' });
       }
-    } else if (notice.type === 'cpu-charge') {
-      const card = root.querySelector('.monster-panel--cpu .monster-card');
-      if (card) gsap.fromTo(card, { x: 0 }, { x: 8, duration: 0.9, ease: 'fx.wiggleBig', clearProps: 'x' });
-      shakerRef.current?.add(TIERS.small.trauma[0]);
     }
   }, { scope: rootRef, dependencies: [view, notice] });
 

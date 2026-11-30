@@ -96,7 +96,6 @@ export function FighterPanel({
   attacking = false,
   striking = false,
   healed = null,
-  charging = false,
   defeated,
 }: {
   monster: Monster;
@@ -113,8 +112,6 @@ export function FighterPanel({
   striking?: boolean;
   /** 回復したところ:もどった量(足もとから光の輪・✚・粒、「+○○」、HP が数え上がる)。回復していないときは null */
   healed?: number | null;
-  /** ため技を ためている(相手。紫のオーラ) */
-  charging?: boolean;
   defeated: boolean;
 }) {
   const theme = getAttributeTheme(monster.attribute);
@@ -132,13 +129,11 @@ export function FighterPanel({
         attacking && 'monster-panel--attacking',
         hit && 'monster-panel--hit',
         healed !== null && 'cb-fighter--healed',
-        charging && 'cb-fighter--charging',
         defeated && 'cb-fighter--defeated',
       )}
     >
       <div className="monster-tag">
         <span className="side-label">{side === 'player' ? 'あなた' : 'あいて'}</span>
-        {charging && <span className="cb-charge-chip">⚡ ためている</span>}
       </div>
       <div className="monster-card-motion">
         {/* 回復:足もとから光の輪が広がり、緑の ✚ が立ちのぼる(cardbattle.css の .cb-heal-fx) */}

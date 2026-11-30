@@ -58,10 +58,6 @@ export interface CpuState {
   /** 封じられた手(そのターンだけ) */
   sealedHand: Hand | null;
   healUsed: boolean;
-  /** ため技:このターン、CPU が勝つとダメージが倍 */
-  charging: boolean;
-  /** ため技を予告した(次のターンに charging になる) */
-  chargeAnnounced: boolean;
 }
 
 export interface BattleState {
@@ -85,7 +81,6 @@ export type BattleEvent =
   | { type: 'pack'; cards: Card[] }
   | { type: 'draw'; card: Card }
   | { type: 'cpu-heal'; amount: number }
-  | { type: 'cpu-charge-announce' }
   | { type: 'cpu-place' }
   | { type: 'merge'; from: [JankenCard, JankenCard]; card: JankenCard }
   | { type: 'heal'; amount: number }
@@ -98,10 +93,7 @@ export type BattleEvent =
   | { type: 'janken'; playerCard: JankenCard; cpuCard: JankenCard; winner: Side | 'rendan'; by: 'hand' | 'star' }
   | { type: 'rendan'; playerPresses: number; cpuPresses: number; winner: Side | 'none' }  // none:同じ数(いたみわけ)
   | { type: 'finisher' }
-  // charged:ため技で倍になった
-  | { type: 'damage'; target: Side; amount: number; charged: boolean }
-  // ため技のターンにユーザーが勝った(「ふせいだ!」)
-  | { type: 'charge-blocked' }
+  | { type: 'damage'; target: Side; amount: number }
   | { type: 'round-end'; result: RoundResult; destination: RoundDestination };
 
 export interface Step {
@@ -161,8 +153,6 @@ function setupRound(base: BattleState, round: number, random: RandomSource): Bat
       placedId: null,
       sealedHand: null,
       healUsed: false,
-      charging: false,
-      chargeAnnounced: false,
     },
   };
 }
@@ -184,7 +174,7 @@ export function startMatch(config: BattleConfig, playerAttack: number, random: R
     finisherUsed: false,
     cardSeq: 0,
     player: { hp: maxHp, maxHp, attack: playerAttack, hand: [], skillsUsed: 0, healDrawn: 0 },
-    cpu: { hp: 0, maxHp: 0, attack: 0, hand: [], placedId: null, sealedHand: null, healUsed: false, charging: false, chargeAnnounced: false },
+    cpu: { hp: 0, maxHp: 0, attack: 0, hand: [], placedId: null, sealedHand: null, healUsed: false },
     pending: null,
     roundResult: null,
   };
@@ -227,7 +217,7 @@ function placeCpuCard(state: BattleState, random: RandomSource): BattleState {
   return { ...state, cpu: { ...state.cpu, placedId: pool[pickIndex(random, pool.length)].id } };
 }
 
-// 相手のターン:回復(HP が4割以下で1回)→ ため技(予告の次のターンに ためる / chargeInterval ターンごとに予告)→ 1枚ふせる
+// 相手のターン:回復(HP が4割以下で1回)→ 1枚ふせる
 function cpuTurn(state: BattleState, random: RandomSource): Step {
   const round = roundConfig(state);
   const events: BattleEvent[] = [];
@@ -237,14 +227,6 @@ function cpuTurn(state: BattleState, random: RandomSource): Step {
     const amount = Math.min(state.config.cpuHealAmount, cpu.maxHp - cpu.hp);
     cpu = { ...cpu, hp: cpu.hp + amount, healUsed: true };
     events.push({ type: 'cpu-heal', amount });
-  }
-
-  if (cpu.chargeAnnounced) {
-    cpu = { ...cpu, charging: true, chargeAnnounced: false };
-  } else {
-    const announce = round.cpuCharge && state.config.chargeInterval > 0 && state.turn % state.config.chargeInterval === 0;
-    cpu = { ...cpu, charging: false, chargeAnnounced: announce };
-    if (announce) events.push({ type: 'cpu-charge-announce' });
   }
 
   events.push({ type: 'cpu-place' });
@@ -425,21 +407,19 @@ function closeTurn(state: BattleState, events: BattleEvent[]): Step {
   };
 }
 
-// 勝った側が、出したカードのダメージを与える(CPU の ため技は倍。指南のあいだは 自分の HP が TUTORIAL_HP_FLOOR より下がらない)
+// 勝った側が、出したカードのダメージを与える(指南のあいだは 自分の HP が TUTORIAL_HP_FLOOR より下がらない)
 function strike(state: BattleState, winner: Side, playerCard: JankenCard, cpuCard: JankenCard, events: BattleEvent[]): Step {
   const { config } = state;
   if (winner === 'player') {
     const amount = cardDamage(config, playerCard, state.player.attack);
     const cpu = { ...state.cpu, hp: Math.max(0, state.cpu.hp - amount) };
-    const blocked: BattleEvent[] = state.cpu.charging ? [{ type: 'charge-blocked' }] : [];
-    return closeTurn({ ...state, cpu }, [...events, ...blocked, { type: 'damage', target: 'cpu', amount, charged: false }]);
+    return closeTurn({ ...state, cpu }, [...events, { type: 'damage', target: 'cpu', amount }]);
   }
-  const charged = state.cpu.charging;
-  const amount = cardDamage(config, cpuCard, state.cpu.attack) * (charged ? config.chargeMultiplier : 1);
+  const amount = cardDamage(config, cpuCard, state.cpu.attack);
   const hp = Math.max(tutorialStep(state) ? TUTORIAL_HP_FLOOR : 0, state.player.hp - amount);
   return closeTurn(
     { ...state, player: { ...state.player, hp: Math.min(state.player.hp, hp) } },
-    [...events, { type: 'damage', target: 'player', amount, charged }],
+    [...events, { type: 'damage', target: 'player', amount }],
   );
 }
 
@@ -461,7 +441,7 @@ export function playCard(state: BattleState, cardId: string): Step {
     const amount = state.cpu.hp;
     return closeTurn(
       { ...state, player, finisherUsed: true, cpu: { ...state.cpu, hp: 0 } },
-      [{ type: 'finisher' }, { type: 'damage', target: 'cpu', amount, charged: false }],
+      [{ type: 'finisher' }, { type: 'damage', target: 'cpu', amount }],
     );
   }
 
@@ -493,20 +473,18 @@ export function resolveRendan(state: BattleState, playerPresses: number, cpuPres
 }
 
 // いたみわけ(連打が同じ数。2026年11月30日 依頼者と決めた):順番に撃ち合い、おたがい ふつうのダメージの半分(切り上げ)。
-// 先に 自分 → 相手。その一撃で 相手が倒れたら 撃ち返さない(自分の勝ち)。相手が残ったら 相手 → 自分(ため技なら 2倍の半分)。
-// ため技は「ふせいだ」にしない(負けては いないので)
+// 先に 自分 → 相手。その一撃で 相手が倒れたら 撃ち返さない(自分の勝ち)。相手が残ったら 相手 → 自分。
 function splitStrike(state: BattleState, playerCard: JankenCard, cpuCard: JankenCard, events: BattleEvent[]): Step {
   const { config } = state;
   const toCpu = Math.ceil(cardDamage(config, playerCard, state.player.attack) / 2);
   const cpu = { ...state.cpu, hp: Math.max(0, state.cpu.hp - toCpu) };
-  const hitCpu: BattleEvent = { type: 'damage', target: 'cpu', amount: toCpu, charged: false };
+  const hitCpu: BattleEvent = { type: 'damage', target: 'cpu', amount: toCpu };
   if (cpu.hp <= 0) return closeTurn({ ...state, cpu }, [...events, hitCpu]);
-  const charged = state.cpu.charging;
-  const toPlayer = Math.ceil((cardDamage(config, cpuCard, state.cpu.attack) * (charged ? config.chargeMultiplier : 1)) / 2);
+  const toPlayer = Math.ceil(cardDamage(config, cpuCard, state.cpu.attack) / 2);
   const hp = Math.max(tutorialStep(state) ? TUTORIAL_HP_FLOOR : 0, state.player.hp - toPlayer);
   return closeTurn(
     { ...state, cpu, player: { ...state.player, hp: Math.min(state.player.hp, hp) } },
-    [...events, hitCpu, { type: 'damage', target: 'player', amount: toPlayer, charged }],
+    [...events, hitCpu, { type: 'damage', target: 'player', amount: toPlayer }],
   );
 }
 

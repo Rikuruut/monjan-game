@@ -24,13 +24,11 @@ export type CardDevCommand =
   /** 相手の HP を半分に(ボスなら 次のドローで必殺技が来る) */
   | 'cpu-half'
   /** 相手の HP を1に(次に勝てば倒せる) */
-  | 'cpu-one'
-  /** 相手に ため技を予告させる(次のターンに ためる) */
-  | 'cpu-charge';
+  | 'cpu-one';
 
 // attack-win / attack-lose:攻撃のタイプを見る(じゃんけんの見せ場を飛ばして、すぐ 攻撃 → 命中。2026年11月18日)
 export type CardDemoKind =
-  | 'merge' | 'heal' | 'seal' | 'draw3' | 'reset' | 'finisher' | 'win' | 'lose' | 'rendan' | 'charge'
+  | 'merge' | 'heal' | 'seal' | 'draw3' | 'reset' | 'finisher' | 'win' | 'lose' | 'rendan'
   | 'attack-win' | 'attack-lose';
 
 /** じゃんけんを飛ばして すぐ攻撃する演出か */
@@ -83,7 +81,6 @@ export function applyCardDev(state: BattleState, command: CardDevCommand): { sta
     case 'player-pinch': return { state: { ...state, player: { ...state.player, hp: Math.floor(state.player.maxHp * 0.3) } } };
     case 'cpu-half': return { state: { ...state, cpu: { ...state.cpu, hp: Math.max(1, Math.floor(state.cpu.maxHp * 0.5)) } } };
     case 'cpu-one': return { state: { ...state, cpu: { ...state.cpu, hp: 1 } } };
-    case 'cpu-charge': return { state: { ...state, cpu: { ...state.cpu, chargeAnnounced: true } } };
   }
 }
 
@@ -106,9 +103,9 @@ export const DEMO_CARD_ID = 'dev-demo';
 const jk = (id: string, hand: JankenCard['hand'], star: JankenCard['star']): JankenCard => ({ id, kind: 'janken', hand, star });
 
 /** 相手の ふせたカードを決める(手札の先頭を 差しかえて ふせる) */
-function placeCpu(state: BattleState, card: JankenCard, extra: Partial<BattleState['cpu']> = {}): BattleState {
+function placeCpu(state: BattleState, card: JankenCard): BattleState {
   const rest = state.cpu.hand.filter((other) => other.id !== state.cpu.placedId).slice(0, 2);
-  return { ...state, cpu: { ...state.cpu, ...extra, hand: [card, ...rest], placedId: card.id, sealedHand: null } };
+  return { ...state, cpu: { ...state.cpu, hand: [card, ...rest], placedId: card.id, sealedHand: null } };
 }
 
 // 指南を飛ばす:ターンを 指南のあとにして、相手の手札を グー・チョキ・パー にする
@@ -155,9 +152,6 @@ export function demoSetup(kind: CardDemoKind): (state: BattleState) => BattleSta
         return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'paper', 2));
       case 'rendan':
         return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'rock', 2));
-      case 'charge':
-        // ためた相手に負ける → ダメージ 2ばい
-        return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'paper', 2), { charging: true, chargeAnnounced: false });
     }
   };
 }

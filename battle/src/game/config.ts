@@ -16,8 +16,6 @@ export interface RoundConfig {
   tutorial: boolean;
   /** CPU が回復を1回使う */
   cpuHeal: boolean;
-  /** CPU が ため技を使う(ボス) */
-  cpuCharge: boolean;
   /** 相手の HP が半分以下のとき、1回のドローで必殺技が来る確率 */
   finisherChance: number;
   /** 逆転のチャンス:自分の HP が3割以下のとき、1回のドローで必殺技が来る確率 */
@@ -68,9 +66,6 @@ export interface BattleConfig {
   cpuHealAmount: number;
   /** CPU が回復を使う条件:HP が この割合以下 */
   cpuHealHpRatio: number;
-  /** ため技:このターン数ごとに予告する */
-  chargeInterval: number;
-  chargeMultiplier: number;
   mashMs: number;
   cpuMashMin: number;
   cpuMashMax: number;
@@ -115,8 +110,6 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   comebackHpRatio: 0.3,
   cpuHealAmount: 30,
   cpuHealHpRatio: 0.4,
-  chargeInterval: 3,
-  chargeMultiplier: 2,
   mashMs: 2500,
   cpuMashMin: 6,
   cpuMashMax: 11,
@@ -127,10 +120,10 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
     // 1体目(2026年11月19日 依頼者と決めた。それまでは 練習・2体目・ボス の3体):はじめの2ターンは 指南(game/tutorial.ts)、
     // そのあとは ふつうの敵(これまでの 2体目と同じ 攻撃力・必殺技の確率)。指南の2ターンで 47〜63 減るので、HP は そのぶん多い。
     // くらべた結果は npm.cmd run sim
-    { cpuHp: [80, 90], cpuAttack: [10, 14], tutorial: true, cpuHeal: false, cpuCharge: false, finisherChance: 0.1, comebackChance: 0.5, extraSkills: true },
+    { cpuHp: [80, 90], cpuAttack: [10, 14], tutorial: true, cpuHeal: false, finisherChance: 0.1, comebackChance: 0.5, extraSkills: true },
     // ボス:相手の HP が半分以下になったら、次のドローで必殺技が かならず来る。
     // HP と攻撃力は 1試合を短くするために 設計書(HP80〜90・攻撃力8〜12)から変えた(2026年11月14日。当日の時間のため)
-    { cpuHp: [55, 65], cpuAttack: [10, 14], tutorial: false, cpuHeal: true, cpuCharge: true, finisherChance: 1, comebackChance: 0.5, extraSkills: true },
+    { cpuHp: [55, 65], cpuAttack: [10, 14], tutorial: false, cpuHeal: true, finisherChance: 1, comebackChance: 0.5, extraSkills: true },
   ],
 };
 

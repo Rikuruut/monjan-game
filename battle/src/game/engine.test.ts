@@ -48,8 +48,6 @@ function playerTurn(options: {
   cpuHp?: number;
   cpuMaxHp?: number;
   cpuAttack?: number;
-  charging?: boolean;
-  chargeAnnounced?: boolean;
 }): BattleState {
   const base = startMatch(options.config ?? config, ATTACK, seededRandom(1));
   const cpuMaxHp = options.cpuMaxHp ?? 60;
@@ -66,8 +64,6 @@ function playerTurn(options: {
       attack: options.cpuAttack ?? 10,
       hand: options.cpuHand,
       placedId: options.cpuHand[0].id,
-      charging: options.charging ?? false,
-      chargeAnnounced: options.chargeAnnounced ?? false,
     },
   };
 }
@@ -151,7 +147,7 @@ describe('じゃんけんの勝負', () => {
     expect(state.cpu.hand.map((card) => card.id)).toEqual(['y', 'z']);
     expect(state.cpu.placedId).toBeNull();
     expect(events[0]).toMatchObject({ type: 'janken', winner: 'player', by: 'hand' });
-    expect(events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 35, charged: false });
+    expect(events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 35 });
   });
 
   it('負けると 相手のカードの★のダメージ + 相手の攻撃力 を受ける', () => {
@@ -187,7 +183,7 @@ describe('じゃんけんの勝負', () => {
     expect(same.events.map((event) => event.type)).toEqual(['rendan', 'damage', 'damage']);
     expect(same.events[0]).toMatchObject({ type: 'rendan', winner: 'none' });
     expect(same.events[1]).toMatchObject({ target: 'cpu', amount: 10 });
-    expect(same.events[2]).toMatchObject({ target: 'player', amount: 10, charged: false });
+    expect(same.events[2]).toMatchObject({ target: 'player', amount: 10 });
     expect(same.state.cpu.hp).toBe(50);
     expect(same.state.player.hp).toBe(90);
     expect(same.state.phase).toBe('turn_end');
@@ -203,14 +199,6 @@ describe('じゃんけんの勝負', () => {
     expect(same.events.filter((event) => event.type === 'damage')).toHaveLength(1);
     expect(same.state).toMatchObject({ phase: 'round_end', roundResult: 'win' });
     expect(same.state.player.hp).toBe(100);
-  });
-
-  it('いたみわけ:ため技は 2倍の半分。「ふせいだ」には ならない', () => {
-    const tie = playCard(playerTurn({ hand: [janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1)], charging: true }), 'r');
-    const same = resolveRendan(tie.state, 9, 9);
-    expect(same.events.some((event) => event.type === 'charge-blocked')).toBe(false);
-    expect(same.events[2]).toMatchObject({ target: 'player', amount: 20, charged: true });
-    expect(same.state.player.hp).toBe(80);
   });
 
   it('スキルカードは出せない。自分のターン以外は出せない', () => {
@@ -549,29 +537,6 @@ describe('CPU のスキル', () => {
     expect(types(nextTurn(2, 1, 10).events)).not.toContain('cpu-heal');
     expect(types(nextTurn(1, 1, 10).events)).not.toContain('cpu-heal');
   });
-
-  it('ため技:ボスは3ターンごとに予告し、次のターンに ためる', () => {
-    const announced = nextTurn(3, 2, 60);
-    expect(announced.state.turn).toBe(3);
-    expect(types(announced.events)).toContain('cpu-charge-announce');
-    expect(announced.state.cpu).toMatchObject({ chargeAnnounced: true, charging: false });
-
-    const charged = nextTurn(3, 3, 60, { chargeAnnounced: true });
-    expect(charged.state.cpu).toMatchObject({ chargeAnnounced: false, charging: true });
-
-    // ふつうの敵は使わない
-    expect(types(nextTurn(2, 2, 60).events)).not.toContain('cpu-charge-announce');
-  });
-
-  it('ためたターンに相手が勝つとダメージ2倍。ユーザーが勝てば何も起きない(「ふせいだ!」)', () => {
-    const lose = playCard(playerTurn({ round: 3, hand: [janken('c', 'scissors', 1)], cpuHand: [janken('x', 'rock', 1)], charging: true }), 'c');
-    expect(lose.events).toContainEqual({ type: 'damage', target: 'player', amount: 40, charged: true });
-    expect(lose.state.player.hp).toBe(60);
-
-    const win = playCard(playerTurn({ round: 3, hand: [janken('p', 'paper', 1)], cpuHand: [janken('x', 'rock', 1)], charging: true }), 'p');
-    expect(types(win.events)).toEqual(['janken', 'charge-blocked', 'damage']);
-    expect(win.state.player.hp).toBe(100);
-  });
 });
 
 describe('指南(1体目の はじめの2ターン)', () => {
@@ -592,7 +557,7 @@ describe('指南(1体目の はじめの2ターン)', () => {
 
     const hit1 = playStep(first, 'rock');
     expect(hit1.events[0]).toMatchObject({ type: 'janken', winner: 'player' });
-    expect(hit1.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 10 + ATTACK, charged: false });
+    expect(hit1.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 10 + ATTACK });
 
     const second = beginNextTurn(hit1.state, seededRandom(3));
     expect(second.events[0]).toMatchObject({ type: 'draw', card: { kind: 'janken', hand: 'paper', star: 1 } });
@@ -600,7 +565,7 @@ describe('指南(1体目の はじめの2ターン)', () => {
     expect(second.state.cpu.hand.map((card) => card.hand)).toEqual(['rock', 'rock', 'rock']);
 
     const hit2 = playStep(second.state, 'paper');
-    expect(hit2.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 25 + ATTACK, charged: false });
+    expect(hit2.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 25 + ATTACK });
     expect(hit2.state.cpu.hp).toBe(first.cpu.hp - (10 + ATTACK) - (25 + ATTACK));
     expect(hit2.state.phase).toBe('turn_end');
 
