@@ -39,7 +39,9 @@ export function CardResultScreen({
   }, { scope: rootRef, dependencies: [outcome.result], revertOnUpdate: true });
 
   return (
-    <main ref={rootRef} className={`screen result-screen card-result result-screen--${copy.kind}`}>
+    // key:勝ち・負けが変わったら(開発者メニューで かち → まけ など)作り直す。
+    // 見出しは SplitText で1文字ずつに分けてあるので、そのままだと React が文字を書きかえても 前の見出しが残る
+    <main key={outcome.result} ref={rootRef} className={`screen result-screen card-result result-screen--${copy.kind}`}>
       <Backdrop rays />
       <div className="signboard result-signboard">
         <Logo className="result-brand" />
