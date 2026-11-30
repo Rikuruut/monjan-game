@@ -1,30 +1,57 @@
 import { assetUrl } from '../integration';
 
-export const GAME_BGM_PATH = assetUrl('/audio/adorable.mp3');
-export const GAME_BGM_VOLUME = 0.12;
+// バトルの画面のほかで流す BGM(2026年11月30日。依頼者が入れた曲。それまでは adorable.mp3 の1曲だった)。
+// タイトル = title / リザルト(しょうり・おしかった)= win・lose(1回だけ)/ カードゲット = result。
+// バトルの画面の曲は battleBgm.ts(Web Audio で切れずにループ)
+export type GameBgmTrack = 'title' | 'win' | 'lose' | 'result';
 
-let gameBgm: HTMLAudioElement | null = null;
+interface TrackSpec {
+  path: string;
+  /** ループするか(勝利・敗北は 短い曲なので 1回だけ) */
+  loop: boolean;
+  /** 音量の係数(BGM の音量つまみに かける。曲の大きさが ちがうときは ここで そろえる) */
+  volume: number;
+}
+
+export const GAME_BGM_TRACKS: Record<GameBgmTrack, TrackSpec> = {
+  title: { path: assetUrl('/audio/title-bgm.mp3'), loop: true, volume: 0.5 },
+  win: { path: assetUrl('/audio/win-bgm.mp3'), loop: false, volume: 0.5 },
+  lose: { path: assetUrl('/audio/lose-bgm.mp3'), loop: false, volume: 0.5 },
+  result: { path: assetUrl('/audio/result-bgm.mp3'), loop: true, volume: 0.5 },
+};
+
+const players = new Map<GameBgmTrack, HTMLAudioElement>();
 let bgmVolume = 0.55;
 let bgmMuted = false;
 
-function getGameBgm(): HTMLAudioElement | null {
+function getPlayer(track: GameBgmTrack): HTMLAudioElement | null {
   if (typeof Audio === 'undefined') return null;
-  if (!gameBgm) {
-    gameBgm = new Audio(GAME_BGM_PATH);
-    gameBgm.loop = true;
-    gameBgm.preload = 'auto';
-    gameBgm.volume = GAME_BGM_VOLUME * bgmVolume;
-    gameBgm.muted = bgmMuted;
-    gameBgm.addEventListener?.('error', () => {
-      console.error(`[モンじゃん！] BGMを読み込めませんでした: ${GAME_BGM_PATH}`, gameBgm?.error);
+  let audio = players.get(track);
+  if (!audio) {
+    const spec = GAME_BGM_TRACKS[track];
+    audio = new Audio(spec.path);
+    audio.loop = spec.loop;
+    audio.preload = 'auto';
+    audio.volume = spec.volume * bgmVolume;
+    audio.muted = bgmMuted;
+    const created = audio;
+    audio.addEventListener?.('error', () => {
+      console.error(`[モンじゃん！] BGMを読み込めませんでした: ${spec.path}`, created.error);
     });
+    players.set(track, audio);
   }
-  return gameBgm;
+  return audio;
 }
 
-export async function startGameBgm(): Promise<void> {
-  const bgm = getGameBgm();
-  if (!bgm || !bgm.paused) return;
+/** その曲を鳴らす(ほかの曲は止めて頭へ。もう鳴っていれば そのまま。1回だけの曲が 鳴り終わっていたら 鳴らし直さない) */
+export async function startGameBgm(track: GameBgmTrack = 'title'): Promise<void> {
+  players.forEach((audio, key) => {
+    if (key === track) return;
+    audio.pause();
+    audio.currentTime = 0;
+  });
+  const bgm = getPlayer(track);
+  if (!bgm || !bgm.paused || bgm.ended) return;
 
   try {
     await bgm.play();
@@ -35,29 +62,32 @@ export async function startGameBgm(): Promise<void> {
 }
 
 export function pauseGameBgm() {
-  gameBgm?.pause();
+  players.forEach((audio) => audio.pause());
 }
 
 export function setGameBgmVolume(value: number) {
   bgmVolume = Math.min(1, Math.max(0, value));
-  if (gameBgm) gameBgm.volume = GAME_BGM_VOLUME * bgmVolume;
+  players.forEach((audio, key) => { audio.volume = GAME_BGM_TRACKS[key].volume * bgmVolume; });
 }
 
 export function setGameBgmMuted(value: boolean) {
   bgmMuted = value;
-  if (gameBgm) gameBgm.muted = value;
+  players.forEach((audio) => { audio.muted = value; });
 }
 
+/** 全部の曲を止めて 頭へ(次に鳴らすと はじめから。1回だけの曲も また鳴る) */
 export function stopGameBgm() {
-  if (!gameBgm) return;
-  gameBgm.pause();
-  gameBgm.currentTime = 0;
+  players.forEach((audio) => {
+    audio.pause();
+    audio.currentTime = 0;
+  });
 }
 
 export function disposeGameBgm() {
-  if (!gameBgm) return;
-  gameBgm.pause();
-  gameBgm.removeAttribute('src');
-  gameBgm.load();
-  gameBgm = null;
+  players.forEach((audio) => {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  });
+  players.clear();
 }

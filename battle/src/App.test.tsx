@@ -144,7 +144,29 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
   });
 
-  it('戦闘 BGM はバトルの画面だけ。タイトルへ もどると 止めて adorable を流す', async () => {
+  it('BGM は 画面ごと:リザルト かち = 勝利・まけ = 敗北・カードゲット = リザルト・タイトル = タイトル', async () => {
+    await renderTitle();
+    await flush();
+    expect(startGameBgm).toHaveBeenLastCalledWith('title');
+    const jump = async (name: RegExp) => {
+      openMenu();
+      openTab('画面へとぶ');
+      fireEvent.click(within(menu()).getByRole('button', { name }));
+      await flush();
+    };
+    await jump(/リザルト かち/);
+    expect(startGameBgm).toHaveBeenLastCalledWith('win');
+    await jump(/リザルト まけ/);
+    expect(startGameBgm).toHaveBeenLastCalledWith('lose');
+    press('Enter');
+    await flush();
+    expect(startGameBgm).toHaveBeenLastCalledWith('result');
+    press('Enter');
+    await flush();
+    expect(startGameBgm).toHaveBeenLastCalledWith('title');
+  });
+
+  it('戦闘 BGM はバトルの画面だけ。タイトルへ もどると 止めて タイトルの曲を流す', async () => {
     await renderTitle();
     await flush();
     expect(startBattleBgm).not.toHaveBeenCalled();

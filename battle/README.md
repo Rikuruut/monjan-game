@@ -17,7 +17,7 @@
 - モンスター画像：`public/monsters/`
 - モンスターデータ：`public/data/monsters/`
 - タイトル／バトル／結果ロゴ：`public/assets/monjan-title-logo.png`
-- BGM：`public/audio/adorable.mp3`
+- BGM：`public/audio/`(タイトル `title-bgm.mp3`・バトル `battle-bgm.mp3`・リザルト `win-bgm.mp3` / `lose-bgm.mp3`・カードゲット `result-bgm.mp3`)
 - 開発仕様：`docs/`
 
 ## 注意
@@ -89,7 +89,7 @@ npm.cmd run build
 3. 画面右上を「サウンド ON」、BGM 55%、SE 90%にして「スタート！」を押す。
 4. 通常ゲームを進め、スタート、召喚、じゃん・けん・ぽん、CPU公開、★比較またはあいこ、攻撃、命中、HP減少、勝利／敗北、カード獲得の各タイミングでスピーカーから音が聞こえることを確認する。
 5. BGMとSEのスライダーを別々に動かし、片方だけの音量が変わることを確認する。全体ミュートをOFFからONへ戻した後も、次のゲーム操作でSEが再開することを確認する。
-6. 音が聞こえない場合は、開発者ツールのConsoleで `[モンじゃん！ SE]` またはBGM用の `[モンじゃん！]` の内容を確認する。Networkで `/audio/adorable.mp3` が404になっていないことも確認する。SEはWeb Audio合成のため、個別のSEファイル通信はありません。
+6. 音が聞こえない場合は、開発者ツールのConsoleで `[モンじゃん！ SE]` またはBGM用の `[モンじゃん！]` の内容を確認する。Networkで `/audio/title-bgm.mp3` などの BGM が404になっていないことも確認する。SEはWeb Audio合成のため、個別のSEファイル通信はありません。
 
 ## 暫定実装上の仮定
 - HPは判定直後ではなく、命中演出に合わせて画面へ一度だけ反映します。ゲームの判定ルール自体は変更していません。

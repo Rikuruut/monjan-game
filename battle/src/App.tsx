@@ -6,7 +6,7 @@ import { SoundControls } from './components/SoundControls';
 import { loadGameData, type GameData } from './data/loadGameData';
 import { DevMenu, type DevJump } from './DevMenu';
 import { readAutoplay, writeAutoplay, type Autoplay } from './devTools';
-import { useGameSound } from './hooks/useGameSound';
+import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import {
   BASE_URL,
   GENERATOR_URL,
@@ -96,8 +96,13 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     if (data) preloadBattleImages(data);
   }, [data]);
 
-  // 戦闘 BGM(battle-bgm.mp3)は バトルの画面だけ。ほかは adorable
-  const sound = useGameSound(data !== null, screen === 'battle' ? 'battle' : 'title');
+  // BGM:タイトル = title / バトルの画面 = battle-bgm.mp3 / リザルト = 勝利・敗北(1回だけ)/ カードゲット = result
+  const bgmTrack: BgmTrack = screen === 'battle'
+    ? 'battle'
+    : screen === 'result'
+      ? (outcome?.result === 'win' ? 'win' : 'lose')
+      : screen === 'card' ? 'result' : 'title';
+  const sound = useGameSound(data !== null, bgmTrack);
   const { playSound } = sound;
 
   /** バトルを はじめから(options で 相手・パック・演出を変える) */

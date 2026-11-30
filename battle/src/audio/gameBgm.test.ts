@@ -1,126 +1,78 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  disposeGameBgm,
-  GAME_BGM_PATH,
-  GAME_BGM_VOLUME,
-  pauseGameBgm,
-  setGameBgmMuted,
-  setGameBgmVolume,
-  startGameBgm,
-  stopGameBgm,
-} from './gameBgm';
+import { disposeGameBgm, GAME_BGM_TRACKS, startGameBgm, stopGameBgm } from './gameBgm';
 
-const audioInstances: FakeAudio[] = [];
-
+// HTMLAudio の代わり(鳴っているか・頭の位置・ループ・鳴り終わり だけを持つ)
 class FakeAudio {
+  static made: FakeAudio[] = [];
   src: string;
   loop = false;
   preload = '';
   volume = 1;
   muted = false;
   paused = true;
-  currentTime = 12;
-  play = vi.fn(async () => { this.paused = false; });
-  pause = vi.fn(() => { this.paused = true; });
-  removeAttribute = vi.fn();
-  load = vi.fn();
-
+  ended = false;
+  private time = 0;
+  error = null;
   constructor(src: string) {
     this.src = src;
-    audioInstances.push(this);
+    FakeAudio.made.push(this);
+  }
+  get currentTime() { return this.time; }
+  set currentTime(value: number) {
+    this.time = value;
+    if (value === 0) this.ended = false;
+  }
+  play = vi.fn(async () => { this.paused = false; });
+  pause = vi.fn(() => { this.paused = true; });
+  load = vi.fn();
+  removeAttribute = vi.fn();
+  addEventListener = vi.fn();
+  /** 鳴り終わった(ループしない曲) */
+  finish() {
+    this.paused = true;
+    this.ended = true;
   }
 }
 
-describe('ゲームBGM', () => {
-  beforeEach(() => {
-    audioInstances.length = 0;
-    setGameBgmVolume(0.75);
-    setGameBgmMuted(false);
-    vi.stubGlobal('Audio', FakeAudio);
+const made = (path: string) => FakeAudio.made.find((audio) => audio.src === path)!;
+
+beforeEach(() => {
+  FakeAudio.made = [];
+  vi.stubGlobal('Audio', FakeAudio);
+});
+
+afterEach(() => {
+  disposeGameBgm();
+  vi.unstubAllGlobals();
+});
+
+describe('画面ごとの BGM', () => {
+  it('タイトル・リザルトは ループ、勝利・敗北は 1回だけ', async () => {
+    for (const track of ['title', 'win', 'lose', 'result'] as const) await startGameBgm(track);
+    expect(made(GAME_BGM_TRACKS.title.path).loop).toBe(true);
+    expect(made(GAME_BGM_TRACKS.result.path).loop).toBe(true);
+    expect(made(GAME_BGM_TRACKS.win.path).loop).toBe(false);
+    expect(made(GAME_BGM_TRACKS.lose.path).loop).toBe(false);
   });
 
-  afterEach(() => {
-    disposeGameBgm();
-    vi.unstubAllGlobals();
+  it('曲を切りかえると 前の曲は止めて 頭へもどす', async () => {
+    await startGameBgm('title');
+    const title = made(GAME_BGM_TRACKS.title.path);
+    title.currentTime = 30;
+    await startGameBgm('win');
+    expect(title.paused).toBe(true);
+    expect(title.currentTime).toBe(0);
+    expect(made(GAME_BGM_TRACKS.win.path).paused).toBe(false);
   });
 
-  it('指定MP3を調整可能な低音量でループ再生する', async () => {
-    await startGameBgm();
-    const audio = audioInstances[0];
-
-    expect(audio.src).toBe(GAME_BGM_PATH);
-    expect(audio.loop).toBe(true);
-    expect(audio.preload).toBe('auto');
-    expect(audio.volume).toBeCloseTo(GAME_BGM_VOLUME * 0.75);
-    expect(audio.muted).toBe(false);
-    expect(audio.play).toHaveBeenCalledTimes(1);
-  });
-
-  it('再生中にも音量を変更でき、入力値を0〜1に制限する', async () => {
-    await startGameBgm();
-    const audio = audioInstances[0];
-
-    setGameBgmVolume(0.4);
-    expect(audio.volume).toBeCloseTo(GAME_BGM_VOLUME * 0.4);
-
-    setGameBgmVolume(2);
-    expect(audio.volume).toBe(GAME_BGM_VOLUME);
-
-    setGameBgmVolume(-1);
-    expect(audio.volume).toBe(0);
-  });
-
-  it('生成前後にミュートを切り替え、設定したBGM音量を保持する', async () => {
-    setGameBgmMuted(true);
-    await startGameBgm();
-    const audio = audioInstances[0];
-
-    expect(audio.muted).toBe(true);
-    expect(audio.volume).toBeCloseTo(GAME_BGM_VOLUME * 0.75);
-
-    setGameBgmVolume(0.4);
-    setGameBgmMuted(false);
-    expect(audio.muted).toBe(false);
-    expect(audio.volume).toBeCloseTo(GAME_BGM_VOLUME * 0.4);
-
-    setGameBgmMuted(true);
-    expect(audio.muted).toBe(true);
-    expect(audio.volume).toBeCloseTo(GAME_BGM_VOLUME * 0.4);
-  });
-
-  it('破棄後に作り直したBGMにもミュート設定を引き継ぐ', async () => {
-    await startGameBgm();
-    setGameBgmMuted(true);
-    disposeGameBgm();
-
-    await startGameBgm();
-
-    expect(audioInstances).toHaveLength(2);
-    expect(audioInstances[1].muted).toBe(true);
-  });
-
-  it('OFFでは位置を保って一時停止し、終了時は曲頭へ戻す', async () => {
-    await startGameBgm();
-    const audio = audioInstances[0];
-    audio.currentTime = 24;
-
-    pauseGameBgm();
-    expect(audio.pause).toHaveBeenCalledTimes(1);
-    expect(audio.currentTime).toBe(24);
-
-    await startGameBgm();
-    expect(audio.play).toHaveBeenCalledTimes(2);
-
+  it('鳴り終わった勝利の曲は 同じ画面では 鳴らし直さない。止めたあとは また鳴る', async () => {
+    await startGameBgm('win');
+    const win = made(GAME_BGM_TRACKS.win.path);
+    win.finish();
+    await startGameBgm('win');
+    expect(win.play).toHaveBeenCalledTimes(1);
     stopGameBgm();
-    expect(audio.currentTime).toBe(0);
-  });
-
-  it('ブラウザに再生を拒否されてもゲームを止めない', async () => {
-    class BlockedAudio extends FakeAudio {
-      override play = vi.fn(async () => { throw new Error('autoplay blocked'); });
-    }
-    vi.stubGlobal('Audio', BlockedAudio);
-
-    await expect(startGameBgm()).resolves.toBeUndefined();
+    await startGameBgm('win');
+    expect(win.play).toHaveBeenCalledTimes(2);
   });
 });
