@@ -7,6 +7,7 @@
   "legacyAttack": [6, 10, 14],
   "legacyHp": [80, 85, 90, 100, 110],
   "handLimit": 7,
+  "handRefillTo": 4,
   "cpuHandSize": 3,
   "packChoices": 5,
   "packSize": 5,

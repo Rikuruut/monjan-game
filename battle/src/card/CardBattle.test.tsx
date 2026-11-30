@@ -35,6 +35,7 @@ import {
   CARD_RESET_MS,
   CARD_REVEAL_MS,
   CARD_SKILL_DRAW_MS,
+  CARD_SKILL_DRAW_STAGGER_S,
   CARD_SKILL_MS,
   CARD_TUTORIAL_END_MS,
   CARD_TUTORIAL_TOUR_AUTO_MS,
@@ -692,7 +693,8 @@ describe('カードバトル:相手のスキル(ボス)', () => {
     })));
     press('Enter');
     press('Enter');
-    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
+    // 出したあと 手札は2枚なので、4枚まで 2枚 引く(1枚ごとに 時間差)
+    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS + CARD_SKILL_DRAW_STAGGER_S * 1000);
     expect(screen.getByText('あいての かいふく！')).toBeInTheDocument();
     expect(screen.getByText('HPが 30 もどった')).toBeInTheDocument();
     expect(hpOf(1)).toBe('HP 50 / 60');
@@ -703,6 +705,18 @@ describe('カードバトル:相手のスキル(ボス)', () => {
     expect(document.querySelectorAll('.monster-panel')[1].querySelector('.cb-heal-fx')).not.toBeNull();
     wait(CARD_HEAL_MS + CARD_CPU_TURN_MS);
     expect(guide()).toBe(GUIDE_PICK);
+  });
+
+  it('手札の補充:1枚を出して 手札が 0枚 → 4枚まで 引いて「4まい ひいたよ」', () => {
+    const cpu = [janken('x', 'rock', 1), janken('y', 'rock', 2), janken('z', 'scissors', 1)];
+    renderBoss(withHands([janken('a', 'paper', 1)], cpu, (state) => ({ ...state, finisherUsed: true })));
+    press('Enter');
+    press('Enter');
+    wait(TO_IMPACT + CARD_DAMAGE_MS);
+    expect(guide()).toBe('カードを 4まい ひいたよ！');
+    expect(info()).toContain('カードを 4まい ひいた！');
+    wait(CARD_DRAW_MS + 3 * CARD_SKILL_DRAW_STAGGER_S * 1000);
+    expect(handItems().filter((item) => item.querySelector('.cb-card') && !item.classList.contains('cb-hand__slot--merge'))).toHaveLength(4);
   });
 });
 

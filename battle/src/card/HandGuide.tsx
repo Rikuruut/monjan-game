@@ -13,7 +13,7 @@ export function handGuide(battle: CardBattleApi): string | null {
     case 'cpu-turn':
       return 'あいての ばん… まってね';
     case 'draw':
-      return 'カードを 1まい ひいたよ！';
+      return `カードを ${Math.max(1, battle.drawnCards.length)}まい ひいたよ！`;
     case 'rendan':
     case 'rendan-result':
       return 'どの ボタンでも れんだ！';

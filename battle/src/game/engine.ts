@@ -305,11 +305,12 @@ export function canUseSkill(state: BattleState, card: Card): boolean {
 }
 
 // 1枚引いて手札に入れる(ふつうのドロー・スキルの ドロー・リセットで同じ抽選。必殺技の判定・回復の上限もふくむ)
-function drawOne(state: BattleState, random: RandomSource): { state: BattleState; card: Card } {
+// rollFinisher:必殺技を判定するか(ターンのはじめの 補充の2枚目からは しない。枚数が増えても 必殺技が来やすくならないように)
+function drawOne(state: BattleState, random: RandomSource, rollFinisher = true): { state: BattleState; card: Card } {
   const face = rollDraw(
     state.config,
     {
-      finisherChances: finisherChances(state),
+      finisherChances: rollFinisher ? finisherChances(state) : [],
       hasJanken: state.player.hand.some(isJanken),
       healAvailable: state.player.healDrawn < state.config.healPerRound,
       rates: drawRates(state.config, roundConfig(state)),
@@ -500,7 +501,12 @@ function finisherChances(state: BattleState): number[] {
   return chances;
 }
 
-/** 次のターン:お互い1枚引く(手札の上限まで)→ 相手のターン → 自分のターンへ */
+/** ターンのはじめに引く枚数(上限 handLimit で切る前):ふだんは1枚、手札が handRefillTo より少なければ そこまで */
+export function refillCount(state: BattleState): number {
+  return Math.max(1, state.config.handRefillTo - state.player.hand.length);
+}
+
+/** 次のターン:お互い引く(ふだんは1枚・手札が少なければ handRefillTo まで・上限 handLimit まで)→ 相手のターン → 自分のターンへ */
 export function beginNextTurn(state: BattleState, random: RandomSource = Math.random): Step {
   need(state, 'turn_end');
   const events: BattleEvent[] = [];
@@ -511,10 +517,14 @@ export function beginNextTurn(state: BattleState, random: RandomSource = Math.ra
     const { cards, cardSeq } = withIds(next, [TUTORIAL_DRAW]);
     next = { ...next, cardSeq, player: { ...next.player, hand: sortHand([...next.player.hand, cards[0]]) } };
     events.push({ type: 'draw', card: cards[0] });
-  } else if (next.player.hand.length < next.config.handLimit) {
-    const drawn = drawOne(next, random);
-    next = drawn.state;
-    events.push({ type: 'draw', card: drawn.card });
+  } else {
+    // ふだんは1枚。手札が handRefillTo より少なければ そこまで補充する(合体・スキルで減った分を戻す。上限 handLimit まで)
+    const count = Math.min(refillCount(next), next.config.handLimit - next.player.hand.length);
+    for (let index = 0; index < count; index += 1) {
+      const drawn = drawOne(next, random, index === 0);
+      next = drawn.state;
+      events.push({ type: 'draw', card: drawn.card });
+    }
   }
 
   const cpu = cpuTurn(fillCpuHand(next, random), random);

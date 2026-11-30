@@ -38,6 +38,11 @@ export function cardInfo(battle: CardBattleApi): CardInfo | null {
     if (drawn?.kind === 'finisher') {
       return { card: drawn, title: '必殺技が 来た！', lines: ['どんな 手にも 勝って', '相手を 必ず たおす！'], action: '', tone: 'special' };
     }
+    // 何枚か引いた(手札が少ないときの 補充)ときは 枚数を出す
+    const count = battle.drawnCards.length;
+    if (drawn && count > 1) {
+      return { card: drawn, title: `カードを ${count}まい ひいた！`, lines: ['てふだが すくないので', `${battle.state.config.handRefillTo}まい まで ほじゅう！`], action: '', tone: 'normal' };
+    }
     return drawn ? { card: drawn, title: `${cardLabel(drawn)} を ひいた！`, lines: [], action: '', tone: 'normal' } : null;
   }
   if (view !== 'player') return null;

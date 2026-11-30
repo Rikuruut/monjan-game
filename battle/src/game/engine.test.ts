@@ -9,6 +9,8 @@ const [FIRST, BOSS] = DEFAULT_BATTLE_CONFIG.rounds;
 const config: BattleConfig = {
   ...DEFAULT_BATTLE_CONFIG,
   playerHp: [100, 100],
+  // 手札の補充は 下の「手札の補充」で見る(ほかのテストは 1枚ずつ引く前提)
+  handRefillTo: 0,
   rounds: [FIRST, { ...FIRST, tutorial: false }, BOSS],
 };
 const realConfig: BattleConfig = { ...DEFAULT_BATTLE_CONFIG, playerHp: [100, 100] };
@@ -279,6 +281,68 @@ describe('次のターン', () => {
       }
       expect(heals).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('手札の補充(ターンのはじめに handRefillTo まで)', () => {
+  const refill: BattleConfig = { ...config, handRefillTo: 4 };
+  const cpuHand = [janken('x', 'rock', 1), janken('y', 'paper', 1), janken('z', 'scissors', 1)];
+  const fill = (count: number) => Array.from({ length: count }, (_, index) => janken(`j${index}`, 'rock', 1));
+  // カードを出したあと(手札 count 枚)の ターンの終わり
+  const ended = (count: number, extra: Partial<Parameters<typeof playerTurn>[0]> = {}) => {
+    const start = playerTurn({ config: refill, hand: [janken('p', 'paper', 1), ...fill(count)], cpuHand, ...extra });
+    return playCard(start, 'p').state;
+  };
+  const draws = (events: { type: string }[]) => events.filter((event) => event.type === 'draw').length;
+
+  it('本番の設定は 4枚まで', () => {
+    expect(DEFAULT_BATTLE_CONFIG.handRefillTo).toBe(4);
+  });
+
+  it('手札が 4枚より少ないと 4枚まで引く(1枚 → 3枚 引く)', () => {
+    const { state, events } = beginNextTurn(ended(1), seededRandom(3));
+    expect(state.player.hand).toHaveLength(4);
+    expect(draws(events)).toBe(3);
+    expect(types(events).slice(0, 3)).toEqual(['draw', 'draw', 'draw']);
+  });
+
+  it('手札が 0枚でも 4枚まで', () => {
+    expect(beginNextTurn(ended(0), seededRandom(4)).state.player.hand).toHaveLength(4);
+  });
+
+  it('4枚以上なら これまでどおり1枚。上限7では引かない', () => {
+    expect(draws(beginNextTurn(ended(4), seededRandom(5)).events)).toBe(1);
+    expect(draws(beginNextTurn(ended(6), seededRandom(5)).events)).toBe(1);
+    expect(draws(beginNextTurn(ended(7), seededRandom(5)).events)).toBe(0);
+  });
+
+  it('0 にすると 補充しない(1枚だけ)', () => {
+    const start = playerTurn({ hand: [janken('p', 'paper', 1)], cpuHand });
+    expect(draws(beginNextTurn(playCard(start, 'p').state, seededRandom(6)).events)).toBe(1);
+  });
+
+  it('必殺技の判定は 1枚目だけ(補充しても 来やすくならない)', () => {
+    // ボスで 相手の HP が半分以下:1枚目は かならず必殺技。2枚目からは 来ない
+    for (let seed = 1; seed <= 50; seed += 1) {
+      const { state } = beginNextTurn(ended(0, { round: 3, cpuHp: 30, cpuMaxHp: 85 }), seededRandom(seed));
+      expect(state.player.hand.filter((card) => card.kind === 'finisher')).toHaveLength(1);
+    }
+    // 2体目(10%):1枚だけのときと 4枚 引くときで 来る割合が ほぼ同じ
+    let one = 0;
+    let many = 0;
+    const trials = 2000;
+    for (let seed = 1; seed <= trials; seed += 1) {
+      const hit = (count: number) =>
+        beginNextTurn(ended(count, { round: 2, cpuHp: 30, cpuMaxHp: 85 }), seededRandom(seed)).state.player.hand.some((card) => card.kind === 'finisher');
+      if (hit(4)) one += 1;
+      if (hit(0)) many += 1;
+    }
+    expect(Math.abs(one - many) / trials).toBeLessThan(0.03);
+  });
+
+  it('指南のあいだは 決まった1枚だけ', () => {
+    const { events } = beginNextTurn(ended(0, { round: 1, turn: 1 }), seededRandom(7));
+    expect(draws(events)).toBe(1);
   });
 });
 

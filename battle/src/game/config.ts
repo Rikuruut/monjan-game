@@ -36,6 +36,8 @@ export interface BattleConfig {
   /** カードの ♥1〜♥5 の ユーザーの最大 HP(撮影で作るモンスターは ♥3〜5 = 90・100・110) */
   legacyHp: [number, number, number, number, number];
   handLimit: number;
+  /** ターンのはじめの ドローで、手札が この枚数より少なければ ここまで引く(0 で補充なし。それ以外は1枚) */
+  handRefillTo: number;
   cpuHandSize: number;
   /** 画面に並ぶパックの数 */
   packChoices: number;
@@ -93,6 +95,8 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   legacyHp: [80, 85, 90, 100, 110],
   // 7(2026年11月18日に 5 から。スキルの ドローで 3枚 足せるように。ふだんは 1枚出して1枚引くので 5枚前後のまま)
   handLimit: 7,
+  // 手札の下限(2026年11月30日 依頼者と決めた):合体・スキルで減った分が戻らず 手札が1〜2枚に痩せるので、ターンのはじめに 4枚まで補充する
+  handRefillTo: 4,
   cpuHandSize: 3,
   packChoices: 5,
   packSize: 5,

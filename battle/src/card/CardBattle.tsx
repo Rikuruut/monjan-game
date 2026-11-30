@@ -197,7 +197,7 @@ function MergePanel({ battle, index }: { battle: CardBattleApi; index: number })
 }
 
 function HandRow({ battle }: { battle: CardBattleApi }) {
-  const { state, view, items, cursor, armed, pairs, clash, notice, mergeHint, mergedFrom } = battle;
+  const { state, view, items, cursor, armed, pairs, clash, notice, mergeHint, mergedFrom, drawnCards } = battle;
   const choosing = view === 'player';
   // 場に出したカードは、手札からは消して見せる(状態は 命中のところで入れかわる)
   const shown = items
@@ -372,14 +372,16 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
     // スキルの ドロー・リセットで引いたカードも Flip に まかせない:Flip は 0.4秒で終わるときに 触ったカードの見た目を元にもどすので、
     // まだ順番が来ていない(隠している)カードが 先に手札に見えてしまう(2026年11月18日 依頼者が見つけた)。
     // 描いた直後(色をぬる前)に隠して、山札から引く動きだけで出す
+    // ターンのはじめの ドローも 同じ(手札が少ないと 何枚か引く。2026年11月30日):スキルの ドローと同じ 時間差で 1枚ずつ
     const skillDrawn = view === 'notice' && (notice?.type === 'skill-draw' || notice?.type === 'reset') ? notice : null;
-    const order = skillDrawn ? skillDrawn.cards.map((card) => card.id) : [];
+    const turnDrawn = view === 'draw' && drawnCards.length > 0 ? drawnCards : null;
+    const order = skillDrawn ? skillDrawn.cards.map((card) => card.id) : turnDrawn ? turnDrawn.map((card) => card.id) : [];
     const incoming = [...cells].filter((cell) => order.includes(cell.dataset.flipId ?? ''));
-    if (skillDrawn && incoming.length > 0) {
+    if ((skillDrawn || turnDrawn) && incoming.length > 0) {
       gsap.set(incoming, { opacity: 0 });
       // リセットは すてたカードが 落ちてから。引いた順(イベントの並び)に 1枚ずつ
-      const start = skillDrawn.type === 'reset' ? CARD_RESET_DISCARD_S : 0;
-      const stagger = skillDrawn.type === 'reset' ? CARD_RESET_STAGGER_S : CARD_SKILL_DRAW_STAGGER_S;
+      const start = skillDrawn?.type === 'reset' ? CARD_RESET_DISCARD_S : 0;
+      const stagger = skillDrawn?.type === 'reset' ? CARD_RESET_STAGGER_S : CARD_SKILL_DRAW_STAGGER_S;
       incoming.forEach((cell) => {
         const delay = start + Math.max(0, order.indexOf(cell.dataset.flipId ?? '')) * stagger;
         if (deck) drawFromDeck(cell, deck, delay);

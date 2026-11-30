@@ -58,6 +58,7 @@ import {
   CARD_REVEAL_MS,
   CARD_SKILL_MS,
   CARD_SKILL_DRAW_MS,
+  CARD_SKILL_DRAW_STAGGER_S,
   CARD_RESET_MS,
   CARD_TUTORIAL_END_MS,
   CARD_TUTORIAL_TOUR_AUTO_MS,
@@ -162,6 +163,12 @@ export function noticeMs(notice: Notice): number {
   if (notice.type === 'reset') return CARD_RESET_MS;
   if (notice.type === 'tutorial-end') return CARD_TUTORIAL_END_MS;
   return CARD_SKILL_MS;
+}
+
+/** ターンのはじめの ドローを見せる長さ:1枚は これまでどおり、何枚か引くときは 1枚ごとに CARD_SKILL_DRAW_STAGGER_S ずつ のばす(山札から時間差で引く) */
+export function drawDuration(cards: Card[]): number {
+  const base = cards.some((card) => card.kind === 'finisher') ? CARD_FINISHER_DRAW_MS : CARD_DRAW_MS;
+  return base + Math.max(0, cards.length - 1) * Math.round(CARD_SKILL_DRAW_STAGGER_S * 1000);
 }
 
 /** 指南で いま えらばせる 手札の位置(合体するときは「がったい」の枠、ほかは 指南の手の カード)。指南でない・見つからないときは -1 */
@@ -325,6 +332,8 @@ export function useCardBattle({
   const finishRendanRef = useRef<(() => void) | null>(null);
   // ドローで引いたカード(必殺技なら 長めに知らせる)
   const [drawn, setDrawn] = useState<Card | null>(null);
+  // ターンのはじめに引いたカード ぜんぶ(手札が少ないと handRefillTo まで 何枚か引く。引いた順)
+  const [drawnCards, setDrawnCards] = useState<Card[]>([]);
   // 必殺技の一撃(ダメージを特大で見せる)
   const [finisherHit, setFinisherHit] = useState(false);
 
@@ -639,11 +648,13 @@ export function useCardBattle({
       const drawNext = () => {
         const step = beginNextTurn(after, random);
         const next = step.state;
-        const draw = step.events.find((event) => event.type === 'draw');
-        const card = draw && draw.type === 'draw' ? draw.card : null;
+        const cards = step.events.flatMap((event) => (event.type === 'draw' ? [event.card] : []));
+        // 説明パネルに出す1枚:必殺技が来たら それ、なければ 1枚目
+        const card = cards.find((one) => one.kind === 'finisher') ?? cards[0] ?? null;
         setState(next);
         placeCursor(next);
         setDrawn(card);
+        setDrawnCards(cards);
         setView('draw');
         // 必殺技のカードは 金色に光って来る(専用の音)
         playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
@@ -652,8 +663,9 @@ export function useCardBattle({
         if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
         schedule(() => {
           setDrawn(null);
+          setDrawnCards([]);
           showCpuNotices(notices);
-        }, card?.kind === 'finisher' ? CARD_FINISHER_DRAW_MS : CARD_DRAW_MS);
+        }, drawDuration(cards));
       };
       // 指南:相手の HP が はじめて へったら「HP」の説明 → 引く前に「やまふだ」の説明(それぞれ1回だけ)
       if (tutorialStep(after) && after.cpu.hp < after.cpu.maxHp) pauseForTip('hp', () => pauseForTip('deck', drawNext));
@@ -814,6 +826,7 @@ export function useCardBattle({
     setClash(null);
     setDamage(null);
     setDrawn(null);
+    setDrawnCards([]);
         setFinisherHit(false);
     setBeat(0);
     setTurnBanner(false);
@@ -1071,6 +1084,7 @@ export function useCardBattle({
     rendanWinner,
     rendanByMax,
     drawn,
+    drawnCards,
     turnBanner,
     mergeHint,
     mergedFrom,
