@@ -41,6 +41,7 @@ import {
   CARD_TUTORIAL_TOUR_AUTO_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
+  MASH_TIE_RESULT_MS,
   SPECIAL_DISPLAY_MS,
   CARD_DEV_DEMO_LEAD_MS,
 } from '../timings';
@@ -318,8 +319,11 @@ describe('カードバトル:手札と じゃんけん', () => {
     for (let count = 0; count < 6; count += 1) press('Enter');
     wait(MASH_DUEL_MS);
     expect(screen.getAllByText('いたみわけ！').length).toBeGreaterThan(0);
+    // いたみわけは 結果を長めに見せる(ふつうの時間では まだ 連打の画面のまま)
+    wait(MASH_RESULT_MS);
+    expect(document.querySelector('.mash-duel')).not.toBeNull();
     // 1回目:自分の攻撃 → 相手の HP だけ減る
-    wait(MASH_RESULT_MS + CARD_ATTACK_MS);
+    wait(MASH_TIE_RESULT_MS - MASH_RESULT_MS + CARD_ATTACK_MS);
     expect(hpOf(1)).not.toBe(cpuHp);
     expect(hpOf(0)).toBe('HP 100 / 100');
     // 2回目:相手の攻撃 → 自分の HP も減る

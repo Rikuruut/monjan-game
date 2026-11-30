@@ -4,6 +4,8 @@
 // 連打勝負(あいこで ★も同じ)の時間と、そのあと どちらが勝ったかを見せる時間
 export const MASH_DUEL_MS = 2500;
 export const MASH_RESULT_MS = 900;
+// いたみわけ(同じ数)は 終わってすぐ画面が消えると 何が起きたか わからないので、結果を長めに見せる(2026年11月30日)
+export const MASH_TIE_RESULT_MS = 1800;
 // 攻撃:ためる → 飛ぶ → 当たる を見せる(2026年11月2日 480 → 700ms)
 const ATTACK_DISPLAY_MS = 700;
 // 必殺技のカットイン / 必殺技の攻撃は、ためを長く見せる

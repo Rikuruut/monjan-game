@@ -64,6 +64,7 @@ import {
   CARD_TUTORIAL_TOUR_AUTO_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
+  MASH_TIE_RESULT_MS,
   SPECIAL_CUTIN_SLAM_MS,
   SPECIAL_DISPLAY_MS,
   SPECIAL_SECOND_IMPACT_MS,
@@ -712,7 +713,8 @@ export function useCardBattle({
       // いたみわけ(none)は 負けの音を使わない
       playSound(byMax ? 'impact-big' : winner === 'player' ? 'victory' : 'reveal');
       if (byMax) schedule(() => playSound('victory'), 250);
-      schedule(() => strike(step.state, step.events, pending), MASH_RESULT_MS);
+      // いたみわけは ワンテンポ長く 結果を見せてから 撃ち合いへ
+      schedule(() => strike(step.state, step.events, pending), winner === 'none' ? MASH_TIE_RESULT_MS : MASH_RESULT_MS);
     };
     finishRendanRef.current = () => finish(true);
     schedule(() => finish(false), MASH_DUEL_MS);
