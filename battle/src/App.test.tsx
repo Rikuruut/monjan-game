@@ -4,11 +4,12 @@ import { App } from './App';
 import { startGameBgm } from './audio/gameBgm';
 import { previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
 import { playGameSound } from './audio/gameAudio';
+import { bootOnce } from './boot/bootLoader';
 import { navigateTo, readLaunch } from './integration';
 import {
+  AUTOPLAY_HOWTO_MS,
   AUTOPLAY_KEY_MS,
   AUTOPLAY_TITLE_MS,
-  AUTOPLAY_WAIT_MS,
   CARD_HOWTO_AUTO_MS,
   CARD_CLASH_IN_MS,
   CARD_CPU_TURN_MS,
@@ -16,6 +17,9 @@ import {
   CARD_JANKEN_TOTAL_MS,
   CARD_PLAYER_PLACE_MS,
   CARD_REVEAL_MS,
+  SPLASH_FADE_MS,
+  SPLASH_MAX_MS,
+  SPLASH_MIN_MS,
 } from './timings';
 
 // 画面の切りかえ(タイトル → カードバトル → リザルト → カードゲット → タイトル)と、会場の3つのボタン・開発者メニュー。
@@ -43,6 +47,13 @@ vi.mock('./audio/battleBgm', () => ({
 vi.mock('./integration', async (importOriginal) => ({
   ...await importOriginal<typeof import('./integration')>(),
   navigateTo: vi.fn(),
+}));
+
+// 起動のスプラッシュの読みこみ(中身は boot/bootLoader.test.ts)。既定は すぐ終わる
+const BOOT_REPORT = { totalMs: 10, timedOut: false, entries: [] };
+vi.mock('./boot/bootLoader', () => ({
+  bootOnce: vi.fn(async () => BOOT_REPORT),
+  lastBootReport: vi.fn(() => null),
 }));
 
 vi.mock('./audio/gameAudio', () => ({
@@ -426,12 +437,16 @@ describe('開発者メニュー(D キー)', () => {
     expect(screen.getByText(/自動プレイ中 0周/)).toBeInTheDocument();
     await advance(AUTOPLAY_TITLE_MS);
     await flush();
-    // あそびかた は 少し待って 飛ばす
+    // あそびかた は ● を送って 3枚を 1枚ずつ めくる(飛ばさない)
     expect(howtoPage()).toBe(0);
-    await advance(AUTOPLAY_WAIT_MS);
+    await advance(AUTOPLAY_HOWTO_MS);
+    expect(howtoPage()).toBe(1);
+    await advance(AUTOPLAY_HOWTO_MS);
+    expect(howtoPage()).toBe(2);
+    await advance(AUTOPLAY_HOWTO_MS);
     await flush();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
-    // Math.random が 0 なので 決定(Enter)を押す → パックが開く
+    // Math.random が 0 なので ←→ は 押さずに 決定(Enter)→ パックが開く
     await advance(AUTOPLAY_KEY_MS);
     expect(screen.getByText('あけるよ…！')).toBeInTheDocument();
   });
@@ -445,5 +460,59 @@ describe('開発者メニュー(D キー)', () => {
     expect(navigateTo).not.toHaveBeenCalled();
     await advance(1);
     expect(navigateTo).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('起動のスプラッシュ', () => {
+  it('ロゴを最短の時間 見せて、読みこみが終わっていれば 黒へ消えて タイトルへ。BGM は タイトルから', async () => {
+    vi.useFakeTimers();
+    render(<App launch={readLaunch('', false)} splash />);
+    expect(screen.getByTestId('splash')).toBeInTheDocument();
+    expect(bootOnce).toHaveBeenCalledWith(true, SPLASH_MAX_MS, 0);
+    await flush();
+    // 3つのボタンは 効かない
+    press('Enter');
+    await advance(SPLASH_MIN_MS - 1);
+    expect(screen.getByTestId('splash')).not.toHaveClass('splash--leaving');
+    expect(startGameBgm).not.toHaveBeenCalled();
+    await advance(1);
+    expect(screen.getByTestId('splash')).toHaveClass('splash--leaving');
+    await advance(SPLASH_FADE_MS);
+    expect(screen.queryByTestId('splash')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /スタート！/ })).toBeInTheDocument();
+    expect(startGameBgm).toHaveBeenCalledWith('title');
+    expect(window.sessionStorage.getItem('monjan-booted')).toBe('1');
+  });
+
+  it('読みこみが長いときは 待つが、上限で 打ち切って タイトルへ', async () => {
+    vi.mocked(bootOnce).mockReturnValueOnce(new Promise(() => {}));
+    vi.useFakeTimers();
+    render(<App launch={readLaunch('', false)} splash />);
+    await flush();
+    await advance(SPLASH_MIN_MS);
+    expect(screen.getByTestId('splash')).not.toHaveClass('splash--leaving');
+    await advance(SPLASH_MAX_MS - SPLASH_MIN_MS);
+    expect(screen.getByTestId('splash')).toHaveClass('splash--leaving');
+    await advance(SPLASH_FADE_MS);
+    expect(screen.getByRole('button', { name: /スタート！/ })).toBeInTheDocument();
+  });
+
+  it('本番の起動(launch なし)では 1回だけ。同じキオスクで 2回目は すぐ タイトル', async () => {
+    window.history.replaceState(null, '', '/battle/');
+    render(<App />);
+    expect(screen.getByTestId('splash')).toBeInTheDocument();
+    cleanup();
+    window.sessionStorage.setItem('monjan-booted', '1');
+    render(<App />);
+    expect(screen.queryByTestId('splash')).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: /スタート！/ });
+  });
+
+  it('撮影の画面から もどってきたとき(?photo=)は 出ない', async () => {
+    window.history.replaceState(null, '', '/battle/?photo=abc');
+    render(<App />);
+    expect(screen.queryByTestId('splash')).not.toBeInTheDocument();
+    await screen.findByTestId('howto');
+    window.history.replaceState(null, '', '/battle/');
   });
 });

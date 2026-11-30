@@ -1,0 +1,35 @@
+/* 起動のスプラッシュ(screens/SplashScreen.tsx。2026年11月30日):黒い画面に ロゴが浮かぶ。動きは GSAP、消えるのは CSS */
+.splash {
+  display: grid;
+  place-items: center;
+  background: #000;
+  transition: opacity var(--splash-fade, 500ms) ease-in;
+}
+/* ふつうの画面の 草原の背景は 出さない */
+.splash::before {
+  content: none;
+}
+.splash--leaving {
+  opacity: 0;
+}
+.splash__logo {
+  grid-area: 1 / 1;
+  display: block;
+  width: 1100px;
+  height: auto;
+  opacity: 0;
+  will-change: transform, opacity, filter;
+}
+/* ロゴの うしろの 森の色の光(ゆっくり ひろがる) */
+.splash__glow {
+  grid-area: 1 / 1;
+  width: 1500px;
+  height: 900px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #3f8f5c66, #1d4a3133 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash__logo { filter: none !important; }
+}

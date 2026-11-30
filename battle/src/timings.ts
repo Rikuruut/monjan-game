@@ -15,10 +15,24 @@ const SPECIAL_ATTACK_MS = 1000;
 // カットインで名前をたたきつける音 / 必殺技の命中で2つめの音を鳴らすまで
 export const SPECIAL_CUTIN_SLAM_MS = 350;
 export const SPECIAL_SECOND_IMPACT_MS = 220;
+// 起動のスプラッシュ(screens/SplashScreen.tsx。2026年11月30日):黒い画面に ロゴが浮かぶ あいだに 先に読む(boot/)。
+// ロゴを見せる最短の時間と 読みこみの 両方が終わったら 黒へ消えて タイトルへ。読みこみが長くても 上限で打ち切る
+// (上限 + 消える時間 で 5秒を こえないように)。タイトルコールなどを足すときは 最短の時間を のばす
+export const SPLASH_MIN_MS = 2400;
+export const SPLASH_MAX_MS = 4200;
+export const SPLASH_FADE_MS = 500;
 // 通しの自動プレイ(開発者メニュー):タイトル・リザルト・カードゲットで 中ボタンを押すまで / バトルで ボタンを1つ押す間かく
 export const AUTOPLAY_TITLE_MS = 2000;
 export const AUTOPLAY_WAIT_MS = 3000;
 export const AUTOPLAY_KEY_MS = 700;
+// 自動プレイ(2026年11月30日に作り直した。card/autoplay.ts):あそびかたの スライドを めくる間かく・その時の説明を 読む時間・
+// パックの「● で バトル スタート!」・ラウンドの終わりの帯を 押すまで
+export const AUTOPLAY_HOWTO_MS = 3000;
+export const AUTOPLAY_READ_MS = 2500;
+export const AUTOPLAY_PACK_READY_MS = 2000;
+export const AUTOPLAY_ROUND_END_MS = 2000;
+// 押したのに 何も変わらなかったとき(受け付けない瞬間に押した など)、決め直すまで
+export const AUTOPLAY_RETRY_MS = 3000;
 // 開発者メニューの「演出を見る」:バトルの画面が出てから 演出を始めるまで(画面が落ち着くのを待つ)
 export const CARD_DEV_DEMO_LEAD_MS = 700;
 

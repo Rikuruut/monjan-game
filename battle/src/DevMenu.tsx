@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { lastBootReport } from './boot/bootLoader';
 import type { AppScreen } from './App';
 import { ELEMENTS } from './attributes';
 import type { CardDemoKind, CardDevCommand, ForcedResult } from './card/cardDev';
@@ -10,7 +11,7 @@ import { navigateTo } from './integration';
 // 開発者メニュー(D キー・⚙)。タブで分ける。見た目と「よく使う」のタブは、撮影・合体の画面のメニューと同じ。
 // 画面・演出・操作のボタンは 押すと メニューが閉じ、画面いっぱいで見られる。演出は 画面の左下の「▶ もう一度」で くり返せる
 
-export type DevJump = 'title' | 'howto' | 'pack' | 'battle' | 'result-win' | 'result-lose' | 'card';
+export type DevJump = 'splash' | 'title' | 'howto' | 'pack' | 'battle' | 'result-win' | 'result-lose' | 'card';
 
 type DevTab = 'common' | 'screens' | 'fx' | 'control' | 'data';
 
@@ -29,6 +30,7 @@ const ROUNDS: { round: number; label: string }[] = [
 ];
 
 const JUMPS: { target: DevJump; icon: string; label: string; note: string }[] = [
+  { target: 'splash', icon: '🌑', label: 'スプラッシュ', note: '起動の画面(先読みも 測りなおす)' },
   { target: 'title', icon: '🏠', label: 'タイトル', note: 'スタート! の画面' },
   { target: 'howto', icon: '📖', label: 'あそびかた', note: 'スライド3枚 → 1体目の パック選び' },
   { target: 'pack', icon: '🎁', label: 'パック選び', note: 'パックを開けてから戦う' },
@@ -296,6 +298,7 @@ export function DevMenu({
                     <span className="dev-state">{autoplay.on ? `動いています(${autoplay.loops}周)` : '止まっています'}</span>
                   </p>
                 </Section>
+                <PerfSection />
                 <Section title="作ったモンスターで戦う" desc="outputs/ の新しい順に30件。押すとそのモンスターでバトルへ。">
                   <RecentMonsters />
                 </Section>
@@ -397,6 +400,7 @@ export function DevMenu({
               </>
             )}
 
+            {tab === 'data' && <BootReportSection />}
             {tab === 'data' && (
               <Section title="モンスターの中身" desc="バトルが読みこんだ JSON(battle/docs/DATA_SPEC.md の形)。">
                 <p className="dev-json-title">自分:{data.player.name}</p>
@@ -411,5 +415,55 @@ export function DevMenu({
         </aside>
       )}
     </>
+  );
+}
+
+/** 起動のスプラッシュで 先に読んだものと 時間(boot/bootLoader.ts)。長いものから */
+function BootReportSection() {
+  const report = lastBootReport();
+  if (!report) {
+    return <Section title="起動の読みこみ" desc="スプラッシュを出していないので まだない(「画面へとぶ」→ スプラッシュ で測れる)。">{null}</Section>;
+  }
+  const failed = report.entries.filter((entry) => entry.ms !== null && !entry.ok).length;
+  const pending = report.entries.filter((entry) => entry.ms === null).length;
+  const sorted = [...report.entries].sort((a, b) => (b.ms ?? Infinity) - (a.ms ?? Infinity));
+  return (
+    <Section
+      title="起動の読みこみ"
+      desc={`${report.totalMs}ms${report.timedOut ? '(上限で打ち切り)' : ''}・${report.entries.length}件${failed ? `・読めなかった ${failed}件` : ''}${pending ? `・まだ ${pending}件` : ''}`}
+    >
+      <pre>{sorted.map((entry) => `${entry.ms === null ? '  …  ' : String(entry.ms).padStart(5)}ms ${entry.ok ? ' ' : '✗'} [${entry.kind}] ${entry.label}`).join('\n')}</pre>
+    </Section>
+  );
+}
+
+/** 重さの計器(generator/static/common/perf-meter.js。main.tsx が読む。撮影側のメニューと共通) */
+interface PerfMeter {
+  isOn(): boolean;
+  toggle(): boolean;
+  clear(): void;
+  summaryText(): string;
+}
+function perfMeter(): PerfMeter | undefined {
+  return (window as Window & { monjanPerf?: PerfMeter }).monjanPerf;
+}
+function PerfSection() {
+  const [, setTick] = useState(0);
+  const perf = perfMeter();
+  const refresh = () => setTick((tick) => tick + 1);
+  return (
+    <Section
+      title="重さを測る"
+      free
+      desc="左上に FPS と「長いコマ」(50ms 以上)の数を出し、場面ごとに集計します。ページをまたいでも つづきます(撮影のメニューと共通)。通しの自動プレイと いっしょに使うと、どの場面が重いか分かります。"
+    >
+      <p className="dev-row">
+        <button type="button" className={perf?.isOn() ? undefined : 'dev-primary'} disabled={!perf} onClick={() => { perf?.toggle(); refresh(); }}>
+          {perf?.isOn() ? '■ 止める' : '▶ 測る'}
+        </button>
+        <button type="button" disabled={!perf} onClick={() => { perf?.clear(); refresh(); }}>集計を消す</button>
+      </p>
+      <pre>{perf ? perf.summaryText() : '(計器を読みこめませんでした。サーバーから開いたときだけ使えます)'}</pre>
+    </Section>
   );
 }

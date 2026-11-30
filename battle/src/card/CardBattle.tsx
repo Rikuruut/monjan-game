@@ -633,6 +633,7 @@ export function CardBattle({
   forced,
   godPack,
   encounter,
+  autoplay,
 }: {
   player: Monster;
   /** 相手(opponents がないときは どのラウンドも この相手) */
@@ -658,6 +659,8 @@ export function CardBattle({
   forced?: ForcedResult;
   /** 開発者メニューの「ゴッドパック」(パック選びで かならず出す) */
   godPack?: GodPackLook | null;
+  /** 開発者メニューの「通しの自動プレイ」(card/autoplay.ts) */
+  autoplay?: boolean;
 }) {
   const battle = useCardBattle({
     config,
@@ -676,6 +679,7 @@ export function CardBattle({
     forced,
     godPack,
     encounter,
+    autoplay,
   });
   const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, finisherHit } = battle;
   usePadButtons(battle.press);
@@ -921,9 +925,12 @@ export function CardBattleEntry({
   forced,
   godPack,
   encounter,
+  autoplay,
 }: {
   player: Monster;
   cpu: Monster;
+  /** 開発者メニューの「通しの自動プレイ」(card/autoplay.ts) */
+  autoplay?: boolean;
   godPack?: GodPackLook | null;
   /** 開発者メニュー:パックを飛ばして エンカウントから */
   encounter?: boolean;
@@ -954,5 +961,5 @@ export function CardBattleEntry({
     [config, cpu, practiceCpu],
   );
   if (!config) return <main className="screen loading-screen"><div className="loader" /><p>カードを じゅんびしているよ…</p></main>;
-  return <CardBattle player={player} cpu={cpu} opponents={opponents} config={config} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} />;
+  return <CardBattle player={player} cpu={cpu} opponents={opponents} config={config} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} autoplay={autoplay} />;
 }

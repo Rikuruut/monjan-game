@@ -186,12 +186,10 @@ body {
   stroke-dasharray: 2 26;
 }
 
-/* --ox / --oy:うずの中心(舞台の 960, 520)までの距離(玉の箱の左上から)。がったい中の公転で使う */
+/* --ox / --oy:うずの中心(舞台の 960, 520)までの距離(玉の箱の左上から)。がったい中に 吸いこまれるときの 回る軸 */
 .orb-item { position: absolute; z-index: 3; top: 330px; width: 280px; text-align: center; --oy: 190px; }
 .orb-left  { left: 220px;  --ox: 740px; }
 .orb-right { left: 1420px; --ox: -460px; }
-/* 公転の入れ物(s1・s2 では何もしない) */
-.orbit-x, .orbit-y { position: relative; }
 .orb {
   position: relative;
   width: 240px;
@@ -363,6 +361,21 @@ body {
   border-radius: 50%;
   background: radial-gradient(closest-side, #fffbe0 0%, color-mix(in srgb, var(--egg-color) 70%, transparent) 45%, transparent 100%);
   opacity: 0.55;
+}
+/* たまごが出るときに 地面から立つ 光の柱(2026年11月30日。effects.js の eggAppear が 下から伸ばして 消す。ふだんは見えない)。
+   色は タイプの色(まだ分からなければ 木もれ日の金)。左右のふちは マスクで ぼかす(四角く見えないように) */
+.egg-pillar {
+  position: absolute;
+  left: 30px;
+  bottom: 10px;
+  width: 220px;
+  height: 900px;
+  background: linear-gradient(to top, #ffffff 0%, color-mix(in srgb, var(--egg-color) 70%, #ffffff) 35%, color-mix(in srgb, var(--egg-color) 50%, transparent) 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  pointer-events: none;
 }
 /* 足もとの影(跳ねて上がるほど effects.js が 小さく うすくする) */
 .egg-shadow {
@@ -1009,57 +1022,45 @@ body {
 [data-scene="s3"] .tag { display: none; }
 /* 「あそびかた」「なまえ」の立て札は、がったい中も出さない(.board はずっと display: none のまま) */
 [data-scene="s3"] .status-plate { display: flex; }
-/* 玉の公転:.orbit-x が横に、.orbit-y が縦に往復する。縦を周期の 1/4 ずらすと楕円になる(1周 = 往復1回 = 5秒)。
-   % は入れ物の幅・高さが基準なので、幅・高さ(= 横と縦の半径)を --progress で小さくするだけで、輪が少しずつ縮む。
-   右の玉は半周ずらして、向かい合って回る */
-[data-scene="s3"] .orbit-x {
-  position: absolute;
-  left: var(--ox);
-  top: var(--oy);
-  width: calc(440px - var(--progress, 0) * 310px);
-  height: 0;
-  animation: orbit-x 2.5s cubic-bezier(.37, 0, .63, 1) infinite alternate;
+/* 玉が うずへ 吸いこまれて消える(2026年11月30日。依頼者と決めた。その前は がったい中ずっと うずのまわりを楕円で回っていた。
+   控えは archive/20261130_before_magic_circle/):
+   うずの中心(--ox, --oy)を軸に 回しながら 0 へ縮めると、中心のまわりで縮むので そのまま らせんになる。
+   ぽわっと ふくらんでから 時計回り(うずの腕と同じ向き)に 吸いこまれ、そのあとは 出さない。0.3秒待つのは 場面が開ききってから始めるため。
+   受けの演出(中心が ぽわっ・粒)は effects.js の swallowOrbs */
+[data-scene="s3"] .orb-item {
+  transform-origin: var(--ox) var(--oy);
+  animation: orb-swallow 1.6s 0.3s both;
 }
-[data-scene="s3"] .orbit-y {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: calc(220px - var(--progress, 0) * 150px);
-  animation: orbit-y 2.5s cubic-bezier(.37, 0, .63, 1) -1.25s infinite alternate;
+[data-scene="s3"] .orb { box-shadow: 0 0 0 6px var(--ink), 0 0 50px 12px #fff2c0; }
+/* 先に縮めて(半径が小さくなって)から 回す。回しながら 大きいままだと、玉が 見出しや 操作盤の上を 大回りした(2026年11月30日) */
+@keyframes orb-swallow {
+  0%   { transform: rotate(0deg) scale(1); opacity: 1; animation-timing-function: ease-out; }
+  15%  { transform: rotate(0deg) scale(1.08); opacity: 1; animation-timing-function: ease-in; }
+  50%  { transform: rotate(30deg) scale(0.42); opacity: 1; animation-timing-function: linear; }
+  80%  { transform: rotate(80deg) scale(0.16); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: rotate(120deg) scale(0); opacity: 0; }
 }
-[data-scene="s3"] .orb-right .orbit-x { animation-delay: -2.5s; }
-[data-scene="s3"] .orb-right .orbit-y { animation-delay: -3.75s; }
-@keyframes orbit-x { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-@keyframes orbit-y { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
-/* 玉は、回る点を中心に置き、進むほど小さくする */
-[data-scene="s3"] .orb {
-  position: absolute;
-  left: -120px;
-  top: -120px;
-  margin: 0;
-  transform: scale(calc(0.62 - var(--progress, 0) * 0.3));
-  box-shadow: 0 0 0 6px var(--ink), 0 0 50px 12px #fff2c0;
+/* うずも 玉を吸いこんだあとに 消える(2026年11月30日。依頼者と決めた。それまでは がったい中ずっと 回っていて、段ごとに 明るくなっていた):
+   玉が吸いこまれ終わる 1.9秒から、うずの見た目(.vortex-swirl)が 速く回りながら 中心へ縮んで 消える。
+   中心の光(.vortex-core)は 外にあるので 残り、たまごが出るまで「光の種」として ゆっくり脈打つ(seed-pulse。transform は GSAP が使うので scale プロパティで)。
+   消えたあとは visibility も hidden にして 描かない(中の腕は 回り続けるので)。s4 では アニメーションが外れて うずが もどる(カードの うしろ) */
+.vortex-swirl { position: absolute; inset: 0; }
+.vortex-swirl > * { position: absolute; }
+[data-scene="s3"] .vortex-swirl { animation: swirl-collapse 0.9s 1.9s both; }
+@keyframes swirl-collapse {
+  0%   { transform: rotate(0deg) scale(1); opacity: 1; visibility: visible; animation-timing-function: cubic-bezier(.55, 0, .9, .45); }
+  99%  { visibility: visible; }
+  100% { transform: rotate(300deg) scale(0); opacity: 0; visibility: hidden; }
 }
-[data-scene="s3"][data-level="5"] .orb-item { opacity: 0; }   /* うずに飲みこまれた */
-/* うずの明るさ(--progress で連続的に、data-level で段ごとに) */
-[data-scene="s3"] .vortex-halo { opacity: calc(0.4 + var(--progress, 0) * 0.6); }
-[data-scene="s3"] .vortex-core { transform: scale(calc(0.6 + var(--progress, 0) * 0.9)); }
+[data-scene="s3"] .vortex-core {
+  transform: scale(calc(0.6 + var(--progress, 0) * 0.9));
+  animation: seed-pulse 2s ease-in-out 2.8s infinite;
+}
+@keyframes seed-pulse {
+  0%, 100% { scale: 1; opacity: 1; }
+  50%      { scale: 1.14; opacity: 0.8; }
+}
 [data-scene="s3"] .ground-glow { opacity: calc(0.5 + var(--progress, 0) * 0.5); }
-[data-scene="s3"] .arms-a { opacity: 0.75; }
-[data-scene="s3"] .bands  { opacity: 0.5; }
-[data-scene="s3"][data-level="1"] .arms-b { opacity: 0.3; }
-[data-scene="s3"][data-level="2"] .arms-b { opacity: 0.5; }
-[data-scene="s3"][data-level="2"] .bands  { opacity: 0.6; }
-[data-scene="s3"][data-level="3"] .arms-a { opacity: 0.9; }
-[data-scene="s3"][data-level="3"] .arms-b { opacity: 0.7; }
-[data-scene="s3"][data-level="3"] .bands  { opacity: 0.8; }
-[data-scene="s3"][data-level="4"] .arms-a,
-[data-scene="s3"][data-level="5"] .arms-a { opacity: 1; }
-[data-scene="s3"][data-level="4"] .arms-b { opacity: 0.9; }
-[data-scene="s3"][data-level="5"] .arms-b { opacity: 1; }
-[data-scene="s3"][data-level="4"] .bands,
-[data-scene="s3"][data-level="5"] .bands  { opacity: 1; }
 [data-scene="s3"][data-level="5"] .vortex-core { transform: scale(1.7); }
 
 /* s4:たんじょう。うずは大きく薄く広がって、カードのうしろに残る
@@ -1132,10 +1133,14 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 @keyframes light-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes rays-in   { from { transform: translateY(-40px); } to { transform: translateY(0); } }
 
-/* 動きを減らす設定のときは、回転・舞う葉・玉の公転を止め、場面転換の光も出さない */
+/* 動きを減らす設定のときは、回転・舞う葉を止め、場面転換の光も出さない。がったい中の玉は 吸いこまずに 消すだけ・魔法陣は 回さない */
 @media (prefers-reduced-motion: reduce) {
   .warp, .drift { display: none; }
-  .arms, .orb-ring, .orbit-x, .orbit-y { animation: none !important; }
+  .arms, .orb-ring, .egg-power-spin { animation: none !important; }
+  [data-scene="s3"] .orb-item { animation: none; opacity: 0; }
+  [data-scene="s3"] .vortex-swirl { animation: none; opacity: 0; visibility: hidden; }
+  [data-scene="s3"] .vortex-core { animation: none; }
+  [data-scene="s3"] .egg-pillar { display: none; }
   .rain, .clouds, .wx { animation: none !important; }   /* 天気の雨・雲・粒も止める(止まった模様だけ見える) */
 }
 
@@ -1423,41 +1428,100 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 
 /* ------------------------------------------------------------------ */
 /* がったい中の連打:パワーを ためる(2026年11月16日。2026年11月27日に うずの右の ゲージをやめて たまごへ一本化) */
-/* たまり具合は core.js が #power-meter(たまごの足もとの 光の輪)に書く --power(0〜1)と、 */
+/* たまり具合は core.js が #power-meter(たまごの足もとの 魔法陣)に書く --power(0〜1)と、 */
 /* #stage の data-power-step(0〜3)・data-power-full。ここは 静的な指定だけ                */
-/* (押したときの むにっ・光・粒は effects.js)。その前の ゲージは archive/20261127_before_type_weather/ */
+/* (押したときの むにっ・光・粒・葉の紋が ポンと はずむのは effects.js)。                    */
+/* その前の 線が満ちる光の輪は archive/20261130_before_magic_circle/、うずの右の ゲージは archive/20261127_before_type_weather/ */
 /* ------------------------------------------------------------------ */
-/* 光の輪:たまご(.egg。280×358)の足もと。たまごと いっしょに 出る・消える(跳ねる .egg-hop の外なので 地面に とどまる) */
+/* 魔法陣(2026年11月30日。依頼者と決めた):たまご(.egg。280×358)の足もと。たまごと いっしょに 出る・消える
+   (跳ねる .egg-hop の外・前なので 地面に とどまり、たまごの うしろに見える)。
+   入れ物は 円の中心(たまごの底の少し下 = .egg の中の (140, 350))が 真ん中に来る 540×540。effects.js が これを はずませる・消す。
+   中の SVG は 真上から見た円で、縦に つぶして 地面に置いたように見せる。
+   色は --rune(光る色)・--rune-glow(にじみ)。段で 緑 → 黄 → だいだい → 白く光る金 */
 .egg-power {
+  --rune: #6CC04A;
+  --rune-glow: #b8f08a;
   position: absolute;
-  left: -60px;
-  bottom: -52px;
-  width: 400px;
-  height: 110px;
-  overflow: visible;
+  left: -130px;
+  top: 80px;
+  width: 540px;
+  height: 540px;
   pointer-events: none;
   transform-origin: 50% 50%;
 }
-.egg-power ellipse, .egg-power path { fill: none; }
-.egg-power-track { stroke: #0d2219b3; stroke-width: 16; }
-/* 満ちる分:pathLength="1" なので dashoffset = 1 − パワー で その割合だけ見せる。
-   書き出し(手前の まんなか)と向き(時計回り)は index.html の path で決める。
-   ※ rotate で回さない(楕円が 縦長に回って、たまごの下に 縦の線が出た。2026年11月27日) */
-.egg-power-fill,
-.egg-power-glow {
-  stroke-linecap: round;
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: calc(1 - var(--power, 0));
+[data-power-step="1"] .egg-power { --rune: #F2C14E; --rune-glow: #FFE9A8; }
+[data-power-step="2"] .egg-power { --rune: #ff8a2a; --rune-glow: #ffc35a; }
+[data-power-step="3"] .egg-power { --rune: #FFE9A8; --rune-glow: #ffffff; }
+.egg-power-disc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: scaleY(0.32);
 }
-.egg-power-fill { stroke: #6CC04A; stroke-width: 10; }
-.egg-power-glow { stroke: #b8f08a; stroke-width: 26; opacity: 0.35; }
-/* 段で色が変わる:緑 → 黄色 → だいだい → 白く光る金 */
-[data-power-step="1"] .egg-power-fill { stroke: #F2C14E; }
-[data-power-step="1"] .egg-power-glow { stroke: #FFE9A8; }
-[data-power-step="2"] .egg-power-fill { stroke: #ff8a2a; }
-[data-power-step="2"] .egg-power-glow { stroke: #ffc35a; }
-[data-power-step="3"] .egg-power-fill { stroke: #FFE9A8; stroke-width: 12; }
-[data-power-step="3"] .egg-power-glow { stroke: #ffffff; stroke-width: 34; opacity: 0.6; }
+/* 輪:ふだんは 暗い緑の線。たまるほど 光る色が まざる */
+.egg-power .ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--rune) calc(var(--power, 0) * 80%), #0d2219b3);
+  stroke-width: 8;
+}
+.egg-power .ring-thin  { stroke-width: 4; }
+.egg-power .ring-inner { stroke-width: 6; }
+/* 外の輪の あいだを 回る 光の点(短い線 + 丸い はし で 点にする) */
+.egg-power .ring-dots {
+  fill: none;
+  stroke: var(--rune-glow);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 28;
+  opacity: calc(0.25 + 0.75 * var(--power, 0));
+}
+/* 六芒星:線だけ。たまるほど はっきり */
+.egg-power .star {
+  fill: none;
+  stroke: var(--rune);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  opacity: calc(0.15 + 0.65 * var(--power, 0));
+}
+/* 葉の紋:暗い下地の上に、光る葉。--on = この葉の 光り具合(--power × 12 が --i をこえた分。0〜1)。
+   にじみは 太い線を 塗りの下に描く(filter は使わない。重くしないための約束) */
+.egg-power .rune-base { fill: #0d2219b3; stroke: #0d2219; stroke-width: 3; }
+.egg-power .rune {
+  --on: clamp(0, var(--power, 0) * 12 - var(--i), 1);
+  fill: var(--rune);
+  stroke: var(--rune-glow);
+  stroke-width: 16;
+  stroke-opacity: 0.5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  opacity: var(--on);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;   /* effects.js が ポンと はずませる */
+}
+/* 回る層(光の点は 時計回り・六芒星は 逆回り)。円の中心 = viewBox の まんなかを軸に回す。満タンで 速く回る */
+/* ※ 軸は 中身の外接の まんなか(fill-box)。光の点の輪も 六芒星も 円の中心が まんなかに来る。
+     view-box の 50% は viewBox の原点(-200,-200)からではなく (0,0) から数えるので、(200,200)を軸に回って 陣の外へ ずれた */
+.egg-power-spin { transform-box: fill-box; transform-origin: 50% 50%; }
+[data-scene="s3"] .egg-power-spin { animation: spin 30s linear infinite; }
+[data-scene="s3"] .egg-power-spin-rev { animation-duration: 40s; animation-direction: reverse; }
+[data-scene="s3"][data-power-full] .egg-power-spin { animation-duration: 4s; }
+[data-scene="s3"][data-power-full] .egg-power-spin-rev { animation-duration: 6s; }
+/* 満タン:陣から 光の柱が立つ(たまごの うしろ。下は 円の中心から)。左右のふちは マスクで ぼかす(四角く見えないように) */
+.egg-power-beam {
+  position: absolute;
+  left: 150px;
+  bottom: 50%;
+  width: 240px;
+  height: 560px;
+  border-radius: 50% 50% 0 0 / 20% 20% 0 0;
+  background: linear-gradient(to top, color-mix(in srgb, var(--rune-glow) 75%, transparent), transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent);
+  opacity: 0;
+}
+[data-scene="s3"][data-power-full] .egg-power-beam { opacity: 0.5; }
 /* 満タン:たまごの うしろの光も 金に(脈打つ動きは effects.js) */
 [data-power-full] .egg-glow { background: radial-gradient(closest-side, #ffffff 0%, #FFE9A8 40%, color-mix(in srgb, var(--egg-color) 50%, transparent) 70%, transparent 100%); }
 /* 連打で むにっと つぶれる入れ物(底を軸に) */

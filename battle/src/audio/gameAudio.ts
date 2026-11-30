@@ -154,6 +154,8 @@ const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
 };
 const sampleBuffers = new Map<string, AudioBuffer>();
 let samplesContext: AudioContext | null = null;
+// 読みこみ中の まとまり(起動のスプラッシュが 終わるのを待つ。warmGameAudio)
+let samplesLoading: Promise<void> | null = null;
 let warnedSamples = false;
 
 /** 録音の効果音を前もって読みこむ(AudioContext ごとに1回。読めなかったものは 合成音のまま) */
@@ -163,7 +165,7 @@ function preloadSamples(context: AudioContext) {
   samplesContext = context;
   sampleBuffers.clear();
   const files = [...new Set(Object.values(SAMPLES).map((spec) => spec!.file))];
-  files.forEach((file) => {
+  samplesLoading = Promise.all(files.map((file) =>
     fetch(SAMPLE_BASE + file)
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -178,8 +180,18 @@ function preloadSamples(context: AudioContext) {
           warnedSamples = true;
           console.warn(`${AUDIO_LOG_PREFIX} 録音の効果音を読みこめませんでした(合成音で鳴らします): ${SAMPLE_BASE}${file}`, error);
         }
-      });
-  });
+      }),
+  )).then(() => undefined);
+}
+
+/**
+ * 起動のスプラッシュ(boot/)から:AudioContext を作り、録音の効果音・じゃんけんの声を 読みこんで 展開しておく。
+ * 終わったら解決する(読めなかった音があっても 解決。その音は 合成音のまま)
+ */
+export function warmGameAudio(): Promise<void> {
+  const context = getAudioContext();
+  if (!context) return Promise.resolve();
+  return Promise.all([samplesLoading, jankenVoiceLoading]).then(() => undefined);
 }
 
 /** 録音の効果音を鳴らす。読めていなければ false(合成音にまかせる) */
@@ -526,5 +538,6 @@ export function closeGameAudio() {
   warnedVoice = false;
   sampleBuffers.clear();
   samplesContext = null;
+  samplesLoading = null;
   warnedSamples = false;
 }

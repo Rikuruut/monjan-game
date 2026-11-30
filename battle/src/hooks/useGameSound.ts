@@ -39,12 +39,15 @@ export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
   const enabledRef = useRef(true);
   const trackRef = useRef(track);
   trackRef.current = track;
+  // 準備ができる前(起動のスプラッシュのあいだ など)は、ボタンを押しても BGM を始めない(できたら 下の effect が始める)
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
   // 開発者メニューの「BGM のつなぎ目」:バトルへ移ったあと 頭からではなく つなぎ目の前から鳴らす
   const seamPendingRef = useRef(false);
 
   /** いまの画面の BGM を鳴らす(もう鳴っていれば そのまま) */
   const startCurrentBgm = useCallback(() => {
-    if (!enabledRef.current) return;
+    if (!enabledRef.current || !readyRef.current) return;
     const current = trackRef.current;
     if (current === 'battle') void startBattleBgm();
     else void startGameBgm(current);

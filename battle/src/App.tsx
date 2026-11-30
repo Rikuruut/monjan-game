@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { bootOnce } from './boot/bootLoader';
 import { CardBattleEntry, type CardBattleOutcome } from './card/CardBattle';
 import type { GodPackLook } from './card/useCardBattle';
 import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './card/cardDev';
@@ -20,16 +21,29 @@ import {
 import { preloadBattleImages } from './preload';
 import { CardResultScreen } from './screens/CardResultScreen';
 import { HowToScreen } from './screens/HowToScreen';
+import { SplashScreen } from './screens/SplashScreen';
 import { ThanksScreen } from './screens/ThanksScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { Stage } from './stage';
-import { AUTOPLAY_KEY_MS, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS } from './timings';
+import { sendAutoKey } from './card/autoplay';
+import { AUTOPLAY_HOWTO_MS, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS, SPLASH_MAX_MS } from './timings';
 
 // 画面の切りかえ:タイトル → あそびかた(スライド)→ カードバトル(card/)→ リザルト → カードゲット → タイトル。
 // バトルの中の進み方は card/useCardBattle.ts、画面の部品は card/・screens/・components/、時間は timings.ts
 // (2026年11月16日に これまでのじゃんけんバトルと入れかえた。前のソースは generator/archive/20261116_before_card_swap/)
 // あそびかた は 1体目から パック選びで はじめるときだけ(2026年11月30日。screens/HowToScreen.tsx)
-export type AppScreen = 'title' | 'howto' | 'battle' | 'result' | 'card';
+// 起動のスプラッシュ(splash)は タイトルの前に 1回だけ(2026年11月30日。screens/SplashScreen.tsx・boot/)
+export type AppScreen = 'splash' | 'title' | 'howto' | 'battle' | 'result' | 'card';
+
+// 同じキオスク(タブ)のあいだ スプラッシュを1回だけにする印(sessionStorage)。
+// 撮影の画面から もどってくるときは ?photo= で タイトルを飛ばすので 出ないが、開発者メニューで タイトルを開き直したときにも 出さない
+const BOOTED_KEY = 'monjan-booted';
+function readBooted() {
+  try { return window.sessionStorage.getItem(BOOTED_KEY) === '1'; } catch { return false; }
+}
+function writeBooted() {
+  try { window.sessionStorage.setItem(BOOTED_KEY, '1'); } catch { /* 残せなくても 動く */ }
+}
 
 /** いま戦っている1試合の決めごと。id を変えると バトルを作り直す */
 interface BattleRun {
@@ -48,8 +62,6 @@ interface BattleRun {
   encounter: boolean;
 }
 
-// 自動プレイで押すボタン(決定を多めに。←→で カーソルを動かす)
-const AUTOPLAY_KEYS = ['Enter', 'Enter', 'ArrowLeft', 'ArrowRight'] as const;
 
 /** バトルの前に あそびかた を見せるか:1体目(指南のある ラウンド)から パック選びで はじめるときだけ */
 function withHowTo(round: number, packIntro: boolean) {
@@ -61,7 +73,11 @@ function sampleOutcome(data: GameData, result: 'win' | 'lose'): CardBattleOutcom
   return { result, turns: 7, defeated: result === 'win' ? 2 : 1, rounds: 2, playerHp: result === 'win' ? 42 : 0, playerMaxHp: 100, cpu: data.cpu, finisherUsed: result === 'win' };
 }
 
-export function App({ launch: launchProp }: { launch?: Launch }) {
+/**
+ * splash:タイトルの前に 起動のスプラッシュを出すか。既定は「本番の起動(launch を渡さない)で、まだ出していない」とき。
+ * テストは launch を渡すので 出ない(出したいときは true)
+ */
+export function App({ launch: launchProp, splash: splashProp }: { launch?: Launch; splash?: boolean }) {
   // 起動したときの URL を 最初の1回だけ読む。タイトルへ もどると URL の ?photo= を消すので、描画のたびに読み直すと
   // そのあと 開発者メニューから始めたバトルで「撮影のモンスターではない」ことになり、刷るカードが出なかった(2026年11月16日)
   const [launch] = useState<Launch>(() => launchProp ?? readLaunch());
@@ -69,7 +85,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   const [error, setError] = useState('');
   // 撮影・合体の画面の「たたかう!」から来たときは、タイトルを飛ばして あそびかた(1体目から パック選びのとき)→ バトルから
   const [screen, setScreen] = useState<AppScreen>(() => {
-    if (!launch.skipTitle) return 'title';
+    if (!launch.skipTitle) return (splashProp ?? (launchProp === undefined && !readBooted())) ? 'splash' : 'title';
     return withHowTo(launch.cardRound ?? 1, !launch.cardSkipPack) ? 'howto' : 'battle';
   });
   const [run, setRun] = useState<BattleRun>({
@@ -115,7 +131,8 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
       : screen === 'result'
         ? (outcome?.result === 'win' ? 'win' : 'lose')
         : screen === 'card' ? 'result' : 'title';
-  const sound = useGameSound(data !== null, bgmTrack);
+  // スプラッシュのあいだは BGM を流さない(タイトルになってから)
+  const sound = useGameSound(data !== null && screen !== 'splash', bgmTrack);
   const { playSound } = sound;
 
   /** バトルを はじめから(options で 相手・パック・演出を変える) */
@@ -153,6 +170,18 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   };
   // あそびかた の 最後の ●:パック選びから
   const finishHowTo = () => startBattle({ round: 1, packIntro: true });
+
+  // 起動のスプラッシュ:そのあいだに 先に読む(展示では バトルは別のページなので、バトルの分は キャッシュだけ)。
+  // splashRun は 開発者メニューで もう一度 見るたびに増やす(読みこみも 測りなおす)
+  const [splashRun, setSplashRun] = useState(0);
+  const loadBoot = useCallback(
+    () => bootOnce(!launch.toGenerator, SPLASH_MAX_MS, splashRun),
+    [launch.toGenerator, splashRun],
+  );
+  const finishSplash = () => {
+    writeBooted();
+    setScreen('title');
+  };
 
   const returnToTitle = () => {
     // URL の ?photo= を消す(読みこみ直したときに、前の子のモンスターでバトルが始まらないように)
@@ -194,6 +223,11 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     if (!data) return;
     setDevOpen(false);
     if (target === 'title') returnToTitle();
+    else if (target === 'splash') {
+      setOutcome(null);
+      setSplashRun((current) => current + 1);
+      setScreen('splash');
+    }
     else if (target === 'howto') {
       setOutcome(null);
       setScreen('howto');
@@ -228,29 +262,20 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     sendCardDev(command);
   };
 
-  // 通しの自動プレイ:タイトル → 撮影(撮影側のメニューが続ける)→ バトル → リザルト → カードゲット → タイトル。
-  // バトルは 会場のボタンを押したのと同じキーを 少しずつ送る(手は ランダム)。メニューを開いているあいだは止まる
+  // 通しの自動プレイ:タイトル → 撮影(撮影側のメニューが続ける)→ あそびかた → バトル → リザルト → カードゲット → タイトル。
+  // あそびかた は 会場の ● を 少しずつ送って 3枚を めくる。バトルは カードバトルが 画面の状態を見て 自分で押す(card/autoplay.ts)。
+  // スプラッシュのあいだ・メニューを開いているあいだは 止まる
   useEffect(() => {
-    if (!autoplay.on || !data || devOpen) return;
-    if (screen === 'battle') {
-      const timer = window.setInterval(() => {
-        const key = AUTOPLAY_KEYS[Math.floor(Math.random() * AUTOPLAY_KEYS.length)];
-        window.dispatchEvent(new KeyboardEvent('keydown', { key }));
-        window.dispatchEvent(new KeyboardEvent('keyup', { key }));
-      }, AUTOPLAY_KEY_MS);
+    if (!autoplay.on || !data || devOpen || screen === 'splash' || screen === 'battle') return;
+    if (screen === 'howto') {
+      const timer = window.setInterval(() => sendAutoKey('center'), AUTOPLAY_HOWTO_MS);
       return () => window.clearInterval(timer);
     }
-    const action = screen === 'title'
-      ? pressStart
-      : screen === 'howto'
-        ? finishHowTo
-        : screen === 'result'
-        ? showCardGet
-        : () => {
-          setAutoplay({ on: true, loops: autoplay.loops + 1 });
-          returnToTitle();
-        };
-    const timer = window.setTimeout(action, screen === 'title' ? AUTOPLAY_TITLE_MS : AUTOPLAY_WAIT_MS);
+    // タイトル(スタート)・リザルト(カードゲットへ)・カードゲット(タイトルへ もどる)は 少し待って ● を送る(pressPad が受け取る)
+    const timer = window.setTimeout(() => {
+      if (screen === 'card') setAutoplay({ on: true, loops: autoplay.loops + 1 });
+      sendAutoKey('center');
+    }, screen === 'title' ? AUTOPLAY_TITLE_MS : AUTOPLAY_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [autoplay, data, devOpen, screen]);
 
@@ -267,6 +292,13 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
         <main className="screen error-screen" role="alert">
           <div><span aria-hidden="true">⚠️</span><h1>よみこめませんでした</h1><p>{error}</p><p>スタッフに しらせてね。</p></div>
         </main>
+      </Stage>
+    );
+  }
+  if (screen === 'splash') {
+    return (
+      <Stage>
+        <SplashScreen key={splashRun} load={loadBoot} onDone={finishSplash} />
       </Stage>
     );
   }
@@ -304,6 +336,7 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
         forced={forced}
         godPack={run.godPack}
         encounter={run.encounter}
+        autoplay={autoplay.on && !devOpen}
       />
     );
   }

@@ -23,8 +23,10 @@ import {
 import { nextSkillTip, type TutorialStep, type TutorialTipId } from '../game/tutorial';
 import { MASH_MAX, pickCpuMash, type RandomSource } from '../game/logic';
 import { useTimers } from '../hooks/useTimers';
+import { AUTOPLAY_RETRY_MS } from '../timings';
 import type { PadButton } from '../integration';
 import type { Hand } from '../types';
+import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
 import {
   CARD_ATTACK_MS,
@@ -231,6 +233,7 @@ export function useCardBattle({
   forced = 'normal',
   godPack = null,
   encounter = false,
+  autoplay = false,
 }: {
   config: BattleConfig;
   playerAttack: number;
@@ -258,6 +261,8 @@ export function useCardBattle({
   godPack?: GodPackLook | null;
   /** パック選びなしでも はじめに エンカウントを出す(開発者メニューの「演出を見る」。パック選びのあとは いつも出る) */
   encounter?: boolean;
+  /** 開発者メニューの「通しの自動プレイ」:画面の状態を見て ボタンを押す(card/autoplay.ts) */
+  autoplay?: boolean;
 }) {
   const { schedule, clearTimers } = useTimers();
   // パックを開ける(setup があれば そのあとの状態を差しかえる)
@@ -1054,6 +1059,38 @@ export function useCardBattle({
     handLimitMs > 0 && handOpen && (view === 'player' || view === 'notice')
       ? { limitMs: handLimitMs, elapsedMs: handElapsed, running: view === 'player', key: `${state.round}-${state.turn}-${handElapsed}` }
       : null;
+
+  // 通しの自動プレイ:状態が変わるたびに 次に押すボタンを決め、会場のボタンと同じキーを送る(card/autoplay.ts)。
+  // 押しても 何も変わらなかったら(受け付けない瞬間だった など)、AUTOPLAY_RETRY_MS で 決め直す
+  const autoMemoRef = useRef(newAutoMemo());
+  const [autoRetry, setAutoRetry] = useState(0);
+  const handKey = items.map((item) => (item.kind === 'merge' ? 'merge' : item.card.id)).join(',');
+  useEffect(() => {
+    if (!autoplay) return;
+    const next = nextAutoKey({
+      view,
+      packStep,
+      packCursor,
+      packChoices: config.packChoices,
+      cursor,
+      armed,
+      usable: items.map((item) => item.kind === 'merge' || !skillBlockedReason(state, item.card)),
+      guideIndex,
+      turnKey: `${state.round}-${state.turn}`,
+      handKey,
+      timeLimit: handLimitMs > 0,
+    }, autoMemoRef.current, Math.random);
+    if (!next) return;
+    let retry = 0;
+    const timer = window.setTimeout(() => {
+      sendAutoKey(next.button);
+      retry = window.setTimeout(() => setAutoRetry((count) => count + 1), AUTOPLAY_RETRY_MS);
+    }, next.delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(retry);
+    };
+  }, [autoplay, view, packStep, packCursor, cursor, armed, handKey, guideIndex, mash, autoRetry]);
 
   /** 連打勝負の画面のゲージを押した(マウス) */
   const pressMash = () => {

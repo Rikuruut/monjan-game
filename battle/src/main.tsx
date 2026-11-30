@@ -8,6 +8,7 @@ import './styles/effects.css';
 import './styles/result.css';
 import './styles/cardbattle.css';
 import './styles/howto.css';
+import './styles/splash.css';
 import './styles/devmenu.css';
 
 // 字体は撮影・合体の画面と同じもの(Dela Gothic One・M PLUS Rounded 1c)を、サーバー(generator)の static/vendor/fonts/ から読む。
@@ -17,6 +18,12 @@ const fonts = document.createElement('link');
 fonts.rel = 'stylesheet';
 fonts.href = '/static/vendor/fonts/gacha.css';
 document.head.appendChild(fonts);
+
+// 重さの計器(開発者メニューの「重さを測る」。撮影側と共通の generator/static/common/perf-meter.js)。
+// オンのまま ページを移ってきたら すぐ測りはじめるので、いつも読む(サーバーがないときは 読めないだけ)
+const perfMeter = document.createElement('script');
+perfMeter.src = '/static/common/perf-meter.js';
+document.head.appendChild(perfMeter);
 
 // キオスクで 右クリック・長押しのメニュー(画像検索など)・ドラッグ・文字の選択を 始めさせない(CSS の base.css と2重に)。
 // 入力欄と 開発者メニューの中は ふつうのまま(撮影側は generator/static/common/core.js に同じもの)

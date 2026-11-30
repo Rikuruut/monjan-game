@@ -55,6 +55,26 @@ function getPlayer(track: GameBgmTrack): HTMLAudioElement | null {
   return audio;
 }
 
+/**
+ * 起動のスプラッシュ(boot/)から:その曲を 止まらずに鳴らせるところまで 先に読みこむ(鳴らさない)。
+ * 読めたら・読めなかったら 解決する
+ */
+export function preloadGameBgm(track: GameBgmTrack): Promise<void> {
+  const audio = getPlayer(track);
+  // HAVE_ENOUGH_DATA(4)なら もう読めている
+  if (!audio || audio.readyState >= 4 || typeof audio.addEventListener !== 'function') return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      audio.removeEventListener('canplaythrough', done);
+      audio.removeEventListener('error', done);
+      resolve();
+    };
+    audio.addEventListener('canplaythrough', done);
+    audio.addEventListener('error', done);
+    audio.load();
+  });
+}
+
 /** その曲を鳴らす(ほかの曲は止めて頭へ。もう鳴っていれば そのまま。1回だけの曲が 鳴り終わっていたら 鳴らし直さない) */
 export async function startGameBgm(track: GameBgmTrack = 'title'): Promise<void> {
   players.forEach((audio, key) => {

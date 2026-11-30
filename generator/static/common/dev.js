@@ -40,6 +40,15 @@ document.body.insertAdjacentHTML("beforeend", `
       </p>
     </section>
     <section>
+      <h4>重さを測る <span class="dev-badge dev-free">無料</span></h4>
+      <p class="dev-desc">左上に FPS と「長いコマ」(50ms 以上)の数を出し、場面ごとに集計します。ページをまたいでも つづきます(バトルのメニューと共通)。通しの自動プレイと いっしょに使うと、どの場面が重いか分かります。</p>
+      <p class="dev-row">
+        <button id="dev-perf" class="dev-primary"></button>
+        <button id="dev-perf-clear">集計を消す</button>
+      </p>
+      <pre id="dev-perf-log" class="dev-perf-log"></pre>
+    </section>
+    <section>
       <h4>作ったモンスターで戦う</h4>
       <p class="dev-desc">outputs/ の新しい順に30件。行を押すとそのモンスターでバトルへ。「カード」はカードを重ねて見る、「PDF」は outputs/ に card.pdf を残します(約8秒)。</p>
       <ul id="dev-monsters" class="dev-monsters"></ul>
@@ -225,8 +234,33 @@ async function loadThemes() {
 function toggleDev(force) {
   const dev = el("dev");
   dev.hidden = typeof force === "boolean" ? !force : !dev.hidden;
-  if (!dev.hidden) loadRecentMonsters();   // 作ったモンスターの一覧は、開くたびに読み直す
+  if (!dev.hidden) {
+    loadRecentMonsters();   // 作ったモンスターの一覧は、開くたびに読み直す
+    showPerf();
+  }
 }
+
+// ---- 重さを測る(common/perf-meter.js。バトルのページは battle/src/main.tsx が読む) ----
+// 計器は いつも読んでおく(オンのまま ページを移ってきたら すぐ測りはじめる)
+if (!window.monjanPerf) {
+  const script = document.createElement("script");
+  script.src = "/static/common/perf-meter.js";
+  script.addEventListener("load", () => showPerf());
+  document.head.appendChild(script);
+}
+function showPerf() {
+  const perf = window.monjanPerf;
+  el("dev-perf").innerHTML = perf && perf.isOn() ? "■ 止める" : "<strong>▶ 測る</strong>";
+  el("dev-perf-log").textContent = perf ? perf.summaryText() : "(計器を読みこめませんでした)";
+}
+el("dev-perf").addEventListener("click", () => {
+  if (window.monjanPerf) window.monjanPerf.toggle();
+  showPerf();
+});
+el("dev-perf-clear").addEventListener("click", () => {
+  if (window.monjanPerf) window.monjanPerf.clear();
+  showPerf();
+});
 el("dev-toggle").addEventListener("click", () => toggleDev());
 el("dev-close").addEventListener("click", () => toggleDev(false));
 
@@ -444,10 +478,13 @@ function playTestRun(onDone) {
   const run = testPlayRun;
 
   // 1.5秒後に「がったい!」を押したことにする
+  // (press("center") は 本物の画像生成(有料の API)を呼ぶので、見た目だけ光らせて beginFusion を直接呼ぶ)
   afterSeconds(1.5, async () => {
     flashButton("center");
     await beginFusion();
     if (run !== testPlayRun) return;   // 場面の切りかえ中に止められた
+    // 合体中(s3)の連打:子供が ボタンを たたいたのと同じ道(press → tapPower)を通る
+    scheduleTestMash(draw);
     // すぐ要る判定(3秒)→ 画像生成を始める
     afterSeconds(3, () => onProgress({ stage: "drawing", expected_seconds: draw, photo_id: photoId }));
     // 名前・説明は、画像生成と同時に作られて先に届く
@@ -474,6 +511,32 @@ function playTestRun(onDone) {
       });
     });
   });
+}
+
+// テストプレイの 合体中の連打(2026年11月30日。通しの自動プレイで パワー・魔法陣・区切りの演出を通すため)。
+// 半分の回は 満タンまで たたきつづけ、のこりは 何回かに分けて たたいて 手を止める(減っていくところも通る)。
+// 誕生の 3秒前には 止める(なまええらびの「連打の守り」に かからないように)
+const TEST_MASH_START_S = 1;
+const TEST_MASH_STOP_BEFORE_S = 3;
+function scheduleTestMash(drawSeconds) {
+  const end = 3 + drawSeconds - TEST_MASH_STOP_BEFORE_S;
+  const buttons = ["left", "center", "right"];
+  const tapAt = (t) => afterSeconds(t, () => {
+    if (state.scene === "s3") press(buttons[Math.floor(Math.random() * buttons.length)]);
+  });
+  if (Math.random() < 0.5) {
+    // 満タンまで:1秒に 約12回(100回で 満タン。減る前に 届く)
+    for (let t = TEST_MASH_START_S; t < Math.min(end, TEST_MASH_START_S + 11); t += 1 / 12) tapAt(t);
+    return;
+  }
+  // 何回かに分けて:2〜4秒 たたいて 1.5〜3秒 休む
+  let t = TEST_MASH_START_S;
+  while (t < end) {
+    const burstEnd = Math.min(end, t + 2 + Math.random() * 2);
+    const rate = 6 + Math.random() * 6;
+    for (; t < burstEnd; t += 1 / rate) tapAt(t);
+    t += 1.5 + Math.random() * 1.5;
+  }
 }
 
 // 開発者メニューの「演出を見る」

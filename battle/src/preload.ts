@@ -6,20 +6,24 @@ import { assetUrl } from './integration';
 // ゲームの進み方は待たない(読めなくても、出たときに読むだけ)
 const BATTLE_BACKGROUND = assetUrl('/backgrounds/fantasy-meadow-battle.png');
 
-export function preloadImages(urls: string[]) {
-  if (typeof Image === 'undefined') return;
-  urls.forEach((url) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = url;
-    // decode のない環境(テストの jsdom など)では、読みこみだけ
-    if (typeof img.decode === 'function') img.decode().catch(() => {});
-  });
+/** 絵を1枚 読んで展開する。読めたら・読めなかったら 解決する(起動のスプラッシュは これを待つ) */
+export function preloadImage(url: string): Promise<void> {
+  if (typeof Image === 'undefined') return Promise.resolve();
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  // decode のない環境(テストの jsdom など)では、読みこみだけ
+  if (typeof img.decode !== 'function') return Promise.resolve();
+  return img.decode().catch(() => {});
+}
+
+export function preloadImages(urls: string[]): Promise<void> {
+  return Promise.all(urls.map(preloadImage)).then(() => undefined);
 }
 
 /** データが読めたら呼ぶ:自分・本番の相手・練習の相手・じゃんけんの手・バトルの背景 */
 export function preloadBattleImages(data: GameData) {
   const monsters = [data.player.image, data.cpu.image, data.practiceCpu.image];
   const hands = Object.values(HAND_META).map((meta) => meta.image);
-  preloadImages([...new Set([...monsters, ...hands, BATTLE_BACKGROUND])]);
+  void preloadImages([...new Set([...monsters, ...hands, BATTLE_BACKGROUND])]);
 }

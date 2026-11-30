@@ -15,11 +15,11 @@
 
 <!--
   テーマ:fusion「たんじょうのもり」(2026年11月2日。宇宙のうず → しぜんのうず → いまの形に作りかえた。元は archive/20261102_before_fusion_*/)
-  深い森の奥で、葉っぱ・花びら・光の粒がつむじ風になって回る。写真と動物の玉は、うずのまわりを回りながら近づいて吸いこまれる。
+  深い森の奥で、葉っぱ・花びら・光の粒がつむじ風になって回る。写真と動物の玉は、がったいが始まると らせんを描いて うずに吸いこまれ、うずの中心に たまごが生まれる。
   最後は、うずが中心の一点に縮んで止まり、風が はじけて 葉と花びらが舞い、カードが生まれる。
   動き(撮影・生成・場面の進行・開発者メニュー)は /static/common/ の JavaScript(core.js・dev.js・boot.js)が共通で受け持つ。
   使う要素(ID)は、core.js の先頭の「テーマとの約束」を参照。
-  進み具合は #stage の data-level(0〜5)で うずの腕と光の帯の明るさ、--progress(0〜1)で 中心の光の大きさ と 玉が回る輪の大きさ に変える(style.css)。
+  進み具合は #stage の data-level(0〜5)で うずの腕と光の帯の明るさ、--progress(0〜1)で 中心の光の大きさ・たまごのヒビ に変える(style.css)。
 -->
 <div id="stage" class="stage" data-scene="s1" data-level="0">
 
@@ -78,27 +78,23 @@
 
     <!-- 左:しゃしん -->
     <div class="orb-item orb-left">
-      <!-- がったい中は、2つの入れ物が横と縦に往復して、玉がうずのまわりを楕円で回る(style.css) -->
-      <div class="orbit-x"><div class="orbit-y">
-        <div class="orb">
-          <span class="orb-ring"></span>
-          <img id="photo" class="orb-photo" alt="" decoding="async">
-          <span class="orb-empty">📷</span>
-        </div>
-      </div></div>
+      <!-- がったいが始まると、らせんを描いて うずの中心へ 吸いこまれて消える(style.css の orb-swallow) -->
+      <div class="orb">
+        <span class="orb-ring"></span>
+        <img id="photo" class="orb-photo" alt="" decoding="async">
+        <span class="orb-empty">📷</span>
+      </div>
       <p class="tag">しゃしん</p>
     </div>
 
     <!-- 右:どうぶつ -->
     <div class="orb-item orb-right">
-      <!-- がったい中は、2つの入れ物が横と縦に往復して、玉がうずのまわりを楕円で回る(style.css) -->
-      <div class="orbit-x"><div class="orbit-y">
-        <div class="orb">
-          <span class="orb-ring"></span>
-          <span id="animal-icon" class="orb-icon"></span>
-          <span class="orb-empty">🐾</span>
-        </div>
-      </div></div>
+      <!-- がったいが始まると、らせんを描いて うずの中心へ 吸いこまれて消える(style.css の orb-swallow) -->
+      <div class="orb">
+        <span class="orb-ring"></span>
+        <span id="animal-icon" class="orb-icon"></span>
+        <span class="orb-empty">🐾</span>
+      </div>
       <p id="animal-name" class="tag">どうぶつ</p>
     </div>
 
@@ -108,6 +104,9 @@
       <div class="condense">
       <!-- うずそのもの。誕生のとき effects.js がこの箱ごと回して縮める(中の層は CSS で回り続ける) -->
       <div class="vortex">
+        <!-- うずの見た目(.vortex-swirl。2026年11月30日):がったいで 玉を吸いこんだあと、回りながら 中心へ縮んで消える(style.css の swirl-collapse)。
+             中心の光(.vortex-core)は 外に置いて「光の種」として残す。光の帯(.bands)は 重なりの順を変えないよう 別の入れ物 -->
+        <div class="vortex-swirl">
         <div class="vortex-halo"></div>
         <div class="vortex-disc"></div>
         <!-- らせんの腕(ゆっくり回る 若葉・こけ・花びら・木もれ日 の4色の帯・速く回る白い風の筋・外側の金の光の帯)。
@@ -123,16 +122,19 @@
           <path d="M-9.0 4.3 L-9.1 2.2 L-9.3 0.6 L-9.4 -1.1 L-9.4 -2.7 L-9.2 -4.3 L-8.8 -5.9 L-8.3 -7.5 L-7.6 -9.2 L-6.7 -10.8 L-5.5 -12.5 L-4.1 -14.1 L-2.4 -15.6 L-0.4 -17.1 L1.9 -18.4 L4.6 -19.5 L7.6 -20.4 L11.0 -20.9 L14.7 -21.0 L18.7 -20.6 L23.0 -19.7 L27.5 -18.0 L32.1 -15.6 L36.7 -12.3 L41.2 -8.1 L45.4 -3.0 L49.2 3.1 L52.4 10.3 L54.8 18.4 L56.1 27.5 L56.2 37.4 L54.9 48.1 L51.9 59.2 L47.0 70.8 L40.1 82.3 L31.0 93.6 L19.6 104.4 L5.9 114.2 L-10.2 122.5 L-28.5 129.1 L-49.0 133.3 L-71.5 134.8 L-95.6 133.1 L-121.0 127.7 L-147.2 118.2 L-173.6 104.2 L-199.6 85.5 L-224.6 61.8 L-247.8 33.2 L-247.8 33.2 L-226.0 63.1 L-201.7 88.0 L-176.0 107.9 L-149.5 123.1 L-122.9 133.8 L-96.8 140.4 L-71.7 143.2 L-48.0 142.5 L-26.0 138.9 L-6.0 132.7 L11.8 124.3 L27.3 114.2 L40.5 102.8 L51.3 90.5 L59.8 77.7 L66.1 64.5 L70.3 51.5 L72.4 38.7 L72.8 26.6 L71.6 15.1 L69.0 4.6 L65.1 -4.9 L60.2 -13.3 L54.6 -20.5 L48.4 -26.5 L41.7 -31.2 L34.9 -34.8 L28.0 -37.3 L21.3 -38.6 L14.7 -39.0 L8.6 -38.5 L2.9 -37.1 L-2.2 -35.1 L-6.7 -32.5 L-10.5 -29.4 L-13.7 -26.1 L-16.1 -22.5 L-17.9 -18.8 L-19.1 -15.1 L-19.6 -11.6 L-19.5 -8.2 L-19.0 -5.1 L-18.0 -2.4 L-16.6 -0.0 L-15.0 1.9 L-13.2 3.4 L-11.3 4.3 L-9.0 4.3Z"/>
           <path d="M0.8 -10.0 L2.6 -9.0 L4.2 -8.3 L5.6 -7.6 L7.0 -6.8 L8.3 -5.8 L9.5 -4.7 L10.7 -3.4 L11.8 -2.0 L12.7 -0.4 L13.6 1.4 L14.3 3.5 L14.8 5.7 L15.0 8.2 L15.0 10.9 L14.6 13.7 L13.9 16.8 L12.6 20.0 L10.9 23.3 L8.5 26.5 L5.5 29.8 L1.8 32.8 L-2.6 35.6 L-7.7 38.0 L-13.6 39.8 L-20.1 40.9 L-27.3 41.1 L-35.1 40.2 L-43.4 38.2 L-51.9 34.9 L-60.5 30.0 L-69.1 23.5 L-77.2 15.3 L-84.8 5.3 L-91.3 -6.5 L-96.6 -20.0 L-100.2 -35.2 L-101.8 -52.0 L-101.0 -70.1 L-97.5 -89.2 L-90.9 -109.1 L-81.0 -129.3 L-67.4 -149.3 L-50.1 -168.6 L-28.8 -186.5 L-3.5 -202.5 L25.8 -215.6 L58.7 -225.4 L95.2 -231.2 L95.2 -231.2 L58.4 -227.3 L24.7 -218.7 L-5.4 -206.3 L-31.9 -191.0 L-54.5 -173.3 L-73.2 -154.0 L-88.1 -133.7 L-99.4 -112.8 L-107.3 -91.9 L-111.9 -71.5 L-113.6 -51.9 L-112.6 -33.4 L-109.3 -16.3 L-104.1 -0.8 L-97.2 13.0 L-88.9 25.0 L-79.7 35.1 L-69.8 43.4 L-59.4 49.8 L-48.9 54.4 L-38.5 57.4 L-28.3 58.8 L-18.6 58.8 L-9.6 57.5 L-1.3 55.1 L6.2 51.8 L12.7 47.6 L18.3 42.9 L22.8 37.7 L26.4 32.3 L29.0 26.7 L30.7 21.1 L31.5 15.7 L31.5 10.5 L30.8 5.6 L29.4 1.2 L27.5 -2.7 L25.3 -6.1 L22.6 -8.9 L19.8 -11.2 L16.9 -12.8 L13.9 -13.9 L11.0 -14.4 L8.3 -14.4 L5.9 -14.0 L3.7 -13.1 L1.9 -11.9 L0.8 -10.0Z"/>
         </svg>
+        </div>
         <div class="vortex-core"></div>
         <!-- 画像生成の途中の絵(core.js が src と #stage の data-partial を付ける)。
              2026年11月26日から このテーマでは見せない(モンスターのたまごに置きかえた。何が生まれるかは誕生まで ひみつ)。
              core.js の約束の要素なので残し、届いた合図(partialchange)で 卵を ゆらす -->
         <img id="partial-img" class="vortex-peek" alt="" decoding="async">
         <span class="peek-ring" aria-hidden="true"></span>
+        <div class="vortex-swirl">
         <svg class="arms bands" viewBox="-300 -300 600 600" aria-hidden="true">
           <path d="M43.5 111.8 L34.9 113.2 L27.1 115.3 L19.3 117.2 L11.5 118.9 L3.7 120.3 L-4.3 121.3 L-12.3 121.9 L-20.4 122.2 L-28.6 122.0 L-36.9 121.5 L-45.2 120.5 L-53.5 119.1 L-61.9 117.3 L-70.4 115.0 L-78.8 112.2 L-87.2 109.0 L-95.5 105.2 L-103.8 101.0 L-112.0 96.2 L-120.1 90.9 L-128.1 85.0 L-135.9 78.7 L-143.5 71.7 L-150.9 64.2 L-158.0 56.1 L-164.8 47.5 L-171.3 38.2 L-177.4 28.4 L-183.0 18.1 L-188.2 7.1 L-192.9 -4.3 L-197.0 -16.4 L-200.5 -28.9 L-203.3 -41.9 L-205.4 -55.4 L-206.8 -69.4 L-207.3 -83.8 L-207.0 -98.5 L-205.8 -113.6 L-203.7 -129.0 L-200.6 -144.6 L-196.5 -160.4 L-191.3 -176.3 L-185.0 -192.4 L-177.7 -208.4 L-169.3 -224.5 L-159.8 -240.6 L-150.1 -257.4 L-150.1 -257.4 L-165.6 -245.3 L-179.0 -231.5 L-191.2 -216.9 L-202.2 -201.7 L-212.0 -186.0 L-220.5 -169.9 L-227.9 -153.4 L-234.1 -136.7 L-239.1 -119.9 L-243.0 -103.1 L-245.7 -86.2 L-247.2 -69.4 L-247.7 -52.9 L-247.0 -36.5 L-245.3 -20.5 L-242.6 -4.8 L-238.9 10.4 L-234.3 25.1 L-228.8 39.3 L-222.4 52.9 L-215.3 65.8 L-207.4 78.0 L-198.9 89.4 L-189.8 100.1 L-180.1 109.9 L-169.9 119.0 L-159.4 127.1 L-148.5 134.4 L-137.3 140.9 L-125.9 146.4 L-114.4 151.0 L-102.8 154.8 L-91.1 157.7 L-79.6 159.7 L-68.1 160.8 L-56.9 161.2 L-45.9 160.7 L-35.2 159.5 L-24.8 157.5 L-14.8 154.9 L-5.3 151.6 L3.7 147.6 L12.1 143.1 L20.0 138.1 L27.2 132.5 L33.8 126.4 L39.4 119.8 L43.5 111.8Z"/>
           <path d="M-43.5 -111.8 L-34.9 -113.2 L-27.1 -115.3 L-19.3 -117.2 L-11.5 -118.9 L-3.7 -120.3 L4.3 -121.3 L12.3 -121.9 L20.4 -122.2 L28.6 -122.0 L36.9 -121.5 L45.2 -120.5 L53.5 -119.1 L61.9 -117.3 L70.4 -115.0 L78.8 -112.2 L87.2 -109.0 L95.5 -105.2 L103.8 -101.0 L112.0 -96.2 L120.1 -90.9 L128.1 -85.0 L135.9 -78.7 L143.5 -71.7 L150.9 -64.2 L158.0 -56.1 L164.8 -47.5 L171.3 -38.2 L177.4 -28.4 L183.0 -18.1 L188.2 -7.1 L192.9 4.3 L197.0 16.4 L200.5 28.9 L203.3 41.9 L205.4 55.4 L206.8 69.4 L207.3 83.8 L207.0 98.5 L205.8 113.6 L203.7 129.0 L200.6 144.6 L196.5 160.4 L191.3 176.3 L185.0 192.4 L177.7 208.4 L169.3 224.5 L159.8 240.6 L150.1 257.4 L150.1 257.4 L165.6 245.3 L179.0 231.5 L191.2 216.9 L202.2 201.7 L212.0 186.0 L220.5 169.9 L227.9 153.4 L234.1 136.7 L239.1 119.9 L243.0 103.1 L245.7 86.2 L247.2 69.4 L247.7 52.9 L247.0 36.5 L245.3 20.5 L242.6 4.8 L238.9 -10.4 L234.3 -25.1 L228.8 -39.3 L222.4 -52.9 L215.3 -65.8 L207.4 -78.0 L198.9 -89.4 L189.8 -100.1 L180.1 -109.9 L169.9 -119.0 L159.4 -127.1 L148.5 -134.4 L137.3 -140.9 L125.9 -146.4 L114.4 -151.0 L102.8 -154.8 L91.1 -157.7 L79.6 -159.7 L68.1 -160.8 L56.9 -161.2 L45.9 -160.7 L35.2 -159.5 L24.8 -157.5 L14.8 -154.9 L5.3 -151.6 L-3.7 -147.6 L-12.1 -143.1 L-20.0 -138.1 L-27.2 -132.5 L-33.8 -126.4 L-39.4 -119.8 L-43.5 -111.8Z"/>
         </svg>
+        </div>
       </div>
       <!-- 吸いこまれる 葉・花びら・光の粒・風の筋(effects.js が足す) -->
       <div class="inflow" aria-hidden="true"></div>
@@ -145,17 +147,39 @@
            動かす要素を分けてある:.egg = 出る・鼓動(scale・opacity)/ .egg-hop = 跳ねる(y・scale)/ .egg-body = ゆれる(rotation・x) -->
       <div class="egg" aria-hidden="true">
         <span class="egg-glow"></span>
+        <!-- 出るときに 地面から立つ 光の柱(effects.js の eggAppear。ふだんは見えない) -->
+        <span class="egg-pillar"></span>
         <span class="egg-shadow"></span>
-        <!-- 連打のパワー(2026年11月27日。うずの右の縦のゲージの代わり):たまごの足もとの 光の輪。
-             core.js が この要素に --power(0〜1)を書き、style.css が その分だけ 輪を満たす。色は #stage の data-power-step で 緑 → 黄 → 橙 → 金 -->
-        <svg id="power-meter" class="egg-power" viewBox="0 0 400 110">
-          <ellipse class="egg-power-track" cx="200" cy="55" rx="180" ry="40"/>
-          <!-- たまった分は 手前の まんなか(200, 95)から 時計回りに 満ちる楕円(トラックと同じ形)。
-               ※ 2026年11月27日:前は ellipse を rotate(90deg) して書き出しを手前に回していたが、楕円そのものが 縦長に回って
-                 たまごの下に 縦の線(ひびのよう)が出ていた。書き出しの位置を path で決めて、回さない -->
-          <path class="egg-power-glow" d="M200 95 A180 40 0 1 1 200 15 A180 40 0 1 1 200 95" pathLength="1"/>
-          <path class="egg-power-fill" d="M200 95 A180 40 0 1 1 200 15 A180 40 0 1 1 200 95" pathLength="1"/>
-        </svg>
+        <!-- 連打のパワー:たまごの足もとの 魔法陣(2026年11月30日。依頼者と決めた。その前の 線が満ちる 光の輪は archive/20261130_before_magic_circle/)。
+             core.js が この入れ物に --power(0〜1)を書き、style.css が その分だけ 葉の紋を光らせる。色は #stage の data-power-step で 緑 → 黄 → 橙 → 金。
+             外の入れ物(#power-meter)は effects.js が はずませる・消す。中の SVG は 真上から見た円を style.css が 縦につぶして 地面に置く(GSAP の scale と取り合わないよう 分けてある) -->
+        <div id="power-meter" class="egg-power">
+          <!-- 満タンで 陣から立つ 光の柱(たまごの うしろ) -->
+          <span class="egg-power-beam"></span>
+          <svg class="egg-power-disc" viewBox="-200 -200 400 400">
+            <!-- 外の二重の輪と、その あいだを 回る 光の点 -->
+            <circle class="ring" r="194"/>
+            <circle class="ring ring-thin" r="176"/>
+            <g class="egg-power-spin"><circle class="ring-dots" r="185"/></g>
+            <!-- 葉の紋 12枚(手前の まんなかから 左右へ 交互に --i = 0〜11)。--power × 12 が --i をこえた分だけ 光る -->
+            <g transform="rotate(75) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:0" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(105) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:1" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(45) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:2" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(135) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:3" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(15) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:4" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(165) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:5" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(-15) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:6" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(195) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:7" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(-45) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:8" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(225) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:9" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(-75) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:10" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <g transform="rotate(255) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:11" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
+            <!-- 内の輪と 六芒星(--power の分だけ うすく光る。六芒星は 外の点と 逆に ゆっくり回る) -->
+            <circle class="ring ring-inner" r="118"/>
+            <g class="egg-power-spin egg-power-spin-rev"><path class="star" d="M0 -112 L97 56 L-97 56Z M97 -56 L0 112 L-97 -56Z"/></g>
+            <circle class="ring ring-inner" r="56"/>
+          </svg>
+        </div>
         <div class="egg-hop">
         <!-- 連打で むにっと つぶれる入れ物(跳ねる .egg-hop・ゆれる .egg-body と 取り合わないよう 分けてある) -->
         <div class="egg-squish">
@@ -287,7 +311,7 @@
       <g class="bolt"><path class="bolt-glow" d="" /><path class="bolt-core" d="" /></g>
     </svg>
     <!-- がったい中の連打の 区切りの ひとこと(「いいぞ!」「もっと!」「パワー MAX!」)。たまごの 右上に はねて出る。
-         たまり具合は たまごの足もとの 光の輪(#power-meter) -->
+         たまり具合は たまごの足もとの 魔法陣(#power-meter) -->
     <p class="power-pop" aria-hidden="true"></p>
     <!-- 誕生:嵐が晴れて、上から差しこむ光の筋 -->
     <span class="sun-break" aria-hidden="true"></span>
