@@ -15,10 +15,11 @@ export function decideWinner(playerHand: Hand, cpuHand: Hand): 'player' | 'cpu' 
 }
 
 /** あいこの連打勝負で、CPU が押す回数の はば(子供が頑張れば勝てる速さ) */
-export const CPU_MASH_MIN = 6;
-export const CPU_MASH_MAX = 11;
-/** 連打勝負の MAX:ここまで押したら 時間を待たずに その場で勝ち(CPU の いちばん多い回数より 4回多い) */
-export const MASH_MAX = CPU_MASH_MAX + 4;
+// (2026年11月30日に 勝負の時間を 2.5 → 5秒にしたので、6〜11回から 2倍にした)
+export const CPU_MASH_MIN = 12;
+export const CPU_MASH_MAX = 22;
+/** 連打勝負の MAX:ここまで押したら 時間を待たずに その場で勝ち(CPU の いちばん多い回数より 8回多い) */
+export const MASH_MAX = CPU_MASH_MAX + 8;
 
 /** 連打勝負:多く押した方の勝ち。同じ数なら勝者なし(双方1ダメージ) */
 export function decideMashDuel(playerPresses: number, cpuPresses: number): Winner {

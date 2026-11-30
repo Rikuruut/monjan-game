@@ -5,7 +5,7 @@ import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from '../game/config';
 import { TUTORIAL_TIPS, TUTORIAL_TOUR } from '../game/tutorial';
 import type { BattleState } from '../game/engine';
 import { seededRandom } from '../game/simulate';
-import { MASH_MAX } from '../game/logic';
+import { CPU_MASH_MIN, MASH_MAX } from '../game/logic';
 import {
   CARD_ATTACK_MS,
   CARD_CLASH_IN_MS,
@@ -316,7 +316,7 @@ describe('カードバトル:手札と じゃんけん', () => {
     press('Enter');
     press('Enter');
     wait(TO_REVEAL);
-    for (let count = 0; count < 6; count += 1) press('Enter');
+    for (let count = 0; count < CPU_MASH_MIN; count += 1) press('Enter');
     wait(MASH_DUEL_MS);
     expect(screen.getAllByText('いたみわけ！').length).toBeGreaterThan(0);
     // いたみわけは 結果を長めに見せる(ふつうの時間では まだ 連打の画面のまま)

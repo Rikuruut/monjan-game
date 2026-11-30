@@ -16,9 +16,9 @@ export function winnerMessage(winner: Winner | null, tie: string): string {
 
 /** 回数が ここに来たら 玉のそばに ひとこと(はげまし) */
 const CHEERS: ReadonlyArray<readonly [number, string]> = [
-  [5, 'いいぞ！'],
-  [10, 'すごい！'],
-  [13, 'あと すこし！'],
+  [10, 'いいぞ！'],
+  [20, 'すごい！'],
+  [26, 'あと すこし！'],
 ];
 function cheerFor(count: number): readonly [number, string] | null {
   let found: readonly [number, string] | null = null;
