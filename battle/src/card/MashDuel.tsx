@@ -214,26 +214,14 @@ export function MashDuel({
               <i>◀</i><i>●</i><i>▶</i>
             </span>
             <span className="mash-duel__keys-text" aria-hidden="true">どれでも れんだ！</span>
-            <b className="mash-duel__count" key={`n${playerCount}`}>
-              {playerCount}<small> / {MASH_MAX}</small>
-            </b>
           </>
         ) : (
-          // MAX のときは 相手は まだ押している途中なので、自分の回数だけ
-          <span className="mash-duel__score">
-            {byMax ? (
-              <span>あなた <b>{playerCount}</b> かい！ パーフェクト！</span>
-            ) : winner === 'none' ? (
-              // いたみわけ:同じ数。このあと 順番に 撃ち合う
-              <span>おなじ <b>{playerCount}</b> かい！ おたがいに はんぶん ダメージ</span>
-            ) : (
-              <>
-                <span>あなた <b>{playerCount}</b></span>
-                <span className="mash-duel__score-vs">ー</span>
-                <span><b aria-label={`あいての れんだ ${cpuCount}かい`}>{cpuCount}</b> あいて</span>
-              </>
-            )}
-          </span>
+          // 回数は 出さない(メーターで見せる。2026年11月30日)。MAX と いたみわけだけ ひとこと
+          (byMax || winner === 'none') && (
+            <span className="mash-duel__score">
+              {byMax ? 'パーフェクト！' : 'おたがいに はんぶん ダメージ'}
+            </span>
+          )
         )}
       </div>
 

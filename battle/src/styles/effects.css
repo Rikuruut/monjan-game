@@ -996,7 +996,7 @@
   100% { transform: translateY(-30px); opacity: 0; }
 }
 
-/* 下の段:[◀ ● ▶] どれでも れんだ!  12 / 15 */
+/* 下の段:[◀ ● ▶] どれでも れんだ!(回数は 出さない。メーターだけ) */
 .mash-duel__foot { display: flex; align-items: center; justify-content: center; gap: 28px; min-height: 96px; }
 .mash-duel__buttons { display: flex; gap: 14px; }
 .mash-duel__buttons i {
@@ -1023,25 +1023,7 @@
 .mash-duel--waiting .mash-duel__buttons i:nth-child(3) { animation-delay: 0.16s; }
 @keyframes mashButtonCall { 50% { transform: translateY(6px); box-shadow: 0 0 0 var(--ink); } }
 .mash-duel__keys-text { font-family: var(--font-title); font-size: 50px; color: var(--white); text-shadow: var(--ink-outline); white-space: nowrap; }
-.mash-duel__count {
-  min-width: 190px;
-  padding: 4px 20px 8px;
-  border: 6px solid var(--ink);
-  border-radius: 999px;
-  box-sizing: border-box;
-  background: var(--cream);
-  box-shadow: 0 0 0 4px var(--leaf);
-  font-family: var(--font-title);
-  font-size: 58px;
-  font-weight: 400;
-  line-height: 1;
-  color: var(--ink);
-  text-align: center;
-  animation: mashCountPop 0.18s cubic-bezier(.2, 1.6, .4, 1) both;
-}
-.mash-duel__count small { font-size: 32px; }
-@keyframes mashCountPop { from { transform: scale(1.3); } }
-/* 終わったら:回数を くらべて出す */
+/* 終わったら:MAX と いたみわけだけ ひとこと(回数は 出さない) */
 .mash-duel__score {
   display: flex;
   align-items: center;
