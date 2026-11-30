@@ -155,9 +155,10 @@ describe('画面ごとの BGM', () => {
     vi.unstubAllGlobals();
   });
 
-  it('タイトル・リザルトは ループ、勝利・敗北は 1回だけ', async () => {
-    for (const track of ['title', 'win', 'lose', 'result'] as const) await startGameBgm(track);
+  it('タイトル・あそびかた・リザルトは ループ、勝利・敗北は 1回だけ', async () => {
+    for (const track of ['title', 'tutorial', 'win', 'lose', 'result'] as const) await startGameBgm(track);
     expect(made(GAME_BGM_TRACKS.title.path).loop).toBe(true);
+    expect(made(GAME_BGM_TRACKS.tutorial.path).loop).toBe(true);
     expect(made(GAME_BGM_TRACKS.result.path).loop).toBe(true);
     expect(made(GAME_BGM_TRACKS.win.path).loop).toBe(false);
     expect(made(GAME_BGM_TRACKS.lose.path).loop).toBe(false);

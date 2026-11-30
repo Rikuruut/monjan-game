@@ -1,0 +1,104 @@
+// バトルの進み方の時間(ミリ秒)。テストも ここから読む
+// (2026年11月16日に これまでのじゃんけんバトルと入れかえたので、そちらだけで使っていた時間は外した)
+
+// 連打勝負(あいこで ★も同じ)の時間と、そのあと どちらが勝ったかを見せる時間
+// (2026年11月30日:「勝負をもう少し長く」「結果から攻撃に移るのが速い」と言われて 2500 → 5000ms・900 → 1800ms)
+export const MASH_DUEL_MS = 5000;
+export const MASH_RESULT_MS = 1800;
+// いたみわけ(同じ数)は 何が起きたか わかるように、さらに長めに見せる(2026年11月30日)
+export const MASH_TIE_RESULT_MS = 2500;
+// 攻撃:ためる → 飛ぶ → 当たる を見せる(2026年11月2日 480 → 700ms)
+const ATTACK_DISPLAY_MS = 700;
+// 必殺技のカットイン / 必殺技の攻撃は、ためを長く見せる
+export const SPECIAL_DISPLAY_MS = 1800;
+const SPECIAL_ATTACK_MS = 1000;
+// カットインで名前をたたきつける音 / 必殺技の命中で2つめの音を鳴らすまで
+export const SPECIAL_CUTIN_SLAM_MS = 350;
+export const SPECIAL_SECOND_IMPACT_MS = 220;
+// 通しの自動プレイ(開発者メニュー):タイトル・リザルト・カードゲットで 中ボタンを押すまで / バトルで ボタンを1つ押す間かく
+export const AUTOPLAY_TITLE_MS = 2000;
+export const AUTOPLAY_WAIT_MS = 3000;
+export const AUTOPLAY_KEY_MS = 700;
+// 開発者メニューの「演出を見る」:バトルの画面が出てから 演出を始めるまで(画面が落ち着くのを待つ)
+export const CARD_DEV_DEMO_LEAD_MS = 700;
+
+// ---- カードバトル(card/。戦闘システム設計書 8章の長さの目安に合わせる) ----
+// じゃんけんの見せ場(ClashStage):大きなカード2枚が すべりこむ → じゃん・けん・ぽん の3拍 → めくって結果(約3.3秒)
+// ※ 2026年11月14日:350 / 1000ms では速すぎて わかりにくかったので のばした。そのあと 1拍を 550 → 750ms(ワンテンポ遅く)
+export const CARD_CLASH_IN_MS = 300;
+// 自分のカードを出す:決定のあと、選んだカードが 裏向きで 手札から場へ飛んで置かれる(相手の ふせる と同じ。見せ場の前の ひと呼吸)
+// 飛んで着地するまで 約 0.6 秒、そのあと 置いたカードを 少し見せてから 見せ場へ
+// ※ 2026年11月16日:800ms では 着地してすぐ じゃんけんが始まり 速かったので のばした
+export const CARD_PLAYER_PLACE_MS = 1400;
+// じゃん・けん・ぽん の拍は 録音の声(public/audio/jankenpon_01.wav)に合わせる(2026年11月18日)。
+// 声の始まりは じゃん 約90ms・けん 約850ms・ぽん 約1540ms(間が 等しくない)ので、拍は じゃん から数えた時刻で持つ。
+// 声は じゃん の拍より JANKEN_VOICE_LEAD_MS 前に鳴らしはじめる(頭の無音の分)。
+// ずれて聞こえたら:全体は JANKEN_VOICE_LEAD_MS を、拍ごとは CARD_JANKEN_BEATS_MS を 10〜20ms ずつ動かす
+export const CARD_JANKEN_BEATS_MS = [0, 760, 1450] as const;
+export const JANKEN_VOICE_LEAD_MS = 90;
+// ぽん! から めくるまで
+export const CARD_JANKEN_POP_TO_REVEAL_MS = 750;
+// 見せ場の かけ声の長さ(じゃん → めくる)
+export const CARD_JANKEN_TOTAL_MS = CARD_JANKEN_BEATS_MS[2] + CARD_JANKEN_POP_TO_REVEAL_MS;
+export const CARD_REVEAL_MS = 1300;
+// 相手のターン:考える(手札がゆれて「カードを えらんでいる…」)→ ふせる(裏向きのカードが 場へ飛んで置かれる)
+// ※ 2026年11月14日:1.2秒では速すぎて 何をしているか わからなかったので、2つの段に分けて のばした
+export const CARD_CPU_THINK_MS = 1400;
+export const CARD_CPU_PLACE_MS = 1000;
+export const CARD_CPU_TURN_MS = CARD_CPU_THINK_MS + CARD_CPU_PLACE_MS;
+// 自分のターンのはじめに「あなたの ターン!」を出しておく時間
+export const CARD_PLAYER_TURN_BANNER_MS = 900;
+// ダメージ:数字が飛び出して HP バーが減る
+export const CARD_DAMAGE_MS = 1400;
+// ドロー:引いたカードを見せる
+// ※ 2026年11月16日:山札から引いて 大きく見せてから 手札へ入れる動き(約 1.1 秒)にしたので 800 → 1300ms
+export const CARD_DRAW_MS = 1300;
+// 合成・スキル(回復・封じ手)を使ったあと、結果を見せる
+export const CARD_SKILL_MS = 1200;
+// スキルの ドロー(3まい ひく):山札から 1枚ずつ 時間差で引く(CardBattle.tsx の drawFromDeck を CARD_SKILL_DRAW_STAGGER_S ずらして)
+export const CARD_SKILL_DRAW_MS = 2100;
+export const CARD_SKILL_DRAW_STAGGER_S = 0.35;
+// スキルの リセット(いれかえ):手札が下へ落ちて消える(CARD_RESET_DISCARD_S)→ 5枚を 時間差で引く
+export const CARD_RESET_MS = 3000;
+export const CARD_RESET_DISCARD_S = 0.55;
+export const CARD_RESET_STAGGER_S = 0.3;
+// 回復(自分の回復カード・相手の回復):粒・✚・「+○○」・HP が数え上がる のを見せる
+export const CARD_HEAL_MS = 1800;
+// 回復で HP の数字が 数え上がる時間
+export const CARD_HP_COUNT_MS = 800;
+// 合体:ペアの2枚が 枠へ寄って 回りながら重なる → できたカードが ポンと出る(設計書8章「合成 約1.5秒」)
+export const CARD_MERGE_MS = 1500;
+// 合体に気づかせる:新しいペアができたターンの はじめ、枠が はずんで 案内の1行が「がったい できるよ!」になる時間
+export const CARD_MERGE_HINT_MS = 2200;
+// 指南(1体目の はじめの2ターン)が終わったあと、相手のターンの前に「ここからは じぶんで!」を出す時間
+export const CARD_TUTORIAL_END_MS = 2200;
+// 指南の はじめの説明(ルールの1枚):● で閉じる。押さなくても この時間で閉じる(人がいなくても 止まらない)
+export const CARD_TUTORIAL_INTRO_AUTO_MS = 12000;
+// 指南の 画面の部品の説明:1つずつ。押さなくても この時間で 次へ進む
+export const CARD_TUTORIAL_TOUR_AUTO_MS = 8000;
+// パック開封:あける(えらばなかったパックが消える → ため → 袋が破れる → カードが せり上がる)・
+// 破れる瞬間(音と粒)・5枚が横に広がる・1枚めくる間隔・めくり終わって 押さなくても バトルへ進むまで
+// (設計書8章は「選ぶ時間 + 約4秒」。2026年11月16日に 依頼者が「テンポが速い」と言ったので、約1.8倍の 約7秒にした。
+//  それまでは あける 1500・破れる 700・広がる 450・めくる 380)
+export const CARD_PACK_OPEN_MS = 2600;
+export const CARD_PACK_TEAR_MS = 1400;
+export const CARD_PACK_SPREAD_MS = 900;
+export const CARD_PACK_FLIP_MS = 700;
+export const CARD_PACK_READY_AUTO_MS = 6000;
+// エンカウント(バトル スタートのあと、最初の相手のターンの前。2026年11月19日):
+// 白く2回光る → 斜めの帯で画面が割れる → 相手が 影から色づいて「あらわれた!」→ 自分「いけっ!」→ VS → 相手のターン。
+// → 帯が開いて はける → 相手のターン。
+// 段の始まりの時刻(flash からの ms)と 全体の長さ。どのボタンでも飛ばせる
+// (2026年11月19日に「もうすこし ゆっくり・派手に」と言われて、約3.5秒から 約5.6秒にのばした。
+//  それまでは 割れる 400・相手 900・自分 2000・VS 2800・終わり 3500 で、はける段は なかった)
+export const CARD_ENCOUNTER_WIPE_MS = 500;
+export const CARD_ENCOUNTER_CPU_MS = 1300;
+export const CARD_ENCOUNTER_PLAYER_MS = 2900;
+export const CARD_ENCOUNTER_VS_MS = 4100;
+export const CARD_ENCOUNTER_OUT_MS = 5100;
+export const CARD_ENCOUNTER_MS = 5600;
+// ドローで必殺技のカードが来たときは、長めに見せる
+export const CARD_FINISHER_DRAW_MS = 1400;
+// カードバトルの攻撃:勝った側が前へ出て、飛び道具が飛ぶ(main の攻撃と同じ長さ)。必殺技は ためを長く
+export const CARD_ATTACK_MS = ATTACK_DISPLAY_MS;
+export const CARD_FINISHER_ATTACK_MS = SPECIAL_ATTACK_MS;

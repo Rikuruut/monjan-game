@@ -20,7 +20,7 @@ import {
   type RoundDestination,
   type Side,
 } from '../game/engine';
-import { TUTORIAL_TOUR, type TutorialStep, type TutorialTipId } from '../game/tutorial';
+import { nextSkillTip, type TutorialStep, type TutorialTipId } from '../game/tutorial';
 import { MASH_MAX, pickCpuMash, type RandomSource } from '../game/logic';
 import { useTimers } from '../hooks/useTimers';
 import type { PadButton } from '../integration';
@@ -60,7 +60,6 @@ import {
   CARD_SKILL_DRAW_MS,
   CARD_RESET_MS,
   CARD_TUTORIAL_END_MS,
-  CARD_TUTORIAL_INTRO_AUTO_MS,
   CARD_TUTORIAL_TOUR_AUTO_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
@@ -85,11 +84,8 @@ import {
 export type CardBattleView =
   | 'pack'
   | 'encounter'
-  // 指南のラウンドの はじめ(エンカウントのあと):ルールを1枚で見せる。● で閉じる(TutorialIntro.tsx)
-  | 'tutorial-intro'
-  // そのあと:画面の部品を 1つずつ スポットライトで説明する(TutorialTour.tsx)
-  | 'tutorial-tour'
-  // 指南のターンで その物が はじめて動いた瞬間:1つだけ スポットライトで説明する(TUTORIAL_TIPS)
+  // その物が はじめて動いた・手札に来た瞬間:1つだけ スポットライトで説明する(TUTORIAL_TIPS。TutorialSpotlight.tsx)。
+  // ルールと画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx。2026年11月30日に はじめの説明・部品の説明から移した)
   | 'tutorial-tip'
   | 'cpu-turn'
   | 'player'
@@ -356,7 +352,9 @@ export function useCardBattle({
   const seenPairsRef = useRef<Set<string>>(new Set());
   const prevViewRef = useRef<CardBattleView>(view);
   useEffect(() => {
-    const entered = view === 'player' && prevViewRef.current === 'cpu-turn';
+    // スキルの その時の説明(tutorial-tip)を はさんで入ったときも 知らせる(指南の 合体のターンは 説明が 合体そのものなので 知らせない)
+    const from = prevViewRef.current;
+    const entered = view === 'player' && (from === 'cpu-turn' || (from === 'tutorial-tip' && !tutorialStep(stateRef.current)));
     prevViewRef.current = view;
     if (!entered) return;
     const keys = new Set(pairs.map(([card]) => `${card.hand}-${card.star}`));
@@ -393,8 +391,14 @@ export function useCardBattle({
         setTurnBanner(true);
         schedule(() => setTurnBanner(false), CARD_PLAYER_TURN_BANNER_MS);
       };
+      const step = tutorialStep(stateRef.current);
       // 指南の 合体のターン:自分のターンに入る前に「がったい」の説明(1回だけ)
-      if (tutorialStep(stateRef.current)?.merge) pauseForTip('merge', toPlayer);
+      if (step?.merge) {
+        pauseForTip('merge', toPlayer);
+        return;
+      }
+      // 指南のあと:はじめて手札にある スキルの説明(1回に1つ。種類ごとに 1回だけ。ボス戦でも)
+      const skillTip = step ? null : nextSkillTip(stateRef.current.player.hand, seenTipsRef.current);      if (skillTip) pauseForTip(skillTip, toPlayer);
       else toPlayer();
     }, CARD_CPU_THINK_MS + CARD_CPU_PLACE_MS);
   };
@@ -496,57 +500,10 @@ export function useCardBattle({
     if (!encounteringRef.current) return;
     encounteringRef.current = false;
     clearTimers();
-    // 指南のラウンドの ターン1:先に ルールの説明を1枚(● で閉じる。押さなくても 少したつと 閉じる)
-    if (tutorialStep(stateRef.current) && stateRef.current.turn === 1) beginTutorialIntro();
-    else startCpuTurn();
-  };
-
-  // はじめの説明(指南):閉じたら 相手のターンへ。二重に閉じないよう ref で見る
-  const introOpenRef = useRef(false);
-  const beginTutorialIntro = () => {
-    introOpenRef.current = true;
-    // 本番の道(エンカウント → 指南)だけ、その時の説明も出す
-    tipsOnRef.current = true;
-    setView('tutorial-intro');
-    schedule(() => endTutorialIntro(), CARD_TUTORIAL_INTRO_AUTO_MS);
-  };
-  const endTutorialIntro = () => {
-    if (!introOpenRef.current) return;
-    introOpenRef.current = false;
-    clearTimers();
-    playSound('select');
-    beginTutorialTour();
-  };
-
-  // 画面の部品の説明(あそびかた のあと、操作の前):1つずつ スポットライト。● / → で次へ、← で前へ。
-  // 押さなくても CARD_TUTORIAL_TOUR_AUTO_MS で 次へ進む。最後のあとは 相手のターン
-  const [tourStep, setTourStep] = useState(0);
-  const tourStepRef = useRef(0);
-  const tourOpenRef = useRef(false);
-  const showTourStep = (step: number) => {
-    tourStepRef.current = step;
-    setTourStep(step);
-    clearTimers();
-    schedule(() => moveTour(1), CARD_TUTORIAL_TOUR_AUTO_MS);
-  };
-  const beginTutorialTour = () => {
-    tourOpenRef.current = true;
-    setView('tutorial-tour');
-    showTourStep(0);
-  };
-  const moveTour = (delta: 1 | -1) => {
-    if (!tourOpenRef.current) return;
-    const next = tourStepRef.current + delta;
-    if (next < 0) return;
-    if (next >= TUTORIAL_TOUR.length) {
-      tourOpenRef.current = false;
-      clearTimers();
-      playSound('select');
-      startCpuTurn();
-      return;
-    }
-    playSound(delta > 0 ? 'select' : 'toggle');
-    showTourStep(next);
+    // 本番の道(エンカウント → 指南のラウンドの ターン1)だけ、その時の説明(TUTORIAL_TIPS)を出す。
+    // ルール・カードの種類・画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx)で 説明ずみ
+    if (tutorialStep(stateRef.current) && stateRef.current.turn === 1) tipsOnRef.current = true;
+    startCpuTurn();
   };
 
   // その時の説明(game/tutorial.ts の TUTORIAL_TIPS):指南のターンで、その物が はじめて動いた瞬間に 試合を止めて 1回だけ 見せる。
@@ -951,16 +908,6 @@ export function useCardBattle({
       endEncounter();
       return;
     }
-    if (view === 'tutorial-intro') {
-      // はじめの説明は ● で閉じる(←→ は 押しまちがいで 飛ばさないよう 何もしない)
-      if (button === 'center') endTutorialIntro();
-      return;
-    }
-    if (view === 'tutorial-tour') {
-      // 部品の説明:● / → で次へ、← で前へ
-      moveTour(button === 'left' ? -1 : 1);
-      return;
-    }
     if (view === 'tutorial-tip') {
       // その時の説明は ● で つづきへ(←→ は 押しまちがいで 飛ばさないよう 何もしない)
       if (button === 'center') resumeTip();
@@ -1133,7 +1080,6 @@ export function useCardBattle({
     tutorial,
     guideIndex,
     tutorialNudge,
-    tourStep,
     tipId,
     destination,
     press,

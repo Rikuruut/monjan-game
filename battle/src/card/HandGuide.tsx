@@ -20,9 +20,7 @@ export function handGuide(battle: CardBattleApi): string | null {
     case 'round-end':
       return battle.destination === 'next-round' ? '● で つぎの あいてへ！' : '● で つぎへ';
     case 'notice':
-    // 指南の あそびかた・部品の説明 のあいだは 出さない
-    case 'tutorial-intro':
-    case 'tutorial-tour':
+    // その時の説明 のあいだは 出さない
     case 'tutorial-tip':
       return null;
     case 'player':

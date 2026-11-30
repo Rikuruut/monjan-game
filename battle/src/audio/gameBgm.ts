@@ -1,9 +1,9 @@
 import { assetUrl } from '../integration';
 
 // バトルの画面のほかで流す BGM(2026年11月30日。依頼者が入れた曲。それまでは adorable.mp3 の1曲だった)。
-// タイトル = title / リザルト(しょうり・おしかった)= win・lose(1回だけ)/ カードゲット = result。
+// タイトル = title / あそびかた = tutorial / リザルト(しょうり・おしかった)= win・lose(1回だけ)/ カードゲット = result。
 // バトルの画面の曲は battleBgm.ts(Web Audio で切れずにループ)
-export type GameBgmTrack = 'title' | 'win' | 'lose' | 'result';
+export type GameBgmTrack = 'title' | 'tutorial' | 'win' | 'lose' | 'result';
 
 interface TrackSpec {
   path: string;
@@ -23,6 +23,8 @@ export const GAME_BGM_TRACKS: Record<GameBgmTrack, TrackSpec> = {
   win: { path: assetUrl('/audio/win-bgm.mp3'), loop: false, volume: 1.1 },
   lose: { path: assetUrl('/audio/lose-bgm.mp3'), loop: false, volume: 0.85 },
   result: { path: assetUrl('/audio/result-bgm.mp3'), loop: true, volume: 1.1 },
+  // あそびかた の スライド(2026年11月30日。依頼者が入れた曲。大きさは まだ測っていないので 仮に ほかと同じ 1.1)
+  tutorial: { path: assetUrl('/audio/tutorial-bgm.mp3'), loop: true, volume: 1.1 },
 };
 
 /** HTMLAudio に入れる音量(1 をこえると エラーになるので 止める) */

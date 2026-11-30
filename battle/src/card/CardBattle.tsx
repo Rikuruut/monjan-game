@@ -21,8 +21,7 @@ import { HandZone } from './HandGuide';
 import { PackOpening } from './PackOpening';
 import { EncounterIntro } from './EncounterIntro';
 import { TutorialBubble, tutorialCaption, tutorialCpuTip, TutorialPressTip } from './TutorialGuide';
-import { TutorialIntro } from './TutorialIntro';
-import { TutorialSpotlight, TutorialTour } from './TutorialTour';
+import { TutorialSpotlight } from './TutorialSpotlight';
 import { TUTORIAL_TIPS } from '../game/tutorial';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
@@ -433,7 +432,8 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
     const selected = choosing && index === cursor;
     return (
       // 外の枠(.cb-hand__cell)は 並びの位置だけ(Flip が動かす)。中の .cb-hand__slot が 扇形の傾き・持ち上げ(CSS)
-      <div key={card.id} className="cb-hand__cell" data-flip-id={card.id}>
+      // data-skill:スキルの その時の説明(TUTORIAL_TIPS)が このカードを 照らすための印
+      <div key={card.id} className="cb-hand__cell" data-flip-id={card.id} data-skill={card.kind === 'skill' ? card.skill : undefined}>
         <div
           style={fan(position + usedOffset)}
           className={cx(
@@ -696,7 +696,7 @@ export function CardBattle({
   // 指南の 実況の札(いま何をしているか。場の ひとこと の欄に、ひとこと の代わりに出す)
   const caption = tutorialCaption(battle);
   // 手札を出すか(パック選び・エンカウント・はじめの説明 のあいだは出さない。終わったら 配る)
-  const handShown = view !== 'pack' && view !== 'encounter' && view !== 'tutorial-intro';
+  const handShown = view !== 'pack' && view !== 'encounter';
   // 立て札の横の ターンの札(相手のターン:考えている・相手のスキル / 自分のターン:えらぶ・自分のスキル)
   const turnSide: Side | null = view === 'cpu-turn' || (view === 'notice' && notice?.type.startsWith('cpu-'))
     ? 'cpu'
@@ -864,11 +864,7 @@ export function CardBattle({
       {view === 'pack' && <PackOpening battle={battle} />}
       {/* バトル スタートのあと:相手と出会う(ワイプ + 登場) */}
       {view === 'encounter' && <EncounterIntro key={state.round} player={player} cpu={opponent} step={battle.encounterStep} boss={boss} />}
-      {/* 指南の はじめ:ルールを1枚で(● で閉じる) */}
-      {view === 'tutorial-intro' && <TutorialIntro />}
-      {/* そのあと:画面の部品を 1つずつ スポットライトで(● / → で次へ、← で前へ) */}
-      {view === 'tutorial-tour' && <TutorialTour step={battle.tourStep} />}
-      {/* 指南のターンで その物が はじめて動いた瞬間:1つだけ 照らして説明(● で つづき) */}
+      {/* その物が はじめて動いた・手札に来た瞬間:1つだけ 照らして説明(● で つづき)。ルールは バトルの前の あそびかた で */}
       {view === 'tutorial-tip' && battle.tipId && <TutorialSpotlight step={TUTORIAL_TIPS[battle.tipId]} stepKey={battle.tipId} nextLabel="● OK" />}
 
       {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} />}

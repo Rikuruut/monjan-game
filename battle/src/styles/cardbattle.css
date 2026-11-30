@@ -1734,7 +1734,7 @@
      目印:えらばせる カード・がったいの枠 が 金色に ゆっくり光る(点滅ではない。1秒に1回より遅い)。ほかのカードは 暗くする
      押し方:その真上の吹き出し「● を おしてね」「もういちど ● で だす!」(.cb-press-tip)。
        カーソルの光(::before / ::after)と 取り合わないよう 別の要素。指南のあいだは 帯の 説明パネル・案内の1行を出さない
-     はじめの説明:画面の真ん中に ルールの1枚(.cb-tutorial-intro)
+     (はじめの説明 .cb-tutorial-intro は 2026年11月30日に あそびかた(styles/howto.css)へ移した)
    ================================================================== */
 .cb-tutorial {
   position: relative;
@@ -1857,86 +1857,19 @@
   100% { translate: -50% 0; }
 }
 
-/* はじめの説明(ルールの1枚)。うしろを暗くして 真ん中に 白いカード */
-.cb-tutorial-intro {
-  position: absolute;
-  z-index: 30;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: #0b0c09b0;
-  animation: cbIntroFade 0.3s ease-out both;
-}
-@keyframes cbIntroFade { from { opacity: 0; } }
-.cb-tutorial-intro__card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  width: 860px;
-  padding: 36px 48px 30px;
-  border: 6px solid var(--ink);
-  border-radius: 40px;
-  background: #fffbea;
-  box-shadow: 0 10px 0 var(--ink), 0 0 0 12px #ffd34d99, 0 30px 80px #000a;
-}
-.cb-tutorial-intro__badge {
-  padding: 2px 20px 4px;
-  border: 3px solid var(--ink);
-  border-radius: 999px;
-  background: var(--gold);
-  font-family: var(--font-title);
-  font-size: 22px;
-  line-height: 1.3;
-  color: var(--ink);
-}
-.cb-tutorial-intro__title {
-  margin: 0;
-  font-family: var(--font-title);
-  font-weight: 400;
-  font-size: 54px;
-  line-height: 1.15;
-  color: var(--ink);
-  white-space: nowrap;
-}
-/* 三すくみ:グー → チョキ → パー → グー(矢印は「かつ」の向き) */
-.cb-tutorial-intro__rule { display: flex; align-items: center; gap: 10px; }
-.cb-tutorial-intro__hand { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.cb-tutorial-intro__hand .hand-icon { width: 120px; height: 120px; }
-.cb-tutorial-intro__hand b { font-family: var(--font-title); font-weight: 400; font-size: 26px; color: var(--ink); }
-.cb-tutorial-intro__win { display: flex; flex-direction: column; align-items: center; font-family: var(--font-title); color: #c0392b; }
-.cb-tutorial-intro__win i { font-style: normal; font-size: 44px; line-height: 1; }
-.cb-tutorial-intro__win small { font-size: 18px; }
-.cb-tutorial-intro__lines { margin: 0; padding: 0; list-style: none; text-align: center; }
-.cb-tutorial-intro__lines li { font-family: var(--font-body); font-weight: 800; font-size: 32px; line-height: 1.45; color: var(--ink); }
-.cb-tutorial-intro__lines em { font-style: normal; color: #c0392b; }
-.cb-tutorial-intro__go {
-  margin: 6px 0 0;
-  padding: 8px 34px 10px;
-  border: 4px solid var(--ink);
-  border-radius: 999px;
-  background: var(--ink);
-  font-family: var(--font-title);
-  font-size: 34px;
-  line-height: 1.2;
-  color: var(--sun);
-  animation: cbIntroGo 1.2s ease-in-out infinite;
-}
-@keyframes cbIntroGo { 50% { scale: 1.06; } }
-
 @media (prefers-reduced-motion: reduce) {
   .cb-hand__slot--guide .cb-card,
   .cb-hand__slot--guide .cb-merge,
   .cb-press-tip,
-  .cb-cpu-hand__tip,
-  .cb-tutorial-intro__go { animation: none; }
+  .cb-cpu-hand__tip { animation: none; }
 }
 
 /* ==================================================================
-   指南の 画面の部品の説明(TutorialTour.tsx)
+   指南の その時の説明(TutorialSpotlight.tsx)
      画面を暗くして、説明する部品だけを 金のふちの穴で 切りぬく(穴の外を 大きな影で 暗くする)。
-     穴は 次の部品へ すっと動く。そばに 白い吹き出し(下に「● つぎへ」「◀ もどる」「1/8」)
+     そばに 白い吹き出し(下に「● OK」)
    ================================================================== */
+@keyframes cbIntroFade { from { opacity: 0; } }
 .cb-tour {
   position: absolute;
   z-index: 30;

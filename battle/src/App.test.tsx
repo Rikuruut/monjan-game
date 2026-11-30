@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { startGameBgm } from './audio/gameBgm';
@@ -8,6 +8,8 @@ import { navigateTo, readLaunch } from './integration';
 import {
   AUTOPLAY_KEY_MS,
   AUTOPLAY_TITLE_MS,
+  AUTOPLAY_WAIT_MS,
+  CARD_HOWTO_AUTO_MS,
   CARD_CLASH_IN_MS,
   CARD_CPU_TURN_MS,
   CARD_DEV_DEMO_LEAD_MS,
@@ -134,14 +136,77 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+/** あそびかた の いまの ページ(0 から。出ていなければ null) */
+const howtoPage = () => {
+  const page = screen.queryByTestId('howto')?.getAttribute('data-page');
+  return page == null ? null : Number(page);
+};
+/** あそびかた を ● 3回で 終えて パック選びへ */
+async function skipHowTo() {
+  for (let i = 0; i < 3; i += 1) press('Enter');
+  await flush();
+}
+
 describe('画面の切りかえと 会場の3つのボタン', () => {
-  it('単体ではスタートで カードバトル(パック選び)から。BGM は タイトルから流す', async () => {
+  it('単体ではスタートで あそびかた → カードバトル(パック選び)から。BGM は タイトルから流す', async () => {
     await renderTitle();
     await flush();
     expect(startGameBgm).toHaveBeenCalled();
     press('Enter');
     await flush();
+    expect(howtoPage()).toBe(0);
+    expect(startGameBgm).toHaveBeenLastCalledWith('tutorial');
+    await skipHowTo();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
+  });
+
+  it('あそびかた:● と → で つぎへ、← で もどる(1枚目では もどらない)。最後の ● で パック選び', async () => {
+    await renderTitle();
+    press('Enter');
+    await flush();
+    expect(screen.getByText('カードで じゃんけん バトル！')).toBeInTheDocument();
+    press('ArrowLeft');
+    expect(howtoPage()).toBe(0);
+    press('ArrowRight');
+    expect(howtoPage()).toBe(1);
+    expect(screen.getByText('カードの しゅるい')).toBeInTheDocument();
+    press('ArrowLeft');
+    expect(howtoPage()).toBe(0);
+    press('Enter');
+    press('Enter');
+    expect(howtoPage()).toBe(2);
+    expect(screen.getByText('がめんの みかた')).toBeInTheDocument();
+    press('Enter');
+    await flush();
+    expect(howtoPage()).toBeNull();
+    expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
+  });
+
+  it('あそびかた は 押さなくても 1枚ずつ 進み、終わると パック選び', async () => {
+    await renderTitle();
+    press('Enter');
+    await flush();
+    await advance(CARD_HOWTO_AUTO_MS);
+    expect(howtoPage()).toBe(1);
+    await advance(CARD_HOWTO_AUTO_MS);
+    expect(howtoPage()).toBe(2);
+    await advance(CARD_HOWTO_AUTO_MS);
+    await flush();
+    expect(howtoPage()).toBeNull();
+    expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
+  });
+
+  it('ボスから(?round=2)・パックなし(?pack=0)では あそびかた を出さない', async () => {
+    await renderTitle('?round=2');
+    press('Enter');
+    await flush();
+    expect(howtoPage()).toBeNull();
+    cleanup();
+    vi.useRealTimers();
+    await renderTitle('?pack=0');
+    press('Enter');
+    await flush();
+    expect(howtoPage()).toBeNull();
   });
 
   it('BGM は 画面ごと:リザルト かち = 勝利・まけ = 敗北・カードゲット = リザルト・タイトル = タイトル', async () => {
@@ -172,6 +237,9 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(startBattleBgm).not.toHaveBeenCalled();
     press('Enter');
     await flush();
+    // あそびかた は 戦闘 BGM ではない
+    expect(startBattleBgm).not.toHaveBeenCalled();
+    await skipHowTo();
     expect(startBattleBgm).toHaveBeenCalled();
     vi.mocked(startGameBgm).mockClear();
     vi.mocked(stopBattleBgm).mockClear();
@@ -200,15 +268,17 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(navigateTo).toHaveBeenCalledWith('/');
   });
 
-  it('「たたかう!」から来たら、タイトルを飛ばして パック選びから', async () => {
+  it('「たたかう!」から来たら、タイトルを飛ばして あそびかた → パック選びから', async () => {
     render(<App launch={readLaunch('?photo=abc', true)} />);
-    expect(await screen.findByText('パックを えらぼう！')).toBeInTheDocument();
+    expect(await screen.findByTestId('howto')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /スタート！/ })).not.toBeInTheDocument();
+    await skipHowTo();
+    expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
   });
 
   it('リザルト → 中ボタン → カードゲット(刷るカード)→ 中ボタン → タイトル', async () => {
     render(<App launch={readLaunch('?photo=abc', true)} />);
-    await screen.findByText('パックを えらぼう！');
+    await screen.findByTestId('howto');
     openMenu();
     openTab('画面へとぶ');
     fireEvent.click(within(menu()).getByRole('button', { name: /リザルト かち/ }));
@@ -230,7 +300,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     window.history.replaceState(null, '', '/battle/?play=demo');
     try {
       render(<App />);
-      await screen.findByText('パックを えらぼう！');
+      await screen.findByTestId('howto');
       openMenu();
       openTab('画面へとぶ');
       fireEvent.click(within(menu()).getByRole('button', { name: /カードゲット/ }));
@@ -355,6 +425,10 @@ describe('開発者メニュー(D キー)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'とじる' }));
     expect(screen.getByText(/自動プレイ中 0周/)).toBeInTheDocument();
     await advance(AUTOPLAY_TITLE_MS);
+    await flush();
+    // あそびかた は 少し待って 飛ばす
+    expect(howtoPage()).toBe(0);
+    await advance(AUTOPLAY_WAIT_MS);
     await flush();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
     // Math.random が 0 なので 決定(Enter)を押す → パックが開く

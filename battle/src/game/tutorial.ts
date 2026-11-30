@@ -6,7 +6,7 @@
 //   ターン2:相手は グー だけ → パー★1 を2枚 合体して パー★2 で かつ
 // パックに パーが2枚あると ターン1から合体できてしまうので、パーは1枚だけ(チョキは★がちがうので 合体できない)
 import type { Hand } from '../types';
-import type { CardFace } from './cards';
+import type { CardFace, SkillName } from './cards';
 
 export interface TutorialStep {
   /** 相手の手札(全部 この手。ふせるのも この手) */
@@ -47,8 +47,7 @@ export function tutorialStepAt(tutorial: boolean, turn: number): TutorialStep | 
 }
 
 /**
- * 画面の部品の説明(指南の はじめ。あそびかた のあと、操作の前。2026年11月24日 依頼者と決めた)。
- * 1つずつ スポットライトで 切りぬいて、そばに 吹き出しを出す(card/TutorialTour.tsx)。
+ * その時の説明の 1つ(card/TutorialSpotlight.tsx が スポットライトで 切りぬいて、そばに 吹き出しを出す)。
  * target は 切りぬく部品の CSS セレクタ、place は 吹き出しを 部品の どちら側に出すか
  */
 export interface TutorialTourStep {
@@ -57,17 +56,16 @@ export interface TutorialTourStep {
   place: 'right' | 'left' | 'above' | 'below';
 }
 
-// はじめに見せるのは 3つだけ。HP・こうげき・山札・★(合体)は、はじめて動いた その時に 1つずつ 見せる(TUTORIAL_TIPS)。
+// ルール・カードの種類・画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx。2026年11月30日)で見せる。
+// HP・こうげき・山札・★(合体)・スキルは、はじめて動いた・手札に来た その時に 1つずつ 見せる。
 // (カードバトル系の チュートリアルの調査で、説明は 必要になった その時に 短く が効くとわかったため。2026年11月24日)
-export const TUTORIAL_TOUR: TutorialTourStep[] = [
-  { target: '.monster-panel--player .monster-card-motion', text: 'これが きみの モンスター！', place: 'right' },
-  { target: '.monster-panel--cpu .monster-card-motion', text: 'これが あいて！ たおしたら かち', place: 'left' },
-  // 手札は 区画(.cb-hand)が 横いっぱいなので、カードの並びだけを囲む
-  { target: '.cb-hand__cell, .cb-hand__merge-panel', text: 'きみの カード。これで じゃんけん！', place: 'above' },
-];
+// (はじめの 部品の説明3つ TUTORIAL_TOUR は 2026年11月30日に 外して、あそびかた の 3枚目にした)
 
-/** その時の説明(指南のターンで、その物が はじめて動いた瞬間に 試合を止めて 1回だけ 見せる。useCardBattle.ts の pauseForTip) */
-export type TutorialTipId = 'power' | 'hp' | 'deck' | 'merge';
+/** その時の説明(その物が はじめて動いた・手札に来た瞬間に 試合を止めて 1回だけ 見せる。useCardBattle.ts の pauseForTip) */
+export type TutorialTipId = 'power' | 'hp' | 'deck' | 'merge' | SkillTipId;
+
+/** スキルの その時の説明:指南のあと、そのスキルが はじめて手札にあるターンの はじめ(1回に1つ) */
+export type SkillTipId = `skill-${SkillName}`;
 
 export const TUTORIAL_TIPS: Record<TutorialTipId, TutorialTourStep> = {
   // じゃんけんに 勝って、攻撃する直前
@@ -78,4 +76,19 @@ export const TUTORIAL_TIPS: Record<TutorialTipId, TutorialTourStep> = {
   deck: { target: '.cb-deck', text: 'まいターン やまふだ から 1まい ひくよ', place: 'left' },
   // ターン2 の 自分のターンに入る直前(パー★1 が2枚 そろった)
   merge: { target: '.cb-hand__merge-panel', text: 'おなじ カード 2まいで がったい！ ★ が ふえる', place: 'right' },
+  // スキル(指南のあと、はじめて手札にある その種類の カード。決定2回で つかう。ターンは すすまない)
+  'skill-heal': { target: '.cb-hand__cell[data-skill="heal"]', text: 'かいふく：じぶんの HP が もどる！', place: 'above' },
+  'skill-seal': { target: '.cb-hand__cell[data-skill="seal"]', text: 'ふうじて：あいての て を 1つ つかえなく する！', place: 'above' },
+  'skill-draw3': { target: '.cb-hand__cell[data-skill="draw3"]', text: '3まい ひく：カードが 3まい ふえる！', place: 'above' },
+  'skill-reset': { target: '.cb-hand__cell[data-skill="reset"]', text: 'いれかえ：てふだ を ぜんぶ ひきなおす！', place: 'above' },
 };
+
+/** 手札の スキルのうち、まだ 説明していない いちばん左の 種類(なければ null) */
+export function nextSkillTip(hand: readonly CardFace[], seen: ReadonlySet<TutorialTipId>): SkillTipId | null {
+  for (const card of hand) {
+    if (card.kind !== 'skill') continue;
+    const id: SkillTipId = `skill-${card.skill}`;
+    if (!seen.has(id)) return id;
+  }
+  return null;
+}

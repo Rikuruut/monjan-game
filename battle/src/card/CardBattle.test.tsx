@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card, JankenCard } from '../game/cards';
 import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from '../game/config';
-import { TUTORIAL_TIPS, TUTORIAL_TOUR } from '../game/tutorial';
+import { TUTORIAL_TIPS } from '../game/tutorial';
 import type { BattleState } from '../game/engine';
 import { seededRandom } from '../game/simulate';
 import { CPU_MASH_MIN, MASH_MAX } from '../game/logic';
@@ -37,7 +37,6 @@ import {
   CARD_SKILL_DRAW_MS,
   CARD_SKILL_MS,
   CARD_TUTORIAL_END_MS,
-  CARD_TUTORIAL_INTRO_AUTO_MS,
   CARD_TUTORIAL_TOUR_AUTO_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
@@ -1267,67 +1266,23 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(screen.queryByTestId('cpu-hand-tip')).toBeNull();
   });
 
-  // 指南の はじめ:エンカウント → あそびかた → 画面の部品の説明(8つ)→ 相手のターン
+  // 指南の はじめ:エンカウント → すぐ 相手のターン(ルール・画面の見方は バトルの前の あそびかた(HowToScreen)で 説明ずみ)
   const tourTip = () => screen.queryByTestId('tutorial-tour-tip')?.textContent ?? '';
 
-  it('エンカウントのあと あそびかた → ● で 部品の説明へ(←→ では 閉じない)', () => {
+  it('エンカウントのあとは すぐ 相手のターン(はじめの説明・部品の説明は 出ない)', () => {
     renderReal({ encounter: true });
     wait(CARD_ENCOUNTER_MS);
-    expect(screen.getByTestId('tutorial-intro')).toBeInTheDocument();
-    expect(screen.getByText('カードで じゃんけん バトル！')).toBeInTheDocument();
-    // あそびかたの あいだは 手札を出さない
-    expect(screen.queryByTestId(/^hand-item-/)).not.toBeInTheDocument();
-    press('ArrowRight');
-    press('ArrowLeft');
-    expect(screen.getByTestId('tutorial-intro')).toBeInTheDocument();
-    press('Enter');
-    expect(screen.queryByTestId('tutorial-intro')).not.toBeInTheDocument();
-    expect(screen.getByTestId('tutorial-tour')).toBeInTheDocument();
-    expect(tourTip()).toBe(TUTORIAL_TOUR[0].text);
-    // 部品の説明のあいだは 手札を出す(手札と山札を説明するため)。相手のターンには まだ行かない
-    expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThan(0);
-    expect(document.querySelector('.cb-screen--cpu-turn')).toBeNull();
-  });
-
-  it('あそびかたは 押さなくても 少したつと 閉じて 部品の説明へ', () => {
-    renderReal({ encounter: true });
-    wait(CARD_ENCOUNTER_MS + CARD_TUTORIAL_INTRO_AUTO_MS);
-    expect(screen.queryByTestId('tutorial-intro')).not.toBeInTheDocument();
-    expect(screen.getByTestId('tutorial-tour')).toBeInTheDocument();
-  });
-
-  it('部品の説明:● と ▶ で つぎへ、◀ で もどる(1つ目では もどらない)。最後の ● で 相手のターン', () => {
-    renderReal({ encounter: true });
-    wait(CARD_ENCOUNTER_MS);
-    press('Enter');
-    press('ArrowLeft');
-    expect(tourTip()).toBe(TUTORIAL_TOUR[0].text);
-    press('Enter');
-    expect(tourTip()).toBe(TUTORIAL_TOUR[1].text);
-    press('ArrowRight');
-    expect(tourTip()).toBe(TUTORIAL_TOUR[2].text);
-    press('ArrowLeft');
-    expect(tourTip()).toBe(TUTORIAL_TOUR[1].text);
-    expect(screen.getByText('◀ もどる')).toBeInTheDocument();
-    for (let i = 1; i < TUTORIAL_TOUR.length - 1; i += 1) press('Enter');
-    expect(tourTip()).toBe(TUTORIAL_TOUR[TUTORIAL_TOUR.length - 1].text);
-    expect(screen.getByText('● はじめる')).toBeInTheDocument();
-    press('Enter');
-    expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
     expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
-    // 自動で進む予約は 消えている(二重に 相手のターンへ進まない)
-    wait(CARD_CPU_TURN_MS + CARD_TUTORIAL_TOUR_AUTO_MS);
-    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThan(0);
+    wait(CARD_CPU_TURN_MS);
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
   });
 
-  // エンカウント → あそびかた → 部品の説明(3つ)を ● で進めて、ターン1 の 自分のターンまで
+  // エンカウントのあと、ターン1 の 自分のターンまで
   function toTutorialTurn1() {
     renderReal({ encounter: true });
-    wait(CARD_ENCOUNTER_MS);
-    press('Enter');
-    for (let i = 0; i < TUTORIAL_TOUR.length; i += 1) press('Enter');
-    wait(CARD_CPU_TURN_MS + 1000);
+    wait(CARD_ENCOUNTER_MS + CARD_CPU_TURN_MS + 1000);
   }
 
   it('その時の説明:勝つと 攻撃の前に こうげき → 命中のあと HP → 引く前に やまふだ → ターン2 の前に がったい', () => {
@@ -1400,15 +1355,37 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
   });
 
-  it('部品の説明は 押さなくても 1つずつ 進み、終わると 相手のターン', () => {
-    renderReal({ encounter: true });
-    wait(CARD_ENCOUNTER_MS);
+  it('スキルの その時の説明:指南のあと はじめて手札にある スキル(回復)を 照らし、● で 自分のターン', () => {
+    toTutorialTurn1();
+    // ターン1・2 を すすめる(その時の説明は 押さずに 自動で つづく)
     press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
     wait(CARD_TUTORIAL_TOUR_AUTO_MS);
-    expect(tourTip()).toBe(TUTORIAL_TOUR[1].text);
-    wait(CARD_TUTORIAL_TOUR_AUTO_MS * (TUTORIAL_TOUR.length - 1));
+    wait(CARD_ATTACK_MS + CARD_DAMAGE_MS);
+    wait(CARD_TUTORIAL_TOUR_AUTO_MS);
+    wait(CARD_TUTORIAL_TOUR_AUTO_MS);
+    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS + CARD_TUTORIAL_TOUR_AUTO_MS + 1000);
+    while (cursorIndex() > 0) press('ArrowLeft');
+    press('Enter');
+    press('Enter');
+    wait(CARD_MERGE_MS);
+    const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
+    while (cursorIndex() > target) press('ArrowLeft');
+    while (cursorIndex() < target) press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
+    expect(screen.getByText('ここからは じぶんで！')).toBeInTheDocument();
+    wait(CARD_TUTORIAL_END_MS);
+    wait(CARD_CPU_TURN_MS);
+    // ターン3 の 自分のターンの前:指南のパックの 回復 を 照らす
+    expect(document.querySelector('.cb-screen--tutorial-tip')).not.toBeNull();
+    expect(tourTip()).toBe(TUTORIAL_TIPS['skill-heal'].text);
+    expect(document.querySelector('.cb-hand__cell[data-skill="heal"]')).not.toBeNull();
+    press('Enter');
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
-    expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
   });
 
   it('実況:相手のターン → えらぶ → こうげき で いま何をしているかが かわる', () => {

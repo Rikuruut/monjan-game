@@ -1,0 +1,1147 @@
+import { useEffect, useRef, useState } from 'react';
+import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
+import { canSeal, hit, isJanken, mergeablePairs, pickIndex, sortHand, type Card, type CardFace, type JankenCard, type PackKind } from '../game/cards';
+import type { BattleConfig } from '../game/config';
+import {
+  beginNextTurn,
+  canUseSkill,
+  mergeAllPairs,
+  openPack,
+  playCard,
+  resolveRendan,
+  roundConfig,
+  roundDestination,
+  startMatch,
+  startNextRound,
+  tutorialStep,
+  useSkill,
+  type BattleEvent,
+  type BattleState,
+  type RoundDestination,
+  type Side,
+} from '../game/engine';
+import { TUTORIAL_TOUR, type TutorialStep, type TutorialTipId } from '../game/tutorial';
+import { MASH_MAX, pickCpuMash, type RandomSource } from '../game/logic';
+import { useTimers } from '../hooks/useTimers';
+import type { PadButton } from '../integration';
+import type { Hand } from '../types';
+import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
+import {
+  CARD_ATTACK_MS,
+  CARD_DAMAGE_MS,
+  CARD_CLASH_IN_MS,
+  CARD_CPU_PLACE_MS,
+  CARD_CPU_THINK_MS,
+  CARD_DEV_DEMO_LEAD_MS,
+  CARD_DRAW_MS,
+  CARD_ENCOUNTER_CPU_MS,
+  CARD_ENCOUNTER_MS,
+  CARD_ENCOUNTER_OUT_MS,
+  CARD_ENCOUNTER_PLAYER_MS,
+  CARD_ENCOUNTER_VS_MS,
+  CARD_ENCOUNTER_WIPE_MS,
+  CARD_FINISHER_ATTACK_MS,
+  CARD_FINISHER_DRAW_MS,
+  CARD_HEAL_MS,
+  CARD_JANKEN_BEATS_MS,
+  CARD_JANKEN_TOTAL_MS,
+  CARD_MERGE_HINT_MS,
+  CARD_MERGE_MS,
+  CARD_PACK_FLIP_MS,
+  CARD_PACK_OPEN_MS,
+  CARD_PACK_READY_AUTO_MS,
+  CARD_PACK_SPREAD_MS,
+  CARD_PACK_TEAR_MS,
+  CARD_PLAYER_PLACE_MS,
+  CARD_PLAYER_TURN_BANNER_MS,
+  JANKEN_VOICE_LEAD_MS,
+  CARD_REVEAL_MS,
+  CARD_SKILL_MS,
+  CARD_SKILL_DRAW_MS,
+  CARD_RESET_MS,
+  CARD_TUTORIAL_END_MS,
+  CARD_TUTORIAL_INTRO_AUTO_MS,
+  CARD_TUTORIAL_TOUR_AUTO_MS,
+  MASH_DUEL_MS,
+  MASH_RESULT_MS,
+  MASH_TIE_RESULT_MS,
+  SPECIAL_CUTIN_SLAM_MS,
+  SPECIAL_DISPLAY_MS,
+  SPECIAL_SECOND_IMPACT_MS,
+} from '../timings';
+
+// カードバトルの画面の進み方(戦闘システム設計書 6章・7章)。
+// 勝ち負けの計算は game/engine.ts。ここは「いつ・何を見せるか」と、3つのボタン(← ・決定・→)の受け方を持つ。
+//
+// 見せる段階(view):
+//   pack(パック選び・開封)→ encounter(相手と出会う。バトル スタートのあと 1回)→
+//   cpu-turn(相手のターン:カードを えらんで 裏向きで置く)→ player(手札をえらぶ。合成・スキルは ここで使い、notice で結果を少し見せて player にもどる)
+//   → place(出したカードが 裏向きで 場へ飛ぶ)→ janken(じゃん・けん・ぽん)→ reveal(めくる)→(rendan → rendan-result)→ attack(勝った側が前へ出て 飛び道具)→ damage(命中)
+//   → draw →(相手のスキルは notice)→ cpu-turn → player …
+//   必殺技は player → finisher(カットイン)→ attack → damage。攻撃と命中の見せ方は main のバトル(BattleScreen.tsx)と同じ
+//   どちらかの HP が 0 になったら round-end。次のラウンドがあれば「つぎへ」で pack(パック選びなしなら cpu-turn)から
+//   1体目の はじめの2ターンは 指南(game/tutorial.ts):決定は 指南の カード・がったいの枠 にしか効かない。終わると「ここからは じぶんで!」
+
+export type CardBattleView =
+  | 'pack'
+  | 'encounter'
+  // 指南のラウンドの はじめ(エンカウントのあと):ルールを1枚で見せる。● で閉じる(TutorialIntro.tsx)
+  | 'tutorial-intro'
+  // そのあと:画面の部品を 1つずつ スポットライトで説明する(TutorialTour.tsx)
+  | 'tutorial-tour'
+  // 指南のターンで その物が はじめて動いた瞬間:1つだけ スポットライトで説明する(TUTORIAL_TIPS)
+  | 'tutorial-tip'
+  | 'cpu-turn'
+  | 'player'
+  | 'notice'
+  | 'place'
+  | 'janken'
+  | 'reveal'
+  | 'rendan'
+  | 'rendan-result'
+  | 'finisher'
+  | 'attack'
+  | 'damage'
+  | 'draw'
+  | 'round-end';
+
+/** パック選びの段:えらぶ → あける(袋が破れる)→ めくる → バトル スタートを待つ */
+export type PackStep = 'choose' | 'opening' | 'reveal' | 'ready';
+
+/** エンカウントの段:白く光る → 画面が割れる → 相手が あらわれる → 自分が出る → VS */
+export type EncounterStep = 'flash' | 'wipe' | 'cpu' | 'player' | 'vs' | 'out';
+
+/** ゴッドパック(仮)の外装:虹(本番)/ 金(開発者メニューで見くらべる用) */
+export type GodPackLook = 'rainbow' | 'gold';
+
+/** 手札の並びの1つ:「がったい!」の枠(合成できるペアがあるときだけ左はし)か、カード */
+export type HandItem = { kind: 'merge' } | { kind: 'card'; card: Card };
+
+/** 場に出た2枚と、じゃんけんの結果(winner が rendan なら連打勝負へ) */
+export interface Clash {
+  playerCard: JankenCard;
+  cpuCard: JankenCard;
+  winner: Side | 'rendan';
+  by: 'hand' | 'star';
+}
+
+export interface DamageShown {
+  target: Side;
+  amount: number;
+  /** 当たりの強さ(揺れ・粒の大きさ):勝ったカードの★の数。必殺技は 3 */
+  power: 1 | 2 | 3;
+  /** 必殺技の一撃 */
+  finisher: boolean;
+  /** とどめ(この一撃で HP が0になる) */
+  final: boolean;
+}
+
+/** 合成・スキルを使ったあとに少し見せる ひとこと */
+export type Notice =
+  // 合体(1段。同時に合成したペアの できたカード。れんさがあれば 段ごとに出しなおす)
+  | { type: 'merge'; cards: JankenCard[] }
+  | { type: 'heal'; amount: number }
+  | { type: 'seal'; hand: Hand }
+  // スキルの ドロー(引いたカード)/ リセット(すてたカード・引きなおしたカード)
+  | { type: 'skill-draw'; cards: Card[] }
+  | { type: 'reset'; discarded: Card[]; cards: Card[] }
+  // 相手のスキル(ターンのはじめ):回復
+  | { type: 'cpu-heal'; amount: number }
+  // 指南が終わった(次のターンの はじめに1回。「ここからは じぶんで!」)
+  | { type: 'tutorial-end' };
+
+// 次のターンのはじめに起きた 相手のスキルを、順に見せる ひとことにする
+function cpuNotices(events: BattleEvent[]): Notice[] {
+  return events.flatMap((event): Notice[] => {
+    if (event.type === 'cpu-heal') return [{ type: 'cpu-heal', amount: event.amount }];
+    return [];
+  });
+}
+
+/** ひとことを見せる長さ(回復は 数え上がり、合体・ドロー・リセットは 手札の動きの分 長め) */
+export function noticeMs(notice: Notice): number {
+  if (notice.type === 'heal' || notice.type === 'cpu-heal') return CARD_HEAL_MS;
+  if (notice.type === 'merge') return CARD_MERGE_MS;
+  if (notice.type === 'skill-draw') return CARD_SKILL_DRAW_MS;
+  if (notice.type === 'reset') return CARD_RESET_MS;
+  if (notice.type === 'tutorial-end') return CARD_TUTORIAL_END_MS;
+  return CARD_SKILL_MS;
+}
+
+/** 指南で いま えらばせる 手札の位置(合体するときは「がったい」の枠、ほかは 指南の手の カード)。指南でない・見つからないときは -1 */
+export function tutorialTarget(items: HandItem[], step: TutorialStep | null): number {
+  if (!step) return -1;
+  if (step.merge) {
+    const merge = items.findIndex((item) => item.kind === 'merge');
+    if (merge >= 0) return merge;
+  }
+  return items.findIndex((item) => item.kind === 'card' && isJanken(item.card) && item.card.hand === step.play);
+}
+
+type PlaySound =(sound: GameSound, options?: GameSoundOptions) => void;
+
+/** 手札の並び(合成できるペアがあれば、左はしに「がったい!」の枠) */
+export function handItems(hand: Card[]): HandItem[] {
+  const cards = hand.map((card): HandItem => ({ kind: 'card', card }));
+  return mergeablePairs(hand).length > 0 ? [{ kind: 'merge' }, ...cards] : cards;
+}
+
+/** 「がったい」の枠・説明パネルに 見本として見せるペア(1組目。押すと ぜんぶ まとめて合体する) */
+export function shownPair(battle: { pairs: [JankenCard, JankenCard][] }): [JankenCard, JankenCard] | null {
+  return battle.pairs[0] ?? null;
+}
+
+/** レアなカード(パックで めくる前から 裏のふちが光る):★3・スキル・必殺技 */
+export function isRareCard(card: CardFace): boolean {
+  return card.kind !== 'janken' || card.star === 3;
+}
+
+/** カーソルの最初の位置:じゃんけんカードの先頭(なければ 必殺技、それもなければ 0) */
+export function itemCursor(items: HandItem[]): number {
+  const janken = items.findIndex((item) => item.kind === 'card' && isJanken(item.card));
+  if (janken >= 0) return janken;
+  return Math.max(0, items.findIndex((item) => item.kind === 'card' && item.card.kind === 'finisher'));
+}
+
+/** そのスキルを いま使えない理由(使えるなら null) */
+export function skillBlockedReason(state: BattleState, card: Card): string | null {
+  if (card.kind !== 'skill' || canUseSkill(state, card)) return null;
+  if (state.player.skillsUsed >= state.config.skillPerTurn) return 'スキルは 1ターンに 1まいまで！';
+  if (card.skill === 'seal' && !canSeal(state.cpu.hand)) return '相手の 手が 全部 同じなので 使えない';
+  if (card.skill === 'draw3') return 'てふだが いっぱい';
+  return 'いまは つかえない';
+}
+
+export function useCardBattle({
+  config,
+  playerAttack,
+  playerHp,
+  random = Math.random,
+  playSound,
+  attributes = { player: '', cpu: '' },
+  opponentAttributes,
+  startRound = 1,
+  setup,
+  packIntro = false,
+  onFinish,
+  demo = null,
+  forced = 'normal',
+  godPack = null,
+  encounter = false,
+}: {
+  config: BattleConfig;
+  playerAttack: number;
+  /** ユーザーの最大 HP(カードの ♥ から。省くと 設定の はばから) */
+  playerHp?: number;
+  random?: RandomSource;
+  playSound: PlaySound;
+  /** 自分と相手のタイプ(攻撃の音を タイプで変える) */
+  attributes?: Record<Side, string>;
+  /** ラウンドごとの相手のタイプ(1体目・ボス。ないときは attributes.cpu) */
+  opponentAttributes?: string[];
+  /** はじめるラウンド(1から。開発者メニューの 相手の切りかえ・`?round=`) */
+  startRound?: number;
+  /** パックを開けたあとの状態を差しかえる(テスト・開発者メニュー用) */
+  setup?: (state: BattleState) => BattleState;
+  /** ラウンドのはじめに パック選び・開封の画面を出す(false なら パックを そのまま開けて 相手のターンから。テスト用) */
+  packIntro?: boolean;
+  /** 試合の終わり(全クリア・負け)の帯で 中ボタンを押したとき(リザルトへ。turns は 全ラウンドの合計)。ないときは「もういちど」で やり直す(テスト・開発用) */
+  onFinish?: (state: BattleState, turns: number) => void;
+  /** 開発者メニューの「演出を見る」:自分のターンから始めて、その演出を すぐ流す(手札は setup で用意しておく) */
+  demo?: CardDemoKind | null;
+  /** 開発者メニューの「勝ち負けを決める」:カードを出すと その結果になる */
+  forced?: ForcedResult;
+  /** 開発者メニューの「ゴッドパック」:パック選びで かならず ゴッドパックを出す(はじめのカーソルの位置に)。外装は これ */
+  godPack?: GodPackLook | null;
+  /** パック選びなしでも はじめに エンカウントを出す(開発者メニューの「演出を見る」。パック選びのあとは いつも出る) */
+  encounter?: boolean;
+}) {
+  const { schedule, clearTimers } = useTimers();
+  // パックを開ける(setup があれば そのあとの状態を差しかえる)
+  const openWith = (base: BattleState, kind: PackKind = 'normal') => {
+    const opened = openPack(base, random, kind).state;
+    return setup ? setup(opened) : opened;
+  };
+  const fresh = () => startMatch(config, playerAttack, random, playerHp, startRound);
+  const deal = () => openWith(fresh());
+
+  // 画面に見せている状態。じゃんけんの あいだは「出す前」のままにして、ダメージのところで「出したあと」に入れかえる
+  const [state, setState] = useState<BattleState>(() => (packIntro ? fresh() : deal()));
+  // タイマーから読む いまの状態(エンカウントの終わりで 指南のラウンドかを見る)
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  // 前のラウンドまでの ターン数の合計(リザルトに 全ラウンドの合計を出す)
+  const pastTurnsRef = useRef(0);
+  // ラウンドのはじめは パック選び(packIntro)か 相手のターンから(はじめの予約は 下の useEffect)
+  const [view, setView] = useState<CardBattleView>(demo ? 'player' : packIntro ? 'pack' : encounter ? 'encounter' : 'cpu-turn');
+  const [encounterStep, setEncounterStep] = useState<EncounterStep>('flash');
+  // エンカウントの最中か(飛ばしたあとに 予約の残りで 二重に進まないように)
+  const encounteringRef = useRef(false);
+
+  // ---- パック選び・開封(設計書4-1・8章):えらぶ → あける → めくる → バトル スタート ----
+  // はじめのカーソル:上の段(3つ。cardbattle.css の .cb-pack-row)の まんなか
+  const middlePack = Math.floor((Math.min(3, config.packChoices) - 1) / 2);
+  const [packStep, setPackStep] = useState<PackStep>('choose');
+  const [packCursor, setPackCursor] = useState(middlePack);
+  // 開けた5枚(めくる順 = 手札の並び)と、めくった枚数
+  const [packCards, setPackCards] = useState<Card[]>([]);
+  const [flipped, setFlipped] = useState(0);
+  // ゴッドパック(仮):並んだパックの何番目か(出ないときは null)と、それを開けたか
+  const rollGodIndex = (base: BattleState): number | null => {
+    // 指南のあるラウンド(1体目)の パックには 出さない(2026年11月19日 依頼者と決めた。中身が 指南の5枚に決まっているので)。
+    // 位置は 本番も開発者メニューも ランダム(開発者メニューは 出ることだけ 決める)
+    if (roundConfig(base).tutorial) return null;
+    if (!godPack && !hit(random, config.godPackRate)) return null;
+    return pickIndex(random, config.packChoices);
+  };
+  const [godPackIndex, setGodPackIndex] = useState<number | null>(() => (packIntro && !demo ? rollGodIndex(state) : null));
+  const godPackIndexRef = useRef<number | null>(godPackIndex);
+  const [godOpened, setGodOpened] = useState(false);
+  const godLook: GodPackLook = godPack ?? 'rainbow';
+  // タイマーから読む いまの値(タイマーの中は 予約したときの描画の値になるので)
+  const packStepRef = useRef<PackStep>('choose');
+  const packCursorRef = useRef(middlePack);
+  const packBaseRef = useRef<BattleState | null>(packIntro ? state : null);
+  const openedRef = useRef<BattleState | null>(null);
+  // 相手のターンの段:考える(手札がゆれる)→ ふせる(裏向きのカードが場へ)
+  const [cpuStep, setCpuStep] = useState<'think' | 'place'>('think');
+  // 自分のターンに入ったところ(「あなたの ターン!」を少し出す)
+  const [turnBanner, setTurnBanner] = useState(false);
+  const [cursor, setCursor] = useState(() => itemCursor(handItems(state.player.hand)));
+  // 決定の1回目で カードが浮いている(2回目で使う。←→で取り消し)
+  const [armed, setArmed] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // いま合体したペアの id(ペアごとに2枚。notice.cards と同じ順。合体の演出で、手札から できたカードへ寄せる)。次の合体まで残す
+  const [mergedFrom, setMergedFrom] = useState<[string, string][] | null>(null);
+  const [clash, setClash] = useState<Clash | null>(null);
+  // じゃん(1)・けん(2)・ぽん(3)
+  const [beat, setBeat] = useState(0);
+  const [damage, setDamage] = useState<DamageShown | null>(null);
+  // 連打勝負:自分の回数(数えるのは ref。表示のために state にも入れる)・CPU の回数・勝った側
+  const [mash, setMash] = useState(0);
+  const mashRef = useRef(0);
+  const [cpuMash, setCpuMash] = useState(0);
+  // none:同じ数(いたみわけ)
+  const [rendanWinner, setRendanWinner] = useState<Side | 'none' | null>(null);
+  // MAX まで押して 時間より先に勝った(画面で「MAX!!」を出す)
+  const [rendanByMax, setRendanByMax] = useState(false);
+  // いまの連打勝負を終わらせる処理(時間切れ・MAX の どちらか先の1回だけ動く。終わったら null)
+  const finishRendanRef = useRef<(() => void) | null>(null);
+  // ドローで引いたカード(必殺技なら 長めに知らせる)
+  const [drawn, setDrawn] = useState<Card | null>(null);
+  // 必殺技の一撃(ダメージを特大で見せる)
+  const [finisherHit, setFinisherHit] = useState(false);
+
+  const items = handItems(state.player.hand);
+  const pairs = mergeablePairs(state.player.hand);
+  // 指南:いまのターンの手順と、えらばせる位置(手札をえらんでいるときだけ)。違うところで決定を押すと 吹き出しが はずむ(nudge)
+  const tutorial = tutorialStep(state);
+  const guideIndex = view === 'player' ? tutorialTarget(items, tutorial) : -1;
+  const [tutorialNudge, setTutorialNudge] = useState(0);
+
+  // 手札えらびの 時間制限(config.handTimeLimitMs):数えるのは player のあいだだけ。合体・スキルの notice のあいだは止めて、もどったら つづきから。
+  // 指南のターン・演出を見る(demo)では なし。useTimers に 取り消しが無いので、世代(token)がちがう予約は 何もしない
+  const handLimitMs = demo || tutorial ? 0 : config.handTimeLimitMs;
+  // このターンで 使った ms(player から出るたびに足す)と、player に入った時刻
+  const handElapsedRef = useRef(0);
+  const handStartedRef = useRef(0);
+  const handTokenRef = useRef(0);
+  // バーに渡す 使った ms(player に入ったとき・出たときに入れる)と、手札えらびの ターンの途中か(カードを出すまで)
+  const [handElapsed, setHandElapsed] = useState(0);
+  const [handOpen, setHandOpen] = useState(false);
+
+  // 合体に気づかせる:自分のターンに入ったとき、前のターンにはなかったペアが できていたら、
+  // 少しのあいだ「がったい」の枠を はずませて、案内の1行を「がったい できるよ!」にする(操作は止めない)
+  const [mergeHint, setMergeHint] = useState(false);
+  const seenPairsRef = useRef<Set<string>>(new Set());
+  const prevViewRef = useRef<CardBattleView>(view);
+  useEffect(() => {
+    const entered = view === 'player' && prevViewRef.current === 'cpu-turn';
+    prevViewRef.current = view;
+    if (!entered) return;
+    const keys = new Set(pairs.map(([card]) => `${card.hand}-${card.star}`));
+    const fresh = [...keys].some((key) => !seenPairsRef.current.has(key));
+    seenPairsRef.current = keys;
+    if (!fresh) return;
+    setMergeHint(true);
+    schedule(() => setMergeHint(false), CARD_MERGE_HINT_MS);
+  }, [view]);
+
+  // 手札が変わったあと:カーソルを id のカードに(なければ じゃんけんカードの先頭に)
+  const placeCursor = (next: BattleState, cardId?: string) => {
+    const nextItems = handItems(next.player.hand);
+    const index = cardId ? nextItems.findIndex((item) => item.kind === 'card' && item.card.id === cardId) : -1;
+    setCursor(index >= 0 ? index : itemCursor(nextItems));
+  };
+
+  // 相手のターン:考える(「カードを えらんでいる…」)→ ふせる(裏向きのカードが場へ飛んで置かれる)→ 自分のターンへ
+  const startCpuTurn = () => {
+    setView('cpu-turn');
+    setCpuStep('think');
+    schedule(() => {
+      setCpuStep('place');
+      playSound('cpu-put');
+    }, CARD_CPU_THINK_MS);
+    schedule(() => {
+      const toPlayer = () => {
+        // 手札えらびの 時間制限は ここから 0 で数えはじめる
+        handElapsedRef.current = 0;
+        setHandElapsed(0);
+        setHandOpen(true);
+        setView('player');
+        playSound('reveal');
+        setTurnBanner(true);
+        schedule(() => setTurnBanner(false), CARD_PLAYER_TURN_BANNER_MS);
+      };
+      // 指南の 合体のターン:自分のターンに入る前に「がったい」の説明(1回だけ)
+      if (tutorialStep(stateRef.current)?.merge) pauseForTip('merge', toPlayer);
+      else toPlayer();
+    }, CARD_CPU_THINK_MS + CARD_CPU_PLACE_MS);
+  };
+
+  const toPackStep = (step: PackStep) => {
+    packStepRef.current = step;
+    setPackStep(step);
+  };
+
+  // パック選びを はじめる(ラウンドのはじめ。base は phase 'pack' の状態)。packAutoOpenMs で 今えらんでいるパックが自動で開く
+  const beginPack = (base: BattleState) => {
+    packBaseRef.current = base;
+    openedRef.current = null;
+    packCursorRef.current = middlePack;
+    setState(base);
+    setView('pack');
+    setPackCursor(middlePack);
+    setPackCards([]);
+    setFlipped(0);
+    const god = rollGodIndex(base);
+    godPackIndexRef.current = god;
+    setGodPackIndex(god);
+    setGodOpened(false);
+    toPackStep('choose');
+    schedule(() => openChosenPack(), config.packAutoOpenMs);
+  };
+
+  // えらんだパックを開ける:中身は ここで抽選(3つの中身に違いはない)→ 袋が破れる → 5枚を 左から1枚ずつ めくる → 待つ
+  const openChosenPack = () => {
+    const base = packBaseRef.current;
+    if (packStepRef.current !== 'choose' || !base) return;
+    const god = packCursorRef.current === godPackIndexRef.current;
+    const opened = openWith(base, god ? 'god' : 'normal');
+    openedRef.current = opened;
+    const cards = opened.player.hand;
+    setPackCards(cards);
+    setGodOpened(god);
+    toPackStep('opening');
+    playSound('select');
+    schedule(() => {
+      playSound('pack-tear');
+      // ゴッドパックは 破れたところで 登場の音を重ねる
+      if (god) playSound('summon');
+    }, CARD_PACK_TEAR_MS);
+    schedule(() => {
+      toPackStep('reveal');
+      cards.forEach((card, index) => {
+        schedule(() => {
+          setFlipped(index + 1);
+          // めくるたびに 音程が上がる(レアは キラッと高く)
+          playSound('card-flip', { step: index, rare: isRareCard(card) });
+        }, CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * index);
+      });
+      schedule(() => {
+        toPackStep('ready');
+        schedule(() => startBattle(), CARD_PACK_READY_AUTO_MS);
+      }, CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * cards.length);
+    }, CARD_PACK_OPEN_MS);
+  };
+
+  // バトル スタート:開けた5枚が手札になり、相手のターンから
+  const startBattle = () => {
+    const opened = openedRef.current;
+    if (packStepRef.current !== 'ready' || !opened) return;
+    clearTimers();
+    openedRef.current = null;
+    packBaseRef.current = null;
+    setState(opened);
+    placeCursor(opened);
+    beginEncounter();
+  };
+
+  // エンカウント:白く2回光る → 斜めの帯で 画面が割れる → 相手が あらわれる → 自分が出る → VS → 相手のターン。
+  // 段を進めるのは ここ(タイマー)。動きは EncounterIntro.tsx の GSAP(見た目だけ)
+  const beginEncounter = () => {
+    encounteringRef.current = true;
+    setView('encounter');
+    setEncounterStep('flash');
+    playSound('start');
+    schedule(() => setEncounterStep('wipe'), CARD_ENCOUNTER_WIPE_MS);
+    schedule(() => {
+      setEncounterStep('cpu');
+      playSound('summon');
+    }, CARD_ENCOUNTER_CPU_MS);
+    schedule(() => {
+      setEncounterStep('player');
+      playSound('select');
+    }, CARD_ENCOUNTER_PLAYER_MS);
+    schedule(() => {
+      setEncounterStep('vs');
+      playSound('impact-big');
+    }, CARD_ENCOUNTER_VS_MS);
+    schedule(() => setEncounterStep('out'), CARD_ENCOUNTER_OUT_MS);
+    schedule(() => endEncounter(), CARD_ENCOUNTER_MS);
+  };
+
+  // エンカウントを終えて 最初の相手のターンへ(どのボタンでも 飛ばせる)
+  const endEncounter = () => {
+    if (!encounteringRef.current) return;
+    encounteringRef.current = false;
+    clearTimers();
+    // 指南のラウンドの ターン1:先に ルールの説明を1枚(● で閉じる。押さなくても 少したつと 閉じる)
+    if (tutorialStep(stateRef.current) && stateRef.current.turn === 1) beginTutorialIntro();
+    else startCpuTurn();
+  };
+
+  // はじめの説明(指南):閉じたら 相手のターンへ。二重に閉じないよう ref で見る
+  const introOpenRef = useRef(false);
+  const beginTutorialIntro = () => {
+    introOpenRef.current = true;
+    // 本番の道(エンカウント → 指南)だけ、その時の説明も出す
+    tipsOnRef.current = true;
+    setView('tutorial-intro');
+    schedule(() => endTutorialIntro(), CARD_TUTORIAL_INTRO_AUTO_MS);
+  };
+  const endTutorialIntro = () => {
+    if (!introOpenRef.current) return;
+    introOpenRef.current = false;
+    clearTimers();
+    playSound('select');
+    beginTutorialTour();
+  };
+
+  // 画面の部品の説明(あそびかた のあと、操作の前):1つずつ スポットライト。● / → で次へ、← で前へ。
+  // 押さなくても CARD_TUTORIAL_TOUR_AUTO_MS で 次へ進む。最後のあとは 相手のターン
+  const [tourStep, setTourStep] = useState(0);
+  const tourStepRef = useRef(0);
+  const tourOpenRef = useRef(false);
+  const showTourStep = (step: number) => {
+    tourStepRef.current = step;
+    setTourStep(step);
+    clearTimers();
+    schedule(() => moveTour(1), CARD_TUTORIAL_TOUR_AUTO_MS);
+  };
+  const beginTutorialTour = () => {
+    tourOpenRef.current = true;
+    setView('tutorial-tour');
+    showTourStep(0);
+  };
+  const moveTour = (delta: 1 | -1) => {
+    if (!tourOpenRef.current) return;
+    const next = tourStepRef.current + delta;
+    if (next < 0) return;
+    if (next >= TUTORIAL_TOUR.length) {
+      tourOpenRef.current = false;
+      clearTimers();
+      playSound('select');
+      startCpuTurn();
+      return;
+    }
+    playSound(delta > 0 ? 'select' : 'toggle');
+    showTourStep(next);
+  };
+
+  // その時の説明(game/tutorial.ts の TUTORIAL_TIPS):指南のターンで、その物が はじめて動いた瞬間に 試合を止めて 1回だけ 見せる。
+  // ● で つづき(next)へ。押さなくても CARD_TUTORIAL_TOUR_AUTO_MS で つづく。出さないときは すぐ next
+  const [tipId, setTipId] = useState<TutorialTipId | null>(null);
+  const tipsOnRef = useRef(false);
+  const seenTipsRef = useRef<Set<TutorialTipId>>(new Set());
+  const tipNextRef = useRef<(() => void) | null>(null);
+  const pauseForTip = (id: TutorialTipId, next: () => void) => {
+    if (!tipsOnRef.current || seenTipsRef.current.has(id)) {
+      next();
+      return;
+    }
+    seenTipsRef.current.add(id);
+    tipNextRef.current = next;
+    setTipId(id);
+    setView('tutorial-tip');
+    playSound('select');
+    schedule(() => resumeTip(), CARD_TUTORIAL_TOUR_AUTO_MS);
+  };
+  const resumeTip = () => {
+    const next = tipNextRef.current;
+    if (!next) return;
+    tipNextRef.current = null;
+    clearTimers();
+    setTipId(null);
+    next();
+  };
+
+  // はじめ:パック選び(packIntro)・エンカウント(encounter)か 相手のターンから(StrictMode で2回呼ばれても、片づけで予約は消える)
+  // 演出を見る(demo)ときは 自分のターンから、少し置いて その演出を流す
+  useEffect(() => {
+    if (demo) schedule(() => runDemo(demo), CARD_DEV_DEMO_LEAD_MS);
+    else if (packIntro) schedule(() => openChosenPack(), config.packAutoOpenMs);
+    else if (encounter) beginEncounter();
+    else startCpuTurn();
+  }, []);
+
+  // 相手のスキル(回復)・指南の終わりを1つずつ見せてから、相手のターンへ
+  const showCpuNotices = (list: Notice[]) => {
+    const [first, ...rest] = list;
+    if (!first) {
+      setNotice(null);
+      startCpuTurn();
+      return;
+    }
+    setNotice(first);
+    setView('notice');
+    playSound(first.type === 'cpu-heal' ? 'heal' : 'start');
+    schedule(() => showCpuNotices(rest), noticeMs(first));
+  };
+
+  // 攻撃する側の タイプ(相手は ラウンドごとに かわる)
+  const attributeOf = (side: Side, round: number) =>
+    side === 'cpu' ? opponentAttributes?.[round - 1] ?? attributes.cpu : attributes.player;
+
+  // 勝負がついたあと:攻撃(勝った側が前へ出て 飛び道具)→ 命中(showImpact)。
+  // いたみわけ(連打が同じ数。damage が2つ)は 2回に分けて見せる:自分の一撃(自分の HP は まだ減っていない state)→ 相手の一撃。
+  // before は 連打勝負の前の state(自分の HP を もどすのに使う)
+  const strike = (after: BattleState, events: BattleEvent[], before?: BattleState) => {
+    // 連打のあとは イベントに じゃんけんが ないので、命中の強さ(★)は 連打の前の 両方のカードから取る
+    const cards = before?.pending ? { player: before.pending.playerCard, cpu: before.pending.cpuCard } : undefined;
+    const hits = events.filter((event) => event.type === 'damage');
+    if (hits.length > 1 && before) {
+      const second = hits[1];
+      const middle: BattleState = { ...after, phase: 'turn_end', player: { ...after.player, hp: before.player.hp } };
+      strikeOne(middle, events.filter((event) => event !== second), cards, () => strikeOne(after, [second], cards));
+      return;
+    }
+    strikeOne(after, events, cards);
+  };
+
+  // 1回の 攻撃 → 命中。then があれば 命中のあと ドローへ進まず then を呼ぶ(いたみわけの 2回目へ)
+  // cards:じゃんけんの イベントが ないとき(連打のあと)の 両方のカード
+  const strikeOne = (after: BattleState, events: BattleEvent[], cards?: Record<Side, JankenCard>, then?: () => void) => {
+    const hit = events.find((event) => event.type === 'damage');
+    const finisher = events.some((event) => event.type === 'finisher');
+    const janken = events.find((event) => event.type === 'janken');
+    let shown: DamageShown | null = null;
+    if (hit && hit.type === 'damage') {
+      const winner: Side = hit.target === 'cpu' ? 'player' : 'cpu';
+      const card = janken && janken.type === 'janken' ? (winner === 'player' ? janken.playerCard : janken.cpuCard) : cards?.[winner] ?? null;
+      shown = {
+        target: hit.target,
+        amount: hit.amount,
+        power: finisher ? 3 : card?.star ?? 1,
+        finisher,
+        final: after.phase === 'round_end',
+      };
+    }
+    setDamage(shown);
+    setFinisherHit(finisher);
+    if (!shown) {
+      showImpact(after, false);
+      return;
+    }
+    const target = shown.target;
+    const attack = () => {
+      setView('attack');
+      playSound('attack', { attribute: attributeOf(target === 'cpu' ? 'player' : 'cpu', after.round) });
+      schedule(() => showImpact(after, finisher, then), finisher ? CARD_FINISHER_ATTACK_MS : CARD_ATTACK_MS);
+    };
+    // 指南で 自分が はじめて攻撃する:その前に「こうげき」の説明(1回だけ)
+    if (tutorialStep(stateRef.current) && target === 'cpu') pauseForTip('power', attack);
+    else attack();
+  };
+
+  // 命中:HP が減る → ラウンドが終わりなら round-end、続くなら 次のターン(お互い1枚引く)
+  const showImpact = (after: BattleState, finisher: boolean, then?: () => void) => {
+    setState(after);
+    setView('damage');
+    // とどめ(相手の HP が 0)と 必殺技は 重い命中の音
+    playSound(finisher || after.cpu.hp <= 0 ? 'impact-big' : 'impact');
+    playSound('hp-loss');
+    // 必殺技は、命中の音を重ねる
+    if (finisher) schedule(() => playSound('impact-big'), SPECIAL_SECOND_IMPACT_MS);
+
+    schedule(() => {
+      if (then) {
+        // いたみわけの 1回目のあと:見せ場(clash)は 残したまま 2回目の攻撃へ
+        setDamage(null);
+        then();
+        return;
+      }
+      setDamage(null);
+      setClash(null);
+            setFinisherHit(false);
+      if (after.phase === 'round_end') {
+        setView('round-end');
+        playSound(after.roundResult === 'win' ? 'victory' : 'defeat');
+        return;
+      }
+      const drawNext = () => {
+        const step = beginNextTurn(after, random);
+        const next = step.state;
+        const draw = step.events.find((event) => event.type === 'draw');
+        const card = draw && draw.type === 'draw' ? draw.card : null;
+        setState(next);
+        placeCursor(next);
+        setDrawn(card);
+        setView('draw');
+        // 必殺技のカードは 金色に光って来る(専用の音)
+        playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
+        // 指南が このターンで終わったら、相手のターンの前に「ここからは じぶんで!」
+        const notices = cpuNotices(step.events);
+        if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
+        schedule(() => {
+          setDrawn(null);
+          showCpuNotices(notices);
+        }, card?.kind === 'finisher' ? CARD_FINISHER_DRAW_MS : CARD_DRAW_MS);
+      };
+      // 指南:相手の HP が はじめて へったら「HP」の説明 → 引く前に「やまふだ」の説明(それぞれ1回だけ)
+      if (tutorialStep(after) && after.cpu.hp < after.cpu.maxHp) pauseForTip('hp', () => pauseForTip('deck', drawNext));
+      else drawNext();
+    }, CARD_DAMAGE_MS);
+  };
+
+  // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
+  const startRendan = (pending: BattleState) => {
+    const cpuPresses = pickCpuMash(random);
+    mashRef.current = 0;
+    setMash(0);
+    setCpuMash(cpuPresses);
+    setRendanWinner(null);
+    setRendanByMax(false);
+    setView('rendan');
+    playSound('tie');
+
+    // 時間切れの予約と MAX の どちらが先でも 1回だけ動く(あとから来たほうは 何もしない)
+    const finish = (byMax: boolean) => {
+      if (finishRendanRef.current === null) return;
+      finishRendanRef.current = null;
+      const step = resolveRendan(pending, mashRef.current, cpuPresses);
+      const result = step.events.find((event) => event.type === 'rendan');
+      const winner: Side | 'none' = result && result.type === 'rendan' ? result.winner : 'player';
+      setRendanWinner(winner);
+      setRendanByMax(byMax);
+      setView('rendan-result');
+      // いたみわけ(none)は 負けの音を使わない
+      playSound(byMax ? 'impact-big' : winner === 'player' ? 'victory' : 'reveal');
+      if (byMax) schedule(() => playSound('victory'), 250);
+      // いたみわけは ワンテンポ長く 結果を見せてから 撃ち合いへ
+      schedule(() => strike(step.state, step.events, pending), winner === 'none' ? MASH_TIE_RESULT_MS : MASH_RESULT_MS);
+    };
+    finishRendanRef.current = () => finish(true);
+    schedule(() => finish(false), MASH_DUEL_MS);
+  };
+
+  // カードを出す:じゃん・けん・ぽん → めくる →(連打勝負)→ ダメージ
+  const play = (card: Card) => {
+    // 開発者メニューで勝ち負けを決めているときは、相手の ふせたカードを その結果になる手に差しかえてから出す
+    const base = card.kind === 'janken' ? forceCpuCard(state, card, forced) : state;
+    const step = playCard(base, card.id);
+    const janken = step.events.find((event) => event.type === 'janken');
+    setArmed(false);
+    setHandOpen(false);
+    if (!janken || janken.type !== 'janken') {
+      // 必殺技:じゃんけんぽんの かけ声は入れず、すぐカットイン → 相手を かならず倒す
+      setView('finisher');
+      playSound('star-showdown');
+      schedule(() => playSound('impact-big'), SPECIAL_CUTIN_SLAM_MS);
+      schedule(() => strike(step.state, step.events), SPECIAL_DISPLAY_MS);
+      return;
+    }
+    setClash({ playerCard: janken.playerCard, cpuCard: janken.cpuCard, winner: janken.winner, by: janken.by });
+    setTurnBanner(false);
+    // 置く:出したカードが 裏向きで 手札から場へ飛んで置かれる(useCardFx)。そのあと 見せ場
+    setView('place');
+    playSound('select');
+    // 見せ場:大きなカード2枚が すべりこむ(beat 0)→ じゃん・けん・ぽん(1〜3)→ めくる
+    schedule(() => {
+      setView('janken');
+      setBeat(0);
+    }, CARD_PLAYER_PLACE_MS);
+    // 拍の時刻は 録音の声に合わせる(timings.ts)。4 = めくる
+    const jankenStart = CARD_PLAYER_PLACE_MS + CARD_CLASH_IN_MS;
+    const beatAt = (beat: number) => jankenStart + (beat >= 4 ? CARD_JANKEN_TOTAL_MS : CARD_JANKEN_BEATS_MS[beat - 1]);
+    // 声は 頭の無音の分だけ 先に鳴らしはじめる(読めていないときは 鳴らず、拍ごとの合成音になる)
+    schedule(() => playSound('janken-voice'), jankenStart - JANKEN_VOICE_LEAD_MS);
+    schedule(() => {
+      setBeat(1);
+      playSound('janken-jan');
+    }, beatAt(1));
+    schedule(() => {
+      setBeat(2);
+      playSound('janken-ken');
+    }, beatAt(2));
+    schedule(() => {
+      setBeat(3);
+      playSound('janken-pon');
+    }, beatAt(3));
+    schedule(() => {
+      setView('reveal');
+      playSound('reveal');
+      schedule(() => {
+        if (step.state.phase === 'rendan') startRendan(step.state);
+        else strike(step.state, step.events);
+      }, CARD_REVEAL_MS);
+    }, beatAt(4));
+  };
+
+  // 合成・スキルの結果を少し見せて、手札えらびにもどる(focusId のカードにカーソルを置く)
+  // 回復は 粒・✚・「+○○」・HP の数え上がりを見せるので 長め(CARD_HEAL_MS)
+  // after:見せ終わったときの続き(ないときは 手札えらびへ)
+  const showNotice = (next: BattleState, shown: Notice, focusId?: string, after?: () => void) => {
+    setState(next);
+    setArmed(false);
+    setNotice(shown);
+    placeCursor(next, focusId);
+    setView('notice');
+    schedule(() => {
+      setNotice(null);
+      if (after) after();
+      else setView('player');
+    }, noticeMs(shown));
+  };
+
+  // 合成:「がったい」を押すと、合成できるペアを ぜんぶ同時に合成する(スキルの枠は使わない)。
+  // できたカードで また ペアができたら(★1×2 + ★2 → ★2×2 など)、見せ終わってから 次の段も 続けて合成する
+  const mergeAll = (from: BattleState) => {
+    const step = mergeAllPairs(from);
+    const events = step.events.flatMap((item) => (item.type === 'merge' ? [item] : []));
+    if (events.length === 0) return;
+    playSound('merge');
+    setMergeHint(false);
+    // 合体の演出(ペアの2枚が できたカードへ寄って重なる)が どの2枚かを知るため
+    setMergedFrom(events.map((event) => event.from.map((card) => card.id) as [string, string]));
+    const cards = events.map((event) => event.card);
+    const more = mergeablePairs(step.state.player.hand).length > 0;
+    showNotice(step.state, { type: 'merge', cards }, cards[0].id, more ? () => mergeAll(step.state) : undefined);
+  };
+
+  // スキルを使う(回復:HP が満タンに / 封じ手:相手の手を1つ封じ、相手は出し直す /
+  // ドロー:山札から 何枚か引く / リセット:手札を全部すてて 引きなおす)
+  const castSkill = (card: Card) => {
+    const step = useSkill(state, card.id, random);
+    const event = step.events[0];
+    if (event?.type === 'heal') {
+      playSound('heal');
+      showNotice(step.state, { type: 'heal', amount: event.amount });
+    } else if (event?.type === 'seal') {
+      playSound('seal');
+      showNotice(step.state, { type: 'seal', hand: event.hand });
+    } else if (event?.type === 'skill-draw') {
+      playSound('shuffle');
+      // カーソルは 引いた じゃんけんカードの1枚目に(スキルは このターン もう使えないので。なければ いつもの位置)
+      showNotice(step.state, { type: 'skill-draw', cards: event.cards }, event.cards.find(isJanken)?.id);
+    } else if (event?.type === 'reset') {
+      playSound('shuffle');
+      showNotice(step.state, { type: 'reset', discarded: event.discarded, cards: event.cards });
+    }
+  };
+
+  /** ラウンドの終わりの行き先(次のラウンド・全クリア・負け。ラウンドの途中は null) */
+  const destination: RoundDestination | null = state.roundResult ? roundDestination(state, state.roundResult) : null;
+
+  /** ラウンドの終わりの帯の ボタン:次のラウンドへ / リザルトへ(onFinish がなければ やり直す) */
+  const finish = () => {
+    if (destination === 'next-round') nextRound();
+    else if (onFinish) onFinish(state, pastTurnsRef.current + state.turn);
+    else restart();
+  };
+
+  // ラウンドが かわるときに 見せていたものを 消す
+  const clearShown = () => {
+    setArmed(false);
+    setNotice(null);
+    setClash(null);
+    setDamage(null);
+    setDrawn(null);
+        setFinisherHit(false);
+    setBeat(0);
+    setTurnBanner(false);
+    setMergeHint(false);
+    setMergedFrom(null);
+    setTutorialNudge(0);
+    setHandOpen(false);
+    seenPairsRef.current = new Set();
+  };
+
+  /** 次のラウンド(ボス)へ:HP は全回復・手札は すてて、パック選びから(パック選びなしなら すぐ 相手のターン) */
+  const nextRound = () => {
+    clearTimers();
+    pastTurnsRef.current += state.turn;
+    const base = startNextRound(state, random);
+    clearShown();
+    if (packIntro) {
+      playSound('toggle');
+      beginPack(base);
+      return;
+    }
+    const opened = openWith(base);
+    setState(opened);
+    placeCursor(opened);
+    if (encounter) {
+      beginEncounter();
+      return;
+    }
+    playSound('start');
+    startCpuTurn();
+  };
+
+  /** はじめから(パックを開けたところから)やり直す */
+  const restart = () => {
+    clearTimers();
+    pastTurnsRef.current = 0;
+    const started = packIntro ? fresh() : deal();
+    setState(started);
+    if (!packIntro) placeCursor(started);
+    clearShown();
+    if (packIntro) {
+      playSound('toggle');
+      beginPack(started);
+      return;
+    }
+    if (encounter) {
+      beginEncounter();
+      return;
+    }
+    playSound('start');
+    startCpuTurn();
+  };
+
+  // パック選び:←→ で えらぶ(端で止まる)、決定1回で 開ける。めくり終わったら 決定で バトル スタート
+  const pressPack = (button: PadButton) => {
+    if (packStepRef.current === 'choose') {
+      if (button === 'center') {
+        openChosenPack();
+        return;
+      }
+      const next = Math.min(config.packChoices - 1, Math.max(0, packCursorRef.current + (button === 'left' ? -1 : 1)));
+      if (next === packCursorRef.current) return;
+      packCursorRef.current = next;
+      setPackCursor(next);
+      playSound('select');
+      return;
+    }
+    if (packStepRef.current === 'ready' && button === 'center') startBattle();
+  };
+
+  /** 会場の3つのボタン */
+  const press = (button: PadButton) => {
+    if (view === 'rendan') {
+      // 連打勝負は どのボタンでも1回。押すたびに 音程が上がる。MAX に届いたら その場で終わる
+      if (mashRef.current >= MASH_MAX) return;
+      mashRef.current += 1;
+      setMash(mashRef.current);
+      if (mashRef.current >= MASH_MAX) finishRendanRef.current?.();
+      else playSound('mash', { step: mashRef.current });
+      return;
+    }
+    if (view === 'round-end') {
+      if (button === 'center') finish();
+      return;
+    }
+    if (view === 'pack') {
+      pressPack(button);
+      return;
+    }
+    if (view === 'encounter') {
+      // エンカウントは どのボタンでも 飛ばす
+      endEncounter();
+      return;
+    }
+    if (view === 'tutorial-intro') {
+      // はじめの説明は ● で閉じる(←→ は 押しまちがいで 飛ばさないよう 何もしない)
+      if (button === 'center') endTutorialIntro();
+      return;
+    }
+    if (view === 'tutorial-tour') {
+      // 部品の説明:● / → で次へ、← で前へ
+      moveTour(button === 'left' ? -1 : 1);
+      return;
+    }
+    if (view === 'tutorial-tip') {
+      // その時の説明は ● で つづきへ(←→ は 押しまちがいで 飛ばさないよう 何もしない)
+      if (button === 'center') resumeTip();
+      return;
+    }
+    if (view !== 'player') return;
+
+    if (button !== 'center') {
+      // ←→:カードが浮いていれば取り消し。そうでなければカーソルを動かす(端で止まる)
+      if (armed) {
+        setArmed(false);
+        playSound('toggle');
+        return;
+      }
+      const next = Math.min(items.length - 1, Math.max(0, cursor + (button === 'left' ? -1 : 1)));
+      if (next !== cursor) {
+        setCursor(next);
+        playSound('select');
+      }
+      return;
+    }
+
+    // 指南:えらばせる カード・枠 のほかで 決定を押しても 何も起きない(吹き出しが はずむ)
+    if (guideIndex >= 0 && cursor !== guideIndex) {
+      setArmed(false);
+      setTutorialNudge((count) => count + 1);
+      playSound('toggle');
+      return;
+    }
+    const item = items[cursor];
+    if (!item) return;
+    // 使えないスキルは 浮かない(理由は 手札の上に出ている)
+    if (item.kind === 'card' && skillBlockedReason(state, item.card)) {
+      playSound('toggle');
+      return;
+    }
+    // 決定:1回目で浮いて説明が出る、2回目で使う
+    if (!armed) {
+      setArmed(true);
+      playSound('select');
+      return;
+    }
+    if (item.kind === 'merge') {
+      // ペアが何組あっても、れんさも ふくめて まとめて合体
+      mergeAll(state);
+      return;
+    }
+    if (item.card.kind === 'skill') castSkill(item.card);
+    else play(item.card);
+  };
+
+  // 開発者メニューの命令。自分のターン(手札えらび)で効く。ほかの場面で押したときは ためておいて、次の自分のターンで当てる
+  const pendingDevRef = useRef<CardDevCommand[]>([]);
+  const applyDev = (commands: CardDevCommand[]) => {
+    let next = state;
+    let focusId: string | undefined;
+    for (const command of commands) {
+      const applied = applyCardDev(next, command);
+      next = applied.state;
+      focusId = applied.focusId ?? focusId;
+    }
+    setState(next);
+    setArmed(false);
+    placeCursor(next, focusId);
+    playSound('toggle');
+  };
+  useCardDev((command: CardDevCommand) => {
+    if (view === 'player') applyDev([command]);
+    else pendingDevRef.current.push(command);
+  });
+  useEffect(() => {
+    if (view !== 'player' || pendingDevRef.current.length === 0) return;
+    const commands = pendingDevRef.current;
+    pendingDevRef.current = [];
+    applyDev(commands);
+  }, [view]);
+
+  // 演出を見る:用意した手札(cardDev.ts の demoSetup)で、その演出を起こす
+  const runDemo = (kind: CardDemoKind) => {
+    const card = state.player.hand.find((item) => item.id === DEMO_CARD_ID);
+    if (kind === 'merge') {
+      if (pairs[0]) mergeAll(state);
+      return;
+    }
+    if (!card) return;
+    if (card.kind === 'skill') castSkill(card);
+    else if (isDirectAttackDemo(kind)) attackNow(card);
+    else play(card);
+  };
+
+  // 攻撃のタイプを見る:じゃんけんの見せ場を飛ばして、勝負の結果から すぐ 攻撃 → 命中
+  const attackNow = (card: Card) => {
+    const step = playCard(state, card.id);
+    setArmed(false);
+    setTurnBanner(false);
+    setClash(null);
+    strike(step.state, step.events);
+  };
+
+  // 手札えらびの 時間切れ:手札の じゃんけんカードから ランダムに1枚を出す(なければ 必殺技)。スキル・合体は 自動では使わない。
+  // タイマーの中は 予約したときの描画の値になるので、いまの state と play は ref から読む
+  const playRef = useRef(play);
+  playRef.current = play;
+  const autoPlayHand = () => {
+    const current = stateRef.current;
+    const janken = current.player.hand.filter(isJanken);
+    const pool: Card[] = janken.length > 0 ? janken : current.player.hand.filter((card) => card.kind === 'finisher');
+    if (pool.length === 0) return;
+    const card = pool[pickIndex(random, pool.length)];
+    placeCursor(current, card.id);
+    playRef.current(card);
+  };
+  useEffect(() => {
+    if (view !== 'player' || handLimitMs <= 0) return;
+    handTokenRef.current += 1;
+    const token = handTokenRef.current;
+    handStartedRef.current = Date.now();
+    setHandElapsed(handElapsedRef.current);
+    schedule(() => {
+      if (handTokenRef.current === token) autoPlayHand();
+    }, Math.max(0, handLimitMs - handElapsedRef.current));
+    return () => {
+      // player から出た(合体・スキル・カードを出した):使った分を足して、予約を無効にする
+      handTokenRef.current += 1;
+      handElapsedRef.current += Date.now() - handStartedRef.current;
+      setHandElapsed(handElapsedRef.current);
+    };
+  }, [view, handLimitMs]);
+  // バーに出す:手札えらびの ターンの途中(notice のあいだは 止めて見せる)
+  const handTimer =
+    handLimitMs > 0 && handOpen && (view === 'player' || view === 'notice')
+      ? { limitMs: handLimitMs, elapsedMs: handElapsed, running: view === 'player', key: `${state.round}-${state.turn}-${handElapsed}` }
+      : null;
+
+  /** 連打勝負の画面のゲージを押した(マウス) */
+  const pressMash = () => {
+    if (view === 'rendan') press('center');
+  };
+
+  return {
+    state,
+    view,
+    packStep,
+    encounterStep,
+    packCursor,
+    packCards,
+    flipped,
+    godPackIndex,
+    godLook,
+    godOpened,
+    items,
+    pairs,
+    cursor,
+    armed,
+    notice,
+    clash,
+    beat,
+    damage,
+    mash,
+    cpuMash,
+    rendanWinner,
+    rendanByMax,
+    drawn,
+    turnBanner,
+    mergeHint,
+    mergedFrom,
+    cpuStep,
+    finisherHit,
+    handTimer,
+    tutorial,
+    guideIndex,
+    tutorialNudge,
+    tourStep,
+    tipId,
+    destination,
+    press,
+    pressMash,
+    restart,
+    finish,
+  };
+}
+
+/** useCardBattle の返すもの(画面の部品に まとめて渡す) */
+export type CardBattleApi = ReturnType<typeof useCardBattle>;

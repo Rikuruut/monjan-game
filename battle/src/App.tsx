@@ -19,15 +19,17 @@ import {
 } from './integration';
 import { preloadBattleImages } from './preload';
 import { CardResultScreen } from './screens/CardResultScreen';
+import { HowToScreen } from './screens/HowToScreen';
 import { ThanksScreen } from './screens/ThanksScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { Stage } from './stage';
 import { AUTOPLAY_KEY_MS, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS } from './timings';
 
-// 画面の切りかえ:タイトル → カードバトル(card/)→ リザルト → カードゲット → タイトル。
+// 画面の切りかえ:タイトル → あそびかた(スライド)→ カードバトル(card/)→ リザルト → カードゲット → タイトル。
 // バトルの中の進み方は card/useCardBattle.ts、画面の部品は card/・screens/・components/、時間は timings.ts
 // (2026年11月16日に これまでのじゃんけんバトルと入れかえた。前のソースは generator/archive/20261116_before_card_swap/)
-export type AppScreen = 'title' | 'battle' | 'result' | 'card';
+// あそびかた は 1体目から パック選びで はじめるときだけ(2026年11月30日。screens/HowToScreen.tsx)
+export type AppScreen = 'title' | 'howto' | 'battle' | 'result' | 'card';
 
 /** いま戦っている1試合の決めごと。id を変えると バトルを作り直す */
 interface BattleRun {
@@ -49,6 +51,11 @@ interface BattleRun {
 // 自動プレイで押すボタン(決定を多めに。←→で カーソルを動かす)
 const AUTOPLAY_KEYS = ['Enter', 'Enter', 'ArrowLeft', 'ArrowRight'] as const;
 
+/** バトルの前に あそびかた を見せるか:1体目(指南のある ラウンド)から パック選びで はじめるときだけ */
+function withHowTo(round: number, packIntro: boolean) {
+  return round === 1 && packIntro;
+}
+
 /** 開発者メニューの「画面へとぶ」で見せる リザルト(見本の数字) */
 function sampleOutcome(data: GameData, result: 'win' | 'lose'): CardBattleOutcome {
   return { result, turns: 7, defeated: result === 'win' ? 2 : 1, rounds: 2, playerHp: result === 'win' ? 42 : 0, playerMaxHp: 100, cpu: data.cpu, finisherUsed: result === 'win' };
@@ -60,8 +67,11 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   const [launch] = useState<Launch>(() => launchProp ?? readLaunch());
   const [data, setData] = useState<GameData | null>(null);
   const [error, setError] = useState('');
-  // 撮影・合体の画面の「たたかう!」から来たときは、タイトルを飛ばして バトル(パック選び)から
-  const [screen, setScreen] = useState<AppScreen>(launch.skipTitle ? 'battle' : 'title');
+  // 撮影・合体の画面の「たたかう!」から来たときは、タイトルを飛ばして あそびかた(1体目から パック選びのとき)→ バトルから
+  const [screen, setScreen] = useState<AppScreen>(() => {
+    if (!launch.skipTitle) return 'title';
+    return withHowTo(launch.cardRound ?? 1, !launch.cardSkipPack) ? 'howto' : 'battle';
+  });
   const [run, setRun] = useState<BattleRun>({
     id: 0,
     round: launch.cardRound ?? 1,
@@ -97,11 +107,14 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   }, [data]);
 
   // BGM:タイトル = title / バトルの画面 = battle-bgm.mp3 / リザルト = 勝利・敗北(1回だけ)/ カードゲット = result
+  // あそびかた = tutorial-bgm.mp3
   const bgmTrack: BgmTrack = screen === 'battle'
     ? 'battle'
-    : screen === 'result'
-      ? (outcome?.result === 'win' ? 'win' : 'lose')
-      : screen === 'card' ? 'result' : 'title';
+    : screen === 'howto'
+      ? 'tutorial'
+      : screen === 'result'
+        ? (outcome?.result === 'win' ? 'win' : 'lose')
+        : screen === 'card' ? 'result' : 'title';
   const sound = useGameSound(data !== null, bgmTrack);
   const { playSound } = sound;
 
@@ -128,8 +141,18 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
       return;
     }
     sound.playStart();
-    startBattle();
+    beginPlay();
   };
+
+  // 本番の はじめ:1体目から パック選びなら あそびかた を見せてから。そうでなければ すぐ バトル
+  const beginPlay = () => {
+    if (withHowTo(run.round, !launch.cardSkipPack)) {
+      setOutcome(null);
+      setScreen('howto');
+    } else startBattle();
+  };
+  // あそびかた の 最後の ●:パック選びから
+  const finishHowTo = () => startBattle({ round: 1, packIntro: true });
 
   const returnToTitle = () => {
     // URL の ?photo= を消す(読みこみ直したときに、前の子のモンスターでバトルが始まらないように)
@@ -171,7 +194,10 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     if (!data) return;
     setDevOpen(false);
     if (target === 'title') returnToTitle();
-    else if (target === 'pack') startBattle({ round, packIntro: true });
+    else if (target === 'howto') {
+      setOutcome(null);
+      setScreen('howto');
+    } else if (target === 'pack') startBattle({ round, packIntro: true });
     else if (target === 'battle') startBattle({ round, packIntro: false });
     else if (target === 'result-win' || target === 'result-lose') {
       setOutcome(sampleOutcome(data, target === 'result-win' ? 'win' : 'lose'));
@@ -216,7 +242,9 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
     }
     const action = screen === 'title'
       ? pressStart
-      : screen === 'result'
+      : screen === 'howto'
+        ? finishHowTo
+        : screen === 'result'
         ? showCardGet
         : () => {
           setAutoplay({ on: true, loops: autoplay.loops + 1 });
@@ -253,6 +281,8 @@ export function App({ launch: launchProp }: { launch?: Launch }) {
   let content: ReactNode;
   if (screen === 'title') {
     content = <TitleScreen onStart={pressStart} />;
+  } else if (screen === 'howto') {
+    content = <HowToScreen player={data.player} cpu={data.practiceCpu} onDone={finishHowTo} playSound={playSound} />;
   } else if (screen === 'result' && outcome) {
     content = <CardResultScreen monster={data.player} outcome={outcome} onContinue={showCardGet} />;
   } else if (screen === 'card') {

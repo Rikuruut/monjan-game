@@ -72,9 +72,9 @@ export const CARD_MERGE_MS = 1500;
 export const CARD_MERGE_HINT_MS = 2200;
 // 指南(1体目の はじめの2ターン)が終わったあと、相手のターンの前に「ここからは じぶんで!」を出す時間
 export const CARD_TUTORIAL_END_MS = 2200;
-// 指南の はじめの説明(ルールの1枚):● で閉じる。押さなくても この時間で閉じる(人がいなくても 止まらない)
-export const CARD_TUTORIAL_INTRO_AUTO_MS = 12000;
-// 指南の 画面の部品の説明:1つずつ。押さなくても この時間で 次へ進む
+// あそびかた の スライド(パック選びの前。screens/HowToScreen.tsx):1枚ずつ。押さなくても この時間で 次へ進む(人がいなくても 止まらない)
+export const CARD_HOWTO_AUTO_MS = 10000;
+// 指南の その時の説明(TUTORIAL_TIPS):押さなくても この時間で つづきへ進む
 export const CARD_TUTORIAL_TOUR_AUTO_MS = 8000;
 // パック開封:あける(えらばなかったパックが消える → ため → 袋が破れる → カードが せり上がる)・
 // 破れる瞬間(音と粒)・5枚が横に広がる・1枚めくる間隔・めくり終わって 押さなくても バトルへ進むまで
