@@ -25,7 +25,7 @@
 
 BGM:`bgm.mp3`(「光差し込む森」。OpenTracks(旧 DOVA-SYNDROME)のフリー BGM。2026年11月2日に依頼者が選んだ)。撮影・合体のページを開いたらくり返し流す。音量は `sound.js` の `BGM`
 
-がったい中の BGM:`fusion1.mp3`・`fusion2.mp3`・`fusion3.mp3`(2026年11月2日に依頼者が足した。元のファイル名の #1・#2・#4 の順)。がったい中(場面 s3。誕生の演出まで)だけくり返し流し、そのあいだ `bgm.mp3` は小さくする(`sound.js` の `BGM_DUCK_VOLUME`)。どれを流すかは開発者メニューの「がったい中の BGM」で選ぶ(1〜3・なし。ブラウザの localStorage `monjan-fusion-bgm` に残る。既定は 1)。音量は `FUSION_BGM_VOLUME`
+がったい中の BGM:`fusion1.mp3`・`fusion2.mp3`・`fusion3.mp3`(2026年11月2日に依頼者が足した。元のファイル名の #1・#2・#4 の順)。がったい中(場面 s3。誕生の演出まで)だけくり返し流し、そのあいだ `bgm.mp3` は小さくする(`sound.js` の `BGM_DUCK_VOLUME`)。どれを流すかは開発者メニューの「がったい中の BGM」で選ぶ(1〜3・なし。ブラウザの localStorage `monjan-fusion-bgm` に残る。既定は 1)。音量は 曲ごとの `FUSION_BGM_VOLUMES`(2026年11月30日に「大きい」と言われて 0.5 から 1 = 0.2・2 = 0.27・3 = 0.135 に下げた。曲の大きさを測って、いつもの BGM より 約3dB 大きいだけに そろえた)
 
 ## 効果音ラボの音(2026年11月18日。依頼者が聴いて選んだ)
 [効果音ラボ](https://soundeffect-lab.info/)(商用無料・クレジット不要・**再配布禁止**)の mp3 を `generator/static/sfx/` に置いて使う。

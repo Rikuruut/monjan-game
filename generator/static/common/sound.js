@@ -31,7 +31,7 @@
   };
   const LAB_FADE_MS = 700;
   // 嵐の環境音(雨と風。くり返し)。window.sfx.storm(大きさ) で流す・0 で止める。
-  // がったい中の BGM(FUSION_BGM_VOLUME)の上に重ねるので、大きさは STORM_MAX_VOLUME を上限に その割合
+  // がったい中の BGM(FUSION_BGM_VOLUMES)の上に重ねるので、大きさは STORM_MAX_VOLUME を上限に その割合
   const STORM = { src: "/static/sounds/storm.wav", lab: "/static/sfx/thunderstorm1.mp3" };
   const STORM_MAX_VOLUME = 0.45;
   // 撮影・合体の BGM「光差し込む森」(OpenTracks(旧 DOVA-SYNDROME)のフリー BGM)
@@ -44,7 +44,10 @@
     2: "/static/sounds/fusion2.mp3",
     3: "/static/sounds/fusion3.mp3",
   };
-  const FUSION_BGM_VOLUME = 0.5;
+  // 音量は曲ごと(2026年11月30日。「がったい中の BGM が大きい」と言われて 0.5 から下げた)。
+  // 音のある部分の RMS は bgm.mp3 -22.6dB・fusion1 -16.2dB・fusion2 -18.5dB・fusion3 -12.6dB で、0.5 のときは
+  // いつもの BGM(0.3)より 約11〜14dB 大きく鳴っていた。いまは どれも いつもの BGM より 約3dB 大きいだけにそろえた。曲を替えたら測りなおす
+  const FUSION_BGM_VOLUMES = { 1: 0.2, 2: 0.27, 3: 0.135 };
   const DEFAULT_FUSION_BGM = 1;
   const FUSION_BGM_KEY = "monjan-fusion-bgm";   // localStorage。開発者メニューで選んだ番号
   const FADE_MS = 600;   // BGM の切りかえのフェード
@@ -140,7 +143,7 @@
     if (!bgm || !src) return;
     fusionHowl = new Howl({ src: [src], volume: 0, loop: true, html5: true });
     fusionHowl.play();
-    fusionHowl.fade(0, FUSION_BGM_VOLUME, FADE_MS);
+    fusionHowl.fade(0, FUSION_BGM_VOLUMES[fusionNumber] ?? 0.2, FADE_MS);
   }
 
   function stopFusionBgm() {
