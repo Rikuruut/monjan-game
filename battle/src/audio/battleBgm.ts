@@ -8,8 +8,9 @@ import { assetUrl } from '../integration';
 export const BATTLE_BGM_PATH = assetUrl('/audio/battle-bgm.mp3');
 // 音量。音量のつまみ(既定 0.55)を かけた値が 実際の大きさ。2026年11月27日に「小さい」と言われて 0.12 → 0.3 → 0.9(3倍)。
 // 2026年11月30日に ほかの画面の BGM と そろえて、基準を すこし上げて 1.1(+1.7dB)。曲の大きさ(音のある部分の RMS)は
-// -18.5dB・ピーク -4.2dB なので、つまみ最大で 1.1 倍にしても 割れない。そろえ方は gameBgm.ts の GAME_BGM_TRACKS
-export const BATTLE_BGM_VOLUME = 1.1;
+// -18.5dB・ピーク -4.2dB なので、つまみ最大で 1.1 倍にしても 割れない。そろえ方は gameBgm.ts の GAME_BGM_TRACKS。
+// 同じ日に「戦闘中の BGM を少し小さく」と言われて 0.8(約 -2.8dB。ほかの画面の曲より 少し小さい)
+export const BATTLE_BGM_VOLUME = 0.8;
 // ループの位置の上書き(秒)。null は 自動(波形の頭と終わりの無音を切る)。
 // つなぎ目の拍がずれて聞こえたら、小節の頭に合わせて ここを決める(開発者メニューの「BGM のつなぎ目」で聴ける)
 export const BATTLE_BGM_LOOP_START_SEC: number | null = null;
