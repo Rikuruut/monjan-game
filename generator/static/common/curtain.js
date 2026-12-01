@@ -3,6 +3,7 @@
 //   葉と花びらが うずを巻いて画面を覆い(閉じる)→ 次のページへ移る → 次のページは 覆われた状態から始まり、
 //   葉が 右上へ 風に飛ばされて開く。撮影側(themes/fusion/index.html)と バトル側(battle/index.html)の両方が <head> で読む。
 //   window.monjanCurtain.leave(url) で 閉じてから移る(撮影側の core.js の goBattle・バトル側の integration.ts の navigateTo)。
+//   window.monjanCurtain.swap(fn) は ページの中の画面の切りかえ用(2026年12月1日。スマホ phone.js):閉じる → fn() → 開く。
 //   読めないとき・使わないときは、これまでどおり すぐ移る(呼ぶ側が location.href にする)。
 //
 //   ・前のページで sessionStorage の monjan-curtain に印を付け、次のページは 読みこまれた瞬間に <html> に curtain-closed を付けて
@@ -91,12 +92,9 @@
     return { root, back, els };
   }
 
-  // 閉じる:葉が 画面の外から うずを巻いて(時計回りに 200度)集まり、幕が濃くなる
-  let leaving = false;
-  function leave(url) {
-    if (leaving) return;
-    leaving = true;
-    const { back, els } = build();
+  // 閉じる:葉が 画面の外から うずを巻いて(時計回りに 200度)集まり、幕が濃くなる。閉じきったら onClosed(root)
+  function close(onClosed) {
+    const { root, back, els } = build();
     const ms = reduce ? 300 : CLOSE_MS;
     back.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: "ease-in", fill: "both" });
     els.forEach((el, i) => {
@@ -111,11 +109,39 @@
       );
     });
     if (window.sfx && typeof window.sfx.play === "function") window.sfx.play("gust");
-    const go = () => {
+    setTimeout(() => onClosed(root), ms + 30);
+  }
+
+  // ページを移る:閉じてから 次のページへ(次のページは 覆われた状態から開く)
+  let leaving = false;
+  function leave(url) {
+    if (leaving) return;
+    leaving = true;
+    close(() => {
       try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* 残せなくても 移る(次のページは 覆わずに始まる) */ }
       location.href = url;
-    };
-    setTimeout(go, ms + 30);
+    });
+  }
+
+  // ページの中の画面の切りかえ:閉じる → fn() で差しかえる → 開く。閉じているあいだに また呼ばれたら、最後の fn だけを使う
+  let swapping = false;
+  let pendingSwap = null;
+  function swap(fn) {
+    pendingSwap = fn;
+    if (swapping) return;
+    swapping = true;
+    close((closedRoot) => {
+      const run = pendingSwap;
+      pendingSwap = null;
+      try { if (run) run(); } catch (e) { console.error(e); }
+      // 差しかえた画面が描かれてから 開く(閉じた幕は 開く幕と入れかえる)
+      setTimeout(() => {
+        openLeaves();
+        closedRoot.remove();
+        swapping = false;
+        if (pendingSwap) swap(pendingSwap);
+      }, 60);
+    });
   }
 
   // 開く:閉じた形で 作ってから 覆いの ::after を外し、葉が 右上へ 風に飛ばされ、幕が うすくなって消える
@@ -123,6 +149,10 @@
   function open() {
     if (opened) return;
     opened = true;
+    openLeaves();
+  }
+
+  function openLeaves() {
     const { root, back, els } = build();
     document.documentElement.classList.remove("curtain-closed");
     const ms = reduce ? 300 : OPEN_MS;
@@ -150,5 +180,5 @@
     setTimeout(start, OPEN_TIMEOUT_MS);
   }
 
-  window.monjanCurtain = { leave };
+  window.monjanCurtain = { leave, swap };
 })();

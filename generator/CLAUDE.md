@@ -168,6 +168,9 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 - スマホで操作するのは撮影と動物えらびだけ(名前は PC で選ぶ。`../CLAUDE.md` の要件)
 - アイコン(2026年12月1日。依頼者が選んだ):タイトルロゴの 角つきの「モ」を切りぬき、深緑の地・木もれ日の光の筋・金の角丸の枠・星に置いたもの。`static/phone/` の `favicon-32.png`・`icon-192.png`・`icon-512.png`(角は透明)と `apple-touch-icon.png`(180。iPhone が角を丸めるので 透明にしない四角)。`phone.html` の `<head>` で読む。API は使わずに作った
 - 見た目は `phone.css` に分けてある(大画面の変更の影響を受けないように)
+- **見た目は PC の fusion「たんじょうのもり」に寄せてある**(2026年12月1日。依頼者が選んだ):色は fusion と同じ(深緑の地・若葉・木もれ日の金・花びらの桃・ふちは `--ink`)・待機中と生成中に タイトルロゴ(`static/phone/logo.webp`。バトルの `monjan-title-logo.png` を 幅720px に)・
+  ボタンは PC の操作盤の「若葉の円盤に花のしるし」を横長にした形(押せるときは 金のふちと光が明滅)・画面の切りかえ(待機中 → 動物えらび → 確認 → 送信中 → おくったよ)は 葉のカーテン(`common/curtain.js` の `swap`。`phone.js` の `showView(id, { curtain: true })`)・
+  生成中は PC と同じ たまご(`themes/fusion/eggs/<タイプ>.webp` を PC と同じ卵の形で切りぬく)が跳ね、`names` の `element` で 白く光って そのタイプの絵に変わり「🔥 火タイプの たまご!」、`done` で ゆれる。背景の絵は まだ(依頼者が構想中)
 
 ## 6. 判定(テキスト用モデル)
 - `TEXT_MODEL=gpt-6-luna`(画像入力・構造化出力に対応を確認済み)。`client.responses.parse(text_format=...)` で JSON を受け取る。実測 約8〜16秒(simple・1回で全部作っていたころは 14〜31秒)

@@ -48,6 +48,7 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
 - ページをまたぐときは「葉のカーテン」(2026年11月16日。依頼者が選んだ):葉と花びらが うずを巻いて画面を覆い → 移る → 次のページは 覆われた状態から 葉が風に散って開く。
   部品は `generator/static/common/curtain.js` の1つ(依存なし・Web Animations。CSS も中)で、撮影側の `themes/fusion/index.html` と `battle/index.html` の `<head>` で読む。
   `window.monjanCurtain.leave(url)` で閉じてから移る(撮影側 `core.js` の `goBattle`・バトル側 `integration.ts` の `navigateTo`。読めていなければ すぐ移る)。
+  スマホ(`/phone`)は ページの中の画面の切りかえに `window.monjanCurtain.swap(fn)`(閉じる → fn → 開く。2026年12月1日)。
   前のページが `sessionStorage` の `monjan-curtain` に印を付け、次のページは `<html class="curtain-closed">` で最初の描画から覆い、`load`(おそくとも3秒)で開く。撮影ページの中の場面の切りかえは これまでの木もれ日の光のまま
 - サーバー(`generator/app/main.py`)が `generator/static/battle/` を `/battle/` で配る(`battle/vite.config.ts` の `base`・`build.outDir`)
 - 受け渡しは `GET /api/battle-monster/{id}`(`generator/app/battle.py`)。バトルの JSON 形式(`battle/docs/DATA_SPEC.md`)で返す

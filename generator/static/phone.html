@@ -14,11 +14,13 @@
   <!-- フォントは手元に置いてある(ネットが切れても字体が変わらないように) -->
   <link rel="stylesheet" href="/static/vendor/fonts/phone.css">
   <link rel="stylesheet" href="/static/phone.css">
+  <!-- 葉のカーテン(PC・バトルと同じ部品。スマホは 画面の切りかえに swap を使う) -->
+  <script src="/static/common/curtain.js"></script>
 </head>
 <body class="phone">
   <!-- 待機中 -->
   <div id="view-wait" class="view">
-    <p class="phone-logo">モンじゃん!</p>
+    <img class="phone-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
     <p class="big-text">PCの ボタンを<br>まってね</p>
   </div>
 
@@ -70,7 +72,18 @@
 
   <!-- 生成中(ローディングと、できあがりの絵) -->
   <div id="view-progress" class="view hidden">
-    <p class="phone-logo">モンじゃん!</p>
+    <img class="phone-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
+
+    <!-- たまご(PC と同じ絵。タイプが分かると その絵に変わる。phone.js の setEgg) -->
+    <div id="ph-egg" class="ph-egg hidden">
+      <p id="ph-egg-pop" class="ph-egg-pop"></p>
+      <div class="ph-egg-hop">
+        <img id="ph-egg-img" src="/static/themes/fusion/eggs/base.webp" alt="">
+        <span class="ph-egg-flash"></span>
+      </div>
+      <span class="ph-egg-shadow"></span>
+    </div>
+
     <p id="ph-stage" class="big-text ph-stage">なまえを<br>かんがえているよ</p>
     <div class="loading-bar ph-bar"><div id="ph-bar-fill" class="ph-bar-fill"></div></div>
 

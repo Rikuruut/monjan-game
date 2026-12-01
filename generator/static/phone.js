@@ -3,10 +3,22 @@
 const VIEWS = ["view-wait", "view-ready", "view-confirm", "view-sending", "view-done", "view-progress", "view-error"];
 
 // 表示する画面を切り替える
-function showView(id) {
-  VIEWS.forEach((v) => el(v).classList.toggle("hidden", v !== id));
-  // 確認の画面を離れたら、写真のプレビューを片づける
-  if (id !== "view-confirm") clearPendingPhoto();
+// opts.curtain:PC と同じ「葉のカーテン」で切りかえる(common/curtain.js の swap。2026年12月1日)。
+// 幕が閉じるまでに 別の画面へ切りかわったら(viewSeq が進んだら)、古い切りかえは しない
+let viewSeq = 0;
+let currentView = "";
+function showView(id, opts = {}) {
+  const seq = ++viewSeq;
+  const apply = () => {
+    if (seq !== viewSeq) return;
+    currentView = id;
+    VIEWS.forEach((v) => el(v).classList.toggle("hidden", v !== id));
+    // 確認の画面を離れたら、写真のプレビューを片づける
+    if (id !== "view-confirm") clearPendingPhoto();
+  };
+  const curtain = window.monjanCurtain && window.monjanCurtain.swap;
+  if (opts.curtain && curtain && currentView && currentView !== id) curtain(apply);
+  else apply();
 }
 
 // iPhone の2本指のズームを止める(viewport の user-scalable は iPhone では効かない。ダブルタップは phone.css の touch-action)
@@ -180,8 +192,8 @@ function connectPhone() {
       // 待機中に戻る予定があれば取り消す(撮影の画面が、あとから待機中に戻されないように)
       cancelBackToWait();
       clearPendingResult();
-      showView("view-ready");
       resetPicker();
+      showView("view-ready", { curtain: true });
     } else if (msg.type === "revealed") {
       // PC の大画面で、モンスターが登場し終わった(ここで初めてスマホにも絵を見せる)
       if (pendingResult && msg.photo_id === pendingResult.photoId) revealResult(msg.name);
@@ -227,8 +239,8 @@ function showConfirm(blob, animal) {
   if (info) art.appendChild(buildArt(info));
   art.dataset.cat = categoryOf(animal);
   el("confirm-animal-name").textContent = info ? info.label : animal;
-  showView("view-confirm");
-  pendingPhoto = { blob, animal, url };   // showView が片づけたあとに入れる
+  showView("view-confirm", { curtain: true });
+  pendingPhoto = { blob, animal, url };   // showView が片づけたあとに入れる(確認の画面へは 片づけない)
   sending = false;
 }
 
@@ -246,7 +258,7 @@ el("btn-send").addEventListener("click", () => {
 });
 
 async function sendPhoto(blob, animal) {
-  showView("view-sending");
+  showView("view-sending", { curtain: true });
   try {
     const body = new FormData();
     body.append("photo", blob, "photo.jpg");   // ファイル名を付けるので postForm は使わない
@@ -264,7 +276,7 @@ async function sendPhoto(blob, animal) {
       throw new Error(detail || ("サーバーエラー (" + res.status + ")"));
     }
 
-    showView("view-done");
+    showView("view-done", { curtain: true });
     // 数秒後に待機中に戻る(そのあいだに生成が始まってローディングに変わっていたら、戻さない)
     setTimeout(() => {
       if (!el("view-done").classList.contains("hidden")) showView("view-wait");
@@ -348,6 +360,44 @@ let revealFallbackTimer = null;
 const REVEAL_FALLBACK_SECONDS = 90;
 
 function setStage(html) { el("ph-stage").innerHTML = html; }
+
+// たまご(PC と同じ絵。キーは PC の core.js の ELEMENT_STYLES の el-◯◯ と同じ英字。2026年12月1日)
+const EGG_TYPES = {
+  "火": { key: "fire", icon: "🔥" }, "水": { key: "water", icon: "💧" }, "草": { key: "nature", icon: "🌿" },
+  "光": { key: "light", icon: "✨" }, "雷": { key: "thunder", icon: "⚡" }, "闇": { key: "dark", icon: "🌙" },
+  "風": { key: "wind", icon: "🌪️" }, "土": { key: "earth", icon: "🪨" }, "無": { key: "neutral", icon: "⚪" },
+};
+const eggSrc = (key) => "/static/themes/fusion/eggs/" + key + ".webp";
+let eggType = "";
+let eggSwapTimer = null;
+
+// 無地のたまごに もどして出す
+function resetEgg() {
+  eggType = "";
+  if (eggSwapTimer) clearTimeout(eggSwapTimer);
+  const egg = el("ph-egg");
+  egg.classList.remove("hidden", "is-changing", "is-ready");
+  egg.style.setProperty("--hop", "1.1s");
+  el("ph-egg-img").src = eggSrc("base");
+  el("ph-egg-pop").classList.remove("is-shown");
+}
+function hideEgg() { el("ph-egg").classList.add("hidden"); }
+
+// タイプが分かった:白く光って そのタイプの絵に変わり「🔥 火タイプの たまご!」(PC と同じ文)
+function setEggType(element) {
+  const t = EGG_TYPES[element];
+  if (!t || eggType === element) return;
+  eggType = element;
+  const egg = el("ph-egg");
+  egg.classList.remove("hidden");
+  replayClass(egg, "is-changing");
+  if (eggSwapTimer) clearTimeout(eggSwapTimer);
+  eggSwapTimer = setTimeout(() => { el("ph-egg-img").src = eggSrc(t.key); }, 250);   // 白く光った いちばん明るいところで
+  egg.style.setProperty("--egg-glow", "#ffffffaa");
+  const pop = el("ph-egg-pop");
+  pop.textContent = t.icon + " " + element + "タイプの たまご!";
+  replayClass(pop, "is-shown");
+}
 function setBar(percent) { el("ph-bar-fill").style.width = Math.max(0, Math.min(100, percent)) + "%"; }
 function stopBarTimer() { if (barTimer) clearInterval(barTimer); barTimer = null; }
 
@@ -376,6 +426,7 @@ function showProgress(msg) {
     clearPendingResult();
     hideNote();
     hideResult();
+    resetEgg();
     showView("view-progress");
     setStage("なまえを<br>かんがえているよ");
     setBar(10);
@@ -390,10 +441,15 @@ function showProgress(msg) {
     barTimer = setInterval(() => {
       const ratio = (Date.now() - started) / 1000 / expected;
       setBar(30 + Math.min(ratio, 1) * 65);
+      // 進むほど たまごが 速く跳ねる(1.1秒 → 0.7秒)
+      el("ph-egg").style.setProperty("--hop", (1.1 - 0.4 * Math.min(ratio, 1)).toFixed(2) + "s");
     }, 500);
+    if (el("ph-egg").classList.contains("hidden")) resetEgg();
+    if (msg.element) setEggType(msg.element);
     if (nameChoicesOf(msg).length) askToLookAtPc();
 
   } else if (stage === "names") {
+    if (msg.element) setEggType(msg.element);
     askToLookAtPc();
 
   } else if (stage === "done") {
@@ -401,7 +457,8 @@ function showProgress(msg) {
     setBar(100);
     // 絵はまだ見せない。PC の大画面で誕生の演出が終わってから(revealed が届いてから)見せる
     // ※ 2026年11月2日:(当時の)たまごのテーマで、たまごが割れる前にスマホにモンスターが出てしまったため
-    setStage("できたよ!<br>おおきい がめんを みてね");
+    setStage("もうすぐ うまれるよ!<br>おおきい がめんを みてね");
+    el("ph-egg").classList.add("is-ready");
     if (msg.image_url) {
       pendingResult = { photoId: msg.photo_id || "", imageUrl: msg.image_url, monsterName: msg.monster_name };
       // PC から知らせが来ないとき(PC の画面を読みこみ直したときなど)も、少し待てば見せる
@@ -414,6 +471,7 @@ function showProgress(msg) {
     stopBarTimer();
     showView("view-progress");
     hideResult();
+    hideEgg();
     setStage("もういちど<br>とってね");
     el("ph-name-decided").textContent = msg.reason || "";
     el("ph-name-decided").classList.remove("hidden");
@@ -423,6 +481,7 @@ function showProgress(msg) {
     stopBarTimer();
     hideNote();
     hideResult();
+    hideEgg();
     setStage("うまく できなかったよ…");
     backToWaitLater();
   }
@@ -439,6 +498,7 @@ function revealResult(name) {
   if (!pendingResult) return;
   const result = pendingResult;
   clearPendingResult();
+  hideEgg();
   setStage("できたよ!");
   showResult(result.imageUrl, name || result.monsterName);
 }
