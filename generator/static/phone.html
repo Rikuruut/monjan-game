@@ -87,16 +87,33 @@
     <p id="ph-stage" class="big-text ph-stage">なまえを<br>かんがえているよ</p>
     <div class="loading-bar ph-bar"><div id="ph-bar-fill" class="ph-bar-fill"></div></div>
 
-    <!-- できあがり:モンスターの絵(ためし。あとで、しっかり作ったカードに差しかえる) -->
-    <div id="ph-result" class="ph-result hidden">
-      <p id="ph-result-name" class="ph-result-name"></p>
-      <!-- 光沢の帯を絵の上に流すため、枠で包む(img には ::after が付けられない) -->
-      <div class="ph-result-art"><img id="ph-result-img" class="ph-result-img" alt="できた モンスター"></div>
-    </div>
-
     <!-- 名前は PC の3つのボタンで選ぶ(2026年11月9日。それまではここで選んでいた。元は archive/20261109_before_pc_naming/)。
          この欄は、撮り直しの理由を出すのに使う -->
     <p id="ph-name-decided" class="name-decided hidden"></p>
+  </div>
+
+  <!-- できあがり:カード(2026年12月1日。ポケポケ風。それまでは 名前と絵だけ)。
+       裏向きで出て タップで めくる → 指でなぞると 3D に傾き、光の反射と虹のホロが動く。
+       表・裏は 印刷と同じ /card の iframe(表 = embed=1・裏 = side=back)。指は いちばん上の受け板が受ける(phone.js の setupCard) -->
+  <div id="view-card" class="view card-view hidden">
+    <h1 class="pick-title">カード ゲット!</h1>
+    <div id="pcard" class="pcard is-back">
+      <div class="pcard-tilt">
+        <div class="pcard-flip">
+          <div class="pcard-face pcard-front">
+            <iframe id="pcard-front" title="モンスターカード" tabindex="-1"></iframe>
+            <span class="pcard-holo" aria-hidden="true"></span>
+            <span class="pcard-glare" aria-hidden="true"></span>
+          </div>
+          <div class="pcard-face pcard-back">
+            <iframe id="pcard-back" title="カードの うら" tabindex="-1"></iframe>
+          </div>
+        </div>
+      </div>
+      <span class="pcard-burst" aria-hidden="true"></span>
+      <div id="pcard-hit" class="pcard-hit" role="button" aria-label="カードを めくる"></div>
+    </div>
+    <p id="pcard-hint" class="pcard-hint">タップして めくろう!</p>
   </div>
 
   <!-- エラー -->

@@ -62,6 +62,8 @@ def test_card_data_by_photo_id_uses_folder_image(client):
     c = client.get("/api/card-data/" + "a" * 32).json()
     assert c["id"] == "a" * 32
     assert c["image"] == "/api/output-image/20261102_090000"
+    # スマホは このフォルダ名で 最後のカードを覚える(再起動しても /card?id=<フォルダ名> で出せる)
+    assert c["output_dir"] == "20261102_090000"
 
 
 def test_card_data_demo_and_bad_ids(client):

@@ -309,6 +309,10 @@ html, body {
   .embed body { background: transparent; overflow: hidden; }
   .embed .card { box-shadow: none; }
 
+  /* 裏面だけ(?side=back。スマホのカード(phone.js)が 裏向きのカードに使う。2026年12月1日) */
+  .side-back #card { display: none; }
+  .side-back .card--back { display: block; }
+
   /* ---- キラキラ(画面で見るときだけ。印刷・PDF には出さない) ---- */
   /* ホログラムの枠:タイプの色の枠に、虹色のうすい模様がゆっくり流れる */
   .card::before {

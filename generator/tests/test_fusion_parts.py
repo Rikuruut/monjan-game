@@ -101,7 +101,8 @@ def test_limb_count_rule_in_simple_prompt(monkeypatch):
 
 
 @pytest.mark.parametrize("animal, place", [("ライオン", "前足の先"), ("ワニ", "前足の先"), ("ネコ", "前足の先"),
-                                           ("ウサギ", "前足の先"), ("ゴリラ", "腕の先"), ("カピバラ", "前足・腕の先")])
+                                           ("ウサギ", "前足の先"), ("ゴリラ", "腕の先"), ("カピバラ", "前足の先"),
+                                           ("ユニコーン", "前足・腕の先")])
 def test_arm_is_called_front_leg_for_four_legged(animal, place):
     from app.prompts import fusion_part_place
     assert fusion_part_place(animal, "arm") == place
@@ -117,7 +118,7 @@ def test_arm_plan_avoids_poses_that_add_legs(monkeypatch):
         other_poses.add(plan.staging["pose"])
     assert not arm_poses & set(POSES_AVOIDED_WITH_ARM)
     assert arm_poses == set(STAGING_OPTIONS["pose"]) - set(POSES_AVOIDED_WITH_ARM)
-    assert other_poses == set(STAGING_OPTIONS["pose"])
+    assert other_poses == set(STAGING_OPTIONS["pose"]) - {"後ろ足で立ち上がる"}   # 鳥には後ろ足がない(2026年12月1日)
 
 
 # ----------------------------------------------------------------------

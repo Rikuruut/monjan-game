@@ -1,6 +1,7 @@
 // モンスターカードのページ(/card?id=<photo_id か outputs のフォルダ名か demo>)。
 //   ?print=1:絵とフォントを読み終えたら印刷する(撮影の画面の 開発者メニューの「いんさつ」が、見えない iframe で開く)
 //   ?name=  :demo のときの名前
+//   ?side=back:裏面だけ(スマホのカードの 裏向き)
 // 中身は /api/card-data/<id>(app/card.py の to_card)。載せる項目を変えるときは、そこと card.html を直す
 "use strict";
 
@@ -8,6 +9,8 @@ const params = new URLSearchParams(location.search);
 // ?embed=1:ほかの画面にはめこむ(バトルのありがとうの画面)。背景なしで、カードを窓いっぱいに
 const embed = params.get("embed") === "1";
 document.documentElement.classList.toggle("embed", embed);
+// ?side=back:裏面だけを出す(スマホのカードの 裏向き。phone.js)
+document.documentElement.classList.toggle("side-back", params.get("side") === "back");
 const cardEl = document.getElementById("card");
 
 // タイプのバッジ:アイコン(撮影の画面 static/common/core.js の ELEMENT_STYLES と同じ)と名前。
@@ -78,6 +81,19 @@ function fitPreview() {
 }
 window.addEventListener("resize", fitPreview);
 fitPreview();
+
+// はめこまれた枠(iframe)の大きさが変わったら 合わせ直す(2026年12月1日)。
+// スマホのカード(phone.js)は 隠れた画面(幅0)で読みこんでから見せるが、iPhone の Safari は そのとき resize を送らず、
+// カードが 等倍(枠より小さい)のままになった。枠の大きさを見張って、変わったときだけ 大きさと名前の字を決め直す
+let lastFrameSize = window.innerWidth + "x" + window.innerHeight;
+function refitIfResized() {
+  const size = window.innerWidth + "x" + window.innerHeight;
+  if (size === lastFrameSize) return;
+  lastFrameSize = size;
+  fitPreview();
+  if (cardEl.dataset.ready === "1") fitName();
+}
+if (window.ResizeObserver) new ResizeObserver(refitIfResized).observe(document.documentElement);
 
 function fill(card) {
   cardEl.dataset.element = card.element;

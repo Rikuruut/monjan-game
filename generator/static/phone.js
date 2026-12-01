@@ -1,6 +1,6 @@
 // スマホ用ページの処理(common/shared.js のあとに読む)
 
-const VIEWS = ["view-wait", "view-ready", "view-confirm", "view-sending", "view-done", "view-progress", "view-error"];
+const VIEWS = ["view-wait", "view-ready", "view-confirm", "view-sending", "view-done", "view-progress", "view-card", "view-error"];
 
 // 表示する画面を切り替える
 // opts.curtain:PC と同じ「葉のカーテン」で切りかえる(common/curtain.js の swap。2026年12月1日)。
@@ -15,6 +15,8 @@ function showView(id, opts = {}) {
     VIEWS.forEach((v) => el(v).classList.toggle("hidden", v !== id));
     // 確認の画面を離れたら、写真のプレビューを片づける
     if (id !== "view-confirm") clearPendingPhoto();
+    // カードは 隠れた画面で読みこむので、見えてから 大きさを合わせ直させる(iPhone の Safari は 自分では resize を送らない)
+    if (id === "view-card") requestAnimationFrame(refitCardFrames);
   };
   const curtain = window.monjanCurtain && window.monjanCurtain.swap;
   if (opts.curtain && curtain && currentView && currentView !== id) curtain(apply);
@@ -23,6 +25,9 @@ function showView(id, opts = {}) {
 
 // iPhone の2本指のズームを止める(viewport の user-scalable は iPhone では効かない。ダブルタップは phone.css の touch-action)
 document.addEventListener("gesturestart", (ev) => ev.preventDefault());
+
+// 長押しで 文字・画像が選ばれたり、メニューが出たり、画像を引きずれたりしないように(2026年12月1日。CSS は phone.css の user-select)
+["contextmenu", "selectstart", "dragstart"].forEach((type) => document.addEventListener(type, (ev) => ev.preventDefault()));
 
 // ----------------------------------------------------------------------
 // 動物えらび(カテゴリの折りたたみ + 絵のタイル。2026年12月1日。それまではプルダウン)
@@ -192,6 +197,7 @@ function connectPhone() {
       // 待機中に戻る予定があれば取り消す(撮影の画面が、あとから待機中に戻されないように)
       cancelBackToWait();
       clearPendingResult();
+      forgetCard();
       resetPicker();
       showView("view-ready", { curtain: true });
     } else if (msg.type === "revealed") {
@@ -401,19 +407,9 @@ function setEggType(element) {
 function setBar(percent) { el("ph-bar-fill").style.width = Math.max(0, Math.min(100, percent)) + "%"; }
 function stopBarTimer() { if (barTimer) clearInterval(barTimer); barTimer = null; }
 
-// できあがったモンスターの絵(ためし。あとで、しっかり作ったカードに差しかえる)
-// 絵を見せているあいだは待機中に戻さない。次の子が PC で「スマホでとる」を押すと、撮影の画面に切りかわる
-function showResult(imageUrl, name) {
-  document.querySelector(".ph-bar").classList.add("hidden");
-  el("ph-result-name").textContent = name || "";
-  el("ph-result-img").src = imageUrl;
-  el("ph-result").classList.remove("hidden");
-}
-
+// 進み具合のバーを出す(できあがりは カードの画面 view-card。2026年12月1日に 名前と絵だけの表示から変えた)
 function hideResult() {
   document.querySelector(".ph-bar").classList.remove("hidden");
-  el("ph-result").classList.add("hidden");
-  el("ph-result-img").removeAttribute("src");
 }
 
 function hideNote() { el("ph-name-decided").classList.add("hidden"); }
@@ -424,6 +420,7 @@ function showProgress(msg) {
   if (stage === "naming") {
     cancelBackToWait();
     clearPendingResult();
+    forgetCard();
     hideNote();
     hideResult();
     resetEgg();
@@ -498,9 +495,7 @@ function revealResult(name) {
   if (!pendingResult) return;
   const result = pendingResult;
   clearPendingResult();
-  hideEgg();
-  setStage("できたよ!");
-  showResult(result.imageUrl, name || result.monsterName);
+  showCardFor(result.photoId, name || result.monsterName);
 }
 
 function clearPendingResult() {
@@ -522,3 +517,156 @@ function cancelBackToWait() {
   if (backTimer) clearTimeout(backTimer);
   backTimer = null;
 }
+
+// ----------------------------------------------------------------------
+// できあがりのカード(2026年12月1日。ポケポケ風。依頼者が決めた)
+// ----------------------------------------------------------------------
+// 裏向きで出て「タップして めくろう!」→ タップで くるっと表に(タイプの色の光がはじける)→
+// 指でなぞると 3D に傾き、光の反射と虹のホロが動く(はなすと ふわっと戻る。スマホを傾けて動かすのは https が要るので使わない)。
+// 表・裏は 印刷と同じ /card を iframe で出す(表 = embed=1・裏 = side=back)。
+// 最後の1枚は localStorage に覚え、読みこみ直しても 表向きで出す(撮影の合図・次の生成で消す)。
+// ※ 集めたカードの一覧は、将来 サーバーで持つ予定(いまは このスマホの 最後の1枚だけ)
+const CARD_KEY = "monjan-phone-card";
+const TILT_MAX_DEG = 15;
+// タイプの色(めくったときの光。カードの枠の色に近いもの)
+const TYPE_COLORS = {
+  "火": "#ff6b3d", "水": "#4aa8ff", "草": "#6cc04a", "光": "#ffe066", "雷": "#ffd23f",
+  "闇": "#a67bff", "風": "#7ee0c3", "土": "#d49a5a", "無": "#f2f2f2",
+};
+let cardHintTimer = null;
+
+// PC で生まれた:カードのデータを読んで(フォルダ名とタイプ)、裏向きで出す
+async function showCardFor(photoId, name) {
+  let card = { id: photoId, name: name || "", element: "" };
+  try {
+    const data = await fetchJson("/api/card-data/" + encodeURIComponent(photoId));
+    card = { id: data.output_dir || photoId, name: name || data.name || "", element: data.element || "" };
+  } catch (e) {
+    // 読めなくても photo_id のまま出す(カードのページが 自分で読みにいく)
+  }
+  hideEgg();
+  setupCard(card, false);
+  showView("view-card", { curtain: true });
+}
+
+// カードを用意する。faceUp:はじめから表向き(読みこみ直したとき)
+function setupCard(card, faceUp) {
+  const box = el("pcard");
+  const base = "/card?id=" + encodeURIComponent(card.id) + "&embed=1";
+  el("pcard-front").src = base;
+  el("pcard-back").src = base + "&side=back";
+  box.dataset.cardId = card.id;
+  box.dataset.name = card.name || "";
+  box.dataset.element = card.element || "";
+  box.style.setProperty("--type-color", TYPE_COLORS[card.element] || "#ffe9a8");
+  box.classList.remove("is-revealed", "is-dragging");
+  box.querySelector(".pcard-flip").classList.remove("flip-out", "flip-in");
+  flipping = false;
+  box.classList.toggle("is-back", !faceUp);
+  replayClass(box, "is-entering");
+  resetTilt();
+  if (cardHintTimer) clearTimeout(cardHintTimer);
+  setCardHint(faceUp ? "PC で たたかおう!" : "タップして めくろう!", !faceUp);
+}
+
+// カードの iframe に「大きさが変わった」と知らせる(static/card/card.js の fitPreview が 合わせ直す)
+function refitCardFrames() {
+  ["pcard-front", "pcard-back"].forEach((id) => {
+    try { el(id).contentWindow.dispatchEvent(new Event("resize")); } catch (e) { /* まだ読めていなければ 読んだときに合う */ }
+  });
+}
+
+function setCardHint(text, calling) {
+  const hint = el("pcard-hint");
+  hint.textContent = text;
+  hint.classList.toggle("is-calling", !!calling);
+}
+
+// タップで めくる(裏のときだけ)。めくったら 覚えておく
+const FLIP_HALF_MS = 300;   // めくる前半(90° まで)。phone.css の pcard-flip-out と同じ
+const FLIP_IN_MS = 500;
+let flipping = false;
+function flipCard() {
+  const box = el("pcard");
+  if (!box.classList.contains("is-back") || flipping) return;
+  flipping = true;
+  const flip = box.querySelector(".pcard-flip");
+  flip.classList.add("flip-out");
+  setTimeout(() => {
+    // 横向き(見えない)になったところで 裏 → 表 に入れかえ、戻ってくる
+    box.classList.remove("is-back");
+    flip.classList.remove("flip-out");
+    flip.classList.add("flip-in");
+    replayClass(box, "is-revealed");
+    setTimeout(() => { flip.classList.remove("flip-in"); flipping = false; }, FLIP_IN_MS);
+  }, FLIP_HALF_MS);
+  saveCard({ id: box.dataset.cardId, name: box.dataset.name, element: box.dataset.element });
+  setCardHint("なぞって みてね ✦", false);
+  if (cardHintTimer) clearTimeout(cardHintTimer);
+  cardHintTimer = setTimeout(() => setCardHint("PC で たたかおう!", false), 4000);
+}
+
+// 指でなぞると 傾く(表のときだけ)。位置は CSS 変数へ(見た目だけ。rAF で まとめて書く)
+let tiltFrame = 0;
+let tiltPoint = null;
+function onCardPointer(ev) {
+  const box = el("pcard");
+  if (box.classList.contains("is-back")) return;
+  const rect = box.getBoundingClientRect();
+  const px = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+  const py = Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height));
+  tiltPoint = { px, py };
+  box.classList.add("is-dragging");
+  if (!tiltFrame) {
+    tiltFrame = requestAnimationFrame(() => {
+      tiltFrame = 0;
+      if (!tiltPoint) return;
+      const { px: x, py: y } = tiltPoint;
+      box.style.setProperty("--ry", ((x - 0.5) * 2 * TILT_MAX_DEG).toFixed(2) + "deg");
+      box.style.setProperty("--rx", (-(y - 0.5) * 2 * TILT_MAX_DEG).toFixed(2) + "deg");
+      box.style.setProperty("--gx", (x * 100).toFixed(1) + "%");
+      box.style.setProperty("--gy", (y * 100).toFixed(1) + "%");
+      box.style.setProperty("--glare", "1");
+    });
+  }
+}
+function resetTilt() {
+  const box = el("pcard");
+  tiltPoint = null;
+  box.classList.remove("is-dragging");
+  box.style.setProperty("--rx", "0deg");
+  box.style.setProperty("--ry", "0deg");
+  box.style.setProperty("--gx", "50%");
+  box.style.setProperty("--gy", "50%");
+  box.style.setProperty("--glare", "0");
+}
+
+const cardHit = el("pcard-hit");
+cardHit.addEventListener("click", flipCard);
+cardHit.addEventListener("pointerdown", onCardPointer);
+cardHit.addEventListener("pointermove", (ev) => { if (ev.pointerType !== "mouse" || ev.buttons) onCardPointer(ev); });
+["pointerup", "pointercancel", "pointerleave"].forEach((type) => cardHit.addEventListener(type, resetTilt));
+
+// 最後の1枚を覚える・忘れる・読む(読めない・書けないときは 覚えないだけ)
+function saveCard(card) {
+  try { localStorage.setItem(CARD_KEY, JSON.stringify(card)); } catch (e) { /* 覚えられなくても 出すのは そのまま */ }
+}
+function forgetCard() {
+  try { localStorage.removeItem(CARD_KEY); } catch (e) { /* なにもしない */ }
+}
+function savedCard() {
+  try {
+    const card = JSON.parse(localStorage.getItem(CARD_KEY) || "null");
+    return card && card.id ? card : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ページを開いたとき:最後のカードがあれば 表向きで出す(待機中の代わり)
+(() => {
+  const card = savedCard();
+  if (!card) return;
+  setupCard(card, true);
+  showView("view-card");
+})();

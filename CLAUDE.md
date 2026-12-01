@@ -29,7 +29,7 @@ cd battle; npm.cmd run build              # 型チェック + ../generator/stati
 cd battle; npm.cmd run dev                # バトルだけを単体で開発(見本のモンスター。サーバー不要)
 ```
 - キオスクで 文字・画像を押しても 選択・Edge の画像検索・右クリックや長押しのメニュー・ドラッグが起きないように、`generator/static/common/common.css` と `battle/src/styles/base.css` で ページ全体を `user-select: none`・画像は `pointer-events: none`、
-  `core.js` と `battle/src/main.tsx` で `contextmenu`・`dragstart`・`selectstart` を止めている(入力欄と開発者メニュー `.dev` の中は ふつうのまま。2026年11月16日)。スマホ(`/phone`)とカード(`/card`)は対象外
+  `core.js` と `battle/src/main.tsx` で `contextmenu`・`dragstart`・`selectstart` を止めている(入力欄と開発者メニュー `.dev` の中は ふつうのまま。2026年11月16日)。スマホ(`/phone`)も 2026年12月1日から同じ(`phone.css` の `user-select`・`-webkit-touch-callout`・画像の `pointer-events`、`phone.js` で同じ3つを止める)。カード(`/card`)は対象外
 - 起動すると、スマホの URL をターミナルに出し、`/battle/` を Edge(なければ Chrome)のキオスクモードで開く(`generator/app/kiosk.py`。`.env` の `KIOSK_MODE=false` で開かない。終わるのは Alt + F4 で、**ブラウザを閉じるとサーバーも止まる**。前のキオスクの窓が残っていたときは止まらない)。`--autoplay-policy=no-user-gesture-required` なので、ページを移って BGM がいったん切れても、移った直後から音が出る
 - 会場の PC の設定(重さに効く。この PC は 内蔵 GPU の Iris Xe):電源につなぐ・Windows の電源モードは「最適なパフォーマンス」・Edge の「効率モード」と「スリープ中のタブ」は切る・ディスプレイの表示倍率は 100%(舞台は CSS で縮めるので、倍率が高いと 粒の canvas だけ 大きく描く)
 

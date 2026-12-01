@@ -61,6 +61,19 @@ body {
 
 .hidden { display: none !important; }
 
+/* 長押しで 文字・画像が選ばれたり、「画像を保存」などのメニューや 拡大鏡が出たりしないように(2026年12月1日)。
+   PC(common.css)と同じ考え方。画像は 指を受けない(押したのは まわりのボタン・タイルが受ける)。
+   JS 側(phone.js)でも contextmenu・selectstart・dragstart を止めている */
+html, body, body * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+img {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
 @keyframes mc-name-pop {
   0%   { transform: scale(0.5); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }
@@ -241,8 +254,10 @@ body.phone .view {
 /* スマホ:生成中(たまご・進み具合)                                    */
 /* ------------------------------------------------------------------ */
 .ph-stage { font-size: clamp(20px, 6.2vw, 28px); margin: 0 0 14px; }
-/* 生成中は たまごが主役なので ロゴを小さく */
-#view-progress .phone-logo { width: 56vw; max-width: 250px; margin-bottom: 40px; }
+/* 生成中は たまごが主役なので ロゴを小さく。
+   たまごは 跳ねると 約58px 上がり、「🔥 火タイプの たまご!」の札は たまごの 約46px 上に出るので、
+   その分 ロゴを上へ離す(2026年12月1日。40px だと 跳ねたたまご・札と ロゴが 重なった)。背の低いスマホでは 少し詰める */
+#view-progress .phone-logo { width: 56vw; max-width: 250px; margin-bottom: clamp(64px, 11dvh, 96px); }
 .ph-bar { width: 80vw; max-width: 380px; margin-bottom: 22px; }
 .loading-bar {
   height: 18px;
@@ -369,65 +384,186 @@ body.phone .view {
 }
 
 /* ------------------------------------------------------------------ */
-/* スマホ:できあがったモンスターの絵(ためし。あとで、しっかり作ったカードに差しかえる) */
+/* スマホ:できあがりのカード(2026年12月1日。ポケポケ風)                */
+/*   .pcard(遠近)> .pcard-tilt(指で傾く --rx/--ry)> .pcard-flip(めくる)> 表・裏の iframe */
+/*   めくるのは 3D の裏返し(backface-visibility)を使わず、90° まで回す → 表と裏を入れかえる → 戻す。      */
+/*   (iframe を 3D で裏返すと、ブラウザによって 裏が透けて見えたため。2026年12月1日)                     */
+/*   表の上に 光の反射 .pcard-glare と 虹のホロ .pcard-holo(指の位置 --gx/--gy)  */
+/*   指は いちばん上の .pcard-hit が受ける(iframe は指を受けない)。動きは phone.js の setupCard */
 /* ------------------------------------------------------------------ */
-.ph-result {
-  width: 88vw;
-  max-width: 420px;
-  margin-bottom: 18px;
-  padding: 10px 10px 12px;
-  background: var(--cream);
-  border: 5px solid var(--ink);
-  border-radius: 22px;
-  box-shadow: 0 8px 0 var(--forest-deep), 0 0 40px #ffe9a888;
-  animation: mc-name-pop 0.5s cubic-bezier(.2, 1.6, .4, 1);
-}
-.ph-result-name {
-  margin: 0 0 8px;
-  font-family: var(--font-logo);
-  font-size: 32px;
-  color: var(--sun);
-  -webkit-text-stroke: 6px var(--ink);
-  paint-order: stroke fill;
-  word-break: keep-all;
-}
-.ph-result-art {
-  position: relative;
+body.phone .view.card-view {
+  justify-content: center;
+  gap: 18px;
   overflow: hidden;
-  border: 4px solid var(--ink);
-  border-radius: 14px;
-  background: #eee;
 }
-.ph-result-img {
+.card-view .pick-title { margin: 0; font-size: clamp(28px, 9vw, 40px); }
+
+.pcard {
+  --rx: 0deg;
+  --ry: 0deg;
+  --gx: 50%;
+  --gy: 50%;
+  --glare: 0;
+  --type-color: #ffe9a8;
+  position: relative;
+  flex: none;
+  width: min(78vw, 340px, calc((100dvh - 220px) * 63 / 88));
+  aspect-ratio: 63 / 88;
+  perspective: 1100px;
+}
+/* 出てくるとき:下から ふわっと */
+.pcard.is-entering { animation: pcard-enter 0.7s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes pcard-enter {
+  from { opacity: 0; transform: translateY(60px) scale(0.85); }
+  to   { opacity: 1; transform: none; }
+}
+/* 裏のあいだは ゆっくり上下(めくるのを待っている) */
+.pcard.is-back .pcard-tilt { animation: pcard-float 2.6s ease-in-out 0.7s infinite; }
+@keyframes pcard-float {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -10px; }
+}
+
+.pcard-tilt {
+  width: 100%;
+  height: 100%;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.5s cubic-bezier(.2, 1.5, .4, 1);   /* はなすと ふわっと戻る */
+}
+.pcard.is-dragging .pcard-tilt { transition: transform 0.08s linear; }
+
+.pcard-flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+/* めくる:前半 0 → 90°(phone.js が ここで 表と裏を入れかえる)/ 後半 -90° → 0(少し行きすぎて止まる) */
+.pcard-flip.flip-out { animation: pcard-flip-out 0.3s cubic-bezier(.5, 0, .9, .5) both; }
+.pcard-flip.flip-in  { animation: pcard-flip-in 0.5s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes pcard-flip-out {
+  from { transform: perspective(900px) rotateY(0deg); }
+  to   { transform: perspective(900px) rotateY(90deg) scale(1.06); }
+}
+@keyframes pcard-flip-in {
+  from { transform: perspective(900px) rotateY(-90deg) scale(1.06); }
+  to   { transform: perspective(900px) rotateY(0deg); }
+}
+
+/* 表・裏。角丸はカード(63×88mm・角 3mm)と同じ比 */
+.pcard-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 4.8% / 3.4%;
+  box-shadow: 0 16px 34px #000b;
+}
+/* 見えないほうは visibility で隠す(display: none だと カードのページが 幅0で 名前の大きさを決めてしまう) */
+.pcard.is-back .pcard-front,
+.pcard:not(.is-back) .pcard-back { visibility: hidden; }
+.pcard-face iframe {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
 }
-/* 絵の上を、光沢の帯がときどき流れる(大画面の common.css と同じ見た目) */
-.ph-result-art::after {
+/* 裏のあいだ:ふちが ぼうっと光る(光をのせた層の 透明度だけを動かす) */
+.pcard-back::after {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 300%;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px #ffe9a8cc, 0 0 26px 6px #ffe9a8aa;
+  opacity: 0;
+  animation: pcard-call 1.8s ease-in-out infinite;
   pointer-events: none;
-  /* 太い帯1本と、後ろを追いかける細い線1本 */
-  background: linear-gradient(115deg,
-    transparent 45%, #ffffff80 48.5%, #ffffffd9 50%, #ffffff80 51.5%, transparent 55%,
-    transparent 56.5%, #ffffff8c 57.3%, transparent 58.1%);
-  transform: translateX(-66.6667%);
-  mix-blend-mode: screen;
-  /* 絵が出てから少しして流し始める。3.6 秒ごとに1回 */
-  animation: ph-gloss-sweep 3.6s ease-in-out 0.8s infinite;
-  /* ※ 2026年11月9日:background-position を動かしていたのを、3倍の幅の帯を transform で動かす形にした
-       (毎フレームの描き直しがなくなる。帯の大きさは元の背景と同じなので、斜めの角度も見た目も同じ) */
 }
-/* 0〜40%:左から右へ流れる / 40〜100%:お休み */
-@keyframes ph-gloss-sweep {
-  0%        { transform: translateX(-66.6667%); }
-  40%, 100% { transform: translateX(0); }
+@keyframes pcard-call {
+  0%, 100% { opacity: 0.15; }
+  50%      { opacity: 1; }
+}
+
+/* 虹のホロ:斜めの虹の帯が 指の位置で流れる。なぞっていないときも うっすら */
+.pcard-holo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg,
+    transparent 22%, #ff8ad855 34%, #ffe27a55 42%, #7affc055 50%, #7ad2ff55 58%, #c49aff55 66%, transparent 78%);
+  background-size: 260% 260%;
+  background-position: var(--gx) var(--gy);
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.12 + var(--glare) * 0.3);
+  transition: opacity 0.3s;
+}
+/* 光の反射:指の位置に 白い光 */
+.pcard-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--gx) var(--gy), #ffffff99 0%, #ffffff33 22%, transparent 50%);
+  mix-blend-mode: overlay;
+  opacity: var(--glare);
+  transition: opacity 0.3s;
+}
+
+/* めくった瞬間:タイプの色の 光の輪と 光が はじける */
+.pcard-burst {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  border-radius: 50%;
+  opacity: 0;
+}
+.pcard-burst::before,
+.pcard-burst::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.pcard-burst::before { background: radial-gradient(circle, #ffffffee 0 18%, var(--type-color) 32%, transparent 62%); }
+.pcard-burst::after  { border: 6px solid var(--type-color); box-shadow: 0 0 24px var(--type-color); }
+.pcard.is-revealed .pcard-burst { animation: pcard-burst 0.9s ease-out both; }
+.pcard.is-revealed .pcard-burst::after { animation: pcard-ring 0.9s ease-out both; }
+@keyframes pcard-burst {
+  0%   { opacity: 0; transform: scale(0.4); }
+  25%  { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+@keyframes pcard-ring {
+  from { transform: scale(0.5); }
+  to   { transform: scale(1.3); }
+}
+
+/* 指を受ける板(カードより少し広く。なぞってもページが動かないように) */
+.pcard-hit {
+  position: absolute;
+  inset: -6%;
+  z-index: 5;
+  touch-action: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pcard-hint {
+  margin: 0;
+  font-size: clamp(20px, 6.4vw, 26px);
+  font-weight: 800;
+  color: var(--sun);
+  text-shadow: 0 3px 0 var(--forest-deep);
+}
+.pcard-hint.is-calling { animation: hint-call 1.4s ease-in-out infinite; }
+@keyframes hint-call {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pcard.is-entering, .pcard.is-back .pcard-tilt, .pcard-back::after, .pcard-hint.is-calling { animation: none; }
+  .pcard-flip.flip-out, .pcard-flip.flip-in { animation-duration: 0.01s; }
+  .pcard-tilt { transition: none; }
 }
 
 /* ------------------------------------------------------------------ */
@@ -722,7 +858,7 @@ body.phone .view.pick {
 @media (prefers-reduced-motion: reduce) {
   .pick-tile.is-popping, .pick-chosen.is-popping, .pick-cat.is-open .pick-grid,
   .pick-title::before, .pick-title::after, .pick-go::after, #view-wait .phone-logo,
-  .ph-egg-hop, .ph-egg-shadow, .ph-result-art::after { animation: none; }
+  .ph-egg-hop, .ph-egg-shadow { animation: none; }
 }
 
 /* ------------------------------------------------------------------ */

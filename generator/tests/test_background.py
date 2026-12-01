@@ -60,7 +60,7 @@ def test_habitat_and_common_are_about_half_each():
 def test_unknown_animal_uses_default_or_common_places():
     allowed = set(DEFAULT_BACKGROUND_PLACES) | set(COMMON_BACKGROUND_PLACES)
     for _ in range(20):
-        assert recognizer.choose_plan("カピバラ", simple=True).background_place in allowed
+        assert recognizer.choose_plan("ユニコーン", simple=True).background_place in allowed
 
 
 def test_aquatic_animal_never_uses_common_places():

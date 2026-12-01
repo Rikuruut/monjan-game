@@ -48,7 +48,8 @@ def _card_data(monster_id: str) -> dict:
     # 絵は、サーバーを再起動したあとでも見られるフォルダ名の URL にする
     monster = to_battle_monster(monster_id, result, image=output_image_url(out_name))
     no = card_number(config.OUTPUTS_DIR, out_name, result)
-    return to_card(monster, result.get("created_at") or "", no)
+    # output_dir:スマホが 最後のカードを覚えておくための フォルダ名(photo_id はサーバーを再起動すると引けないため。2026年12月1日)
+    return {**to_card(monster, result.get("created_at") or "", no), "output_dir": out_name}
 
 
 @router.get("/api/card-data/{monster_id}")
