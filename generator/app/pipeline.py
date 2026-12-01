@@ -26,6 +26,7 @@ from .generator import GenerationResult, PartialCallback, get_generator
 from .openai_client import allow_person, image_prompt_style
 from .pricing import format_cost, to_yen
 from .recognizer import choose_plan, combine, describe, image_design_plan, object_parts, quick_check, recognize
+from .validator import uses_photo
 from .storage import append_usage_log, save_result
 from .uploads import load_photo, remove_upload
 from .ws_manager import ws_manager
@@ -203,14 +204,23 @@ async def _generate_split(run: _Run) -> JSONResponse:
     if first["needs_retake"]:
         return await _finish_retake(run, first, first_notes)
     object_name, has_person = first["object_name"], first["has_person"]
-    parts = object_parts(first)
+    # キャラクターに関わる物は、写真もパーツ(耳・ほっぺ など特徴になりやすい)も画像モデルに渡さず、
+    # 色と物の種類の言葉だけで描く(著作権の対策。2026年12月2日。prompts._RULE_CHARACTER)
+    use_photo = uses_photo(first)
+    parts = object_parts(first) if use_photo else {}
+    generic_look = first.get("generic_look", "")
+    generic_feature = first.get("generic_feature", "")
+    feature_place = first.get("feature_place", "")
+    run.settings["photo_used"] = use_photo
 
     # ローディング:「え を かいているよ」(名前の候補は、名前・説明ができてから names で送る)
     await ws_manager.notify_progress(
         "drawing", expected_seconds=round(last_generate_seconds, 1), photo_id=run.photo_id,
     )
     design_plan = image_design_plan(plan, run.animal, parts)
-    draw_task = asyncio.create_task(_draw(run, object_name, "", design_plan, has_person))
+    draw_task = asyncio.create_task(_draw(run, object_name, "", design_plan, has_person,
+                                          use_photo=use_photo, generic_look=generic_look,
+                                          generic_feature=generic_feature, feature_place=feature_place))
 
     # 名前・説明(画像生成と同時)。失敗しても止めず、既定の名前で続ける
     describe_error = ""
@@ -267,14 +277,21 @@ def _partial_sender(photo_id: str, total: int) -> PartialCallback | None:
 
 async def _draw(
     run: _Run, object_name: str, element: str, design_plan: dict[str, Any] | None, has_person: bool,
+    use_photo: bool = True, generic_look: str = "", generic_feature: str = "", feature_place: str = "",
 ) -> GenerationResult:
-    """画像生成。設定・時間・使用量を run に残す。失敗したら例外のまま返す。"""
+    """画像生成。設定・時間・使用量を run に残す。失敗したら例外のまま返す。
+
+    `use_photo` が False のときは、写真を画像モデルに渡さず `generic_look` の言葉で描く(キャラクターの絵がある物)。
+    """
     global last_generate_seconds
     generator = get_generator()
     on_partial = _partial_sender(run.photo_id, getattr(generator, "partial_images", 0))
     generation = await run_in_threadpool(
-        generator.generate, run.photo_bytes, run.animal, object_name, element,
-        design_plan, has_person, on_partial,
+        functools.partial(
+            generator.generate, run.photo_bytes, run.animal, object_name, element,
+            design_plan, has_person, on_partial, use_photo=use_photo, generic_look=generic_look,
+            generic_feature=generic_feature, feature_place=feature_place,
+        ),
     )
     run.settings["image_model"] = generation.model
     run.settings["image_quality"] = generation.quality

@@ -74,6 +74,10 @@ class ImageGenerator(Protocol):
         design_plan: dict[str, str] | None = None,
         has_person: bool = False,
         on_partial: PartialCallback | None = None,
+        use_photo: bool = True,
+        generic_look: str = "",
+        generic_feature: str = "",
+        feature_place: str = "",
     ) -> GenerationResult:
         ...
 
@@ -135,11 +139,17 @@ class OpenAIImageGenerator:
         design_plan: dict[str, str] | None = None,
         has_person: bool = False,
         on_partial: PartialCallback | None = None,
+        use_photo: bool = True,
+        generic_look: str = "",
+        generic_feature: str = "",
+        feature_place: str = "",
     ) -> GenerationResult:
         """モンスターの絵を作る。
 
         `on_partial` を渡し、途中の絵の枚数(IMAGE_PARTIAL_IMAGES)が1以上なら、
         ストリーミングで途中の絵を受け取り、届くたびに `on_partial(何枚目か, PNG)` を呼ぶ。
+        `use_photo` が False のとき(キャラクターの絵がある物。2026年12月2日)は、写真を渡さず
+        images.generate で、`generic_look`(色2つ)と `generic_feature`(ありふれた形の特徴1つ)の言葉だけから描く。
         """
         if not self.model:
             raise ImageGenerationError(".envの IMAGE_MODEL が設定されていません")
@@ -148,6 +158,8 @@ class OpenAIImageGenerator:
             animal, object_name, element, design_plan,
             allow_person=allow_person(), has_person=has_person,
             prompt_style=image_prompt_style(),
+            use_photo=use_photo, generic_look=generic_look, generic_feature=generic_feature,
+            feature_place=feature_place,
         )
 
         stream = on_partial is not None and self.partial_images > 0
@@ -188,7 +200,7 @@ class OpenAIImageGenerator:
         # やり直しは、画質・ストリーミングをそれぞれ1回ずつ外すだけなので、多くて3回
         for _ in range(3):
             try:
-                response = self._call(client, photo_bytes, prompt, send_quality,
+                response = self._call(client, photo_bytes if use_photo else None, prompt, send_quality,
                                       on_partial if stream else None)
                 break
             except _QualityNotSupported as e:
@@ -238,28 +250,31 @@ class OpenAIImageGenerator:
         )
 
     # ------------------------------------------------------------------
-    def _call(self, client, photo_bytes: bytes, prompt: str, send_quality: bool,
+    def _call(self, client, photo_bytes: bytes | None, prompt: str, send_quality: bool,
               on_partial: PartialCallback | None = None):
-        """images.edit を呼ぶ。`on_partial` があれば、ストリーミングで途中の絵も受け取る。"""
+        """images.edit を呼ぶ(`photo_bytes` が None なら、写真なしで images.generate)。
+        `on_partial` があれば、ストリーミングで途中の絵も受け取る。"""
         params = {
             "model": self.model,
-            # 参照画像として、撮った写真をそのまま渡す
-            "image": ("photo.jpg", photo_bytes, "image/jpeg"),
             "prompt": prompt,
             "size": self.size,
             "output_format": IMAGE_FORMAT,
             "n": 1,
         }
+        if photo_bytes is not None:
+            # 参照画像として、撮った写真をそのまま渡す
+            params["image"] = ("photo.jpg", photo_bytes, "image/jpeg")
         if send_quality:
             params["quality"] = self.quality
         if on_partial is not None:
             params["stream"] = True
             params["partial_images"] = self.partial_images
 
+        call = client.images.edit if photo_bytes is not None else client.images.generate
         try:
             if on_partial is None:
-                return client.images.edit(**params)
-            return self._read_stream(client.images.edit(**params), on_partial)
+                return call(**params)
+            return self._read_stream(call(**params), on_partial)
         except Exception as e:
             # パラメーターが原因で断られた場合は、やり直せるように区別する
             if send_quality and self._is_param_problem(e, ("quality",)):
@@ -275,19 +290,20 @@ class OpenAIImageGenerator:
         イベント(公式のAPIリファレンス):
           image_edit.partial_image:b64_json・partial_image_index
           image_edit.completed    :b64_json・usage
+          (images.generate では image_generation.partial_image・image_generation.completed。中身は同じ。2026年12月2日に確かめた)
         返事の形は、ストリーミングでないとき(data[0].b64_json・usage)にそろえ、届いた途中の絵の枚数(partial_count)を足す。
         """
         partial_count = 0
         for event in events:
             kind = getattr(event, "type", "")
-            if kind == "image_edit.partial_image":
+            if kind in ("image_edit.partial_image", "image_generation.partial_image"):
                 partial_count += 1
                 try:
                     _send_partial(on_partial, getattr(event, "partial_image_index", 0),
                                   base64.b64decode(event.b64_json))
                 except Exception as e:   # 途中の絵が読めなくても、生成は続ける
                     logger.warning("途中の絵を読めませんでした(続けます): %s", e)
-            elif kind == "image_edit.completed":
+            elif kind in ("image_edit.completed", "image_generation.completed"):
                 return SimpleNamespace(data=[SimpleNamespace(b64_json=event.b64_json)],
                                        usage=getattr(event, "usage", None),
                                        partial_count=partial_count)

@@ -11,7 +11,7 @@ import logging
 import random
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from pydantic import BaseModel
 
@@ -415,6 +415,12 @@ class QuickCheck(BaseModel):
     object_name: str
     object_part: str       # 物のいちばん目立つパーツ(画像では物の全体ではなく、パーツごとに作り変える)
     object_sub_part: str   # 2番目に目立つ別のパーツ(離れた部位の飾りにする)
+    # 実在のキャラクターに関わるか(著作権の対策。2026年12月2日。prompts._RULE_CHARACTER)
+    # clear → 撮り直し / unclear → 写真を画像モデルに渡さず generic_look の言葉で描く / none → いままでどおり
+    character: Literal["none", "unclear", "clear"]
+    generic_look: str      # clear・unclear のときの 色2つ
+    generic_feature: str   # clear・unclear のときの ありふれた形の特徴1つ(トゲ・ウロコ など。なければ空)
+    feature_place: Literal["back", "head", "arm", "armor", "none"]   # その特徴が 元の物の どこにあったか
 
 
 class MonsterDetails(BaseModel):
@@ -428,7 +434,8 @@ class MonsterDetails(BaseModel):
 
 # からうちモードで返す答え
 _DRY_CHECK = {"needs_retake": False, "retake_reason": "", "has_person": False, "object_name": "ダミーのもの",
-              "object_part": "ダミーのパーツ", "object_sub_part": "ダミーのサブパーツ"}
+              "object_part": "ダミーのパーツ", "object_sub_part": "ダミーのサブパーツ",
+              "character": "none", "generic_look": "", "generic_feature": "", "feature_place": "none"}
 _DRY_DETAILS = {
     "element": "土",
     "monster_name": "ダミーモン",

@@ -16,6 +16,7 @@
 - `battle/` の画像素材・JSON は変えない(`battle/AGENTS.md`)。友人の元のフォルダ(`Desktop\monjan\…`)は触らない
 - `battle/` を変えたら、必ずビルドして `generator/static/battle/` を更新し、それもコミットする(会場では Node を使わない)
 - コードのコメントは日本語
+- **実在のキャラクター(アニメ・ゲーム・企業のキャラ)は絵に出さない**(著作権の対策。2026年12月2日。依頼者と決めた):キャラに関わる物は 撮り直しにせず、写真も物の名前もパーツも画像モデルに渡さず「色2つ」だけで描く(`generator/CLAUDE.md` の 6.)。プロンプトを変えるときも この仕組みを外さない
 
 ## 起動とビルド
 この PC の `python` は Microsoft Store の仮のコマンドなので、`generator/.venv` の Python を使う(最初の1回は `py -m venv .venv` → `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`)。

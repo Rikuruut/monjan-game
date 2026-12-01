@@ -9,6 +9,8 @@ CLAUDE.md のチェックのルールに従って、不正な値をデフォル�
 | name_candidates | カタカナだけ・2〜10文字・NGの言葉なし・言いやすい・単語を並べただけでない | 合格した候補からランダムに1つを monster_name にする |
 | description | 50文字以内 | 50文字までの区切りで切る |
 | object_name | 空でない | 「なにかのもの」にする |
+| character | none / unclear / clear(ないときは none) | unclear にする(unclear・clear は写真を使わない) |
+| generic_look | unclear・clear のときだけ・30文字以内 | 切り詰める |
 | design_plan | 6項目が空でなく120文字以内 | 既定値にする / 切り詰める |
 | JSON全体 | 形式が正しい | すべてデフォルト値にする |
 """
@@ -21,7 +23,7 @@ import random
 import re
 from typing import Any
 
-from .prompts import DEFAULT_DESIGN_PLAN, DEFAULT_ELEMENT, ELEMENTS
+from .prompts import DEFAULT_DESIGN_PLAN, DEFAULT_ELEMENT, ELEMENTS, FEATURE_PLACES
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +32,8 @@ MAX_MONSTER_NAME = 10
 MAX_DESCRIPTION = 50   # 2026年11月9日に40から(説明文を「たたかいかた」にしたため)
 MAX_RETAKE_REASON = 60
 MAX_OBJECT_PART = 12
+MAX_GENERIC_LOOK = 30
+MAX_GENERIC_FEATURE = 25   # 2026年12月2日に 15 から(並び方・大きさも書けるように)
 # 融合デザインの各項目の上限(画像プロンプトが長くなりすぎないように)
 MAX_DESIGN_FIELD = 120
 
@@ -130,6 +134,32 @@ DEFAULT_MONSTER_NAME = "なぞのモンスター"
 DEFAULT_DESCRIPTION = "なぞの わざで あいてを まどわせる モンスター"
 DEFAULT_RETAKE_REASON = "もういちど とってみてね"
 
+# 実在のキャラクター(著作権の対策。2026年12月2日。prompts._RULE_CHARACTER)
+# clear・unclear は 写真を使わず色だけで描く(uses_photo)。clear も撮り直しにはしない(同じ日に依頼者と決めた)
+CHARACTER_LEVELS = ("none", "unclear", "clear")
+
+
+# パーツに入っていたら使わない言葉(会社・商品のロゴが体の飾りとして描かれないように。2026年12月2日。
+# prompts._RULE_OBJECT_PART でも頼んでいる)
+# (ひらがなの「もじ」は「もじゃもじゃ」にも当たるので入れない)
+LOGO_PART_WORDS = ("ロゴ", "マーク", "文字", "ラベル", "シール", "ステッカー", "ブランド", "しょうひょう", "商標")
+
+
+def _is_logo_part(part: str) -> bool:
+    return any(word in part for word in LOGO_PART_WORDS)
+
+
+# キャラクターの「ありふれた特徴」(generic_feature)に入っていたら使わない言葉。
+# 顔まわり・しっぽの形・飾り・模様は そのキャラらしさになりやすい(prompts._RULE_CHARACTER でも頼んでいる)
+CHARACTER_FEATURE_WORDS = ("顔", "かお", "目", "耳", "みみ", "ほっぺ", "ほお", "口", "くち", "鼻", "はな", "ひげ",
+                           "しっぽ", "尾", "鈴", "すず", "首輪", "服", "ふく", "帽子", "ぼうし", "リボン",
+                           "模様", "もよう", "マーク", "ロゴ", "文字")
+
+
+def uses_photo(monster: dict[str, Any]) -> bool:
+    """写真を画像モデルに渡してよいか(キャラクターに関わらない物だけ)。"""
+    return monster.get("character", "none") == "none"
+
 # 形式がまったく読めなかったときに返す内容
 DEFAULT_MONSTER: dict[str, Any] = {
     "needs_retake": False,
@@ -138,6 +168,10 @@ DEFAULT_MONSTER: dict[str, Any] = {
     "object_name": DEFAULT_OBJECT_NAME,
     "object_part": "",
     "object_sub_part": "",
+    "character": "none",
+    "generic_look": "",
+    "generic_feature": "",
+    "feature_place": "",
     "element": DEFAULT_ELEMENT,
     "monster_name": DEFAULT_MONSTER_NAME,
     "name_candidates": [],
@@ -219,11 +253,20 @@ def validate_monster(
     # --- 物の名前(空でないこと) ---
     # --- 物のいちばん特徴的なパーツ(短いプロンプトの、すぐ要る判定だけ。長すぎれば使わない) ---
     object_part = _as_text(raw.get("object_part"))
+    # ロゴ・マーク・文字のパーツは使わない(2つ目を繰り上げず、パーツ1つ / 物の全体の書き方に落とす)
+    for key in ("object_part", "object_sub_part"):
+        value = _as_text(raw.get(key))
+        if value and _is_logo_part(value):
+            notes.append(f"{key}「{value}」はロゴ・文字なので使いません")
+            if key == "object_part":
+                object_part = ""
     if len(object_part) > MAX_OBJECT_PART:
         notes.append(f"object_part「{object_part}」が長いので使いません(物の全体で描きます)")
         object_part = ""
     # 2番目のパーツ(メインがないとき・メインと同じとき・長すぎるときは使わない)
     object_sub_part = _as_text(raw.get("object_sub_part"))
+    if _is_logo_part(object_sub_part):
+        object_sub_part = ""
     if object_sub_part and (not object_part or object_sub_part == object_part or len(object_sub_part) > MAX_OBJECT_PART):
         notes.append(f"object_sub_part「{object_sub_part}」は使いません(パーツ1つで描きます)")
         object_sub_part = ""
@@ -232,6 +275,32 @@ def validate_monster(
     if not object_name:
         object_name = DEFAULT_OBJECT_NAME
         notes.append(f"object_name が空なので「{DEFAULT_OBJECT_NAME}」にしました")
+
+    # --- 実在のキャラクター(すぐ要る判定だけ。ない返答 = 詳しいプロンプト・古い記録は none) ---
+    # 値が3つのどれでもないときは、安全側の unclear(写真を画像モデルに渡さない)にする
+    character = raw.get("character")
+    if character is None:
+        character = "none"
+    elif character not in CHARACTER_LEVELS:
+        notes.append(f"character「{character}」が読めないので unclear(写真を使わない)にしました")
+        character = "unclear"
+    generic_look = _as_text(raw.get("generic_look")) if character != "none" else ""
+    if character != "none":
+        # パーツ(耳・ほっぺ など)はキャラクターの特徴になりやすいので使わない(色と物の種類だけで描く)
+        object_part = object_sub_part = ""
+    if len(generic_look) > MAX_GENERIC_LOOK:
+        generic_look = generic_look[:MAX_GENERIC_LOOK]
+        notes.append(f"generic_look が長いので{MAX_GENERIC_LOOK}文字で切りました")
+    # ありふれた形の特徴1つ(キャラらしさになりやすい言葉・長すぎるものは使わない。切ると意味が変わるので切らない)
+    generic_feature = _as_text(raw.get("generic_feature")) if character != "none" else ""
+    if generic_feature and (len(generic_feature) > MAX_GENERIC_FEATURE
+                            or any(word in generic_feature for word in CHARACTER_FEATURE_WORDS)):
+        notes.append(f"generic_feature「{generic_feature}」は使いません(色だけで描きます)")
+        generic_feature = ""
+    # 特徴の場所(背中・頭・腕・胸と肩のどれか。特徴がないときは なし)
+    feature_place = raw.get("feature_place") if generic_feature else ""
+    if feature_place not in FEATURE_PLACES:
+        feature_place = ""
 
     # --- タイプ(9種類のどれか) ---
     element = _as_text(raw.get("element"))
@@ -280,6 +349,10 @@ def validate_monster(
         "object_name": object_name,
         "object_part": object_part,
         "object_sub_part": object_sub_part,
+        "character": character,
+        "generic_look": generic_look,
+        "generic_feature": generic_feature,
+        "feature_place": feature_place,
         "element": element,
         "monster_name": monster_name,
         "name_candidates": name_candidates,
