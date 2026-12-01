@@ -186,6 +186,25 @@ def test_feature_place_check():
     assert validate_monster(raw, with_design_plan=False)[0]["feature_place"] == ""
 
 
+@pytest.mark.parametrize("feature, expected", [
+    # ゴジラの写真で 判定が書いた言葉(5回中3回 場所が入った)
+    ("トゲが背中にたくさん並んでいる", "トゲがたくさん並んでいる"),
+    ("とげが背中に大きく並んでいる", "とげが大きく並んでいる"),
+    ("とげが背中に大きく並ぶ", "とげが大きく並ぶ"),
+    ("背中の大きなトゲ", "大きなトゲ"),
+    ("頭から生えた2本のつの", "生えた2本のつの"),
+    ("体じゅうにウロコ", "ウロコ"),
+    ("翼に並ぶ羽", "並ぶ羽"),
+    # 取り除かない
+    ("大きなとげが列になっている", "大きなとげが列になっている"),
+    ("羽のようなトゲ", "羽のようなトゲ"),        # 羽の = 特徴そのもの
+    ("かたいこうらのトゲ", "かたいこうらのトゲ"),   # 「かた」は 肩ではない
+])
+def test_feature_place_words_are_removed(feature, expected):
+    raw = {**CHECK, "character": "clear", "generic_feature": feature, "feature_place": "back"}
+    assert validate_monster(raw, with_design_plan=False)[0]["generic_feature"] == expected
+
+
 def test_generic_feature_ignored_for_none():
     raw = {**CHECK, "character": "none", "generic_feature": "ギザギザのトゲ"}
     assert validate_monster(raw, with_design_plan=False)[0]["generic_feature"] == ""

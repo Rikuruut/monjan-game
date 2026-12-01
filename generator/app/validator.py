@@ -156,6 +156,23 @@ CHARACTER_FEATURE_WORDS = ("顔", "かお", "目", "耳", "みみ", "ほっぺ",
                            "模様", "もよう", "マーク", "ロゴ", "文字")
 
 
+# 特徴の言葉に入りがちな 場所の言葉(「トゲが背中に並ぶ」の「背中に」)。場所は feature_place で決めるので取り除く。
+# ※ 2026年12月2日:ゴジラ × タコで「『足の先』を、…「とげが背中に大きく並ぶ」のある…形に」と 文が食い違った。
+#   「かたい」「あしもと」などを取り違えないよう、後ろに に・の・から・まで・じゅうに が続くときだけ取り除く。
+#   翼・羽は 特徴そのもの(「羽のようなトゲ」)にもなるので、「の」のときは残す
+_FEATURE_PLACE_WORDS = (
+    re.compile(r"(背中|せなか|背びれ|頭|あたま|腕|うで|胸|むね|肩|体|からだ|全身)(じゅうに|全体に|から|まで|に|の)"),
+    re.compile(r"(翼|つばさ|羽根|羽)(じゅうに|全体に|から|まで|に)"),
+)
+
+
+def strip_feature_place_words(feature: str) -> str:
+    """特徴の言葉から 場所の言葉を取り除く(「トゲが背中にたくさん並ぶ」→「トゲがたくさん並ぶ」)。"""
+    for pattern in _FEATURE_PLACE_WORDS:
+        feature = pattern.sub("", feature)
+    return feature.strip(" 　、")
+
+
 def uses_photo(monster: dict[str, Any]) -> bool:
     """写真を画像モデルに渡してよいか(キャラクターに関わらない物だけ)。"""
     return monster.get("character", "none") == "none"
@@ -293,6 +310,10 @@ def validate_monster(
         notes.append(f"generic_look が長いので{MAX_GENERIC_LOOK}文字で切りました")
     # ありふれた形の特徴1つ(キャラらしさになりやすい言葉・長すぎるものは使わない。切ると意味が変わるので切らない)
     generic_feature = _as_text(raw.get("generic_feature")) if character != "none" else ""
+    without_place = strip_feature_place_words(generic_feature)
+    if without_place != generic_feature:
+        notes.append(f"generic_feature「{generic_feature}」から 場所の言葉を取り除きました")
+        generic_feature = without_place
     if generic_feature and (len(generic_feature) > MAX_GENERIC_FEATURE
                             or any(word in generic_feature for word in CHARACTER_FEATURE_WORDS)):
         notes.append(f"generic_feature「{generic_feature}」は使いません(色だけで描きます)")
