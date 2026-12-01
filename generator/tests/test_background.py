@@ -209,7 +209,7 @@ def test_fusion_line_without_part_uses_whole_object():
 def test_common_places_do_not_repeat_across_animals(monkeypatch):
     # 共通の場所の袋は全部の動物で1つ(動物ごとだと、試しの8枚で「浮島」が2回出た。2026年11月16日)
     monkeypatch.setattr(recognizer, "COMMON_BACKGROUND_RATIO", 1.0)
-    animals = ["ライオン", "ゴリラ", "ゾウ", "ワニ", "ティラノサウルス", "鷹", "ペンギン", "ウサギ"]
+    animals = ["ライオン", "ゴリラ", "ゾウ", "ワニ", "ティラノサウルス", "タカ", "ペンギン", "ウサギ"]
     picks = [recognizer.choose_plan(a, simple=True).background_place for a in animals]
     assert len(set(picks)) == len(picks)
     assert all(p in COMMON_BACKGROUND_PLACES and p not in BACKGROUND_PLACES[a] for p, a in zip(picks, animals))

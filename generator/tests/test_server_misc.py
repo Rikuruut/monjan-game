@@ -121,6 +121,28 @@ def test_info_and_qr(client):
 def test_animals(client):
     data = client.get("/api/animals").json()
     assert "ライオン" in data["animals"] and data["default_icon"]
+    # スマホの動物えらび:5カテゴリ・47種類。並びは animals と同じ・名前と key は重ならない
+    cats = data["categories"]
+    assert [c["id"] for c in cats] == ["land", "water", "sky", "bug", "dino"]
+    items = [a for c in cats for a in c["animals"]]
+    assert len(items) == 47 and [a["name"] for a in items] == data["animals"]
+    assert len({a["key"] for a in items}) == 47 and "タカ" in data["animals"] and "鷹" not in data["animals"]
+    assert all(a["label"] and a["icon"] for a in items)
+    names = {a["name"] for a in items}
+    assert "カイコ" in names and "リュウグウノツカイ" in names and "ゴキブリ" not in names
+    assert items[0]["name"] == "ライオン" and items[0]["label"] == "ライオン"   # 名前はカタカナで出す
+    assert [c["label"] for c in cats] == ["陸の生き物", "水の生き物", "空の生き物", "昆虫", "恐竜"]
+    assert all(c["icon"] for c in cats)
+
+
+def test_animal_image_only_when_file_exists(client, tmp_path, monkeypatch):
+    # 絵のファイルがある動物だけ image が入る(ないときはスマホが絵文字の仮の絵を出す)
+    from app.routes import link
+    monkeypatch.setattr(link, "ANIMAL_IMAGE_DIR", tmp_path)
+    (tmp_path / "lion.webp").write_bytes(b"x")
+    items = {a["key"]: a for c in client.get("/api/animals").json()["categories"] for a in c["animals"]}
+    assert items["lion"]["image"] == "/static/phone/animals/lion.webp"
+    assert items["gorilla"]["image"] == ""
 
 
 def test_capture_request_without_phone(client):

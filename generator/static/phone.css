@@ -18,9 +18,27 @@
   --muted: #7a6f99;
   --font-main: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Meiryo", sans-serif;
   --font-logo: "Dela Gothic One", "M PLUS Rounded 1c", "Hiragino Kaku Gothic ProN", sans-serif;
+  /* 動物えらび(モックアップの クリーム色の板と こげ茶のふち) */
+  --cream: #fff4d8;
+  --cream-2: #fbe6b8;
+  --brown: #4a2c16;
+  --brown-soft: #8a5a32;
+  --gold: #ffc21a;
+  --pick-pink: #ff3d8b;
 }
 
 * { box-sizing: border-box; }
+
+/* ページ全体は動かさない(2026年12月1日)。スマホの 100vh は 見えている高さより大きく、ページが少しスクロールでき、
+   下へ引っぱると ゴムのように伸びて 上に白い地が見えた。スクロールは 各画面の中(.view・動物の一覧)だけにする。
+   touch-action: manipulation は ダブルタップのズームを止める(iPhone は viewport の user-scalable を無視するため) */
+html {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  background: var(--night-1);   /* 万一 伸びても 白が見えないように */
+}
 
 body {
   margin: 0;
@@ -37,8 +55,9 @@ body {
     radial-gradient(2px 2px at 60% 82%, #fff7 50%, transparent 51%),
     radial-gradient(1.5px 1.5px at 8% 88%, #fff6 50%, transparent 51%),
     linear-gradient(160deg, var(--night-1) 0%, var(--night-2) 55%, var(--night-3) 100%);
-  background-attachment: fixed;
-  min-height: 100vh;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .hidden { display: none !important; }
@@ -62,12 +81,13 @@ body {
 /* スマホ用ページ(文字を大きく、ボタンを押しやすく)                     */
 /* ------------------------------------------------------------------ */
 body.phone {
-  height: 100vh;
   -webkit-text-size-adjust: 100%;
 }
 
 body.phone .view {
   height: 100vh;
+  height: 100dvh;   /* アドレスバーを除いた 見えている高さ */
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -98,24 +118,6 @@ body.phone .view {
 .small-text { font-size: 18px; color: #ffd0d8; word-break: break-all; }
 .label-text { font-size: 24px; font-weight: 800; margin: 0 0 10px; color: #fff; }
 
-/* 動物のプルダウン(子供が押しやすい大きさにする) */
-.animal-select {
-  font-family: var(--font-main);
-  font-size: 32px;
-  font-weight: 800;
-  padding: 14px 20px;
-  margin-bottom: 28px;
-  width: 86vw;
-  max-width: 420px;
-  text-align: center;
-  text-align-last: center;
-  border: 5px solid var(--ink);
-  border-radius: 18px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 6px 0 var(--ink-shadow);
-}
-
 /* 画面いっぱいの「とる!」ボタン */
 .shoot-button {
   display: flex;
@@ -143,15 +145,6 @@ body.phone .view {
 @keyframes shoot-pulse {
   0%, 100% { box-shadow: 0 10px 0 var(--ink-shadow), 0 0 24px #ffd23f66; }
   50%      { box-shadow: 0 10px 0 var(--ink-shadow), 0 0 56px #ffd23fcc; }
-}
-
-/* 撮影待ちの画面はプルダウンも並ぶので、丸ボタンを少し小さくする */
-#view-ready .shoot-button {
-  width: 66vw;
-  height: 66vw;
-  max-width: 320px;
-  max-height: 320px;
-  font-size: 54px;
 }
 
 .shoot-button.small {
@@ -248,3 +241,442 @@ body.phone .view {
 @media (prefers-reduced-motion: reduce) {
   .ph-result-art::after { display: none; }
 }
+
+/* ------------------------------------------------------------------ */
+/* スマホ:動物えらび(2026年12月1日。依頼者のモックアップ)            */
+/*   見出し → カテゴリの帯(開くのは1つ)→ 3列のタイル → 下に固定の えらんだ札 と「これにする!」 */
+/*   同じ日の2回目(「見やすさを もっと」):見出しを1行に・帯をカテゴリの色と代表の動物の絵に・ */
+/*   名前はカタカナ・選んだタイルを大きく・下の固定の部分の高さだけ 一覧の下をあける           */
+/*   背景は構想中なので いまの夜空のまま                                */
+/* ------------------------------------------------------------------ */
+body.phone .view.pick {
+  justify-content: flex-start;
+  padding: 10px 12px 0;
+  overflow: hidden;   /* スクロールは 一覧の中だけ */
+}
+
+/* カテゴリの色(帯の地 --cat-head・開いた中の地 --cat-soft・仮の絵の地 --cat-bg) */
+[data-cat="land"]  { --cat-head: #c4ecaa; --cat-soft: #effbe6; --cat-bg: #a6d98f; }
+[data-cat="water"] { --cat-head: #b6dcfa; --cat-soft: #e9f5ff; --cat-bg: #8fc6f0; }
+[data-cat="sky"]   { --cat-head: #d2efff; --cat-soft: #f0faff; --cat-bg: #b7e2ff; }
+[data-cat="bug"]   { --cat-head: #def2a0; --cat-soft: #f6fbe2; --cat-bg: #cde68a; }
+[data-cat="dino"]  { --cat-head: #ffcf9e; --cat-soft: #fff1e2; --cat-bg: #f6b77c; }
+
+.pick-title {
+  position: relative;
+  margin: 2px 0 10px;
+  font-family: var(--font-logo);
+  font-weight: 400;
+  font-size: clamp(22px, 7.4vw, 34px);
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--yellow);
+  -webkit-text-stroke: 5px #5b2a9e;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #34156b;
+  flex: none;
+}
+/* 左右の小さな星 */
+.pick-title::before,
+.pick-title::after {
+  content: "★";
+  position: absolute;
+  top: 0.1em;
+  font-size: 0.5em;
+  color: #ffe26a;
+  -webkit-text-stroke: 0;
+  text-shadow: 0 0 8px #ffe26a;
+  animation: pick-twinkle 2.4s ease-in-out infinite;
+}
+.pick-title::before { left: -1em; }
+.pick-title::after  { right: -1em; animation-delay: 1.2s; }
+@keyframes pick-twinkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.8); }
+}
+
+/* カテゴリの一覧(ここだけスクロール。下は 固定の部分の高さだけ あける。高さは phone.js が --footer-h に入れる) */
+.pick-list {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 520px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 2px 2px calc(var(--footer-h, 190px) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pick-cat {
+  border: 4px solid var(--brown);
+  border-radius: 20px;
+  background: var(--cat-soft, var(--cream));
+  box-shadow: 0 5px 0 #24104d;
+  overflow: hidden;
+  flex: none;
+}
+
+.pick-cat-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 7px 16px 7px 10px;
+  border: 0;
+  background: var(--cat-head, var(--cream-2));
+  color: var(--brown);
+  font-family: var(--font-main);
+  font-weight: 800;
+  font-size: clamp(20px, 6.4vw, 28px);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pick-cat-head:active { filter: brightness(0.94); }
+.pick-cat.is-open .pick-cat-head { border-bottom: 3px solid var(--brown); }
+
+/* 帯の左の 代表の動物(白い丸) */
+.pick-cat-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--brown);
+  font-size: 28px;
+  line-height: 1;
+}
+.pick-cat-label { flex: 1; }
+
+/* ▶(閉じている)/ ▼(開いている) */
+.pick-chevron {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 11px 0 11px 17px;
+  border-color: transparent transparent transparent var(--brown);
+}
+.pick-cat.is-open .pick-chevron {
+  border-width: 17px 12px 0 12px;
+  border-color: var(--brown) transparent transparent transparent;
+}
+
+/* 3列のタイル。開いているカテゴリだけ出す */
+.pick-grid {
+  display: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));   /* 長い名前で列が広がらないように */
+  gap: 12px 10px;
+  padding: 14px 10px 16px;
+}
+.pick-cat.is-open .pick-grid {
+  display: grid;
+  animation: pick-open 0.22s ease-out;
+}
+@keyframes pick-open {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.pick-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 6px 4px;
+  border: 3px solid var(--brown);
+  border-radius: 16px;
+  background: #fffdf6;
+  box-shadow: 0 4px 0 var(--brown-soft);
+  font-family: var(--font-main);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease-out, scale 0.15s ease-out;
+}
+.pick-tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--brown-soft); }
+
+/* 選んだタイル:少し大きく・太い金のふち + 光・右上の ✓(ほかのタイルは うすくしない) */
+.pick-tile.is-selected {
+  z-index: 1;
+  scale: 1.06;
+  background: linear-gradient(#fff3b0, var(--gold));
+  border-color: #b86a00;
+  box-shadow: 0 0 0 4px var(--gold), 0 4px 0 4px #b86a00, 0 0 22px 4px #ffd23fdd;
+}
+.pick-tile.is-popping { animation: pick-tile-pop 0.3s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes pick-tile-pop {
+  0%   { scale: 0.92; }
+  60%  { scale: 1.14; }
+  100% { scale: 1.06; }
+}
+
+.pick-art {
+  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #00000022;
+  background: var(--cat-bg, #9ed58a);
+}
+.pick-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* 仮の絵(絵文字)。地の色はカテゴリごと */
+.pick-emoji {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: clamp(36px, 15vw, 72px);
+  line-height: 1;
+  background: radial-gradient(circle at 50% 38%, #ffffffcc, transparent 62%), var(--cat-bg, #9ed58a);
+}
+
+/* 名前は1行。字の大きさは タイルの中の幅(100cqw)と 字数(--len。phone.js が入れる)から決めるので、かならず収まる
+   (カタカナは1字 ≒ 1em。短い名前は 20px まで、8字の名前は 約11px)。高さは そろえる(行ごとに タイルの高さが ずれないように)
+   ※ 2026年12月1日:JS で測って横に縮めていたのを やめた(測るタイミングで効かず、実機で はみ出た) */
+.pick-tile { container-type: inline-size; }
+.pick-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.7rem;
+  margin-top: 4px;
+  color: var(--brown);
+  font-weight: 800;
+  font-size: 15px;   /* container query の効かない古いブラウザ用 */
+  font-size: min(20px, calc(100cqw / var(--len, 4)));
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.pick-check {
+  display: none;
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--pick-pink);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 0 #00000040;
+}
+/* ✓ の印(字体に左右されないよう 線で描く) */
+.pick-check::after,
+.pick-chosen-check::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 5px;
+  width: 9px;
+  height: 16px;
+  border: solid #fff;
+  border-width: 0 4px 4px 0;
+  transform: rotate(45deg);
+}
+.pick-tile.is-selected .pick-check {
+  display: block;
+  animation: pick-check-pop 0.28s cubic-bezier(.2, 1.8, .4, 1);
+}
+@keyframes pick-check-pop {
+  from { transform: scale(0); }
+  to   { transform: scale(1); }
+}
+
+/* 下に固定:えらんだ札 と「これにする!」 */
+.pick-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(#1b144600, #1b1446d9 22px);
+  z-index: 5;   /* 大きくした 選んだタイルより 手前 */
+  pointer-events: none;   /* 札・ボタンのまわりは 下の一覧を押せるように */
+}
+
+/* えらんだ札(いま選んでいる動物) */
+.pick-chosen {
+  container-type: inline-size;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 92vw;
+  max-width: 480px;
+  padding: 6px 14px 6px 6px;
+  border: 4px solid var(--brown);
+  border-radius: 999px;
+  background: #fffdf6;
+  box-shadow: 0 4px 0 #24104d;
+}
+.pick-chosen.is-popping { animation: pick-chosen-pop 0.3s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes pick-chosen-pop {
+  0%   { scale: 0.94; }
+  60%  { scale: 1.05; }
+  100% { scale: 1; }
+}
+.pick-chosen-art {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid var(--brown);
+  background: var(--cat-bg, #9ed58a);
+}
+.pick-chosen-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pick-chosen-art .pick-emoji { font-size: 32px; }
+.pick-chosen-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--brown);
+  font-family: var(--font-main);
+  font-weight: 800;
+  font-size: clamp(20px, 6.6vw, 28px);
+  /* 札の幅から 絵と ✓ の分(約120px)を引いた幅に 字数(--len)が収まる大きさ(リュウグウノツカイ でも切れない) */
+  font-size: min(28px, calc((100cqw - 120px) / var(--len, 6)));
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick-chosen-check {
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--pick-pink);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 2px var(--pick-pink);
+}
+
+.pick-go {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 92vw;
+  max-width: 480px;
+  height: clamp(72px, 20vw, 96px);
+  border-radius: 999px;
+  border: 6px solid var(--pick-pink);
+  background: linear-gradient(#fff6a8 0%, var(--yellow) 45%, #ffb300 100%);
+  box-shadow: inset 0 4px 0 #ffffffaa, 0 7px 0 #b0124f;
+  color: var(--pick-pink);
+  font-family: var(--font-logo);
+  font-size: clamp(34px, 11vw, 52px);
+  -webkit-text-stroke: 7px #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #00000026;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: pick-go-pulse 1.6s ease-in-out infinite;
+}
+.pick-go:active {
+  transform: translateY(5px);
+  box-shadow: inset 0 4px 0 #ffffffaa, 0 2px 0 #b0124f;
+  animation: none;
+}
+@keyframes pick-go-pulse {
+  0%, 100% { scale: 1; }
+  50%      { scale: 1.035; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pick-tile.is-popping, .pick-chosen.is-popping, .pick-cat.is-open .pick-grid,
+  .pick-title::before, .pick-title::after, .pick-go { animation: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/* スマホ:撮った写真の確認(2026年12月1日)                             */
+/*   見出し → 写真 → 「○○ と がったい!」→ おくる! / とりなおす        */
+/* ------------------------------------------------------------------ */
+body.phone .view.confirm {
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+}
+.confirm-photo {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 5px solid var(--brown);
+  border-radius: 22px;
+  background: #0d0a24;
+  box-shadow: 0 6px 0 #24104d;
+}
+.confirm-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 12px;
+  object-fit: contain;
+}
+.confirm-pair {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 18px 6px 6px;
+  border: 4px solid var(--brown);
+  border-radius: 999px;
+  background: #fffdf6;
+  box-shadow: 0 4px 0 #24104d;
+  color: var(--brown);
+  font-weight: 800;
+  font-size: clamp(18px, 5.6vw, 24px);
+}
+.confirm-pair .pick-chosen-art { width: 48px; height: 48px; }
+.confirm-pair .pick-emoji { font-size: 28px; }
+.confirm-pair-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; text-align: left; }
+.confirm-animal-name { font-size: 1.15em; white-space: nowrap; }
+.confirm-pair-sub { font-size: 0.8em; white-space: nowrap; }
+.confirm-buttons {
+  flex: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.confirm-buttons .pick-go { border-style: solid; }
+.confirm-retake {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 70vw;
+  max-width: 340px;
+  height: 58px;
+  border: 4px solid var(--brown);
+  border-radius: 999px;
+  background: #fffdf6;
+  box-shadow: 0 5px 0 #24104d;
+  color: var(--brown);
+  font-family: var(--font-main);
+  font-weight: 800;
+  font-size: 24px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.confirm-retake:active { transform: translateY(4px); box-shadow: 0 1px 0 #24104d; }

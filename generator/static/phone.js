@@ -1,21 +1,173 @@
 // スマホ用ページの処理(common/shared.js のあとに読む)
 
-const VIEWS = ["view-wait", "view-ready", "view-sending", "view-done", "view-progress", "view-error"];
+const VIEWS = ["view-wait", "view-ready", "view-confirm", "view-sending", "view-done", "view-progress", "view-error"];
 
 // 表示する画面を切り替える
 function showView(id) {
   VIEWS.forEach((v) => el(v).classList.toggle("hidden", v !== id));
+  // 確認の画面を離れたら、写真のプレビューを片づける
+  if (id !== "view-confirm") clearPendingPhoto();
 }
 
+// iPhone の2本指のズームを止める(viewport の user-scalable は iPhone では効かない。ダブルタップは phone.css の touch-action)
+document.addEventListener("gesturestart", (ev) => ev.preventDefault());
+
 // ----------------------------------------------------------------------
-// 動物のプルダウンを作る
+// 動物えらび(カテゴリの折りたたみ + 絵のタイル。2026年12月1日。それまではプルダウン)
 // ----------------------------------------------------------------------
+// 開くカテゴリは1つだけ。はじめは 1つ目のカテゴリを開き、1つ目の動物を選んでおく(撮影の合図のたびに もどす)
+// 2026年12月1日(2回目。「見やすさを もっと」):名前はカタカナ・帯はカテゴリの色と代表の動物の絵・
+// 下に「えらんだ札」・開いた帯を 一覧の いちばん上へ送る・下の固定の部分の高さだけ 一覧の下をあける
+let animalCategories = [];
+let animalsByName = {};
+let selectedAnimal = "";
+
 async function loadAnimals() {
   const data = await fetchJson("/api/animals");
-  const select = el("animal");
-  addOptions(select, data.animals.map((name) => ({ value: name, text: name })));
-  // 最初から1つ選ばれている状態にする
-  select.selectedIndex = 0;
+  animalCategories = data.categories || [];
+  animalsByName = {};
+  animalCategories.forEach((cat) => cat.animals.forEach((a) => { animalsByName[a.name] = a; }));
+  buildPicker();
+  resetPicker();
+}
+
+function buildPicker() {
+  const list = el("pick-list");
+  list.innerHTML = "";
+  animalCategories.forEach((cat) => {
+    const section = document.createElement("section");
+    section.className = "pick-cat";
+    section.dataset.cat = cat.id;
+
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "pick-cat-head";
+    head.innerHTML = '<span class="pick-cat-icon" aria-hidden="true"></span><span class="pick-cat-label"></span><span class="pick-chevron" aria-hidden="true"></span>';
+    head.querySelector(".pick-cat-icon").textContent = cat.icon || "🐾";
+    head.querySelector(".pick-cat-label").textContent = cat.label;
+    head.addEventListener("click", () => toggleCategory(cat.id));
+
+    const grid = document.createElement("div");
+    grid.className = "pick-grid";
+    cat.animals.forEach((animal) => grid.appendChild(buildTile(animal)));
+
+    section.append(head, grid);
+    list.appendChild(section);
+  });
+}
+
+function buildTile(animal) {
+  const tile = document.createElement("button");
+  tile.type = "button";
+  tile.className = "pick-tile";
+  tile.dataset.name = animal.name;
+
+  const art = document.createElement("span");
+  art.className = "pick-art";
+  art.appendChild(buildArt(animal));
+
+  // 名前。字の大きさは 枠の幅と字数から CSS が決める(1行に かならず収まる。phone.css の .pick-name)
+  // ※ 2026年12月1日:それまでは JS で測って横に縮めていたが、測るタイミング(画面が隠れている・字体の読みこみ前)で
+  //   効かないことがあり、実機で はみ出た
+  const name = document.createElement("span");
+  name.className = "pick-name";
+  name.textContent = animal.label;
+  name.style.setProperty("--len", Math.max(3, [...animal.label].length));
+
+  const check = document.createElement("span");
+  check.className = "pick-check";
+  check.setAttribute("aria-hidden", "true");
+
+  tile.append(art, name, check);
+  tile.addEventListener("click", () => selectAnimal(animal.name, true));
+  return tile;
+}
+
+// 動物の絵(画像があれば画像。ないか読めないときは 絵文字の仮の絵)
+function buildArt(animal) {
+  if (!animal.image) return emojiArt(animal.icon);
+  const img = document.createElement("img");
+  img.src = animal.image;
+  img.alt = "";
+  img.loading = "lazy";
+  img.addEventListener("error", () => img.replaceWith(emojiArt(animal.icon)));
+  return img;
+}
+
+function emojiArt(icon) {
+  const span = document.createElement("span");
+  span.className = "pick-emoji";
+  span.textContent = icon || "🐾";
+  return span;
+}
+
+function toggleCategory(id) {
+  const section = document.querySelector('.pick-cat[data-cat="' + id + '"]');
+  const opening = !(section && section.classList.contains("is-open"));
+  openCategory(opening ? id : "");
+  // 開いた帯を 一覧の いちばん上へ送る(タイルが すぐ全部見えるように)
+  if (opening && section) {
+    const list = el("pick-list");
+    list.scrollTo({ top: section.offsetTop - list.offsetTop - 2, behavior: "smooth" });
+  }
+}
+
+function openCategory(id) {
+  document.querySelectorAll(".pick-cat").forEach((section) => {
+    const open = section.dataset.cat === id;
+    section.classList.toggle("is-open", open);
+    section.querySelector(".pick-cat-head").setAttribute("aria-expanded", String(open));
+  });
+}
+
+// pop:選んだ瞬間の はずみを出すか(撮影の合図で もどすときは出さない)
+function selectAnimal(name, pop) {
+  selectedAnimal = name;
+  document.querySelectorAll(".pick-tile").forEach((tile) => {
+    const on = tile.dataset.name === name;
+    tile.classList.toggle("is-selected", on);
+    tile.setAttribute("aria-pressed", String(on));
+    if (on && pop) replayClass(tile, "is-popping");
+  });
+
+  // えらんだ札
+  const animal = animalsByName[name];
+  if (!animal) return;
+  const art = el("pick-chosen-art");
+  art.innerHTML = "";
+  art.appendChild(buildArt(animal));
+  el("pick-chosen-name").textContent = animal.label;
+  el("pick-chosen-name").style.setProperty("--len", Math.max(6, [...animal.label].length));
+  el("pick-chosen").dataset.cat = categoryOf(name);
+  if (pop) replayClass(el("pick-chosen"), "is-popping");
+}
+
+function categoryOf(name) {
+  const cat = animalCategories.find((c) => c.animals.some((a) => a.name === name));
+  return cat ? cat.id : "";
+}
+
+// CSS のアニメーションを 頭から もう一度
+function replayClass(node, cls) {
+  node.classList.remove(cls);
+  void node.offsetWidth;
+  node.classList.add(cls);
+}
+
+// 次の子のために、はじめの状態へもどす
+function resetPicker() {
+  const first = animalCategories[0];
+  if (!first) return;
+  openCategory(first.id);
+  if (first.animals[0]) selectAnimal(first.animals[0].name, false);
+  el("pick-list").scrollTop = 0;
+}
+
+// 下に固定の部分(えらんだ札 + これにする!)の高さだけ、一覧の下をあける(最後の列が かくれないように)
+if (window.ResizeObserver) {
+  new ResizeObserver(() => {
+    el("view-ready").style.setProperty("--footer-h", el("pick-footer").offsetHeight + "px");
+  }).observe(el("pick-footer"));
 }
 
 // ----------------------------------------------------------------------
@@ -29,6 +181,7 @@ function connectPhone() {
       cancelBackToWait();
       clearPendingResult();
       showView("view-ready");
+      resetPicker();
     } else if (msg.type === "revealed") {
       // PC の大画面で、モンスターが登場し終わった(ここで初めてスマホにも絵を見せる)
       if (pendingResult && msg.photo_id === pendingResult.photoId) revealResult(msg.name);
@@ -40,21 +193,61 @@ function connectPhone() {
 }
 
 // ----------------------------------------------------------------------
-// 撮影 → JPEGに変換 → 送信
+// 撮影 → JPEGに変換 → 確認(この しゃしんで いい?)→ 送信
 // ----------------------------------------------------------------------
+// 2026年12月1日:撮ったら すぐ送っていたのを、確認の画面をはさむ形にした(依頼者が選んだ)
+let pendingPhoto = null;   // 確認中の写真 { blob, animal, url }
+let sending = false;       // 「おくる!」の二度押しを防ぐ
+
 el("camera").addEventListener("change", async (ev) => {
   const file = ev.target.files && ev.target.files[0];
   // 同じ写真でもまた選べるように値を消す
   ev.target.value = "";
   if (!file) return;
 
-  // 選んだ動物。撮影した時点の値を使う
-  const animal = el("animal").value;
-
-  showView("view-sending");
-
+  // 選んだ動物。撮影した時点の値を使う(空ならサーバーが既定の動物にする)
+  const animal = selectedAnimal;
   try {
+    // 先に JPEG にしておく(見せる写真と 送る中身を同じにする)
     const blob = await toJpeg(file, 1024);
+    showConfirm(blob, animal);
+  } catch (e) {
+    el("phone-error").textContent = e.message;
+    showView("view-error");
+  }
+});
+
+function showConfirm(blob, animal) {
+  clearPendingPhoto();
+  const url = URL.createObjectURL(blob);
+  el("confirm-img").src = url;
+  const info = animalsByName[animal];
+  const art = el("confirm-animal-art");
+  art.innerHTML = "";
+  if (info) art.appendChild(buildArt(info));
+  art.dataset.cat = categoryOf(animal);
+  el("confirm-animal-name").textContent = info ? info.label : animal;
+  showView("view-confirm");
+  pendingPhoto = { blob, animal, url };   // showView が片づけたあとに入れる
+  sending = false;
+}
+
+function clearPendingPhoto() {
+  if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.url);
+  pendingPhoto = null;
+  el("confirm-img").removeAttribute("src");
+}
+
+el("btn-send").addEventListener("click", () => {
+  if (!pendingPhoto || sending) return;
+  sending = true;
+  const { blob, animal } = pendingPhoto;
+  sendPhoto(blob, animal).finally(() => { sending = false; });
+});
+
+async function sendPhoto(blob, animal) {
+  showView("view-sending");
+  try {
     const body = new FormData();
     body.append("photo", blob, "photo.jpg");   // ファイル名を付けるので postForm は使わない
     body.append("animal", animal);
@@ -81,7 +274,7 @@ el("camera").addEventListener("change", async (ev) => {
     el("phone-error").textContent = e.message;
     showView("view-error");
   }
-});
+}
 
 el("btn-retry").addEventListener("click", () => showView("view-ready"));
 

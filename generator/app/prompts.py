@@ -709,7 +709,7 @@ ANIMAL_FUSION_PARTS: dict[str, dict[str, str | None]] = {
     "ウサギ":           {"tail": None, "back": None, "head": "頭・長い耳", "arm": "前足の先", "armor": None},
     "ペンギン":         {"jaw": "くちばし", "back": "背中・翼", "head": None, "armor": None},
     "ネコ":             {"tail": None, "back": None, "head": "頭・耳", "arm": "前足の先", "armor": None},
-    "鷹":               {"jaw": "くちばし", "tail": "尾羽", "back": "背中・翼", "head": "頭・とさか", "armor": None},
+    "タカ":              {"jaw": "くちばし", "tail": "尾羽", "back": "背中・翼", "head": "頭・とさか", "armor": None},
     "ワニ":             {"jaw": None, "tail": None, "back": None, "head": None, "arm": "前足の先", "armor": None},
     "ゴリラ":           {"back": None, "head": None, "arm": "腕の先", "armor": None},
     "サメ":             {"jaw": None, "tail": "尾びれ", "back": "背びれ", "head": None, "armor": None},
@@ -750,7 +750,7 @@ FUSION_STYLES = ("weapon", "body")
 WEAPON_PARTS: dict[str, str] = {
     "ゾウ": "jaw",              # 鼻・牙
     "ペンギン": "back",         # 背中・翼
-    "鷹": "back",               # 背中・翼
+    "タカ": "back",              # 背中・翼
     "サメ": "tail",             # 尾びれ
     "ティラノサウルス": "tail",
 }
@@ -873,7 +873,7 @@ BACKGROUND_PLACES: dict[str, list[str]] = {
     "ウサギ":           ["花畑", "森", "草原"],
     "ペンギン":         ["氷の大地", "雪原", "海辺"],
     "ネコ":             ["森", "花畑", "丘の上"],
-    "鷹":               ["山の頂上", "雲の上", "赤い峡谷"],
+    "タカ":              ["山の頂上", "雲の上", "赤い峡谷"],
     "ワニ":             ["沼地", "ジャングル", "川辺"],
     "ゴリラ":           ["ジャングル", "森", "竹林"],
     "サメ":             ["海の中", "深い海の中", "サンゴ礁の海の中", "荒れた海の波の中"],   # 水の中だけ(AQUATIC_ANIMALS)

@@ -42,7 +42,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 ```
 
 ## 4. 処理の流れ
-1. PC の「スマホでとる」→ WebSocket でスマホに合図 → スマホに動物のプルダウン(10種類)と「とる!」
+1. PC の「スマホでとる」→ WebSocket でスマホに合図 → スマホに動物えらび(5カテゴリ・47種類。下の 5. のスマホ)と「これにする!」
 2. スマホで撮影(`<input type="file" accept="image/*" capture="environment">`。`getUserMedia` は HTTPS が要るので使わない。カメラはスマホでのタップが必要)
 3. スマホが canvas で**長辺1024pxの JPEG** にして、動物と一緒に `POST /api/upload`(HEIC 対策)。サーバーは Pillow で開けるか確かめ、動物を `photo_id` に紐づける
 4. PC の「がったい!」→ `POST /api/generate`:判定 → チェック → (撮り直しなら理由を出して終了)→ 画像生成 → 保存(simple は 6. のとおり分けて同時に)
@@ -64,7 +64,8 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
   names に `name_choices` と タイプ `element`(simple。絵を作っているあいだに届く。detailed では drawing に入る。2026年11月27日に element を足した)、partial に途中の絵の `image_url`・`index`・`total`、done に `image_url`)/ `name_chosen` / `revealed`(PC の誕生の演出が終わった。スマホはここで絵と決まった名前 `name` を見せる。PC が `POST /api/revealed` で知らせる)
 - バトルとの受け渡し(`/api/battle-monster/{id}`・`/api/recent-monsters`・`/api/output-image/{フォルダ名}`)は `../CLAUDE.md`
 - そのほかの API:`/api/photo/{photo_id}`・`/api/monster-image/{photo_id}`・`/api/partial-image/{photo_id}/{index}`(写真と絵と途中の絵。`uploads/`・`outputs/` は公開しない)・`/api/capture-request`・`/api/name-test`(名前だけを作る。1回0.1円以下)・`/api/themes`・`/api/qr`・`/api/info`
-- 動物は一覧(`animals.py`:ライオン・ゾウ・ウサギ・ペンギン・ネコ・鷹・ワニ・ゴリラ・サメ・ティラノサウルス)から選ぶが、
+- 動物は一覧(`animals.py` の `CATEGORIES`。2026年12月1日に依頼者の「採用生き物」で 陸15・水11・空5・虫10・恐竜5 の46種類にした。鷹は タカ に改名。同じ日に 絵が届き、ゴキブリ → カイコ・リュウグウノツカイを足して 水12 の47種類。クモの絵は ハエトリグモだが 名前は クモ)から選ぶが、
+  プロンプトの動物ごとの設定(`prompts.py` の `ANIMAL_FUSION_PARTS`・`WEAPON_PARTS`・`BACKGROUND_PLACES`・`AQUATIC_ANIMALS`)は**まだ前の10種類だけ**で、ほかは既定(前足を武器・森や草原・陸のポーズ)になる(あとで足す)。
   製品版は自由入力の予定なので、**どこでも任意の文字列として動くようにする**
 
 ## 5. 画面
@@ -157,7 +158,13 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 
 ### スマホ(`/phone`)
 - 子供が触るので文字は大きく、ボタンは押しやすく。動物を選ぶのはスマホだけ(最初から1つ選んでおく)
-- 待機中「PCの ボタンを まってね」→ 撮影待ち → 送信中「おくっているよ…」→「おくったよ! おおきい がめんを みてね」→ 進み具合(名前の候補が届くと「おおきい がめんを みてね うまれたら なまえを えらぶよ」)→ できあがり(PC で決めた名前と絵。次の合図まで出したまま)
+- **動物えらび**(2026年12月1日。依頼者のモックアップ。それまではプルダウン):見出し「いきものを えらんでね!」(1行)→ カテゴリの帯(陸の生き物 / 水の生き物 / 空の生き物 / 昆虫 / 恐竜。開くのは1つだけ。帯はカテゴリの色と 代表の動物の絵。開くと その帯が 一覧の いちばん上へ スクロール)→ 3列のタイル(絵 + カタカナの名前。選ぶと 少し大きく・金のふち + ✓ で はずむ)→ 下に固定の **えらんだ札**(いま選んでいる動物の絵と名前)と「これにする!」(押すと すぐカメラ)。
+  同じ日に「見やすさを もっと」と言われて、ひらがな → カタカナ・見出しを1行・帯の色と絵・えらんだ札・下の固定の部分の高さだけ 一覧の下をあける(`--footer-h`。最後の列が かくれない)を足した。
+  撮影の合図のたびに 陸 を開いて ライオン を選んだ状態にもどす。一覧は `/api/animals` の `categories`(`id`・`label`・`icon`・`animals`:`name`(= 出す名前)・`label`・`key`・`icon`・`image`)。
+  絵は `static/phone/animals/<key>.webp`(384×384)。元の絵は リポジトリ直下の `animals/<フォルダ>/<key>.png`(依頼者の 1024px の PNG・約98MB。**Git に入れない**)で、`tools/make_phone_animals.py`(`.venv\Scripts\python.exe -m tools.make_phone_animals ..\animals`)が WebP にして、一覧と絵の差も出す(key の一覧は同じフォルダの README)。絵がない動物は カテゴリの色の地に 絵文字の仮の絵。背景は構想中で いまの夜空のまま
+  - 名前の字の大きさは タイルの幅(container query の `100cqw`)と 字数(`--len`)から CSS で決める(1行に かならず収まる。8字で 約11px。JS で測って縮めると 実機で はみ出た)
+  - ページ全体は動かさない(`html`・`body` が `overflow: hidden`・`overscroll-behavior: none`、高さは `100dvh`。下へ引っぱると 上に白い余白が出ていた)。ダブルタップ・2本指のズームも止めてある(viewport・`touch-action: manipulation`・`gesturestart`)
+- 待機中「PCの ボタンを まってね」→ 撮影待ち → **確認**「この しゃしんで いい?」(写真と「○○ と がったい!」。「おくる!」で送る・「とりなおす」で もう一度カメラ。2026年12月1日。依頼者が選んだ)→ 送信中「おくっているよ…」→「おくったよ! おおきい がめんを みてね」→ 進み具合(名前の候補が届くと「おおきい がめんを みてね うまれたら なまえを えらぶよ」)→ できあがり(PC で決めた名前と絵。次の合図まで出したまま)
 - スマホで操作するのは撮影と動物えらびだけ(名前は PC で選ぶ。`../CLAUDE.md` の要件)
 - 見た目は `phone.css` に分けてある(大画面の変更の影響を受けないように)
 

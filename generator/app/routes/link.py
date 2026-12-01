@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from .. import config
-from ..animals import ANIMAL_ICONS, ANIMALS, DEFAULT_ANIMAL_ICON
+from ..animals import ANIMAL_ICONS, ANIMALS, CATEGORIES, DEFAULT_ANIMAL_ICON
 from ..ws_manager import ROLE_PC, ROLE_PHONE, ws_manager
 
 logger = logging.getLogger(__name__)
@@ -43,11 +43,40 @@ async def websocket_endpoint(ws: WebSocket, role: str = "pc") -> None:
         await ws_manager.disconnect(role, ws)
 
 
+# スマホの動物の絵(static/phone/animals/<key>.webp)。置いてあるものだけ image に入れる(ないときはスマホが絵文字の仮の絵を出す)
+ANIMAL_IMAGE_DIR = config.STATIC_DIR / "phone" / "animals"
+
+
+def _animal_categories() -> list[dict]:
+    """スマホの「いきものを えらんでね!」に出す、カテゴリごとの一覧。"""
+    def image(key: str) -> str:
+        return f"/static/phone/animals/{key}.webp" if (ANIMAL_IMAGE_DIR / f"{key}.webp").is_file() else ""
+
+    return [
+        {
+            "id": c.id,
+            "label": c.label,
+            "icon": c.icon,
+            "animals": [
+                {"name": a.name, "label": a.label, "key": a.key, "icon": a.icon, "image": image(a.key)}
+                for a in c.animals
+            ],
+        }
+        for c in CATEGORIES
+    ]
+
+
 @router.get("/api/animals")
 async def api_animals() -> dict:
     """動物の一覧を返す。"""
-    # icons は PC画面の「とどいたもの」で使う(一覧にない動物は default_icon)
-    return {"animals": ANIMALS, "icons": ANIMAL_ICONS, "default_icon": DEFAULT_ANIMAL_ICON}
+    # icons は PC画面の「とどいたもの」で使う(一覧にない動物は default_icon)。categories はスマホの動物えらび
+    # 絵のファイルは展示中に足してもよいように、毎回調べる(46件の stat だけなので軽い)
+    return {
+        "animals": ANIMALS,
+        "icons": ANIMAL_ICONS,
+        "default_icon": DEFAULT_ANIMAL_ICON,
+        "categories": _animal_categories(),
+    }
 
 
 @router.get("/api/info")

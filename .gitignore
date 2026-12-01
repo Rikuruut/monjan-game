@@ -7,3 +7,6 @@ battle/vite.config.d.ts
 
 # 効果音ラボの音(再配布禁止のため Git に入れない。会場の PC にだけ置く)
 generator/static/sfx/
+
+# スマホの動物の元の絵(1024px の PNG・約98MB)。Git には generator/tools/make_phone_animals.py で縮めた WebP だけ入れる
+/animals/

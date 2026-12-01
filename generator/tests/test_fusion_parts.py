@@ -54,7 +54,7 @@ def test_weapon_place_per_animal(animal, part, monkeypatch):
 
 
 def test_sub_place_differs_and_avoids_mouth_and_arm(monkeypatch):
-    for animal in ("ライオン", "ワニ", "ゴリラ", "鷹", "サメ"):
+    for animal in ("ライオン", "ワニ", "ゴリラ", "タカ", "サメ"):
         for style in ("weapon", "body"):
             for _ in range(10):
                 plan, _, _ = plan_and_prompt(animal, style, monkeypatch)
@@ -113,7 +113,7 @@ def test_arm_plan_avoids_poses_that_add_legs(monkeypatch):
     for _ in range(300):
         plan, _, _ = plan_and_prompt("ライオン", "weapon", monkeypatch)
         arm_poses.add(plan.staging["pose"])
-        plan, _, _ = plan_and_prompt("鷹", "weapon", monkeypatch)   # 鷹の武器は翼(前足ではない陸の動物)
+        plan, _, _ = plan_and_prompt("タカ", "weapon", monkeypatch)   # タカの武器は翼(前足ではない陸の動物)
         other_poses.add(plan.staging["pose"])
     assert not arm_poses & set(POSES_AVOIDED_WITH_ARM)
     assert arm_poses == set(STAGING_OPTIONS["pose"]) - set(POSES_AVOIDED_WITH_ARM)
@@ -158,7 +158,7 @@ def test_twisting_pose_is_never_chosen(monkeypatch):
     from app.prompts import AQUATIC_POSES, STAGING_OPTIONS
     assert "振り返りざまに技を放つ" not in STAGING_OPTIONS["pose"]
     land = set()
-    for animal in ("ライオン", "ゴリラ", "ペンギン", "鷹", "サメ", "カピバラ"):
+    for animal in ("ライオン", "ゴリラ", "ペンギン", "タカ", "サメ", "カピバラ"):
         for style in ("weapon", "body"):
             for _ in range(40):
                 plan, _, _ = plan_and_prompt(animal, style, monkeypatch)

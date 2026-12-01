@@ -2,7 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- ダブルタップ・2本指のズームをしない(子供が うっかり広げて もどせなくならないように。iPhone は phone.css の touch-action と phone.js の gesturestart で止める) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>モンじゃん!</title>
   <!-- フォント(SIL Open Font License)。ネットにつながらないときは、ふつうのフォントで表示される -->
   <!-- フォントは手元に置いてある(ネットが切れても字体が変わらないように) -->
@@ -16,15 +17,39 @@
     <p class="big-text">PCの ボタンを<br>まってね</p>
   </div>
 
-  <!-- 撮影待ち:動物をえらんで撮影する -->
-  <div id="view-ready" class="view hidden">
-    <p class="phone-logo">モンじゃん!</p>
-    <p class="label-text">すきな どうぶつを えらんで</p>
-    <select id="animal" class="animal-select"></select>
+  <!-- 撮影待ち:動物をえらんで撮影する(2026年12月1日に プルダウン → カテゴリの折りたたみ + 絵のタイル。依頼者のモックアップ)。
+       カテゴリとタイルは phone.js が /api/animals から作る -->
+  <div id="view-ready" class="view pick hidden">
+    <h1 class="pick-title">いきものを えらんでね!</h1>
+    <div id="pick-list" class="pick-list"></div>
 
-    <label for="camera" class="shoot-button">とる!</label>
-    <!-- カメラの起動。getUserMedia()は使わない(HTTPSが必要になるため) -->
-    <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+    <div id="pick-footer" class="pick-footer">
+      <!-- えらんだ札:いま選んでいる動物(カテゴリを閉じても いつも見える) -->
+      <div id="pick-chosen" class="pick-chosen">
+        <span id="pick-chosen-art" class="pick-chosen-art"></span>
+        <span id="pick-chosen-name" class="pick-chosen-name"></span>
+        <span class="pick-chosen-check" aria-hidden="true"></span>
+      </div>
+      <!-- 押すと すぐカメラが開く(タップ1回) -->
+      <label for="camera" class="pick-go">これにする!</label>
+    </div>
+  </div>
+
+  <!-- カメラの起動。getUserMedia()は使わない(HTTPSが必要になるため)。「これにする!」と「とりなおす」の両方から開く -->
+  <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+
+  <!-- 撮った写真の確認(2026年12月1日。送る前に ブレ・指だけ などに 気づけるように) -->
+  <div id="view-confirm" class="view confirm hidden">
+    <h1 class="pick-title">この しゃしんで いい?</h1>
+    <div class="confirm-photo"><img id="confirm-img" alt="とった しゃしん"></div>
+    <div class="confirm-pair">
+      <span id="confirm-animal-art" class="pick-chosen-art"></span>
+      <span class="confirm-pair-text"><span id="confirm-animal-name" class="confirm-animal-name"></span><span class="confirm-pair-sub">と がったい!</span></span>
+    </div>
+    <div class="confirm-buttons">
+      <button type="button" id="btn-send" class="pick-go">おくる!</button>
+      <label for="camera" class="confirm-retake">とりなおす</label>
+    </div>
   </div>
 
   <!-- 送信中 -->
