@@ -18,7 +18,7 @@ description: >
    generator\.venv\Scripts\python.exe -I .claude\skills\nippou\collect_day.py [YYYY-MM-DD]
    ```
    出てくるもの:時間帯・**合計時間**・**API の料金(その日 / これまでの合計)**・コミット・依頼者のメッセージ・控えのフォルダ(`generator/archive/<日付>_before_…`)。
-   - 料金は `generator/outputs/api_usage_log.jsonl` と、11月2日までの元の試作 `Desktop\monjan-prototype\outputspi_usage_log.jsonl` の記録を足したもの(1ドル150円。記録に残っていない利用は数えられない)
+   - 料金は `generator/outputs/api_usage_log.jsonl` と、11月2日までの元の試作 `Desktop\monjan-prototype\outputs\api_usage_log.jsonl` の記録を足したもの(1ドル150円。記録に残っていない利用は数えられない)
    - `--summary` を付けると、全部の日の 時間帯・合計時間・料金 の表が出る(概要・一覧の 計 を確かめるとき)
    - **古い会話ログは消えている**(10月の分はもうない)。会話ログのない昔の日は、日報の見出しの時間帯から合計時間を出す(見出しの時間帯は 書いた日のログから出したもの)
    - このチャットでやったことが まだコミットされていなければ、その内容も入れる
