@@ -98,12 +98,15 @@ function headlineFor(scene) {
 // 連打の勢いで決まらないための守り(押しつづけていると、手を止めるまで のびる):
 //   ・出てから NAME_ENTRY_MS は どのボタンも効かない
 //   ・最初の1回は、前に押してから NAME_QUIET_MS あいていないと効かない(がったい中・誕生中の連打も数える)
-//   ・● は いつでも、前に押してから NAME_QUIET_MS あいていないと効かない(●●● の連打では 決まらない。←→ は 続けて押せる)
+//   ・1回目の ●(もういちど で けってい! にする)は、前に押してから NAME_QUIET_MS あいていないと効かない(●●● の連打では 決まらない。←→ は 続けて押せる)
+//   ・2回目の ●(けってい)は すぐ押せる(NAME_CONFIRM_GAP_MS だけ。1回目で 連打は いったん止まっているので。
+//     2026年12月2日。それまでは 2回目も 0.7秒あける必要があり、ふつうに ● ● と押すと 決まらなかった)
 //   ・けってい したあとも、NAME_DONE_MS たって 手を止めるまで s4 のボタン(たたかう! など)は効かない
 // ----------------------------------------------------------------------
 const NAME_MAX = 3;               // 候補の数(札の数)
 const NAME_ENTRY_MS = 1200;       // なまええらびが出てから この時間は 押せない
 const NAME_QUIET_MS = 700;        // 前に押してから この時間あいていないと 効かない(上の守り)
+const NAME_CONFIRM_GAP_MS = 120;  // 2回目の ●(けってい)は この時間だけ あければよい(ボタンの ばたつきを除くだけ)
 const NAME_OPEN_DELAY_MS = 800;   // 誕生の演出が終わってから なまええらびを出すまで
 const NAME_DONE_MS = 900;         // けってい してから s4 のボタンを出すまで(カードの名前が ポンと出るのを見せる)
 const naming = { active: false, ready: false, hold: false, cursor: 0, armed: false, openedAt: 0 };
@@ -117,7 +120,7 @@ let namedAt = 0;
 function namingAccepts(pos, prev, now) {
   if (now - naming.openedAt < NAME_ENTRY_MS) return false;
   const quiet = now - prev >= NAME_QUIET_MS;
-  if (pos === "center") return quiet;
+  if (pos === "center") return naming.armed ? now - prev >= NAME_CONFIRM_GAP_MS : quiet;
   return naming.ready || quiet;
 }
 
@@ -125,6 +128,7 @@ function namingAccepts(pos, prev, now) {
 function namingLocked() {
   const now = Date.now();
   if (now - naming.openedAt < NAME_ENTRY_MS) return true;
+  if (naming.armed) return false;   // 2回目の ● は すぐ押せる(押せる見た目のまま)
   return now - lastPress < NAME_QUIET_MS && (!naming.ready || naming.hold);
 }
 
@@ -673,12 +677,16 @@ function endWithMessage(headline, detail) {
 }
 
 // たんじょう:カードを用意し、画像を読みこんでから、誕生の演出で見せる
-function birth(data) {
+async function birth(data) {
   stopTimers();
   setProgress(1);
   fillCard(data);
   state.generating = false;
   if (state.scene === "s3") renderControls();   // 連打のボタンを「まってね」に戻す(誕生の演出中は ためない)
+  // たまごが タイプの絵に変わるのを 見せてから 割る(タイプが 結果の直前・結果だけで 届いたとき。2026年12月2日)
+  const run = fusionRun;
+  await settleEggType((data.monster || {}).element);
+  if (run !== fusionRun) return;   // 待っているあいだに「はじめに もどす」などで取り消された
   return new Promise((resolve) => {
     const img = el("card-img");
     const show = () => {
@@ -882,9 +890,23 @@ function showPartial(url, index) {
 // がったい中に分かった タイプ(火 など)。#stage に data-egg-type(fire など。ELEMENT_STYLES の el-◯◯ の英字)を付け、
 // eggtypechange イベント(detail: { element, key })を送る。見せ方は テーマが決める(fusion:卵が そのタイプの卵に変わる)
 // element が空なら タイプなし(無地。key は base)に戻す(開発者メニューの「無地」)
+let eggTypeAt = 0;   // タイプを付けた時刻(誕生を 変身のあとまで待つため。settleEggType)
+const EGG_TYPE_SHOW_MS = 1800;   // タイプを付けてから 誕生まで 最低これだけ見せる(変身 約1秒 +「火タイプの たまご!」が読める)
+
+// 誕生の前に:たまごが出ていて、タイプが まだ付いていなければ 付けて(変身が始まる)、変身が見えるまで待つ。
+// タイプは ふつう 絵ができる前の names で届くが、名前・説明が 絵より遅いと 結果の直前・結果だけで届き、変身の前に 割れていた
+function settleEggType(element) {
+  if (state.scene !== "s3" || Number(stage.dataset.level || 0) < 2) return Promise.resolve();
+  if (!stage.dataset.eggType && element) setEggType(element);
+  if (!stage.dataset.eggType || !eggTypeAt) return Promise.resolve();
+  const wait = eggTypeAt + EGG_TYPE_SHOW_MS - Date.now();
+  return wait > 0 ? new Promise((r) => setTimeout(r, wait)) : Promise.resolve();
+}
+
 function setEggType(element) {
   if (!element) {
     if (!stage.dataset.eggType) return;
+    eggTypeAt = 0;
     delete stage.dataset.eggType;
     stage.dispatchEvent(new CustomEvent("eggtypechange", { detail: { element: "", key: "base" } }));
     return;
@@ -894,12 +916,14 @@ function setEggType(element) {
   const key = st.cls.replace(/^el-/, "");
   if (stage.dataset.eggType === key) return;
   stage.dataset.eggType = key;
+  eggTypeAt = Date.now();
   stage.dispatchEvent(new CustomEvent("eggtypechange", { detail: { element, key } }));
 }
 
 function clearPartial() {
   delete stage.dataset.partial;
   delete stage.dataset.eggType;   // タイプも 新しい がったいで 消す
+  eggTypeAt = 0;
   const img = el("partial-img");
   if (img) { img.onload = null; img.removeAttribute("src"); }
 }

@@ -502,7 +502,7 @@ function playTestRun(onDone) {
         // 子供が ▶ で2つ目の候補へ動かし、● ● で けってい したことにする(本物の操作の道 press を通る)。
         // 守りの時間(出るまで + 出てから)が明けてから押す。押さないと 誕生のあとで止まり、通しの自動プレイが進まない
         const open = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6;
-        // ● は 前に押してから NAME_QUIET_MS あける(連打の守り)
+        // 1回目の ● は 前に押してから NAME_QUIET_MS あける(連打の守り。2回目は すぐ押せるが、見えるよう 1秒あける)
         afterSeconds(open, () => press("right"));
         afterSeconds(open + 1.0, () => press("center"));
         afterSeconds(open + 2.0, () => press("center"));

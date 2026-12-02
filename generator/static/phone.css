@@ -407,7 +407,8 @@ body.phone .view.card-view {
   --type-color: #ffe9a8;
   position: relative;
   flex: none;
-  width: min(78vw, 340px, calc((100dvh - 220px) * 63 / 88));
+  /* 2026年12月2日に 1.2倍(78vw・340px → 94vw・408px)。背の低い画面では 高さで決まる(見出しと案内の分 190px を残す) */
+  width: min(94vw, 408px, calc((100dvh - 190px) * 63 / 88));
   aspect-ratio: 63 / 88;
   perspective: 1100px;
 }
