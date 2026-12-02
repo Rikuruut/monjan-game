@@ -20,6 +20,7 @@ import {
   SPLASH_FADE_MS,
   SPLASH_MAX_MS,
   SPLASH_MIN_MS,
+  SPLASH_STUDIO_MS,
 } from './timings';
 
 // 画面の切りかえ(タイトル → カードバトル → リザルト → カードゲット → タイトル)と、会場の3つのボタン・開発者メニュー。
@@ -482,6 +483,18 @@ describe('起動のスプラッシュ', () => {
     expect(screen.getByRole('button', { name: /スタート！/ })).toBeInTheDocument();
     expect(startGameBgm).toHaveBeenCalledWith('title');
     expect(window.sessionStorage.getItem('monjan-booted')).toBe('1');
+  });
+
+  it('はじめに 学校のロゴ「MIYAJYO presents」を出し、その時間は 最短の時間に ふくまれる', async () => {
+    vi.useFakeTimers();
+    render(<App launch={readLaunch('', false)} splash />);
+    const studio = screen.getByTestId('splash-studio');
+    expect(within(studio).getByAltText('MIYAJYO')).toBeInTheDocument();
+    expect(within(studio).getByText('presents')).toBeInTheDocument();
+    expect(SPLASH_MIN_MS).toBeGreaterThan(SPLASH_STUDIO_MS);
+    // 上限 + 消える時間 で 7秒を こえない
+    expect(SPLASH_MAX_MS + SPLASH_FADE_MS).toBeLessThanOrEqual(7000);
+    expect(SPLASH_MAX_MS).toBeGreaterThanOrEqual(SPLASH_MIN_MS);
   });
 
   it('読みこみが長いときは 待つが、上限で 打ち切って タイトルへ', async () => {

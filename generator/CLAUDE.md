@@ -13,6 +13,7 @@
   - No. は**その日に作った順**(4けた)。絵ができたときに `result.json` の `card.no` に残す(`card.next_card_number`)。撮り直し・CPU用は数えず、CPU用は No.----。記録にない古いものは、読むときに同じ数え方で出す。展示中に `outputs/` のフォルダを消すと次の番号がずれるので消さない
   - `.env` の `KIOSK_PRINTING=true` でキオスクに `--kiosk-printing`(ダイアログなしで既定のプリンター。既定は false)
   - `?side=back` で 裏面だけ(スマホのカードの 裏向き)。`/api/card-data` は `output_dir`(フォルダ名)も返す(2026年12月1日)
+  - **PNG**(2026年12月2日。スマホの「ほぞん」用):`GET /api/card-image/{id}` が 表の はめこみ(`/card?id=<フォルダ名>&embed=1`)を Edge のヘッドレスで撮って `outputs/<フォルダ>/card.png` に残し、返す(`card.make_card_png`。1428×1996px・角は透明・約3MB。はじめの1回 約7秒、つぎからは 0.25秒。`result.json` のほうが新しければ 撮り直す。プロフィールは PDF と別。フォルダごとに 鍵をかけて 同時に撮らない。demo は 400)。ファイル名は `monjan-card-0007.png`(No.)
   - 開発者メニュー:「作ったモンスターで戦う」の各行に カード・PDF を作る(撮影側だけ)、確認用に カードを見る・いんさつ
 
 ## 2. 守ること(`../CLAUDE.md` の「守ること」に加えて)
@@ -189,6 +190,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
   大きさは 幅 `min(94vw, 408px)`(2026年12月2日に 1.2倍。背の低い画面では 高さで決まる。`phone.css` の `.pcard`)。
   表・裏は 印刷と同じ `/card` の iframe(表 = `embed=1`・裏 = `side=back`)。id は `/api/card-data` の `output_dir`(フォルダ名。photo_id は再起動で引けないため)。
   最後の1枚を `localStorage` の `monjan-phone-card` に覚え、読みこみ直しても 表向きで出す(撮影の合図・次の生成で消す)。**集めたカードの一覧は 将来 サーバーで持つ予定**(いまは このスマホの 最後の1枚だけ)
+- **カードを ほぞん**(2026年12月2日。依頼者と決めた:会場のスマホの カメラロールへ・表だけ・サーバーの Edge で PNG に):表に めくると カードの下に「カードを ほぞん」。押すと 重ねた画面(`#save-sheet`)に `/api/card-image` の PNG を大きく出し、長押しで ほぞん(iPhone は「“写真”に追加」、Android は「がぞうを ダウンロード」。Android には `<a download>` の「ダウンロード」も)。サーバーが http なので 共有シート(`navigator.share`)は使えない。カードを出した時点で 先に PNG を頼んでおく(`phone.js` の `prefetchCardImage`)。ページ全体の長押しの止め(`phone.css` の `user-select`・`-webkit-touch-callout`・画像の `pointer-events`、`phone.js` の `contextmenu`)は `.save-img` だけ外す。カードの幅は ボタンの分 `100dvh - 270px` で決める(前は 190px)
 - スマホで操作するのは撮影と動物えらびだけ(名前は PC で選ぶ。`../CLAUDE.md` の要件)
 - アイコン(2026年12月1日。依頼者が選んだ):タイトルロゴの 角つきの「モ」を切りぬき、深緑の地・木もれ日の光の筋・金の角丸の枠・星に置いたもの。`static/phone/` の `favicon-32.png`・`icon-192.png`・`icon-512.png`(角は透明)と `apple-touch-icon.png`(180。iPhone が角を丸めるので 透明にしない四角)。`phone.html` の `<head>` で読む。API は使わずに作った
 - 見た目は `phone.css` に分けてある(大画面の変更の影響を受けないように)

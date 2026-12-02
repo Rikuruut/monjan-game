@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, HTTPException
@@ -10,10 +11,12 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .. import config
 from ..battle import DEMO_ID, demo_battle_monster, output_image_url, recent_monster_entry, to_battle_monster
-from ..card import CARD_PDF_NAME, card_number, make_card_pdf, to_card
+from ..card import (
+    CARD_PDF_NAME, CARD_PNG_NAME, card_number, card_png_filename, card_png_is_fresh, make_card_pdf, make_card_png, to_card,
+)
 from ..kiosk import find_browser
 from ..session import find_monster
-from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, iter_finished_outputs
+from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +82,42 @@ async def api_card_pdf(monster_id: str) -> JSONResponse:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
     logger.info("カードの PDF を保存しました: %s", out_path)
     return JSONResponse({"ok": True, "output_dir": out_name, "file": CARD_PDF_NAME})
+
+
+# スマホの「ほぞん」(2026年12月2日):カードの表を PNG にして返す。
+# はじめの1回は ブラウザで撮って outputs/<フォルダ>/card.png に残し(約6秒)、つぎからは それを返す。
+# 同じフォルダを 同時に撮らないよう、フォルダごとに 鍵をかける(スマホが 先に頼んだのと ほぞんを押したのが 重なっても1回)
+_png_locks: dict[str, asyncio.Lock] = {}
+
+
+@router.get("/api/card-image/{monster_id}")
+async def api_card_image(monster_id: str) -> FileResponse:
+    """カードの表の PNG(スマホで 長押しして カメラロールに ほぞんする)。API は使わない。"""
+    if monster_id == DEMO_ID:
+        raise HTTPException(status_code=400, detail="見本のモンスターは 画像にしません")
+    out_name, result, _ = await run_in_threadpool(find_monster, monster_id)
+    out_dir = config.OUTPUTS_DIR / out_name
+    png_path = out_dir / CARD_PNG_NAME
+    lock = _png_locks.setdefault(out_name, asyncio.Lock())
+    async with lock:
+        if not card_png_is_fresh(png_path, out_dir / RESULT_NAME):
+            browser = find_browser()
+            if browser is None:
+                raise HTTPException(status_code=500, detail="ブラウザ(Edge / Chrome)が見つかりません")
+            url = f"http://localhost:{config.PORT}/card?id={out_name}&embed=1"
+            try:
+                # ブラウザがこのサーバーからカードのページを読むので、待つあいだもサーバーが止まらないよう別のスレッドで
+                await run_in_threadpool(make_card_png, browser, url, png_path)
+            except RuntimeError as e:
+                logger.warning("カードの PNG を作れませんでした(%s): %s", out_name, e)
+                raise HTTPException(status_code=500, detail=str(e)) from e
+            logger.info("カードの PNG を保存しました: %s", png_path)
+    filename = card_png_filename(card_number(config.OUTPUTS_DIR, out_name, result))
+    return FileResponse(
+        png_path,
+        media_type="image/png",
+        headers={"Content-Disposition": f'inline; filename="{filename}"', "Cache-Control": "no-cache"},
+    )
 
 
 # ----------------------------------------------------------------------

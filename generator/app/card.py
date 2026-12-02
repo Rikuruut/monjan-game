@@ -7,6 +7,7 @@ No. は「その日に作った順」。絵ができたときに決めて result
 
 PDF は Edge(なければ Chrome)を画面に出さずに起動し、カードのページを PDF にして
 outputs/<フォルダ>/card.pdf に残す(あとで見直す・刷り直すため)。API は使わない。
+PNG(スマホで カメラロールに ほぞんする画像。2026年12月2日)も 同じ作りで、表の はめこみ(embed=1)を撮って card.png に残す。
 """
 
 from __future__ import annotations
@@ -20,10 +21,18 @@ from typing import Any
 from .storage import OUTPUT_NAME_PATTERN, iter_finished_outputs
 
 CARD_PDF_NAME = "card.pdf"
+CARD_PNG_NAME = "card.png"
 
 # PDF を作るときのブラウザのプロフィール。
 # ふだんの Edge やキオスクの窓とぶつかると、新しいブラウザが前の窓に引き継いですぐ終わり、PDF ができないので分ける
 PDF_PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "monjan-card-pdf"
+# PNG も 同じ理由で 別のプロフィール(PDF と同時に撮っても ぶつからないように)
+PNG_PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "monjan-card-png"
+
+# PNG の大きさ:窓は カード(63×88mm)の 3倍の CSS ピクセル(card.js の fitPreview が 窓いっぱいに広げる)、
+# それを 2倍の細かさで撮る → 1428×1996px。2026年12月2日に撮って 余白なし・角は透明・約3MB・約6秒を確かめた
+PNG_WINDOW_SIZE = (714, 998)
+PNG_SCALE = 2
 
 # カードのページが絵とフォントを読み終えるまで待つ時間(ミリ秒。ブラウザの中の時間)
 PDF_WAIT_MS = 10000
@@ -106,19 +115,60 @@ def pdf_command(browser: Path, url: str, out_path: Path) -> list[str]:
     ]
 
 
+def png_command(browser: Path, url: str, out_path: Path) -> list[str]:
+    """カードのページ(表の はめこみ)を PNG に撮る、ブラウザの起動のしかた。"""
+    width, height = PNG_WINDOW_SIZE
+    return [
+        str(browser),
+        "--headless",
+        "--disable-gpu",
+        "--no-first-run",
+        "--hide-scrollbars",
+        f"--user-data-dir={PNG_PROFILE_DIR}",
+        f"--window-size={width},{height}",
+        f"--force-device-scale-factor={PNG_SCALE}",
+        "--default-background-color=00000000",   # カードの角の外を 透明に
+        f"--virtual-time-budget={PDF_WAIT_MS}",   # 絵とフォントを読み終えるまで待つ
+        f"--screenshot={out_path}",
+        url,
+    ]
+
+
 def make_card_pdf(browser: Path, url: str, out_path: Path) -> None:
     """カードの PDF を作る。できなかったら RuntimeError。"""
+    _run_browser(pdf_command(browser, url, out_path), out_path, "PDF")
+
+
+def make_card_png(browser: Path, url: str, out_path: Path) -> None:
+    """カードの PNG を撮る。できなかったら RuntimeError。"""
+    _run_browser(png_command(browser, url, out_path), out_path, "PNG")
+
+
+def _run_browser(command: list[str], out_path: Path, kind: str) -> None:
+    """ブラウザを画面に出さずに動かし、out_path が書き出されるまで待つ。"""
     out_path.unlink(missing_ok=True)   # 前のものが残っていると、できたかどうか分からないので消しておく
     try:
         subprocess.run(
-            pdf_command(browser, url, out_path),
+            command,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=PDF_TIMEOUT_SECONDS, check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise RuntimeError(f"ブラウザで PDF を作れませんでした({e})") from e
+        raise RuntimeError(f"ブラウザで {kind} を作れませんでした({e})") from e
     if not _wait_for_file(out_path, PDF_WRITE_WAIT_SECONDS):
-        raise RuntimeError("PDF ができませんでした(ブラウザが PDF を書き出さなかった)")
+        raise RuntimeError(f"{kind} ができませんでした(ブラウザが {kind} を書き出さなかった)")
+
+
+def card_png_is_fresh(png_path: Path, result_path: Path) -> bool:
+    """残っている PNG が 使えるか(result.json より あとに撮ったか。名前を選び直すと result.json が新しくなる)。"""
+    if not png_path.is_file() or png_path.stat().st_size == 0:
+        return False
+    return not result_path.is_file() or png_path.stat().st_mtime >= result_path.stat().st_mtime
+
+
+def card_png_filename(no: int | None) -> str:
+    """ほぞんするときの ファイル名(No. 入り。番号なしは card)。"""
+    return f"monjan-card-{no:04d}.png" if isinstance(no, int) else "monjan-card.png"
 
 
 def _wait_for_file(path: Path, timeout: float) -> bool:

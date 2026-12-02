@@ -407,8 +407,8 @@ body.phone .view.card-view {
   --type-color: #ffe9a8;
   position: relative;
   flex: none;
-  /* 2026年12月2日に 1.2倍(78vw・340px → 94vw・408px)。背の低い画面では 高さで決まる(見出しと案内の分 190px を残す) */
-  width: min(94vw, 408px, calc((100dvh - 190px) * 63 / 88));
+  /* 2026年12月2日に 1.2倍(78vw・340px → 94vw・408px)。背の低い画面では 高さで決まる(見出し・案内・ほぞんボタンの分 270px を残す) */
+  width: min(94vw, 408px, calc((100dvh - 270px) * 63 / 88));
   aspect-ratio: 63 / 88;
   perspective: 1100px;
 }
@@ -560,6 +560,43 @@ body.phone .view.card-view {
   0%, 100% { transform: scale(1); }
   50%      { transform: scale(1.08); }
 }
+
+/* ---- ほぞん(2026年12月2日) ---- */
+.pcard-save.shoot-button.small { margin-top: 0; }
+/* カードの画像を 大きく出す 重ねた画面。長押しで ほぞん */
+.save-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px;
+  background: #061510ee;
+}
+.save-title, .save-guide {
+  margin: 0;
+  text-align: center;
+  font-weight: 800;
+  color: var(--sun);
+  text-shadow: 0 3px 0 var(--forest-deep);
+}
+.save-title { font-size: clamp(22px, 7vw, 30px); }
+.save-guide { font-size: clamp(17px, 5.2vw, 22px); line-height: 1.45; color: #fff; }
+.save-img {
+  width: min(86vw, 420px, calc((100dvh - 300px) * 63 / 88));
+  aspect-ratio: 63 / 88;
+  object-fit: contain;
+  /* この画像だけは 長押しのメニュー(「"写真"に追加」「画像をダウンロード」)を出す。ページ全体は 上の user-select の所で 止めている */
+  pointer-events: auto;
+  -webkit-touch-callout: default;
+  -webkit-user-select: auto;
+  user-select: auto;
+  -webkit-user-drag: auto;
+}
+.save-download { text-decoration: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .pcard.is-entering, .pcard.is-back .pcard-tilt, .pcard-back::after, .pcard-hint.is-calling { animation: none; }

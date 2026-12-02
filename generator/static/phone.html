@@ -114,6 +114,16 @@
       <div id="pcard-hit" class="pcard-hit" role="button" aria-label="カードを めくる"></div>
     </div>
     <p id="pcard-hint" class="pcard-hint">タップして めくろう!</p>
+    <!-- ほぞん(2026年12月2日):表に めくったら出す。押すと カードの PNG(/api/card-image)を 大きく出し、長押しで カメラロールへ。
+         サーバーが http なので 共有シート(navigator.share)は使えない。画像の長押しなら http でも ほぞんできる -->
+    <button id="pcard-save" class="shoot-button small pcard-save hidden" type="button">カードを ほぞん</button>
+    <div id="save-sheet" class="save-sheet hidden" role="dialog" aria-label="カードを ほぞん">
+      <p id="save-title" class="save-title">つくっているよ…</p>
+      <img id="save-img" class="save-img hidden" alt="モンスターカード">
+      <p id="save-guide" class="save-guide"></p>
+      <a id="save-download" class="shoot-button small save-download hidden" download>ダウンロード</a>
+      <button id="save-close" class="shoot-button small" type="button">とじる</button>
+    </div>
   </div>
 
   <!-- エラー -->

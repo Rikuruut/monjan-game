@@ -2,6 +2,8 @@ import { Drift } from '../BattleEffects';
 import { assetUrl } from '../integration';
 
 export const TITLE_LOGO_PATH = assetUrl('/assets/monjan-title-logo.png');
+/** 学校のロゴ(起動のスプラッシュの「MIYAJYO presents」。依頼者の 800×113 の PNG。2026年12月2日) */
+export const SCHOOL_LOGO_PATH = assetUrl('/assets/miyajyo-logo.png');
 
 /** モンじゃん! のロゴ(タイトル・バトルの立て札・結果の画面で、大きさは CSS で変える) */
 export function Logo({ className, alt = 'モンじゃん！' }: { className: string; alt?: string }) {

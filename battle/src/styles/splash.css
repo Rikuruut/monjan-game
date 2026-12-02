@@ -30,6 +30,39 @@
   opacity: 0;
   pointer-events: none;
 }
+/* 学校のロゴ「MIYAJYO presents」(2026年12月2日):モンじゃん! のロゴより先に、白い画面で。黒い層の上に重ね、GSAP が出して 消す */
+.splash__studio {
+  grid-area: 1 / 1;
+  align-self: stretch;
+  justify-self: stretch;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.splash__studio-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 18px;
+}
+.splash__studio-logo {
+  display: block;
+  width: 760px;   /* 元は 800px。それより大きく 伸ばさない */
+  height: auto;
+  opacity: 0;
+  will-change: transform, opacity, clip-path;
+}
+.splash__presents {
+  margin: 0;
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 34px;
+  letter-spacing: 0.4em;
+  color: #555;
+  opacity: 0;
+}
 @media (prefers-reduced-motion: reduce) {
   .splash__logo { filter: none !important; }
 }

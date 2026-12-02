@@ -16,10 +16,12 @@ const SPECIAL_ATTACK_MS = 1000;
 export const SPECIAL_CUTIN_SLAM_MS = 350;
 export const SPECIAL_SECOND_IMPACT_MS = 220;
 // 起動のスプラッシュ(screens/SplashScreen.tsx。2026年11月30日):黒い画面に ロゴが浮かぶ あいだに 先に読む(boot/)。
+// 2026年12月2日:はじめに 白い画面の「MIYAJYO presents」(学校のロゴ)を SPLASH_STUDIO_MS 見せてから、モンじゃん! のロゴ(2.4秒)。
 // ロゴを見せる最短の時間と 読みこみの 両方が終わったら 黒へ消えて タイトルへ。読みこみが長くても 上限で打ち切る
-// (上限 + 消える時間 で 5秒を こえないように)。タイトルコールなどを足すときは 最短の時間を のばす
-export const SPLASH_MIN_MS = 2400;
-export const SPLASH_MAX_MS = 4200;
+// (上限 + 消える時間 で 7秒を こえないように)。タイトルコールなどを足すときは 最短の時間を のばす
+export const SPLASH_STUDIO_MS = 2500;
+export const SPLASH_MIN_MS = SPLASH_STUDIO_MS + 2400;
+export const SPLASH_MAX_MS = 6500;
 export const SPLASH_FADE_MS = 500;
 // 通しの自動プレイ(開発者メニュー):タイトル・リザルト・カードゲットで 中ボタンを押すまで / バトルで ボタンを1つ押す間かく
 export const AUTOPLAY_TITLE_MS = 2000;

@@ -27,7 +27,11 @@ function showView(id, opts = {}) {
 document.addEventListener("gesturestart", (ev) => ev.preventDefault());
 
 // 長押しで 文字・画像が選ばれたり、メニューが出たり、画像を引きずれたりしないように(2026年12月1日。CSS は phone.css の user-select)
-["contextmenu", "selectstart", "dragstart"].forEach((type) => document.addEventListener(type, (ev) => ev.preventDefault()));
+// ただし ほぞん用の カードの画像(.save-img)の上は止めない(Android の長押しの「画像をダウンロード」は contextmenu で出る。2026年12月2日)
+["contextmenu", "selectstart", "dragstart"].forEach((type) => document.addEventListener(type, (ev) => {
+  if (ev.target instanceof Element && ev.target.closest(".save-img")) return;
+  ev.preventDefault();
+}));
 
 // ----------------------------------------------------------------------
 // 動物えらび(カテゴリの折りたたみ + 絵のタイル。2026年12月1日。それまではプルダウン)
@@ -198,6 +202,7 @@ function connectPhone() {
       cancelBackToWait();
       clearPendingResult();
       forgetCard();
+      closeSaveSheet();
       resetPicker();
       showView("view-ready", { curtain: true });
     } else if (msg.type === "revealed") {
@@ -567,6 +572,9 @@ function setupCard(card, faceUp) {
   resetTilt();
   if (cardHintTimer) clearTimeout(cardHintTimer);
   setCardHint(faceUp ? "PC で たたかおう!" : "タップして めくろう!", !faceUp);
+  closeSaveSheet();
+  el("pcard-save").classList.toggle("hidden", !faceUp);
+  prefetchCardImage(card.id);
 }
 
 // カードの iframe に「大きさが変わった」と知らせる(static/card/card.js の fitPreview が 合わせ直す)
@@ -601,6 +609,7 @@ function flipCard() {
     setTimeout(() => { flip.classList.remove("flip-in"); flipping = false; }, FLIP_IN_MS);
   }, FLIP_HALF_MS);
   saveCard({ id: box.dataset.cardId, name: box.dataset.name, element: box.dataset.element });
+  el("pcard-save").classList.remove("hidden");
   setCardHint("なぞって みてね ✦", false);
   if (cardHintTimer) clearTimeout(cardHintTimer);
   cardHintTimer = setTimeout(() => setCardHint("PC で たたかおう!", false), 4000);
@@ -646,6 +655,83 @@ cardHit.addEventListener("click", flipCard);
 cardHit.addEventListener("pointerdown", onCardPointer);
 cardHit.addEventListener("pointermove", (ev) => { if (ev.pointerType !== "mouse" || ev.buttons) onCardPointer(ev); });
 ["pointerup", "pointercancel", "pointerleave"].forEach((type) => cardHit.addEventListener(type, resetTilt));
+
+// ----------------------------------------------------------------------
+// カードを ほぞん(2026年12月2日。会場のスマホの カメラロールへ)
+// ----------------------------------------------------------------------
+// サーバーが カードの表を PNG に撮る(/api/card-image。はじめの1回は 約6秒、つぎからは 残したものを返す)。
+// カードを出した時点で 先に頼んでおき、「カードを ほぞん」で その画像を 大きく出す → 長押しで ほぞん
+// (iPhone は「"写真"に追加」、Android は「画像をダウンロード」。http なので 共有シートは使えない)。
+// Android には「ダウンロード」のボタンも出す(iPhone で <a download> は「ファイル」に入るので出さない)
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let cardImage = { id: "", ready: null };   // ready:撮れたら true になる Promise(失敗したら null に戻して 押したときに やり直す)
+let saveSeq = 0;
+
+function cardImageUrl(id) {
+  return "/api/card-image/" + encodeURIComponent(id);
+}
+
+function prefetchCardImage(id) {
+  if (!id) return Promise.resolve(false);
+  if (cardImage.id === id && cardImage.ready) return cardImage.ready;
+  const entry = { id, ready: null };
+  entry.ready = fetch(cardImageUrl(id))
+    .then((r) => r.ok)
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok && cardImage === entry) entry.ready = null;
+      return ok;
+    });
+  cardImage = entry;
+  return entry.ready;
+}
+
+async function openSaveSheet() {
+  const id = el("pcard").dataset.cardId;
+  if (!id) return;
+  const seq = ++saveSeq;
+  const img = el("save-img");
+  img.classList.add("hidden");
+  img.removeAttribute("src");
+  el("save-download").classList.add("hidden");
+  el("save-title").textContent = "つくっているよ…";
+  el("save-guide").textContent = "";
+  el("save-sheet").classList.remove("hidden");
+  const ok = await prefetchCardImage(id);
+  if (seq !== saveSeq) return;   // 待つあいだに 閉じた・別のカードになった
+  if (!ok) {
+    showSaveError();
+    return;
+  }
+  img.onload = () => {
+    if (seq !== saveSeq) return;
+    img.classList.remove("hidden");
+    el("save-title").textContent = "カードを ほぞん しよう!";
+    el("save-guide").innerHTML = IS_IOS
+      ? "カードを ながおし して<br>「“写真”に追加」を おしてね"
+      : "カードを ながおし して<br>「がぞうを ダウンロード」を おしてね";
+    if (!IS_IOS) {
+      const link = el("save-download");
+      link.href = img.src;
+      link.classList.remove("hidden");
+    }
+  };
+  img.onerror = () => { if (seq === saveSeq) showSaveError(); };
+  img.src = cardImageUrl(id);
+}
+
+function showSaveError() {
+  el("save-title").textContent = "いまは ほぞん できないよ";
+  el("save-guide").textContent = "あとで もういちど ためしてね";
+}
+
+function closeSaveSheet() {
+  saveSeq++;
+  el("save-sheet").classList.add("hidden");
+}
+
+el("pcard-save").addEventListener("click", openSaveSheet);
+el("save-close").addEventListener("click", closeSaveSheet);
 
 // 最後の1枚を覚える・忘れる・読む(読めない・書けないときは 覚えないだけ)
 function saveCard(card) {

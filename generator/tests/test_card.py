@@ -1,9 +1,10 @@
-"""モンスターカード(app/card.py・/card・/api/card-data・/api/card-pdf)のテスト。
+"""モンスターカード(app/card.py・/card・/api/card-data・/api/card-pdf・/api/card-image)のテスト。
 
 API は呼ばない(料金0円)。PDF を作るところは、ブラウザを起動せずに差し替えて確かめる。
 """
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app import card, kiosk
-from app.card import CARD_PDF_NAME, card_number, next_card_number, pdf_command, to_card
+from app.card import CARD_PDF_NAME, CARD_PNG_NAME, card_number, next_card_number, pdf_command, png_command, to_card
 from app import config, session
 from app.routes import monsters
 from tests.helpers import make_output, upload
@@ -120,6 +121,72 @@ def test_card_pdf_api_reports_failure(client, monkeypatch):
     res = client.post("/api/card-pdf/20261102_090000")
     assert res.status_code == 500 and res.json()["ok"] is False
     assert client.post("/api/card-pdf/demo").status_code == 400
+
+
+def test_png_command():
+    cmd = png_command(Path("C:/edge/msedge.exe"), "http://localhost:8000/card?id=x&embed=1", Path("C:/out/card.png"))
+    assert cmd[0] == str(Path("C:/edge/msedge.exe"))
+    assert "--headless" in cmd and "--hide-scrollbars" in cmd
+    assert "--screenshot=" + str(Path("C:/out/card.png")) in cmd
+    assert "--window-size=714,998" in cmd and "--force-device-scale-factor=2" in cmd
+    assert "--default-background-color=00000000" in cmd
+    # PDF とは別のプロフィール(同時に動いても ぶつからない)
+    assert f"--user-data-dir={card.PNG_PROFILE_DIR}" in cmd and card.PNG_PROFILE_DIR != card.PDF_PROFILE_DIR
+    assert cmd[-1].endswith("embed=1")
+
+
+def fake_png_browser(monkeypatch, calls):
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        out = next(a for a in args if a.startswith("--screenshot=")).split("=", 1)[1]
+        Path(out).write_bytes(b"PNG fake")
+
+    monkeypatch.setattr(monsters, "find_browser", lambda: Path("C:/edge/msedge.exe"))
+    monkeypatch.setattr(card.subprocess, "run", fake_run)
+    monkeypatch.setattr(card, "PDF_POLL_SECONDS", 0.05)
+
+
+def test_card_image_api_shoots_once_and_reuses(client, monkeypatch):
+    make_output("20261102_090000")
+    edit_result("20261102_090000", card={"no": 7})
+    calls = []
+    fake_png_browser(monkeypatch, calls)
+    res = client.get("/api/card-image/20261102_090000")
+    assert res.status_code == 200 and res.content == b"PNG fake"
+    assert res.headers["content-type"] == "image/png"
+    assert 'filename="monjan-card-0007.png"' in res.headers["content-disposition"]
+    assert (config.OUTPUTS_DIR / "20261102_090000" / CARD_PNG_NAME).is_file()
+    assert calls[0][-1].endswith("/card?id=20261102_090000&embed=1")
+    # 2回目は 残っている PNG を返す(ブラウザを呼ばない)
+    assert client.get("/api/card-image/20261102_090000").status_code == 200
+    assert len(calls) == 1
+
+
+def test_card_image_api_reshoots_after_result_changes(client, monkeypatch):
+    make_output("20261102_090000")
+    out_dir = config.OUTPUTS_DIR / "20261102_090000"
+    calls = []
+    fake_png_browser(monkeypatch, calls)
+    client.get("/api/card-image/20261102_090000")
+    # 名前を選び直したなどで result.json が PNG より新しくなったら 撮り直す
+    png = out_dir / CARD_PNG_NAME
+    old = png.stat().st_mtime - 10
+    os.utime(png, (old, old))
+    client.get("/api/card-image/20261102_090000")
+    assert len(calls) == 2
+
+
+def test_card_image_api_bad_ids_and_failure(client, monkeypatch):
+    assert client.get("/api/card-image/demo").status_code == 400
+    assert client.get("/api/card-image/20991231_000000").status_code == 404
+    make_output("20261102_090000")
+    monkeypatch.setattr(monsters, "find_browser", lambda: Path("C:/edge/msedge.exe"))
+    monkeypatch.setattr(card.subprocess, "run", lambda args, **kwargs: None)   # PNG を書き出さない
+    monkeypatch.setattr(card, "PDF_WRITE_WAIT_SECONDS", 0.3)
+    monkeypatch.setattr(card, "PDF_POLL_SECONDS", 0.05)
+    assert client.get("/api/card-image/20261102_090000").status_code == 500
+    monkeypatch.setattr(monsters, "find_browser", lambda: None)
+    assert client.get("/api/card-image/20261102_090000").status_code == 500
 
 
 def test_kiosk_printing_flag(monkeypatch):
