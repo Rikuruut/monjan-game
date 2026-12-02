@@ -49,9 +49,9 @@ from app.storage import append_usage_log, iter_finished_outputs  # noqa: E402
 
 OUTPUTS = BASE_DIR / "outputs"
 
-# 使わない物(実在のキャラクター。絵が そのキャラクターに寄るため)
-# 「ねこの おもちゃ」は 2026年12月1日の確かめで、3枚とも 実在のキャラクターによく似た顔になった
-EXCLUDED_OBJECTS = ("ワドルディのぬいぐるみ", "ねこの おもちゃ")
+# 使わない物。2026年12月2日から 写真ごとに判定をやり直し、キャラの物も 本番と同じ守り(顔を描かせない・
+# CHARACTER_MODE)を通るので 空にした(前は「ワドルディのぬいぐるみ」「ねこの おもちゃ」を外していた)
+EXCLUDED_OBJECTS: tuple[str, ...] = ()
 
 # 1枚の料金の見こみ(円。sunburst / medium / 1024x768。2026年12月1日の実測 2.56〜2.62円)
 YEN_PER_IMAGE = 2.6
@@ -85,11 +85,12 @@ def collect_photos() -> list[dict]:
     return list(by_object.values())
 
 
-def make_jobs(animals: list, photos: list[dict], count: int, seed: int) -> list[dict]:
+def make_jobs(animals: list, photos: list[dict], count: int, seed: int, shuffle: bool = True) -> list[dict]:
     """動物ごとの組み合わせと、本番と同じ抽選の指示を決める(API なし)。"""
     rng = random.Random(seed)
     order = photos[:]
-    rng.shuffle(order)
+    if shuffle:
+        rng.shuffle(order)
     jobs = []
     for i, animal in enumerate(a for a in animals for _ in range(count)):
         photo = order[i % len(order)]
@@ -115,11 +116,79 @@ def file_stem(job: dict) -> str:
     return f"{job['no']:02d}_{job['key']}"
 
 
+def fresh_check(job: dict, photo: bytes) -> dict | None:
+    """本番と同じ すぐ要る判定をやり直し、本番(pipeline._generate_split)と同じに 画像生成の引数を作る。
+
+    ※ 2026年12月2日:それまでは 昔の判定(物の名前・パーツ)をそのまま使っていたので、キャラの守りや
+      ロゴのパーツの捨て方を通らず、りんごのマーク・表紙の絵が パーツに残った。1枚 約0.1円 増える。
+    撮り直しなら None(作らない)。
+    """
+    from app.recognizer import carrier_parts, object_parts, quick_check
+    from app.validator import uses_photo, validate_monster
+
+    check = quick_check(photo)
+    job["check_usd"] = (check.usage or {}).get("estimated_cost_usd") or 0.0
+    job["_check_raw"] = check.raw
+    first, notes = validate_monster(check.raw, job["animal"], with_design_plan=False)
+    job["check"] = {k: first.get(k) for k in ("object_name", "object_part", "object_sub_part", "character",
+                                               "logo_shape", "generic_look", "generic_power")}
+    job["check_notes"] = notes
+    if first["needs_retake"]:
+        job["error"] = f"撮り直し:{first['retake_reason']}"
+        return None
+    use_photo = uses_photo(first)
+    parts = object_parts(first) if use_photo else {}
+    object_name = first["object_name"]
+    carrier = "" if use_photo else first.get("carrier_object", "")
+    if carrier:
+        parts, object_name = carrier_parts(first), carrier
+    for key in ("object_part", "object_sub_part"):
+        job["design_plan"].pop(key, None)
+    job["design_plan"].update(parts)
+    job["object_name"] = object_name
+    job["_first"] = first
+    return dict(
+        use_photo=use_photo, generic_look=first["generic_look"], generic_feature=first["generic_feature"],
+        feature_place=first["feature_place"], generic_power=first["generic_power"],
+        generic_creature=first["generic_creature"], carrier_object=carrier,
+        signature_mark=first["signature_mark"], signature_from=first["signature_from"],
+        character=first["character"], logo_shape=first["logo_shape"],
+    )
+
+
+def describe_one(job: dict, photo: bytes) -> None:
+    """本番と同じ 名前・説明を作り、validator を通した 名前・説明を job に残す(--describe。1回 約0.2円)。"""
+    from types import SimpleNamespace
+
+    from app.recognizer import describe
+    from app.validator import validate_monster
+
+    first = job["_first"]
+    plan = SimpleNamespace(fusion_part=job["design_plan"].get("fusion_part"),
+                           fusion_style=job["design_plan"].get("fusion_style"))
+    details = describe(photo, job["animal"], job["object_name"], plan, False,
+                       job["design_plan"].get("object_part", ""), first["generic_power"], first["character"])
+    job["describe_usd"] = (details.usage or {}).get("estimated_cost_usd") or 0.0
+    monster, notes = validate_monster({**(job["_check_raw"] or {}), **(details.raw or {})}, job["animal"],
+                                      with_design_plan=False)
+    job["monster_name"] = monster["monster_name"]
+    job["name_candidates"] = [c["name"] for c in monster["name_candidates"]]
+    job["description"] = monster["description"]
+    job["element"] = monster["element"]
+    job["describe_notes"] = [n for n in notes if "名前" in n or "description" in n]
+
+
 def generate_one(gen, job: dict, out_dir: Path) -> dict:
-    """1枚作って保存する。失敗しても止めず、エラーを残す。"""
+    """判定をやり直してから 1枚作って保存する。失敗しても止めず、エラーを残す。"""
     photo = (OUTPUTS / job["photo_folder"] / "photo.jpg").read_bytes()
     try:
-        r = gen.generate(photo, job["animal"], job["object_name"], "", job["design_plan"])
+        kwargs = fresh_check(job, photo)
+        if kwargs is None:
+            print(f"  {job['no']:02d} {job['animal']}: {job['error']}", flush=True)
+            return job
+        if job.get("describe"):
+            describe_one(job, photo)
+        r = gen.generate(photo, job["animal"], job["object_name"], "", job["design_plan"], **kwargs)
     except Exception as e:   # コンテンツフィルターなど。同じ入力ではやり直さない
         job["error"] = f"{type(e).__name__}: {e}"
         print(f"  {job['no']:02d} {job['animal']}: 失敗 {job['error']}", flush=True)
@@ -277,6 +346,8 @@ def write_page(out_dir: Path, jobs: list[dict], note: str) -> Path:
       <dt>取り込み</dt><dd>{e(j.get('fusion', ''))}</dd>
       <dt>ポーズ</dt><dd>{e(st.get('pose', ''))} ・ {e(st.get('view', ''))} ・ {e(st.get('expression', ''))}</dd>
       <dt>背景</dt><dd>{e(scene)} の {e(j.get('background_place') or '')}</dd>
+      {f"<dt>名前</dt><dd>{e(j['monster_name'])}({e(' / '.join(j.get('name_candidates') or []))})</dd>" if j.get('monster_name') else ''}
+      {f"<dt>説明</dt><dd>{e(j['description'])}</dd>" if j.get('description') else ''}
     </dl>
     <div class="mark"><button data-v="ok">OK</button><button data-v="meh">微妙</button><button data-v="bad">崩れ</button></div>
     <textarea placeholder="メモ(例:足が5本・物が分からない)"></textarea>
@@ -325,6 +396,8 @@ def main() -> None:
     parser.add_argument("--animals", help="動物名をカンマ区切りで(既定:スマホの一覧の全部)")
     parser.add_argument("--count", type=int, default=1, help="動物ごとの枚数(既定 1)")
     parser.add_argument("--seed", type=int, default=None, help="写真の割り当ての乱数の種")
+    parser.add_argument("--describe", action="store_true", help="名前・説明も作る(本番と同じ。1枚 約0.2円 増える)")
+    parser.add_argument("--photos", help="使う写真の outputs/ のフォルダ名をカンマ区切りで(この順に 動物へ当てる)")
     parser.add_argument("--dry-run", action="store_true", help="API を呼ばない(組み合わせと指示だけのページ)")
     parser.add_argument("--html-only", metavar="DIR", help="log.json からページだけ作りなおす")
     args = parser.parse_args()
@@ -343,11 +416,24 @@ def main() -> None:
             raise SystemExit(f"一覧にない動物:{', '.join(unknown)}")
         animals = [a for a in animals if a.name in wanted]
     photos = collect_photos()
+    if args.photos:
+        wanted = [w.strip() for w in args.photos.split(",") if w.strip()]
+        by_folder = {p["folder"]: p for p in photos}
+        # 同じ物の古い写真(collect_photos は 新しい1枚だけ集める)も、フォルダを指定すれば使える
+        for w in wanted:
+            if w not in by_folder and (OUTPUTS / w / "photo.jpg").is_file():
+                by_folder[w] = {"folder": w, "object_name": "(判定し直す)", "object_part": "", "object_sub_part": ""}
+        missing = [w for w in wanted if w not in by_folder]
+        if missing:
+            raise SystemExit(f"使える写真がない フォルダ:{', '.join(missing)}")
+        photos = [by_folder[w] for w in wanted]
     if not photos:
         raise SystemExit("使える写真が outputs/ にありません")
     seed = args.seed if args.seed is not None else random.randrange(10**6)
-    jobs = make_jobs(animals, photos, max(1, args.count), seed)
+    jobs = make_jobs(animals, photos, max(1, args.count), seed, shuffle=not args.photos)
 
+    for job in jobs:
+        job["describe"] = args.describe
     out_dir = OUTPUTS / f"prompt_test_{datetime.now():%Y%m%d_%H%M%S}"
     out_dir.mkdir(parents=True)
     save_photo_thumbs(jobs, out_dir)
@@ -360,7 +446,10 @@ def main() -> None:
         gen = get_generator()
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             jobs = list(pool.map(lambda j: generate_one(gen, j, out_dir), jobs))
-        total = sum(j.get("cost_usd", 0.0) for j in jobs)
+        total = sum(j.get("cost_usd", 0.0) + j.get("check_usd", 0.0) + j.get("describe_usd", 0.0) for j in jobs)
+        for job in jobs:   # 判定の生の答え(キャラの名前が入りうる)は log.json に残さない
+            job.pop("_check_raw", None)
+            job.pop("_first", None)
         if total:
             append_usage_log(OUTPUTS, {"at": datetime.now().isoformat(timespec="seconds"),
                                        "cost_usd": round(total, 6), "note": f"モンスター確認 {out_dir.name}"})

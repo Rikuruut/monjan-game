@@ -78,6 +78,13 @@ class ImageGenerator(Protocol):
         generic_look: str = "",
         generic_feature: str = "",
         feature_place: str = "",
+        generic_power: str = "",
+        generic_creature: str = "",
+        carrier_object: str = "",
+        signature_mark: str = "",
+        signature_from: str = "",
+        character: str = "none",
+        logo_shape: str = "",
     ) -> GenerationResult:
         ...
 
@@ -143,6 +150,13 @@ class OpenAIImageGenerator:
         generic_look: str = "",
         generic_feature: str = "",
         feature_place: str = "",
+        generic_power: str = "",
+        generic_creature: str = "",
+        carrier_object: str = "",
+        signature_mark: str = "",
+        signature_from: str = "",
+        character: str = "none",
+        logo_shape: str = "",
     ) -> GenerationResult:
         """モンスターの絵を作る。
 
@@ -150,6 +164,8 @@ class OpenAIImageGenerator:
         ストリーミングで途中の絵を受け取り、届くたびに `on_partial(何枚目か, PNG)` を呼ぶ。
         `use_photo` が False のとき(キャラクターの絵がある物。2026年12月2日)は、写真を渡さず
         images.generate で、`generic_look`(色2つ)と `generic_feature`(ありふれた形の特徴1つ)の言葉だけから描く。
+        `generic_power`(力)・`generic_creature`(もとの生き物)・`carrier_object`(キャラの絵が 印刷されているだけの物)
+        も 言葉で渡す(prompts.build_image_prompt)。
         """
         if not self.model:
             raise ImageGenerationError(".envの IMAGE_MODEL が設定されていません")
@@ -159,7 +175,9 @@ class OpenAIImageGenerator:
             allow_person=allow_person(), has_person=has_person,
             prompt_style=image_prompt_style(),
             use_photo=use_photo, generic_look=generic_look, generic_feature=generic_feature,
-            feature_place=feature_place,
+            feature_place=feature_place, generic_power=generic_power, generic_creature=generic_creature,
+            carrier_object=carrier_object, signature_mark=signature_mark, signature_from=signature_from,
+            character=character, logo_shape=logo_shape,
         )
 
         stream = on_partial is not None and self.partial_images > 0

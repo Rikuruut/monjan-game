@@ -415,12 +415,22 @@ class QuickCheck(BaseModel):
     object_name: str
     object_part: str       # 物のいちばん目立つパーツ(画像では物の全体ではなく、パーツごとに作り変える)
     object_sub_part: str   # 2番目に目立つ別のパーツ(離れた部位の飾りにする)
+    logo_shape: str        # 会社・商品のマークの形(会社名を使わない言葉。なければ空。画像で描かせない)
     # 実在のキャラクターに関わるか(著作権の対策。2026年12月2日。prompts._RULE_CHARACTER)
     # clear → 撮り直し / unclear → 写真を画像モデルに渡さず generic_look の言葉で描く / none → いままでどおり
     character: Literal["none", "unclear", "clear"]
+    character_names: list[str]   # キャラ・作品の名前(はじく判定だけに使う。monster・カードには残さない)
     generic_look: str      # clear・unclear のときの 色2つ
     generic_feature: str   # clear・unclear のときの ありふれた形の特徴1つ(トゲ・ウロコ など。なければ空)
     feature_place: Literal["back", "head", "arm", "armor", "none"]   # その特徴が 元の物の どこにあったか
+    # 力・もとの生き物・台の物(2026年12月2日。色だけでは そのものらしさが薄いので。prompts._RULE_CHARACTER)
+    generic_power: Literal["炎", "電気", "水", "氷", "風", "光", "闇", "毒", "岩", "植物", "音", "none"]
+    generic_creature: str   # キャラが もとにしている生き物(ネコ など。なければ空)
+    signature_mark: str     # いちばん目をひく目印を 形と色だけで言いかえたもの(なければ空)
+    signature_from: Literal["head", "face", "back", "arm", "armor", "tail", "none"]   # 目印が 元の物の どこにあったか
+    carrier_object: str     # キャラの絵が 印刷されているだけの物の種類(筆箱 など。なければ空)
+    carrier_part: str       # 台の物の 目立つパーツ
+    carrier_sub_part: str   # 台の物の 2番目のパーツ
 
 
 class MonsterDetails(BaseModel):
@@ -434,8 +444,11 @@ class MonsterDetails(BaseModel):
 
 # からうちモードで返す答え
 _DRY_CHECK = {"needs_retake": False, "retake_reason": "", "has_person": False, "object_name": "ダミーのもの",
-              "object_part": "ダミーのパーツ", "object_sub_part": "ダミーのサブパーツ",
-              "character": "none", "generic_look": "", "generic_feature": "", "feature_place": "none"}
+              "object_part": "ダミーのパーツ", "object_sub_part": "ダミーのサブパーツ", "logo_shape": "",
+              "character": "none", "character_names": [], "generic_look": "", "generic_feature": "", "feature_place": "none",
+              "generic_power": "none", "generic_creature": "", "signature_mark": "",
+              "signature_from": "none", "carrier_object": "", "carrier_part": "",
+              "carrier_sub_part": ""}
 _DRY_DETAILS = {
     "element": "土",
     "monster_name": "ダミーモン",
@@ -460,11 +473,14 @@ def quick_check(photo_bytes: bytes) -> StepResult:
 def describe(
     photo_bytes: bytes, animal: str, object_name: str, plan: Plan, person: bool = False,
     object_part: str = "",
+    power: str = "",
+    character: str = "none",
 ) -> StepResult:
     """名前・説明:タイプ・モンスター名の候補・説明文。画像生成と同時に呼ぶ。
 
     `person` は、人モードで写真の主役が人のとき(名前や説明で本人をからかわないよう伝える)。
     `object_part` は、すぐ要る判定で分かった物のパーツ(絵で武器・体にしたもの。説明文の戦い方に使う)。
+    `power` は、キャラクターに関わる物で 絵に描かせた力(prompts.power_line)。
     """
     model = _text_model()
     if is_dry_run():
@@ -472,7 +488,7 @@ def describe(
     raw, elapsed, usage = _ask(
         model, "名前・説明", build_describe_instructions(person),
         build_describe_prompt(animal, object_name, fusion_part_place(animal, plan.fusion_part),
-                              object_part, plan.fusion_style),
+                              object_part, plan.fusion_style, power, character),
         MonsterDetails, photo_bytes,
     )
     return StepResult(raw, elapsed, model, usage)
@@ -484,6 +500,15 @@ def object_parts(first: dict[str, Any]) -> dict[str, str]:
     画像では物の全体ではなく、パーツごとに別々の場所へ作り変える(prompts.fusion_line)。
     """
     return {key: first[key] for key in ("object_part", "object_sub_part") if first.get(key)}
+
+
+def carrier_parts(first: dict[str, Any]) -> dict[str, str]:
+    """台の物(キャラの絵が 印刷されているだけの物)のパーツを、object_part・object_sub_part の形で返す。
+
+    画像プロンプトは 写真ありと同じ fusion_line で、物の名前の代わりに 台の物を使う(2026年12月2日)。
+    """
+    return {key: first[src] for key, src in (("object_part", "carrier_part"), ("object_sub_part", "carrier_sub_part"))
+            if first.get(src)}
 
 
 def image_design_plan(plan: Plan, animal: str, parts: dict[str, str]) -> dict[str, Any]:

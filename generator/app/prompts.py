@@ -213,10 +213,15 @@ _RULE_OBJECT_PART = """物のパーツを2つ、小学生にわかる短い言�
    object_part:そのまま武器や体の一部(角・爪・ひれ など)に作り変えても自然な、とがった・かたい・形のはっきりしたパーツ。
    object_sub_part:object_part とは別の、そこを見ればその物だと分かるパーツ(形や色の特徴があるもの)。体の飾りにする。
    どちらも物の全体ではなく、部分にする。人が主役の写真では、いちばん目立つ持ち物や服の部分にする。
-   会社や商品のロゴ・マーク・文字・ラベル・シールは、どちらのパーツにもしない(形のある部分を選ぶ)。"""
+   会社や商品のロゴ・マーク・文字・ラベル・シールは、どちらのパーツにもしない(形のある部分を選ぶ)。
+   キャラクターや人形では、顔の部分(目・鼻・口・ほっぺ)は どちらのパーツにもしない。
+   logo_shape:写真の物に 会社や商品のマーク(ロゴ)が付いていれば、その形を 会社や商品の名前を使わず、
+   ふつうの言葉で 15文字までで書く(文字だけのロゴなら「文字のロゴ」)。マークがなければ空文字。"""
 # ※ 2026年12月2日:ロゴの対策(依頼者と決めた)。object_sub_part は「そこを見ればその物だと分かるパーツ」なので、
 #   ブランド品では りんごのマーク・靴のマーク のようなロゴそのものが選ばれやすく、それが体の飾りとして画像に入る。
 #   validator も 言葉で はじく(LOGO_PART_WORDS)
+# ※ logo_shape(2026年12月2日。依頼者と決めた):パーツから外しても、写真を渡すと スマホの りんごのマークが 羽に描かれた
+#   (`outputs/prompt_test_20261202_105008/`)。マークの形を答えてもらい、画像の「守ること」で 名指しで描かせない(logo_line)
 
 # 実在のキャラクター(著作権の対策。2026年12月2日。依頼者と決めた)
 # ※ 写真を images.edit にそのまま渡すと、キャラクターグッズから そのキャラだと分かる絵ができる
@@ -250,7 +255,28 @@ _RULE_CHARACTER = """character は、写真の物が 実在のキャラクター
    feature_place は、その特徴が 写真の物の どこにあるかを、back(背中)・head(頭)・arm(腕)・armor(胸・肩)から1つ選ぶ。
    どれでもないときや、generic_feature が空のときは none にする。
    character が clear か unclear のときは、object_name も 物の種類だけ(ぬいぐるみ・人形・本・絵 など)にし、
-   生き物の種類・キャラクターや商品の名前は使わない。"""
+   生き物の種類・キャラクターや商品の名前は使わない。
+   character_names は、character が clear か unclear のときだけ、そのキャラクター・作品の名前を
+   書き方を変えて3つまで(カタカナ・ひらがな・漢字や英字)。分からないときと none のときは 空のリスト。
+   (この名前は、名前や説明に キャラクターの名前が まじらないよう はじくためだけに使う)
+   generic_power は、character が clear か unclear のときだけ、そのキャラクター・物が 作品の中で使う 力・技
+   (口から はく・体から 出す など)に いちばん近いものを 一覧から1つ選ぶ。作品の力を知らないときは、
+   見た目・色から 思いうかぶ力を選ぶ。どれにも まったく近くないときと、character が none のときだけ none にする。
+   技の名前や見た目の形は書かない。
+   generic_creature は、character が clear か unclear のときだけ、そのキャラクターが もとにしている生き物の種類を、
+   ふつうの名前で10文字までで書く(図鑑にのっているような 生き物の名前)。
+   生き物ではない・人・何の生き物か分からないときは空文字。キャラクターや作品の名前、作品だけの呼び名は書かない。
+   carrier_object は、character が unclear で、キャラクターや人物の絵・写真が 一部に印刷されているだけの物のときだけ、
+   その絵がのっている物の種類を書く(物の名前だけ。キャラクターの名前は書かない)。
+   絵・写真が主役の物(本・表紙・ポスター・カード・画面 など)や、キャラクターそのものの形の物
+   (ぬいぐるみ・人形・フィギュア など)、clear のときは 空文字にする。
+   signature_mark は、character が clear か unclear で carrier_object が空のときだけ、写真の物で いちばん目をひく 目印を1つ選び、
+   形と色だけで 15文字までに 言いかえて書く(どんな形か・何色か・大きさ)。
+   体の部位の名前(顔・耳・ほっぺ・しっぽ など)、服・持ち物の名前、キャラクターや作品の名前は書かない。generic_feature と同じものは選ばない。
+   signature_from は、その目印が 写真の物の どこにあったかを、head(頭・耳)・face(顔)・back(背中)・arm(手・腕)・
+   armor(胸・おなか・肩)・tail(しっぽ)から1つ選ぶ。signature_mark が空のときや どれでもないときは none にする。
+   carrier_part・carrier_sub_part は、carrier_object があるときだけ、その物の 目立つパーツを2つ書く
+   (object_part・object_sub_part と同じ選び方。印刷された絵・写真・キャラクターの体の一部は選ばない)。"""
 # ※ generic_feature(2026年12月2日。依頼者と決めた):色だけだと ゴジラのフィギュアから「黒と灰色」しか伝わらず、
 #   前までの 背中のトゲトゲ感が なくなった。ありふれた特徴(アイデア)を1つだけなら 表現の写しにはならないので、
 #   色に加えて1つだけ渡す。似るのは 特徴の組み合わせ・顔・その作品だけの形なので、それは選ばせない(validator も はじく)
@@ -258,6 +284,15 @@ _RULE_CHARACTER = """character は、写真の物が 実在のキャラクター
 #   依頼者と決めて、言いかたを20文字ほどまで くわしくし、場所(feature_place)は 元の物のとおりにした(その動物に その場所があるとき)。
 #   形を「そのまま」写すのは やめた(具体的な形は 守られる表現そのもの。言葉で書くかぎり 画像モデルは自分なりの形で描く)。
 #   しっぽ・口は 選ばせない(稲妻のしっぽ など キャラらしさに つながりやすい)
+# ※ generic_power・generic_creature・carrier_object(2026年12月2日。依頼者と決めた):色と特徴1つだけでは
+#   撮った物らしさが薄く 面白みが減るので、表現(具体的な見た目)ではなく アイデアの範囲で そのものらしさを足す。
+#   力(電気・炎 など)は 決まった一覧から選ばせ、オーラ・技として描く。元の生き物(ネコ・ウサギ など)は
+#   「ありふれた〜の特徴を 少しだけ」と言葉で書く(子供の動物と同じなら 書かない)。
+#   キャラの絵が 印刷されているだけの物(筆箱・コップ など)は、絵ではなく 物そのもの(台の物)を パーツで合体させる
+#   (前に「イラスト」を物の名前で渡したら 額縁・笑顔が描かれたので、絵が主役の物は 台の物にしない)
+# ※ signature_mark・signature_from(同じ日。依頼者と決めた):さらに 色以外の 特徴的な一部を1つ入れたい、と言われた。
+#   いちばん特徴的な部分(ほっぺ・鈴 など)は そのキャラだと分かる元なので、部位の名前を使わず「形と色」に言いかえさせ、
+#   元にあった場所とは ちがう場所に 飾りとして付ける(似る元は「生き物の種類 + 場所 + 形」の組み合わせなので、場所をずらして崩す)
 
 _QUICK_CHECK_RULES = [_RULE_OBJECT_NAME, _RULE_OBJECT_PART, _RULE_RETAKE, _RULE_RETAKE_FILL,
                       _RULE_RETAKE_REASON_EMPTY, _RULE_HAS_PERSON, _RULE_CHARACTER]
@@ -645,7 +680,7 @@ def build_recognize_prompt(
 
 
 # すぐ要る判定(短いプロンプト用)の依頼文
-QUICK_CHECK_PROMPT = "添付した写真に写っている物の名前(object_name)と目立つパーツ2つ(object_part・object_sub_part)、撮り直しが必要か(needs_retake)、実在のキャラクターに関わるか(character・generic_look)を判定してください。"
+QUICK_CHECK_PROMPT = "添付した写真に写っている物の名前(object_name)と目立つパーツ2つ(object_part・object_sub_part)、撮り直しが必要か(needs_retake)、実在のキャラクターに関わるか(character・generic_look・generic_power・generic_creature・signature_mark・carrier_object)を判定してください。"
 
 
 def build_describe_prompt(
@@ -654,10 +689,16 @@ def build_describe_prompt(
     fusion_place: str | None = None,
     object_part: str | None = None,
     fusion_style: str | None = None,
+    power: str | None = None,
+    character: str | None = None,
 ) -> str:
     """名前・説明(短いプロンプト用)の依頼文。画像生成と同時に作る。
 
+    `character` が clear・unclear(キャラクターに関わる物)なら、キャラ・作品の名前やその音を使わせない1行を足す
+    (依拠性の対策。2026年12月2日。キャラの名前は この依頼文には書かない。validator が判定の character_names で はじく)。
+
     `object_part` は武器・体にした物のパーツ、`fusion_style` は取り込み方(weapon / body)。
+    `power` は キャラクターに関わる物で 絵に描かせた力(電気 など。power_line。2026年12月2日)。
     画像プロンプト(fusion_line)に伝えたのと同じ中身を伝え、説明文の戦い方を絵とそろえる。
 
     ※ 2026年10月31日:説明文と画像の食い違いを直した。
@@ -694,6 +735,11 @@ def build_describe_prompt(
                  "モンスター名のヒントにしてかまいません。")
     elif fusion_place:
         text += f"\n\n物の特徴は、主に「{fusion_place}」に取り込まれます。モンスター名のヒントにしてかまいません。"
+    if character in ("clear", "unclear"):
+        text += (f"\n\n写真の物は 物の種類(「{object_name}」)としてだけ扱ってください。キャラクターや作品の名前・"
+                 "その名前に似た音・決めぜりふ・技の名前は、名前にも説明文にも使いません。")
+    if power in CHARACTER_POWERS:
+        text += f"\n\nこのモンスターは、{power}の力も持っています(絵にも描かれます)。たたかいかたに使ってかまいません。"
     uses = f"上に書いた「{part}」を使って" if part and fusion_place else "取り込んだところを使って"
     text += (
         "\n\n説明文(description)は、カードにのる「このモンスターの たたかいかた」の紹介にしてください。"
@@ -811,6 +857,38 @@ IMAGE_PROMPT_TEMPLATE = """{animal}と、添付した写真に写っている「
 # (まんがの表紙の人の顔が そのまま体に描かれた。generator/CLAUDE.md 4.)。同じ日に「絵・写真」も足した
 NO_CHARACTER_LINE = "- 実在のアニメ・ゲーム・会社のキャラクターや、写真の物に印刷された絵・写真・人の顔は、そのまま描かない\n"
 
+# 会社・商品のマーク(2026年12月2日。依頼者と決めた):「文字・ロゴを入れない」だけでは、文字のない形のマーク(りんご)が描かれた
+NO_LOGO_LINE = "- 写真の物に付いている 会社・商品のマーク(文字のない 形だけのマークも)は 描かない\n"
+
+
+def logo_line(logo_shape: str = "") -> str:
+    """会社・商品のマークを描かせない1行。判定がマークの形を答えていれば 名指しする。
+
+    ※ 否定で名指しすると かえって呼ぶことがある(背景の霧)。試しで 増えるようなら 名指しをやめる
+    """
+    shape = (logo_shape or "").strip()
+    if not shape:
+        return NO_LOGO_LINE
+    return NO_LOGO_LINE.replace("描かない\n", f"描かない(とくに「{shape}」のマークは 描かない)\n")
+
+
+def character_face_line(animal: str) -> str:
+    """キャラクターに関わる物を 写真から描くとき(CHARACTER_MODE=photo。依頼者が決めた)、キャラの顔だけ描かせない1行。"""
+    return (f"- 写真の物の 顔・マスク・ヘルメットの顔(目・口・表情・顔の形)は、体のどこにも(しっぽの先・よろい・武器にも)"
+            f"描かない。モンスターの顔は {animal}の顔 1つだけにする\n")
+# ※ 2026年12月2日:「写真の物の 顔は 描かない」だけでは、ヒーローのフィギュア × ゾウで しっぽの先に マスクの顔が そのまま描かれた
+#   (`outputs/prompt_test_20261202_110110/02_elephant.png`)。マスク・ヘルメットと 描かれた場所を 足した
+
+
+def no_character_lines(animal: str, use_photo: bool, character: str = "none", logo_shape: str = "") -> str:
+    """「守ること」の キャラ・顔・ロゴの行(テンプレートの {no_character_line})。"""
+    lines = NO_CHARACTER_LINE + logo_line(logo_shape)
+    if not use_photo:
+        return lines + NO_EXTRA_FACE_LINE
+    if character in ("clear", "unclear"):
+        return lines + character_face_line(animal) + NO_EXTRA_FACE_LINE
+    return lines
+
 # ----------------------------------------------------------------------
 # 短い画像プロンプト(公式サイトの Playground で試したものと同じ書き方)
 # ----------------------------------------------------------------------
@@ -847,6 +925,68 @@ SIMPLE_TEXT_ONLY_PROMPT_TEMPLATE = SIMPLE_IMAGE_PROMPT_TEMPLATE.replace(
     "{animal}をもとに、{generic_look}をテーマカラーにした、新たなモンスターを生成して。",
 )
 # ※ 「{generic_look}の色をテーマに」だと、判定が「黄色と赤色」と書いたとき「赤色の色」と重なった
+# 写真を渡さない版で、キャラの絵が 印刷されているだけの物(台の物。筆箱・コップ など)のとき(2026年12月2日)。
+# 物の名前(object_name に 台の物を入れる)と そのパーツは渡し、絵は渡さない
+SIMPLE_CARRIER_PROMPT_TEMPLATE = SIMPLE_IMAGE_PROMPT_TEMPLATE.replace(
+    "添付写真の{object_name}と{animal}を融合させて、新たなモンスターを生成して。",
+    "{object_name}と{animal}を融合させて、{generic_look}をテーマカラーにした、新たなモンスターを生成して。",
+)
+
+# キャラ・物が使う力(判定の generic_power。2026年12月2日)。オーラ・技として描く
+CHARACTER_POWERS = ("炎", "電気", "水", "氷", "風", "光", "闇", "毒", "岩", "植物", "音")
+
+
+def power_line(power: str) -> str:
+    """写真を渡さない版で、そのキャラ・物の 力を オーラ・技として描かせる1行(力がなければ空)。"""
+    if power not in CHARACTER_POWERS:
+        return ""
+    return f"{power}の力を持ち、体のまわりや 武器から {power}が ほとばしっている。\n"
+
+
+def _kana_key(text: str) -> str:
+    """ひらがなを カタカナに そろえる(「ねこ」と「ネコ」を 同じとみなすため)。"""
+    return "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in (text or "").strip())
+
+
+# 目印の元の場所(判定の signature_from)と、そこに付けると元と同じになる 取り込む場所のキー
+SIGNATURE_ORIGINS: dict[str, tuple[str, ...]] = {
+    "head": ("head",), "face": ("head", "jaw"), "back": ("back",), "arm": ("arm",), "armor": ("armor",), "tail": ("tail",),
+}
+
+
+def signature_place(animal: str, design_plan: dict, origin: str, avoid: tuple[str, ...] = ()) -> str:
+    """目印を付ける場所のキー(元の場所・特徴や取り込みの場所とは ちがう所)。なければ空(目印を描かない)。
+
+    候補は すでにランダムに選んである飾りの場所(sub_fusion_part)→ その動物の飾りの場所の候補 の順。
+    """
+    blocked = set(SIGNATURE_ORIGINS.get(origin, ())) | set(avoid) | {design_plan.get("fusion_part") or ""}
+    candidates = [design_plan.get("sub_fusion_part") or ""]
+    candidates += sub_part_candidates(animal, design_plan.get("fusion_part") or "")
+    for key in candidates:
+        if key and key not in blocked and fusion_part_place(animal, key):
+            return key
+    return ""
+
+
+def signature_line(animal: str, mark: str, place_key: str) -> str:
+    """写真を渡さない版で、物の目印(形と色に言いかえたもの)を 飾りとして1つ付けさせる1行。"""
+    mark = (mark or "").strip()
+    place = fusion_part_place(animal, place_key) if mark else ""
+    if not place:
+        return ""
+    return f"「{place}」に、「{mark}」の 飾りを1つだけ付けて。体と同じ塗り方で体につなげる。\n"
+
+
+def creature_line(animal: str, creature: str) -> str:
+    """写真を渡さない版で、キャラの もとの生き物らしさを 少し混ぜる1行。
+
+    子供の動物と同じ生き物なら 足しても意味がないので 空(色・特徴・力は そのまま)。
+    「ありふれた」と書き、キャラだけの形ではなく その生き物の ふつうの姿で混ぜさせる。
+    """
+    creature = (creature or "").strip()
+    if not creature or _kana_key(creature) == _kana_key(animal):
+        return ""
+    return f"{animal}の姿を主役にしたまま、ありふれた{creature}の 特徴も 少しだけ 混ぜて。\n"
 # 写真を渡さない版で、ほかに足す「守ること」(胸・よろい・武器に 顔や絵を描き込ませない)
 NO_EXTRA_FACE_LINE = "- 顔は動物の顔1つだけ。体・よろい・武器に、ほかの顔・目・口・絵を描き込まない\n"
 # 写真を渡さない版で、色が分からないときに使う色
@@ -1317,8 +1457,24 @@ def build_image_prompt(
     generic_look: str = "",
     generic_feature: str = "",
     feature_place: str = "",
+    generic_power: str = "",
+    generic_creature: str = "",
+    carrier_object: str = "",
+    signature_mark: str = "",
+    signature_from: str = "",
+    character: str = "none",
+    logo_shape: str = "",
 ) -> str:
     """画像生成プロンプトを組み立てる。
+
+    どの版でも「守ること」に 会社・商品のマークを描かせない1行(`logo_shape` があれば名指し)。
+    写真を渡す版で `character` が clear・unclear なら、写真の物の顔を描かせない2行も足す。
+
+    写真を渡さないときは、`generic_power`(力)・`generic_creature`(もとの生き物)の1行も足す。
+    `carrier_object`(キャラの絵が 印刷されているだけの物)があれば、その物の名前とパーツ(design_plan の
+    object_part・object_sub_part)で ふつうの合体の書き方にし、特徴(generic_feature)は使わない。
+    `signature_mark`(形と色に言いかえた目印)は 台の物がないとき、元の場所(`signature_from`)・特徴・取り込みの場所と
+    ちがう場所に 飾りとして付ける。
 
     `use_photo` が False のとき(キャラクターに関わる物。写真を画像モデルに渡さない)は、
     スタイルにかかわらず短いプロンプトの「写真なし版」で、`generic_look`(色2つ)と
@@ -1339,8 +1495,23 @@ def build_image_prompt(
         # 物をどこに・どう取り込むか(判定のときに recognizer.py で選び、design_plan に入れてある)。
         # 写真を渡さないときは、物の名前もパーツも使わず、色だけ
         colors = generic_look or DEFAULT_THEME_COLORS
-        fusion_part_line = (fusion_line(animal, object_name, design_plan or {}) if use_photo
-                            else color_fusion_line(animal, design_plan or {}, colors, generic_feature, feature_place))
+        carrier = "" if use_photo else (carrier_object or "").strip()
+        has_parts = bool((design_plan or {}).get("object_part"))
+        if use_photo and character in ("clear", "unclear") and not has_parts:
+            # キャラの物でパーツがないときは 物の全体の書き方(「形と色は残し」)にしない。キャラの見た目(服など)を
+            # そのまま写すため(2026年12月2日。アンパンマン × ライオンで 服が貼りついた)。色の言葉だけの1行にする
+            fusion_part_line = color_fusion_line(animal, design_plan or {}, colors)
+        elif use_photo:
+            fusion_part_line = fusion_line(animal, object_name, design_plan or {})
+        else:
+            if carrier:
+                fusion_part_line = fusion_line(animal, carrier, design_plan or {})
+            else:
+                fusion_part_line = color_fusion_line(animal, design_plan or {}, colors, generic_feature, feature_place)
+                used = feature_place_for(animal, feature_place) if generic_feature else ""
+                mark_place = signature_place(animal, design_plan or {}, signature_from, (used,) if used else ())
+                fusion_part_line += signature_line(animal, signature_mark, mark_place)
+            fusion_part_line += creature_line(animal, generic_creature) + power_line(generic_power)
         # ポーズ・視点・表情(判定のときに recognizer.py で選び、design_plan["staging"] に入れてある)。
         # 短いプロンプトだけだと、ポーズが毎回似た構えになったので、取り込む場所と同じく1行だけ足す。
         staging = (design_plan or {}).get("staging") or {}
@@ -1354,12 +1525,13 @@ def build_image_prompt(
             if pose_parts else ""
         )
         # 背景(時間帯・天気と場所の2語 + 場所の見どころ。景色の中身は画像モデルにまかせる。BACKGROUND_PLACES のコメント参照)
-        template = SIMPLE_IMAGE_PROMPT_TEMPLATE if use_photo else SIMPLE_TEXT_ONLY_PROMPT_TEMPLATE
+        template = (SIMPLE_IMAGE_PROMPT_TEMPLATE if use_photo
+                    else SIMPLE_CARRIER_PROMPT_TEMPLATE if carrier else SIMPLE_TEXT_ONLY_PROMPT_TEMPLATE)
         return template.format(
             animal=animal,
-            object_name=object_name,
+            object_name=carrier or object_name,
             generic_look=colors,
-            no_character_line=NO_CHARACTER_LINE + ("" if use_photo else NO_EXTRA_FACE_LINE),
+            no_character_line=no_character_lines(animal, use_photo, character, logo_shape),
             fusion_part_line=fusion_part_line,
             pose_line=pose_line,
             background_line=background_line(
@@ -1388,5 +1560,5 @@ def build_image_prompt(
         pose=plan["pose"],
         background=plan["background"],
         person_section=person_section,
-        no_character_line=NO_CHARACTER_LINE,
+        no_character_line=no_character_lines(animal, True, character, logo_shape),
     )

@@ -23,9 +23,10 @@ from . import config, session
 from .battle import make_battle_stats, monster_image_url
 from .card import next_card_number
 from .generator import GenerationResult, PartialCallback, get_generator
-from .openai_client import allow_person, image_prompt_style
+from .openai_client import allow_person, character_mode, image_prompt_style
 from .pricing import format_cost, to_yen
-from .recognizer import choose_plan, combine, describe, image_design_plan, object_parts, quick_check, recognize
+from .recognizer import (carrier_parts, choose_plan, combine, describe, image_design_plan, object_parts, quick_check,
+                         recognize)
 from .validator import uses_photo
 from .storage import append_usage_log, save_result
 from .uploads import load_photo, remove_upload
@@ -211,7 +212,23 @@ async def _generate_split(run: _Run) -> JSONResponse:
     generic_look = first.get("generic_look", "")
     generic_feature = first.get("generic_feature", "")
     feature_place = first.get("feature_place", "")
+    # 力・もとの生き物・台の物(2026年12月2日。色だけでは そのものらしさが薄いので。prompts._RULE_CHARACTER)
+    generic_power = first.get("generic_power", "")
+    generic_creature = first.get("generic_creature", "")
+    carrier_object = "" if use_photo else first.get("carrier_object", "")
+    if carrier_object:
+        # キャラの絵が 印刷されているだけの物は、絵ではなく 物そのもののパーツで合体させる(写真は 渡さないまま)
+        parts = carrier_parts(first)
+        object_name = carrier_object
     run.settings["photo_used"] = use_photo
+    run.settings["power"] = generic_power
+    run.settings["creature"] = generic_creature
+    run.settings["carrier_object"] = carrier_object
+    # 目印(形と色に言いかえ、元とちがう場所へ。同じ日)
+    signature_mark = first.get("signature_mark", "")
+    signature_from = first.get("signature_from", "")
+    run.settings["signature_mark"] = signature_mark
+    run.settings["character_mode"] = character_mode()
 
     # ローディング:「え を かいているよ」(名前の候補は、名前・説明ができてから names で送る)
     await ws_manager.notify_progress(
@@ -220,14 +237,18 @@ async def _generate_split(run: _Run) -> JSONResponse:
     design_plan = image_design_plan(plan, run.animal, parts)
     draw_task = asyncio.create_task(_draw(run, object_name, "", design_plan, has_person,
                                           use_photo=use_photo, generic_look=generic_look,
-                                          generic_feature=generic_feature, feature_place=feature_place))
+                                          generic_feature=generic_feature, feature_place=feature_place,
+                                          generic_power=generic_power, generic_creature=generic_creature,
+                                          carrier_object=carrier_object, signature_mark=signature_mark,
+                                          signature_from=signature_from, character=first["character"],
+                                          logo_shape=first.get("logo_shape", "")))
 
     # 名前・説明(画像生成と同時)。失敗しても止めず、既定の名前で続ける
     describe_error = ""
     try:
         details = await run_in_threadpool(
             describe, run.photo_bytes, run.animal, object_name, plan, has_person and allow_person(),
-            parts.get("object_part", ""),
+            parts.get("object_part", ""), generic_power, first["character"],
         )
         run.record("describe", details.elapsed_seconds, details.usage)
     except Exception as e:
@@ -278,6 +299,8 @@ def _partial_sender(photo_id: str, total: int) -> PartialCallback | None:
 async def _draw(
     run: _Run, object_name: str, element: str, design_plan: dict[str, Any] | None, has_person: bool,
     use_photo: bool = True, generic_look: str = "", generic_feature: str = "", feature_place: str = "",
+    generic_power: str = "", generic_creature: str = "", carrier_object: str = "",
+    signature_mark: str = "", signature_from: str = "", character: str = "none", logo_shape: str = "",
 ) -> GenerationResult:
     """画像生成。設定・時間・使用量を run に残す。失敗したら例外のまま返す。
 
@@ -290,7 +313,10 @@ async def _draw(
         functools.partial(
             generator.generate, run.photo_bytes, run.animal, object_name, element,
             design_plan, has_person, on_partial, use_photo=use_photo, generic_look=generic_look,
-            generic_feature=generic_feature, feature_place=feature_place,
+            generic_feature=generic_feature, feature_place=feature_place, generic_power=generic_power,
+            generic_creature=generic_creature, carrier_object=carrier_object,
+            signature_mark=signature_mark, signature_from=signature_from, character=character,
+            logo_shape=logo_shape,
         ),
     )
     run.settings["image_model"] = generation.model

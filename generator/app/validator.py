@@ -9,8 +9,16 @@ CLAUDE.md のチェックのルールに従って、不正な値をデフォル�
 | name_candidates | カタカナだけ・2〜10文字・NGの言葉なし・言いやすい・単語を並べただけでない | 合格した候補からランダムに1つを monster_name にする |
 | description | 50文字以内 | 50文字までの区切りで切る |
 | object_name | 空でない | 「なにかのもの」にする |
-| character | none / unclear / clear(ないときは none) | unclear にする(unclear・clear は写真を使わない) |
+| character | none / unclear / clear(ないときは none) | unclear にする(CHARACTER_MODE=text のとき unclear・clear は写真を使わない) |
+| object_part・object_sub_part | キャラの物を写真から描くときは 顔の部位を含まない | 使わない(1つ目なら2つ目も) |
+| logo_shape | 15文字以内・英字を含まない | 使わない |
 | generic_look | unclear・clear のときだけ・30文字以内 | 切り詰める |
+| generic_feature | unclear・clear のときだけ・25文字以内・顔/耳/しっぽ/模様 などを含まない | 使わない |
+| generic_power | unclear・clear のときだけ・CHARACTER_POWERS のどれか | 使わない |
+| generic_creature | unclear・clear のときだけ・10文字以内・人/妖怪 などを含まない | 使わない |
+| signature_mark | unclear・clear で台の物がないときだけ・15文字以内・顔/耳/鈴/服/マーク などを含まない(場所の言葉は取り除く) | 使わない |
+| carrier_object | unclear のときだけ・12文字以内・絵/本/ぬいぐるみ などを含まない | 使わない(色だけ) |
+| carrier_part・carrier_sub_part | 台の物があるときだけ・12文字以内・ロゴ/絵/顔 などを含まない | 使わない |
 | design_plan | 6項目が空でなく120文字以内 | 既定値にする / 切り詰める |
 | JSON全体 | 形式が正しい | すべてデフォルト値にする |
 """
@@ -23,7 +31,8 @@ import random
 import re
 from typing import Any
 
-from .prompts import DEFAULT_DESIGN_PLAN, DEFAULT_ELEMENT, ELEMENTS, FEATURE_PLACES
+from .openai_client import character_mode
+from .prompts import CHARACTER_POWERS, DEFAULT_DESIGN_PLAN, DEFAULT_ELEMENT, ELEMENTS, FEATURE_PLACES, _kana_key
 
 logger = logging.getLogger(__name__)
 
@@ -88,8 +97,33 @@ def check_monster_name(name: str, animal: str = "", object_name: str = "") -> st
     return ""
 
 
+# キャラクターの名前(判定の character_names)。はじく判定だけに使い、monster・result.json・カードには残さない
+# (依拠性の対策。2026年12月2日。依頼者と決めた)
+MAX_CHARACTER_NAMES = 3
+HIDDEN_NAME = "(キャラクターの名前)"
+
+
+def banned_words(names: Any) -> list[str]:
+    """はじく言葉:名前それぞれと、4文字以上の名前は その頭の3文字(名前の音を混ぜた「ワドルオン」も はじく)。かなはカナにそろえる。"""
+    words: list[str] = []
+    for item in (names if isinstance(names, list) else [])[:MAX_CHARACTER_NAMES]:
+        name = _kana_key(_as_text(item)).replace(" ", "").replace("　", "")
+        if len(name) < 2:
+            continue
+        words.append(name)
+        if len(name) >= 4:
+            words.append(name[:3])
+    return list(dict.fromkeys(words))
+
+
+def has_banned(text: str, banned: list[str]) -> bool:
+    """キャラクターの名前(かその頭の3文字)が入っているか(かな/カナ・大文字小文字の違いは同じとみなす)。"""
+    key = _kana_key(text or "").replace(" ", "").replace("　", "").lower()
+    return any(word.lower() in key for word in banned)
+
+
 def choose_monster_name(
-    candidates: Any, fallback: str, animal: str = "", object_name: str = ""
+    candidates: Any, fallback: str, animal: str = "", object_name: str = "", banned: list[str] | None = None,
 ) -> tuple[str, list[dict[str, Any]], list[str]]:
     """名前の候補をチェックし、合格したものの中からランダムに1つ選ぶ。
 
@@ -102,6 +136,10 @@ def choose_monster_name(
     checked: list[dict[str, Any]] = []
     for item in (candidates if isinstance(candidates, list) else [])[:MAX_NAME_CANDIDATES]:
         name = _as_text(item)
+        if banned and has_banned(name, banned):
+            # 名前そのものは残さない
+            checked.append({"name": HIDDEN_NAME, "ok": False, "reason": "キャラクターの名前が入っている"})
+            continue
         reason = check_monster_name(name, animal, object_name)
         checked.append({"name": name, "ok": not reason, "reason": reason})
 
@@ -121,6 +159,9 @@ def choose_monster_name(
     if len(name) > MAX_MONSTER_NAME:
         name = name[:MAX_MONSTER_NAME]
         notes.append(f"monster_name が長いので{MAX_MONSTER_NAME}文字で切りました")
+    if banned and has_banned(name, banned):
+        notes.append(f"使える名前がないので「{DEFAULT_MONSTER_NAME}」にしました(monster_name:キャラクターの名前が入っている)")
+        return DEFAULT_MONSTER_NAME, checked, notes
     reason = check_monster_name(name, animal, object_name)
     if reason:
         notes.append(f"使える名前がないので「{DEFAULT_MONSTER_NAME}」にしました(monster_name「{name}」:{reason})")
@@ -130,6 +171,7 @@ def choose_monster_name(
 
 # 不正なときに使う値
 DEFAULT_OBJECT_NAME = "なにかのもの"
+CHARACTER_OBJECT_NAME = "おもちゃ"   # キャラの物で 物の名前にキャラの名前が入っていたとき
 DEFAULT_MONSTER_NAME = "なぞのモンスター"
 DEFAULT_DESCRIPTION = "なぞの わざで あいてを まどわせる モンスター"
 DEFAULT_RETAKE_REASON = "もういちど とってみてね"
@@ -173,9 +215,50 @@ def strip_feature_place_words(feature: str) -> str:
     return feature.strip(" 　、")
 
 
+# 台の物(carrier_object)に入っていたら使わない言葉。絵が主役の物・キャラそのものの形の物は 台の物にしない
+# (2026年12月2日。前に「イラスト」を物の名前で渡したら 額縁・胸の笑顔が描かれた)
+CARRIER_BLOCK_WORDS = ("絵", "イラスト", "写真", "しゃしん", "本", "ほん", "表紙", "ひょうし", "ポスター", "カード",
+                       "画面", "がめん", "テレビ", "ぬいぐるみ", "人形", "にんぎょう", "フィギュア", "キャラ", "まんが", "漫画",
+                       "マンガ", "えほん", "絵本")
+MAX_CARRIER_OBJECT = 12
+# 台のパーツに入っていたら使わない言葉(印刷された絵・写真)。ほかに LOGO_PART_WORDS
+# (CHARACTER_FEATURE_WORDS は「口」で コップの「飲み口」まで はじくので、顔まわりだけ)
+CARRIER_PART_BLOCK_WORDS = ("絵", "イラスト", "写真", "プリント", "印刷", "いんさつ", "キャラ", "模様", "もよう",
+                            "顔", "かお", "耳", "みみ", "ほっぺ", "しっぽ")
+
+# もとの生き物(generic_creature)に入っていたら使わない言葉(人・作品だけの呼び名)
+MAX_GENERIC_CREATURE = 10
+CREATURE_BLOCK_WORDS = ("人", "男の子", "女の子", "こども", "子供", "子ども", "キャラ", "妖怪", "ようかい",
+                        "モンスター", "ロボット", "宇宙人")
+
+
+# 目印(signature_mark)に入っていたら使わない言葉(部位・持ち物・服の名前。形と色だけで言いかえてもらう)。
+# CHARACTER_FEATURE_WORDS と ちがい「模様」は許す(形と色で言いかえた模様は 目印になる)
+MAX_SIGNATURE_MARK = 15
+SIGNATURE_BLOCK_WORDS = ("顔", "かお", "目", "耳", "みみ", "ほっぺ", "ほお", "口", "くち", "鼻", "ひげ", "しっぽ", "尾",
+                         "鈴", "すず", "首輪", "服", "ふく", "帽子", "ぼうし", "リボン", "手袋", "てぶくろ", "くつ", "靴",
+                         "マーク", "ロゴ", "文字", "キャラ")
+SIGNATURE_ORIGINS = ("head", "face", "back", "arm", "armor", "tail")
+
+
+def _carrier_part_ok(part: str) -> bool:
+    return bool(part) and len(part) <= MAX_OBJECT_PART and not any(
+        word in part for word in LOGO_PART_WORDS + CARRIER_PART_BLOCK_WORDS)
+
+
 def uses_photo(monster: dict[str, Any]) -> bool:
-    """写真を画像モデルに渡してよいか(キャラクターに関わらない物だけ)。"""
-    return monster.get("character", "none") == "none"
+    """写真を画像モデルに渡すか。
+
+    キャラクターに関わらない物は いつも。関わる物は CHARACTER_MODE が photo(既定。2026年12月2日。依頼者が決めた)のとき
+    (顔だけ描かせない。prompts.character_face_line)。text のときは 渡さず 言葉だけで描く。
+    """
+    return monster.get("character", "none") == "none" or character_mode() == "photo"
+
+
+# 写真から描くキャラの物で、パーツに入っていたら使わない言葉(顔の部位。依頼者の方針:顔だけ取り込まない)
+FACE_PART_WORDS = ("顔", "かお", "目", "口", "くち", "鼻", "はな", "ほっぺ", "ほお", "表情", "まゆ", "ひげ")
+MAX_LOGO_SHAPE = 15
+_ASCII_LETTERS = re.compile(r"[A-Za-zＡ-Ｚａ-ｚ]")
 
 # 形式がまったく読めなかったときに返す内容
 DEFAULT_MONSTER: dict[str, Any] = {
@@ -185,10 +268,18 @@ DEFAULT_MONSTER: dict[str, Any] = {
     "object_name": DEFAULT_OBJECT_NAME,
     "object_part": "",
     "object_sub_part": "",
+    "logo_shape": "",
     "character": "none",
     "generic_look": "",
     "generic_feature": "",
     "feature_place": "",
+    "generic_power": "",
+    "generic_creature": "",
+    "signature_mark": "",
+    "signature_from": "",
+    "carrier_object": "",
+    "carrier_part": "",
+    "carrier_sub_part": "",
     "element": DEFAULT_ELEMENT,
     "monster_name": DEFAULT_MONSTER_NAME,
     "name_candidates": [],
@@ -293,6 +384,19 @@ def validate_monster(
         object_name = DEFAULT_OBJECT_NAME
         notes.append(f"object_name が空なので「{DEFAULT_OBJECT_NAME}」にしました")
 
+    # --- キャラクターの名前(はじく判定だけに使う。monster には残さない。依拠性の対策) ---
+    banned = banned_words(raw.get("character_names")) if raw.get("character") not in (None, "none") else []
+    if banned:
+        if has_banned(object_name, banned):
+            object_name = CHARACTER_OBJECT_NAME
+            notes.append(f"object_name にキャラクターの名前が入っていたので「{CHARACTER_OBJECT_NAME}」にしました")
+        if object_part and has_banned(object_part, banned):
+            notes.append("object_part にキャラクターの名前が入っていたので使いません")
+            object_part = object_sub_part = ""
+        if object_sub_part and has_banned(object_sub_part, banned):
+            notes.append("object_sub_part にキャラクターの名前が入っていたので使いません")
+            object_sub_part = ""
+
     # --- 実在のキャラクター(すぐ要る判定だけ。ない返答 = 詳しいプロンプト・古い記録は none) ---
     # 値が3つのどれでもないときは、安全側の unclear(写真を画像モデルに渡さない)にする
     character = raw.get("character")
@@ -302,9 +406,25 @@ def validate_monster(
         notes.append(f"character「{character}」が読めないので unclear(写真を使わない)にしました")
         character = "unclear"
     generic_look = _as_text(raw.get("generic_look")) if character != "none" else ""
-    if character != "none":
+    if character != "none" and character_mode() == "text":
         # パーツ(耳・ほっぺ など)はキャラクターの特徴になりやすいので使わない(色と物の種類だけで描く)
         object_part = object_sub_part = ""
+    elif character != "none":
+        # 写真から描くときは 顔の部位だけ使わない。1つ目が顔なら 2つ目(顔でなければ)を繰り上げる
+        # ※ 2026年12月2日:それまでは 2つ目も捨てていた。アンパンマンの絵で 1つ目が「赤い鼻」→ パーツが空になり、
+        #   物の全体の書き方(形と色は残し)に落ちて 服が そのまま貼りついた
+        if object_sub_part and any(word in object_sub_part for word in FACE_PART_WORDS):
+            notes.append(f"object_sub_part「{object_sub_part}」は顔なので使いません")
+            object_sub_part = ""
+        if any(word in object_part for word in FACE_PART_WORDS):
+            notes.append(f"object_part「{object_part}」は顔なので使いません"
+                         + (f"(「{object_sub_part}」を繰り上げます)" if object_sub_part else ""))
+            object_part, object_sub_part = object_sub_part, ""
+    # 会社・商品のマークの形(画像で 名指しで描かせない。英字(会社名)・長すぎるものは使わない)
+    logo_shape = _as_text(raw.get("logo_shape"))
+    if logo_shape and (len(logo_shape) > MAX_LOGO_SHAPE or _ASCII_LETTERS.search(logo_shape)):
+        notes.append(f"logo_shape「{logo_shape}」は使いません")
+        logo_shape = ""
     if len(generic_look) > MAX_GENERIC_LOOK:
         generic_look = generic_look[:MAX_GENERIC_LOOK]
         notes.append(f"generic_look が長いので{MAX_GENERIC_LOOK}文字で切りました")
@@ -323,6 +443,43 @@ def validate_monster(
     if feature_place not in FEATURE_PLACES:
         feature_place = ""
 
+    # 力(一覧のどれか。ないとき・none は空)
+    generic_power = _as_text(raw.get("generic_power")) if character != "none" else ""
+    if generic_power not in CHARACTER_POWERS:
+        if generic_power and generic_power != "none":
+            notes.append(f"generic_power「{generic_power}」は一覧に無いので使いません")
+        generic_power = ""
+    # もとの生き物(短い ふつうの名前だけ。人・作品の呼び名は使わない)
+    generic_creature = _as_text(raw.get("generic_creature")) if character != "none" else ""
+    if generic_creature and (len(generic_creature) > MAX_GENERIC_CREATURE
+                             or any(word in generic_creature for word in CREATURE_BLOCK_WORDS)):
+        notes.append(f"generic_creature「{generic_creature}」は使いません")
+        generic_creature = ""
+    # 台の物(unclear で 絵が印刷されているだけの物。絵が主役の物・キャラそのものの形の物は使わない)
+    carrier_object = _as_text(raw.get("carrier_object")) if character == "unclear" else ""
+    if carrier_object and (len(carrier_object) > MAX_CARRIER_OBJECT
+                           or any(word in carrier_object for word in CARRIER_BLOCK_WORDS)):
+        notes.append(f"carrier_object「{carrier_object}」は使いません(色だけで描きます)")
+        carrier_object = ""
+    carrier_part = _as_text(raw.get("carrier_part")) if carrier_object else ""
+    carrier_sub_part = _as_text(raw.get("carrier_sub_part")) if carrier_object else ""
+    if carrier_part and not _carrier_part_ok(carrier_part):
+        notes.append(f"carrier_part「{carrier_part}」は使いません")
+        carrier_part = ""
+    if carrier_sub_part and (not carrier_part or carrier_sub_part == carrier_part
+                             or not _carrier_part_ok(carrier_sub_part)):
+        carrier_sub_part = ""
+    # 目印(形と色だけ。台の物があるときは パーツで描くので使わない)
+    signature_mark = _as_text(raw.get("signature_mark")) if character != "none" and not carrier_object else ""
+    signature_mark = strip_feature_place_words(signature_mark)
+    if signature_mark and (len(signature_mark) > MAX_SIGNATURE_MARK or signature_mark == generic_feature
+                           or any(word in signature_mark for word in SIGNATURE_BLOCK_WORDS)):
+        notes.append(f"signature_mark「{signature_mark}」は使いません")
+        signature_mark = ""
+    signature_from = raw.get("signature_from") if signature_mark else ""
+    if signature_mark and signature_from not in SIGNATURE_ORIGINS:
+        signature_from = "none"
+
     # --- タイプ(9種類のどれか) ---
     element = _as_text(raw.get("element"))
     if element not in ELEMENTS:
@@ -333,12 +490,15 @@ def validate_monster(
 
     # --- モンスター名(候補をチェックし、合格したものからランダムに1つ) ---
     monster_name, name_candidates, name_notes = choose_monster_name(
-        raw.get("name_candidates"), raw.get("monster_name"), animal, object_name
+        raw.get("name_candidates"), raw.get("monster_name"), animal, object_name, banned
     )
     notes.extend(name_notes)
 
     # --- 説明文(MAX_DESCRIPTION 文字以内) ---
     description = _as_text(raw.get("description"))
+    if description and banned and has_banned(description, banned):
+        description = DEFAULT_DESCRIPTION
+        notes.append("description にキャラクターの名前が入っていたので既定の文にしました")
     if not description:
         description = DEFAULT_DESCRIPTION
         notes.append("description が空なので既定の文にしました")
@@ -370,10 +530,18 @@ def validate_monster(
         "object_name": object_name,
         "object_part": object_part,
         "object_sub_part": object_sub_part,
+        "logo_shape": logo_shape,
         "character": character,
         "generic_look": generic_look,
         "generic_feature": generic_feature,
         "feature_place": feature_place,
+        "generic_power": generic_power,
+        "generic_creature": generic_creature,
+        "signature_mark": signature_mark,
+        "signature_from": signature_from,
+        "carrier_object": carrier_object,
+        "carrier_part": carrier_part,
+        "carrier_sub_part": carrier_sub_part,
         "element": element,
         "monster_name": monster_name,
         "name_candidates": name_candidates,

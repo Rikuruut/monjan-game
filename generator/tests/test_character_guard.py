@@ -18,6 +18,13 @@ from tests.helpers import upload
 from tests.test_split_flow import png_b64
 
 
+@pytest.fixture(autouse=True)
+def text_mode(monkeypatch):
+    # このファイルは 写真を渡さず言葉だけで描く道(CHARACTER_MODE=text)のテスト。
+    # 既定の photo(写真から描き、顔だけ描かせない。2026年12月2日)は tests/test_photo_face_guard.py
+    monkeypatch.setenv("CHARACTER_MODE", "text")
+
+
 @pytest.fixture
 def client():
     return TestClient(main.app)
@@ -303,3 +310,231 @@ def test_characters_draw_without_photo_and_parts(client, stages, monkeypatch, ch
     assert seen["part"] == ("みみ" if used else "")
     assert data["settings"]["photo_used"] is used
     assert data["monster"]["character"] == character
+
+
+# ----------------------------------------------------------------------
+# 力・もとの生き物・台の物(2026年12月2日。色だけでは そのものらしさが薄いので)
+# ----------------------------------------------------------------------
+def test_quick_check_asks_power_creature_carrier():
+    text = build_quick_check_instructions()
+    for key in ("generic_power", "generic_creature", "carrier_object", "carrier_part", "carrier_sub_part"):
+        assert key in text
+
+
+@pytest.mark.parametrize("power, expected", [("電気", "電気"), ("炎", "炎"), ("none", ""), ("ビーム", ""), (None, "")])
+def test_generic_power_check(power, expected):
+    raw = {**CHECK, "character": "clear", "generic_power": power}
+    assert validate_monster(raw, with_design_plan=False)[0]["generic_power"] == expected
+
+
+def test_power_creature_carrier_ignored_for_none():
+    raw = {**CHECK, "character": "none", "generic_power": "電気", "generic_creature": "ネコ",
+           "carrier_object": "ふでばこ", "carrier_part": "チャック"}
+    monster = validate_monster(raw, with_design_plan=False)[0]
+    assert (monster["generic_power"], monster["generic_creature"], monster["carrier_object"],
+            monster["carrier_part"]) == ("", "", "", "")
+
+
+@pytest.mark.parametrize("creature, expected", [
+    ("ネコ", "ネコ"), ("ウサギ", "ウサギ"), ("ドラゴン", "ドラゴン"),
+    ("ねこの妖怪", ""), ("男の子", ""), ("とても長い名前の生き物です", ""),
+])
+def test_generic_creature_check(creature, expected):
+    raw = {**CHECK, "character": "clear", "generic_creature": creature}
+    assert validate_monster(raw, with_design_plan=False)[0]["generic_creature"] == expected
+
+
+@pytest.mark.parametrize("carrier, expected", [
+    ("ふでばこ", "ふでばこ"), ("マグカップ", "マグカップ"),
+    ("絵", ""), ("まんがの本", ""), ("ぬいぐるみ", ""), ("ポスター", ""), ("キャラのコップ", ""),
+])
+def test_carrier_object_check(carrier, expected):
+    raw = {**CHECK, "character": "unclear", "carrier_object": carrier, "carrier_part": "ふた"}
+    assert validate_monster(raw, with_design_plan=False)[0]["carrier_object"] == expected
+
+
+def test_carrier_only_for_unclear():
+    # clear(キャラが主役)は 物そのものが キャラなので 台の物にしない
+    raw = {**CHECK, "character": "clear", "carrier_object": "ふでばこ", "carrier_part": "チャック"}
+    monster = validate_monster(raw, with_design_plan=False)[0]
+    assert monster["carrier_object"] == "" and monster["carrier_part"] == ""
+
+
+@pytest.mark.parametrize("part, sub, expected", [
+    ("チャック", "ふた", ("チャック", "ふた")),
+    ("飲み口", "取っ手", ("飲み口", "取っ手")),       # 「口」でも 物のパーツは使う
+    ("キャラの絵", "ふた", ("", "")),                # 1つ目が 絵 → 2つ目も使わない
+    ("ふた", "プリントの顔", ("ふた", "")),
+    ("ふた", "ブランドのロゴ", ("ふた", "")),
+])
+def test_carrier_parts_check(part, sub, expected):
+    raw = {**CHECK, "character": "unclear", "carrier_object": "ふでばこ", "carrier_part": part, "carrier_sub_part": sub}
+    monster = validate_monster(raw, with_design_plan=False)[0]
+    assert (monster["carrier_part"], monster["carrier_sub_part"]) == expected
+
+
+def test_power_line_in_text_only_prompt():
+    prompt = build_image_prompt("ウサギ", "絵", "", {"fusion_part": "back"}, use_photo=False,
+                                generic_look="黄色と黒", generic_power="電気")
+    assert "電気の力を持ち、体のまわりや 武器から 電気が ほとばしっている。" in prompt
+    none = build_image_prompt("ウサギ", "絵", "", {"fusion_part": "back"}, use_photo=False,
+                              generic_look="黄色と黒", generic_power="")
+    assert "の力を持ち" not in none
+
+
+@pytest.mark.parametrize("animal, creature, shown", [
+    ("ライオン", "ネコ", True),
+    ("ネコ", "ネコ", False),       # 子供の動物と同じ → 足さない
+    ("ネコ", "ねこ", False),       # かな/カナの違いは 同じとみなす
+    ("ライオン", "", False),
+])
+def test_creature_line(animal, creature, shown):
+    prompt = build_image_prompt(animal, "ぬいぐるみ", "", {"fusion_part": "back"}, use_photo=False,
+                                generic_look="赤と白", generic_creature=creature)
+    assert (f"ありふれた{creature}の 特徴も 少しだけ 混ぜて" in prompt) is shown
+
+
+def test_carrier_prompt_uses_object_and_parts():
+    design_plan = {"fusion_part": "arm", "fusion_style": "weapon", "sub_fusion_part": "head",
+                   "object_part": "チャック", "object_sub_part": "ふた"}
+    prompt = build_image_prompt("ゴリラ", "ふでばこ", "", design_plan, use_photo=False, generic_look="青と白",
+                                generic_feature="大きなトゲ", feature_place="back", carrier_object="ふでばこ",
+                                generic_power="水")
+    assert prompt.startswith("ふでばことゴリラを融合させて、青と白をテーマカラーにした")
+    assert "添付" not in prompt
+    assert "「チャック」" in prompt and "「ふた」" in prompt
+    assert "大きなトゲ" not in prompt               # 台の物があるときは 特徴を使わない
+    assert "水の力を持ち" in prompt
+    assert NO_EXTRA_FACE_LINE.strip() in prompt
+
+
+def test_photo_prompt_ignores_new_fields():
+    # 写真ありの版は 力・生き物・台の物を使わない
+    prompt = build_image_prompt("ライオン", "はさみ", "", {"fusion_part": "back"}, prompt_style="simple",
+                                generic_power="電気", generic_creature="ネコ", carrier_object="ふでばこ")
+    assert prompt.startswith("添付写真のはさみとライオンを融合させて")
+    assert "電気" not in prompt and "ネコ" not in prompt and "ふでばこ" not in prompt
+
+
+def test_describe_prompt_tells_power():
+    from app.prompts import build_describe_prompt
+    assert "電気の力も持っています" in build_describe_prompt("ウサギ", "ぬいぐるみ", power="電気")
+    assert "の力も持っています" not in build_describe_prompt("ウサギ", "ぬいぐるみ", power="")
+
+
+def test_carrier_flow_draws_carrier_without_photo(client, stages, monkeypatch):
+    seen = {}
+    real = pipeline.get_generator()
+
+    class Spy:
+        partial_images = 0
+
+        def generate(self, *args, **kwargs):
+            seen.update(object_name=args[2], part=(args[4] or {}).get("object_part", ""), **kwargs)
+            return real.generate(*args, **kwargs)
+
+    def check(photo_bytes):
+        return recognizer.StepResult({**CHECK, "object_name": "ふでばこ", "character": "unclear",
+                                      "generic_look": "青と白", "generic_power": "水", "generic_creature": "ネコ",
+                                      "carrier_object": "ふでばこ", "carrier_part": "チャック",
+                                      "carrier_sub_part": "ふた"}, 0.1, "test-text-model")
+
+    monkeypatch.setattr(pipeline, "quick_check", check)
+    monkeypatch.setattr(pipeline, "get_generator", lambda: Spy())
+    data = client.post("/api/generate", data={"photo_id": upload(client)["photo_id"]}).json()
+    assert data["ok"] is True
+    assert seen["use_photo"] is False and seen["carrier_object"] == "ふでばこ"
+    assert seen["object_name"] == "ふでばこ" and seen["part"] == "チャック"
+    assert seen["generic_power"] == "水" and seen["generic_creature"] == "ネコ"
+    assert data["settings"]["carrier_object"] == "ふでばこ" and data["settings"]["power"] == "水"
+
+
+# ----------------------------------------------------------------------
+# 目印(形と色に言いかえ、元とちがう場所へ。2026年12月2日)
+# ----------------------------------------------------------------------
+def test_quick_check_asks_signature():
+    text = build_quick_check_instructions()
+    assert "signature_mark" in text and "signature_from" in text
+
+
+@pytest.mark.parametrize("mark, expected", [
+    ("金色の丸い玉", "金色の丸い玉"),
+    ("赤い丸の模様", "赤い丸の模様"),          # 模様は 形と色で言いかえていれば 使う
+    ("背中の青白いギザギザ", "青白いギザギザ"),  # 場所の言葉は 取り除く
+    ("赤いほっぺ", ""),
+    ("首の鈴", ""),
+    ("赤い帽子", ""),
+    ("Mのマーク", ""),
+    ("とても長くて細かい金色に光る丸い玉の飾り", ""),
+])
+def test_signature_mark_check(mark, expected):
+    raw = {**CHECK, "character": "clear", "signature_mark": mark, "signature_from": "face"}
+    assert validate_monster(raw, with_design_plan=False)[0]["signature_mark"] == expected
+
+
+def test_signature_from_check_and_carrier():
+    raw = {**CHECK, "character": "clear", "signature_mark": "金色の丸い玉", "signature_from": "neck"}
+    assert validate_monster(raw, with_design_plan=False)[0]["signature_from"] == "none"
+    # 台の物があるときは パーツで描くので 目印は使わない
+    raw = {**CHECK, "character": "unclear", "carrier_object": "ふでばこ", "carrier_part": "ふた",
+           "signature_mark": "金色の丸い玉", "signature_from": "armor"}
+    assert validate_monster(raw, with_design_plan=False)[0]["signature_mark"] == ""
+    # none は使わない
+    raw = {**CHECK, "character": "none", "signature_mark": "金色の丸い玉"}
+    assert validate_monster(raw, with_design_plan=False)[0]["signature_mark"] == ""
+
+
+def _mark_line(prompt):
+    return [ln for ln in prompt.splitlines() if "金色の丸い玉" in ln]
+
+
+def test_signature_line_on_sub_place():
+    design_plan = {"fusion_part": "arm", "fusion_style": "weapon", "sub_fusion_part": "armor"}
+    prompt = build_image_prompt("ライオン", "人形", "", design_plan, use_photo=False, generic_look="赤と白",
+                                signature_mark="金色の丸い玉", signature_from="face")
+    line = _mark_line(prompt)
+    assert line and line[0].startswith("「胸・肩・甲羅(よろいのように)」に、「金色の丸い玉」の 飾りを1つだけ付けて")
+
+
+@pytest.mark.parametrize("origin, sub, blocked", [
+    ("armor", "armor", "胸・肩"),     # 元の場所と同じ → ほかの候補へ
+    ("face", "head", "頭・"),         # 顔 → 頭にも付けない
+])
+def test_signature_avoids_origin(origin, sub, blocked):
+    design_plan = {"fusion_part": "arm", "fusion_style": "weapon", "sub_fusion_part": sub}
+    prompt = build_image_prompt("ライオン", "人形", "", design_plan, use_photo=False, generic_look="赤と白",
+                                signature_mark="金色の丸い玉", signature_from=origin)
+    line = _mark_line(prompt)
+    assert line and blocked not in line[0]
+
+
+def test_signature_avoids_feature_place():
+    # 特徴が背中に付くなら、目印は背中に付けない
+    design_plan = {"fusion_part": "arm", "fusion_style": "weapon", "sub_fusion_part": "back"}
+    prompt = build_image_prompt("ライオン", "フィギュア", "", design_plan, use_photo=False, generic_look="黒",
+                                generic_feature="大きなトゲ", feature_place="back",
+                                signature_mark="金色の丸い玉", signature_from="none")
+    line = _mark_line(prompt)
+    assert line and not line[0].startswith("「背中」")
+
+
+def test_signature_skipped_without_place():
+    # ゴリラの飾りの候補(back・head・armor)を すべてふさぐと 描かない:
+    # 取り込み = armor・特徴 = back・元 = 顔(頭も ふさぐ)
+    design_plan = {"fusion_part": "armor", "fusion_style": "body", "sub_fusion_part": "head"}
+    args = dict(use_photo=False, generic_look="黒", generic_feature="大きなトゲ", feature_place="back",
+                signature_mark="金色の丸い玉")
+    assert not _mark_line(build_image_prompt("ゴリラ", "フィギュア", "", design_plan, signature_from="face", **args))
+    # 元が分からなければ 頭に付く
+    line = _mark_line(build_image_prompt("ゴリラ", "フィギュア", "", design_plan, signature_from="none", **args))
+    assert line and line[0].startswith("「頭・角・とさか」に")
+
+
+def test_signature_not_in_photo_or_carrier_prompt():
+    design_plan = {"fusion_part": "arm", "fusion_style": "weapon", "sub_fusion_part": "armor",
+                   "object_part": "ふた"}
+    photo = build_image_prompt("ライオン", "はさみ", "", design_plan, prompt_style="simple",
+                               signature_mark="金色の丸い玉", signature_from="face")
+    carrier = build_image_prompt("ライオン", "ふでばこ", "", design_plan, use_photo=False, carrier_object="ふでばこ",
+                                 signature_mark="金色の丸い玉", signature_from="face")
+    assert not _mark_line(photo) and not _mark_line(carrier)

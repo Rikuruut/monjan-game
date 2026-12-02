@@ -69,6 +69,21 @@ def image_prompt_style() -> str:
     return normalize_image_prompt_style(os.getenv("IMAGE_PROMPT_STYLE"))
 
 
+# キャラクターに関わる物の描き方(`.env` の CHARACTER_MODE。2026年12月2日。依頼者が決めた)
+CHARACTER_MODES = ("photo", "text")
+DEFAULT_CHARACTER_MODE = "photo"
+
+
+def character_mode() -> str:
+    """キャラクターに関わる物(判定の character が clear・unclear)の描き方。
+
+    photo(既定):写真から描き、キャラの顔だけ描かせない / text:写真を渡さず 言葉だけで描く(前の道)。
+    不明な値や未設定のときは photo。
+    """
+    value = (os.getenv("CHARACTER_MODE") or "").strip().lower()
+    return value if value in CHARACTER_MODES else DEFAULT_CHARACTER_MODE
+
+
 def _read_seconds(name: str, default: float) -> float:
     """`.env`から秒数を読む。読めなければ既定値を使う。"""
     try:
