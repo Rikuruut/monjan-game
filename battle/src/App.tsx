@@ -10,6 +10,7 @@ import { readAutoplay, writeAutoplay, type Autoplay } from './devTools';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import {
   BASE_URL,
+  GALLERY_URL,
   GENERATOR_URL,
   navigateTo,
   readLaunch,
@@ -161,6 +162,13 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     beginPlay();
   };
 
+  // タイトルの →「みんなの カード」(展示だけ。サーバーのページなので 単体の開発では出さない)
+  const openGallery = () => {
+    if (!launch.toGenerator) return;
+    playSound('select');
+    navigateTo(GALLERY_URL);
+  };
+
   // 本番の はじめ:1体目から パック選びなら あそびかた を見せてから。そうでなければ すぐ バトル
   const beginPlay = () => {
     if (withHowTo(run.round, !launch.cardSkipPack)) {
@@ -202,7 +210,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
 
   // 会場の3つのボタン。バトルのあいだは カードバトルが自分で受け取る。ほかの画面は 中ボタンで進む
   const pressPad = (button: PadButton) => {
-    if (!data || button !== 'center') return;
+    if (!data) return;
+    if (screen === 'title' && button === 'right') openGallery();
+    if (button !== 'center') return;
     if (screen === 'title') pressStart();
     else if (screen === 'result') showCardGet();
     else if (screen === 'card') returnToTitle();
@@ -312,7 +322,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
 
   let content: ReactNode;
   if (screen === 'title') {
-    content = <TitleScreen onStart={pressStart} />;
+    content = <TitleScreen onStart={pressStart} onGallery={launch.toGenerator ? openGallery : undefined} />;
   } else if (screen === 'howto') {
     content = <HowToScreen player={data.player} cpu={data.practiceCpu} onDone={finishHowTo} playSound={playSound} />;
   } else if (screen === 'result' && outcome) {

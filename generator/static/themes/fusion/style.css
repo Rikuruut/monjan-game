@@ -205,6 +205,9 @@ body {
 }
 .orb-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: none; }
 .orb-icon  { font-size: 132px; line-height: 1; display: none; }
+/* 動物の絵(スマホの動物えらびと同じ static/phone/animals/<key>.webp。2026年12月3日)。写真の玉 .orb-photo と同じ丸い形で 玉いっぱいに */
+.orb-icon:has(.orb-animal-img) { width: 100%; height: 100%; }
+.orb-animal-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .orb-empty { font-size: 80px; opacity: 0.3; filter: grayscale(1); }
 .has-photo  .orb-photo,
 .has-animal .orb-icon { display: block; }

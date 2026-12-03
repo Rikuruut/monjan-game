@@ -17,7 +17,11 @@ async function loadAnimals() {
     animalIcons = data.icons || {};
     defaultAnimalIcon = data.default_icon || defaultAnimalIcon;
     addOptions(el("nt-animal"), data.animals.map((name) => ({ value: name, text: name })));
-    if (state.animal) el("animal-icon").textContent = iconFor(state.animal);
+    animalImages = {};
+    for (const category of data.categories || []) {
+      for (const animal of category.animals || []) if (animal.image) animalImages[animal.name] = animal.image;
+    }
+    if (state.animal) showAnimalIcon(state.animal);
   } catch (e) { /* アイコンがなくても動くので無視 */ }
 }
 

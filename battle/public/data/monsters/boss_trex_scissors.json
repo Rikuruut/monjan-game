@@ -1,0 +1,13 @@
+{
+  "id": "MON-0009",
+  "name": "ジョキザウルス",
+  "source": {
+    "animal": "ティラノサウルス",
+    "object": "はさみ"
+  },
+  "attribute": "無",
+  "attack": 3000,
+  "hp": 4000,
+  "description": "おおきな はさみの うでで、なんでも ジョキジョキ きりわけてしまう。",
+  "image": "/monsters/boss_trex_scissors.png"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "MON-0008",
+  "name": "アンブレルカ",
+  "source": {
+    "animal": "イルカ",
+    "object": "かさ"
+  },
+  "attribute": "水",
+  "attack": 3000,
+  "hp": 4000,
+  "description": "かさの ほねの つばさを ひろげて、あらしの うみを とびまわる。",
+  "image": "/monsters/boss_dolphin_umbrella.png"
+}

@@ -280,6 +280,20 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(navigateTo).toHaveBeenCalledWith('/');
   });
 
+  it('展示ではタイトルの → で みんなのカードへ移る(中ボタンは スタートのまま)', async () => {
+    await renderTitle('', true);
+    expect(screen.getByRole('button', { name: /みんなの カード/ })).toBeInTheDocument();
+    press('ArrowRight');
+    expect(navigateTo).toHaveBeenCalledWith('/gallery?from=title');
+  });
+
+  it('単体の開発では タイトルに みんなのカードを出さず、→ でも移らない', async () => {
+    await renderTitle();
+    expect(screen.queryByRole('button', { name: /みんなの カード/ })).not.toBeInTheDocument();
+    press('ArrowRight');
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
   it('「たたかう!」から来たら、タイトルを飛ばして あそびかた → パック選びから', async () => {
     render(<App launch={readLaunch('?photo=abc', true)} />);
     expect(await screen.findByTestId('howto')).toBeInTheDocument();

@@ -82,8 +82,9 @@ describe('モンスターデータ検証', () => {
         ...monsters,
         '/api/battle-monster/abc': { ...player, id: 'abc', image: '/api/monster-image/abc' },
       };
+      // ボスの一覧(bosses.json)は ない(404)。CPU は これまでどおり 見本から
       return vi.fn(async (input: RequestInfo | URL) => ({
-        ok: !missing.includes(String(input)),
+        ok: !missing.includes(String(input)) && String(input) !== '/data/bosses.json',
         json: async () => byPath[String(input)],
       })) as unknown as typeof fetch;
     };
@@ -113,6 +114,65 @@ describe('モンスターデータ検証', () => {
     it('見本が足りないときだけ、本番の CPU と同じにする', async () => {
       const data = await loadGameData(fetcherFor({ '/player.json': player, '/cpu.json': cpu }));
       expect(data.practiceCpu.id).toBe(data.cpu.id);
+    });
+  });
+
+  describe('ボス(看板モンスター)', () => {
+    const bossA = { ...player, id: 'MON-0007', name: 'ボスA', image: '/monsters/boss_a.png' };
+    const bossB = { ...player, id: 'MON-0008', name: 'ボスB', image: '/monsters/boss_b.png' };
+    const packA = { ...player, id: 'MON-0004', name: 'パックA', image: '/monsters/pack_a.png' };
+    const packB = { ...player, id: 'MON-0005', name: 'パックB', image: '/monsters/pack_b.png' };
+    // missing:読めない(404)パス。bosses.json を入れると 一覧なし
+    const fetcherFor = (missing: string[] = []) => {
+      const byPath: Record<string, unknown> = {
+        '/data/game-config.json': {
+          samplePlayerMonsterId: 'MON-0001',
+          sampleCpuMonsterId: 'MON-0002',
+          monsters: ['/player.json', '/cpu.json'],
+        },
+        '/player.json': player,
+        '/cpu.json': cpu,
+        '/data/bosses.json': {
+          bosses: ['/boss_a.json', '/boss_b.json'],
+          fallback: ['/pack_a.json', '/pack_b.json'],
+        },
+        '/boss_a.json': bossA,
+        '/boss_b.json': bossB,
+        '/pack_a.json': packA,
+        '/pack_b.json': packB,
+        '/api/battle-monster/abc': { ...player, id: 'abc', image: '/api/monster-image/abc' },
+      };
+      return vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input);
+        const known = byPath[path] !== undefined || path.startsWith('/monsters/');
+        return { ok: known && !missing.includes(path), json: async () => byPath[path] };
+      }) as unknown as typeof fetch;
+    };
+
+    it('看板の中から 絵が読めるものを選ぶ(見本の道も 撮影の道も)', async () => {
+      const sample = await loadGameData(fetcherFor([bossA.image]), { pickIndex: () => 0 });
+      expect(sample.cpu.id).toBe('MON-0008');
+      const photo = await loadGameData(fetcherFor([bossA.image]), { photoId: 'abc', pickIndex: () => 0 });
+      expect(photo.cpu.id).toBe('MON-0008');
+      // 練習の相手は これまでどおり 見本から(ボスと自分以外)
+      expect(photo.practiceCpu.id).toBe('MON-0001');
+    });
+
+    it('看板が ぜんぶ読めるときは その中からランダム', async () => {
+      const data = await loadGameData(fetcherFor(), { pickIndex: (length) => length - 1 });
+      expect(data.cpu.id).toBe('MON-0008');
+    });
+
+    it('看板の絵が1つもなければ fallback(パックの3体)から選ぶ', async () => {
+      const data = await loadGameData(fetcherFor([bossA.image, bossB.image, packA.image]), { pickIndex: () => 0 });
+      expect(data.cpu.id).toBe('MON-0005');
+    });
+
+    it('bosses.json が読めなければ これまでどおり', async () => {
+      const sample = await loadGameData(fetcherFor(['/data/bosses.json']));
+      expect(sample.cpu.id).toBe('MON-0002');
+      const photo = await loadGameData(fetcherFor(['/data/bosses.json']), { photoId: 'abc', pickIndex: () => 0 });
+      expect(photo.cpu.id).toBe('MON-0001');
     });
   });
 

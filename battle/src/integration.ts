@@ -11,6 +11,8 @@ import { useEffect, useRef } from 'react';
 export const BASE_URL = import.meta.env.BASE_URL;
 // 撮影・合体の画面
 export const GENERATOR_URL = '/';
+// みんなのカード(2026年12月3日。generator/static/gallery/)。タイトルの → で開く。from=title で「もどる」がタイトルへ戻る
+export const GALLERY_URL = '/gallery?from=title';
 
 /** public/ に置いたファイルの場所。JSON などに書かれた `/monsters/…` を `/battle/monsters/…` にする。 */
 export function assetUrl(path: string): string {

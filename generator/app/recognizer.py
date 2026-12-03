@@ -82,7 +82,7 @@ class MonsterInfo(BaseModel):
     object_name: str
     element: ElementName
     monster_name: str
-    name_candidates: list[str]   # 名前の候補3つ(validator がチェックし、合格したものからランダムに選ぶ)
+    name_candidates: list[str]   # 名前の候補(simple は 5つ頼み、validator が 合格した良い順の3つから ランダムに選ぶ。detailed は 3つ)
     description: str
     design_plan: DesignPlan
     has_person: bool   # 写真に人がはっきり写っているか(人モードで人の節を入れるかどうかに使う)
@@ -440,7 +440,7 @@ class MonsterDetails(BaseModel):
     """名前・説明で返してもらう形式(タイプは すぐ要る判定 QuickCheck で決める)。"""
 
     monster_name: str
-    name_candidates: list[str]   # 名前の候補3つ(validator がチェックし、合格したものからランダムに選ぶ)
+    name_candidates: list[str]   # 名前の候補(simple は 5つ頼み、validator が 合格した良い順の3つから ランダムに選ぶ。detailed は 3つ)
     description: str
 
 
@@ -477,8 +477,14 @@ def describe(
     power: str = "",
     character: str = "none",
     element: str = "",
+    creature: str = "",
+    feature: str = "",
+    carrier: bool = False,
 ) -> StepResult:
     """名前・説明:モンスター名の候補・説明文。画像生成と同時に呼ぶ。
+
+    `creature`・`feature` は キャラクターに関わる物の もとの生き物・ありふれた特徴(名前の材料。2026年12月4日)。
+    `carrier` は 物の名前が 台の物(キャラの絵が 印刷されているだけの物)のとき(その音は 名前に使ってよい)。
 
     `element` は すぐ要る判定で決めたタイプ(説明文の たたかいかたを 絵のエフェクトと そろえる。2026年12月3日)。
 
@@ -492,7 +498,7 @@ def describe(
     raw, elapsed, usage = _ask(
         model, "名前・説明", build_describe_instructions(person),
         build_describe_prompt(animal, object_name, fusion_part_place(animal, plan.fusion_part),
-                              object_part, plan.fusion_style, power, character, element),
+                              object_part, plan.fusion_style, power, character, element, creature, feature, carrier),
         MonsterDetails, photo_bytes,
     )
     return StepResult(raw, elapsed, model, usage)
@@ -561,7 +567,7 @@ def combine(
 class NameIdeas(BaseModel):
     """名前のテストで返してもらう形式。"""
 
-    name_candidates: list[str]   # 名前の候補3つ
+    name_candidates: list[str]   # 名前の候補(5つ頼み、合格した良い順の3つ)
 
 
 def generate_names(animal: str, object_name: str) -> dict[str, Any]:

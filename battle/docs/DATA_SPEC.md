@@ -37,6 +37,13 @@ export interface Monster {
 - `MON-0006`: ペンケトル（ペンギン＋やかん、⚔2 / ♡2）→ `/monsters/cpu_penguin_kettle.png`
 
 ※ MON-0004〜0006 は 2026年11月5日に API で作った（`generator/tools/make_cpu_monsters.py`）。
+## ボス(2026年12月3日)
+- `public/data/bosses.json` … `bosses`(看板モンスター3体の JSON のパス)と `fallback`(看板の絵が1つもないときの代わり)。ボスは `bosses` のうち 絵が読めるものから ランダム。
+- `MON-0007`: ブロロオン(ライオン+くるま)→ `/monsters/boss_lion_car.png`(JSON は `boss_lion_car.json`)
+- `MON-0008`: アンブレルカ(イルカ+かさ)→ `/monsters/boss_dolphin_umbrella.png`(JSON は `boss_dolphin_umbrella.json`)
+- `MON-0009`: ジョキザウルス(ティラノサウルス+はさみ)→ `/monsters/boss_trex_scissors.png`(JSON は `boss_trex_scissors.json`)
+- 名前・タイプ・説明・⚔♡ は 仮。絵は ライオン・イルカが `generator/outputs/mascot_20261202_141852/` の 元の 1024×768、ティラノが 直下の `もんジャン看板モンスター/` から写した。
+
 ※ `MON-0003` ボトルキリギリスは絵がなかったので、2026年11月5日に削除した（依頼者の指示）。
 
 ## データ読み込みと安全性

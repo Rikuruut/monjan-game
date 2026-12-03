@@ -48,6 +48,8 @@ MAX_DESIGN_FIELD = 120
 
 # モンスター名の候補の数の上限
 MAX_NAME_CANDIDATES = 5
+# PC の なまええらびに出す数(2026年12月4日。依頼文では 名前・説明に 5つ頼み、合格した良い順の3つを出す)
+NAME_SHOW_COUNT = 3
 
 # モンスター名に入っていたら使わない言葉(子供ががっかりしたり、保護者が困ったりする言葉)
 # ※ 完全なリストではない。プロンプトでも避けるよう伝えている。見つけたらここに足す
@@ -83,8 +85,10 @@ def check_monster_name(name: str, animal: str = "", object_name: str = "") -> st
         return "短すぎる"
     if len(name) > MAX_MONSTER_NAME:
         return f"{MAX_MONSTER_NAME}文字をこえている"
+    # 「〜ウ」+「ザウルス」(リュウザウルス など)の「ウザ」は 悪口ではないので 数えない(2026年12月4日。部品の ザウルス で起きた)
+    ng_target = name.replace("ウザウルス", "ウ・ザウルス")
     for word in NAME_NG_WORDS:
-        if word in name:
+        if word in ng_target:
             return f"使わない言葉「{word}」が入っている"
     if _SMALL_KANA_RUN.search(name):
         return "小さい文字が続いて言いにくい"
@@ -122,8 +126,21 @@ def has_banned(text: str, banned: list[str]) -> bool:
     return any(word.lower() in key for word in banned)
 
 
+def kind_sound_words(object_name: str) -> list[str]:
+    """キャラクターに関わる物の 物の種類(フィギュア など)の音:カタカナにした名前と、4文字以上なら 頭と おしりの3文字
+    (フィギュア → フィギ・ギュア。2026年12月2日の試しの「ゾウギュア」「フィギラノドン」の どちらも はじく)。
+
+    カタカナにならない名前(「絵」「人形」など 漢字)は 名前に そのまま入らないので 何もしない。
+    """
+    kana = _to_katakana((object_name or "").replace(" ", "").replace("　", "").strip())
+    if len(kana) < 2 or not _KATAKANA_ONLY.match(kana):
+        return []
+    return list(dict.fromkeys([kana] + ([kana[:3], kana[-3:]] if len(kana) >= 4 else [])))
+
+
 def choose_monster_name(
     candidates: Any, fallback: str, animal: str = "", object_name: str = "", banned: list[str] | None = None,
+    kind_words: list[str] | None = None,
 ) -> tuple[str, list[dict[str, Any]], list[str]]:
     """名前の候補をチェックし、合格したものの中からランダムに1つ選ぶ。
 
@@ -143,7 +160,25 @@ def choose_monster_name(
         reason = check_monster_name(name, animal, object_name)
         checked.append({"name": name, "ok": not reason, "reason": reason})
 
-    passed = [c["name"] for c in checked if c["ok"]]
+    # 同じ名前が2回出たら 2回目は使わない
+    seen: set[str] = set()
+    for c in checked:
+        if c["ok"] and c["name"] in seen:
+            c["ok"], c["reason"] = False, "同じ名前"
+        seen.add(c["name"])
+
+    # 合格した候補を 良い順に 最大 NAME_SHOW_COUNT(3)つ にする(2026年12月4日。依頼者:PC に いつも3つ 出す)。
+    # 依頼文では 5つ 頼むので、チェックで いくつか外れても 3つ 残る。
+    # キャラの物で 物の種類の音(フィギュア → フィギ など)が入った候補は 後ろへ回し、3つに足りないときだけ使う
+    # (どのフィギュアでも同じ名前になるため。依頼者と決めた)
+    ok = [c for c in checked if c["ok"]]
+    kind = [c for c in ok if kind_words and any(w in c["name"] for w in kind_words)]
+    shown = ([c for c in ok if c not in kind] + kind)[:NAME_SHOW_COUNT]
+    for c in ok:
+        if c not in shown:
+            c["ok"], c["reason"] = False, ("物の種類の音" if c in kind else "予備(4つ目より後ろ)")
+
+    passed = [c["name"] for c in shown]
     for c in checked:
         if not c["ok"]:
             notes.append(f"名前の候補「{c['name']}」は使いません({c['reason']})")
@@ -489,8 +524,10 @@ def validate_monster(
         element = DEFAULT_ELEMENT
 
     # --- モンスター名(候補をチェックし、合格したものからランダムに1つ) ---
+    # キャラの物(台の物がないとき)は 物の種類の音を 名前に使わせない(2026年12月4日。prompts.character_name_materials)
+    kind_words = kind_sound_words(object_name) if character != "none" and not carrier_object else []
     monster_name, name_candidates, name_notes = choose_monster_name(
-        raw.get("name_candidates"), raw.get("monster_name"), animal, object_name, banned
+        raw.get("name_candidates"), raw.get("monster_name"), animal, object_name, banned, kind_words
     )
     notes.extend(name_notes)
 

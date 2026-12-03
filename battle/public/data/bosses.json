@@ -1,0 +1,12 @@
+{
+  "bosses": [
+    "/data/monsters/boss_lion_car.json",
+    "/data/monsters/boss_dolphin_umbrella.json",
+    "/data/monsters/boss_trex_scissors.json"
+  ],
+  "fallback": [
+    "/data/monsters/cpu_lion_dryer.json",
+    "/data/monsters/monster_punch_eagle.json",
+    "/data/monsters/cpu_shark_umbrella.json"
+  ]
+}

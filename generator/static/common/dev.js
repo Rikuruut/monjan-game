@@ -30,6 +30,8 @@ document.body.insertAdjacentHTML("beforeend", `
         <button class="dev-link" data-dev-page="/" title="撮影・合体の画面を最初から">撮影</button>
         <button class="dev-link" data-dev-page="/?autotest=1" title="見本のゴリラ × はさみで、がったいから誕生まで自動で流す">テストプレイ</button>
         <button class="dev-link" data-dev-page="/battle/?play=demo" title="見本のゴリラ × はさみで、バトルのパック選びから">見本でバトル</button>
+        <button class="dev-link" data-dev-page="/gallery" title="作ったモンスターのカードの一覧(スマホでも 同じ URL で見られる)">みんなのカード</button>
+        <button class="dev-link" data-dev-page="/gallery?dev=1" title="みんなのカードに、画像のプロンプトなど 作り方の記録も出す">カード + 記録</button>
       </p>
     </section>
     <section>
@@ -429,7 +431,7 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
   state.chosenName = "";
   state.animal = params.get("animal") || "ゴリラ";
   el("animal-name").textContent = state.animal;
-  el("animal-icon").textContent = iconFor(state.animal) || "🦍";
+  showAnimalIcon(state.animal, "🦍");
   el("photo").src = params.get("photo") || DEMO_PHOTO;
   stage.classList.toggle("has-photo", scene !== "s1");
   stage.classList.toggle("has-animal", scene !== "s1");

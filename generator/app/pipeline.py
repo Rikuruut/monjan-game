@@ -256,6 +256,8 @@ async def _generate_split(run: _Run) -> JSONResponse:
         details = await run_in_threadpool(
             describe, run.photo_bytes, run.animal, object_name, plan, has_person and allow_person(),
             parts.get("object_part", ""), generic_power, first["character"], element,
+            # キャラの物の 名前の材料(2026年12月4日)。台の物(絵が 印刷されているだけの物)は 写真ありでも その音を使ってよい
+            generic_creature, generic_feature, bool(first.get("carrier_object")),
         )
         run.record("describe", details.elapsed_seconds, details.usage)
     except Exception as e:

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>みんなの モンスター - モンじゃん!</title>
+  <link rel="icon" href="/static/phone/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/static/phone/apple-touch-icon.png">
+  <!-- フォントはネットから読まない(会場の Wi-Fi 対策) -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <link rel="stylesheet" href="/static/gallery/gallery.css">
+  <!-- 葉のカーテン(タイトルから来たとき・タイトルへ もどるとき。common/curtain.js。前のページの印があるときだけ 覆ってから開く) -->
+  <script src="/static/common/curtain.js"></script>
+</head>
+<body>
+  <!-- みんなのカード(2026年12月3日)。会場のノートPC の outputs/ にある 子供のモンスターを 新しい順に並べる。
+       中身は gallery.js が /api/gallery から差し込む。押すと 印刷と同じカード(/card?id=…&embed=1)を大きく見せる。
+       操作:タップ / ← → でえらぶ・Enter / Space で 開く・とじる(会場の3つのボタンだけで動く) -->
+  <header class="g-head">
+    <!-- もどる(?from=title・phone のときだけ出す。gallery.js)。3つのボタンでは 先頭のカードで ← -->
+    <button id="g-back" class="g-back" type="button" hidden></button>
+    <img class="g-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
+    <div class="g-title">
+      <h1>みんなの モンスター</h1>
+      <p id="g-count" class="g-count"></p>
+    </div>
+  </header>
+
+  <main>
+    <ul id="g-grid" class="g-grid"></ul>
+    <p id="g-empty" class="g-empty" hidden>まだ モンスターが いないよ</p>
+    <p id="g-error" class="g-empty" hidden>よみこめませんでした。もういちど ひらいてね</p>
+    <button id="g-more" class="g-more" type="button" hidden>もっと みる</button>
+  </main>
+
+  <!-- 大きく見せる(カード1枚) -->
+  <div id="g-viewer" class="g-viewer" hidden>
+    <div class="g-viewer-body">
+      <button id="g-prev" class="g-nav g-nav--prev" type="button" aria-label="まえの カード">◀</button>
+      <div class="g-card-wrap">
+        <iframe id="g-card" class="g-card" title="モンスターカード"></iframe>
+      </div>
+      <button id="g-next" class="g-nav g-nav--next" type="button" aria-label="つぎの カード">▶</button>
+      <!-- 開発者向け(?dev=1):作り方の記録。子供には出さない -->
+      <aside id="g-dev" class="g-dev" hidden></aside>
+    </div>
+    <p class="g-viewer-hint"><span class="g-key">◀ ▶</span> で となりの カード ・ <span class="g-key">●</span> で もどる</p>
+    <button id="g-close" class="g-close" type="button">とじる</button>
+  </div>
+
+  <script src="/static/gallery/gallery.js"></script>
+</body>
+</html>

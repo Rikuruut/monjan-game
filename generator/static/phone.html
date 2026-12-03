@@ -22,6 +22,8 @@
   <div id="view-wait" class="view">
     <img class="phone-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
     <p class="big-text">PCの ボタンを<br>まってね</p>
+    <!-- みんなのカード(2026年12月3日):ページを移らずに 重ね窓で開く(phone.js の openGallery) -->
+    <button type="button" class="shoot-button small gallery-open" data-gallery-open>みんなの カード</button>
   </div>
 
   <!-- 撮影待ち:動物をえらんで撮影する(2026年12月1日に プルダウン → カテゴリの折りたたみ + 絵のタイル。依頼者のモックアップ)。
@@ -117,6 +119,7 @@
     <!-- ほぞん(2026年12月2日):表に めくったら出す。押すと カードの PNG(/api/card-image)を 大きく出し、長押しで カメラロールへ。
          サーバーが http なので 共有シート(navigator.share)は使えない。画像の長押しなら http でも ほぞんできる -->
     <button id="pcard-save" class="shoot-button small pcard-save hidden" type="button">カードを ほぞん</button>
+    <button type="button" class="gallery-link" data-gallery-open>みんなの カードを みる ▶</button>
     <div id="save-sheet" class="save-sheet hidden" role="dialog" aria-label="カードを ほぞん">
       <p id="save-title" class="save-title">つくっているよ…</p>
       <img id="save-img" class="save-img hidden" alt="モンスターカード">
@@ -124,6 +127,13 @@
       <a id="save-download" class="shoot-button small save-download hidden" download>ダウンロード</a>
       <button id="save-close" class="shoot-button small" type="button">とじる</button>
     </div>
+  </div>
+
+  <!-- みんなのカード(2026年12月3日。/gallery?from=phone を 全画面の重ね窓で)。
+       ページを移ると WebSocket が切れて 次の子の「スマホでとる」の合図を受け取れないので、移らずに重ねる。
+       閉じるのは 中の「もどる」(postMessage)と、撮影の合図が来たとき -->
+  <div id="gallery-sheet" class="gallery-sheet hidden" role="dialog" aria-label="みんなの カード">
+    <iframe id="gallery-frame" title="みんなの カード"></iframe>
   </div>
 
   <!-- エラー -->

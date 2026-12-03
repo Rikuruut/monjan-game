@@ -21,7 +21,7 @@ from . import config  # 先に読み込む(.env の読み込みとログの設�
 from .kiosk import kiosk_enabled, open_kiosk_in_background
 from .net_utils import port_in_use
 from .printing import print_queue
-from .routes import generate, link, monsters, name_test, pages
+from .routes import gallery, generate, link, monsters, name_test, pages
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +94,7 @@ if (config.BATTLE_DIR / "index.html").is_file():
 else:
     logger.warning("static/battle/ がありません。battle/ で npm.cmd run build してください")
 
-for module in (pages, link, generate, monsters, name_test):
+for module in (pages, link, generate, monsters, name_test, gallery):
     app.include_router(module.router)
 
 

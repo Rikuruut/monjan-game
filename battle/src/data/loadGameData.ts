@@ -97,24 +97,70 @@ async function pickPracticeCpu(
   return available[pickIndex(available.length)] ?? cpu;
 }
 
+interface BossList {
+  bosses: string[];
+  fallback: string[];
+}
+
+function parseBossList(value: unknown): BossList {
+  const isPathList = (list: unknown): list is string[] =>
+    Array.isArray(list) && list.every((path) => typeof path === 'string' && path.startsWith('/'));
+  if (!isRecord(value) || !isPathList(value.bosses) || !isPathList(value.fallback)) {
+    throw new Error('ボスの一覧が正しくありません。');
+  }
+  return { bosses: value.bosses, fallback: value.fallback };
+}
+
+// JSON と絵の両方が読めるモンスターだけを返す(読めないものは とばす)
+async function loadAvailableMonsters(fetcher: Fetcher, paths: string[]): Promise<Monster[]> {
+  const checked = await Promise.all(paths.map(async (path) => {
+    try {
+      const monster = withAssetImage(parseMonster(await fetchJson(fetcher, assetUrl(path))));
+      return (await imageAvailable(fetcher, monster)) ? monster : null;
+    } catch {
+      return null;
+    }
+  }));
+  return checked.filter((monster): monster is Monster => monster !== null);
+}
+
+// ボス(本番の CPU)は 看板モンスター3体(data/bosses.json の bosses)からランダム(2026年12月3日)。
+// 看板の絵は 依頼者が あとで public/monsters/ に置くので、絵が読めるものだけから選び、
+// 1体も読めなければ fallback(パックの外装の3体)から選ぶ。bosses.json が読めなければ null(呼び出し側で これまでどおり)
+async function pickBoss(fetcher: Fetcher, pickIndex: (length: number) => number): Promise<Monster | null> {
+  let list: BossList;
+  try {
+    list = parseBossList(await fetchJson(fetcher, assetUrl('/data/bosses.json')));
+  } catch {
+    return null;
+  }
+  for (const paths of [list.bosses, list.fallback]) {
+    const available = await loadAvailableMonsters(fetcher, paths);
+    if (available.length > 0) return available[pickIndex(available.length)] ?? available[0];
+  }
+  return null;
+}
+
 export async function loadGameData(fetcher: Fetcher = fetch, options: LoadOptions = {}): Promise<GameData> {
   const config = parseConfig(await fetchJson(fetcher, assetUrl('/data/game-config.json')));
   const monsters = await Promise.all(
     config.monsters.map(async (path) => withAssetImage(parseMonster(await fetchJson(fetcher, assetUrl(path))))),
   );
   const pickIndex = options.pickIndex ?? ((length: number) => Math.floor(Math.random() * length));
+  const boss = await pickBoss(fetcher, pickIndex);
 
   if (options.photoId) {
     // 撮影・合体の画面で生まれたモンスター。画像はサーバーの API(/api/monster-image/…)なので、そのまま使う
     const player = parseMonster(await fetchJson(fetcher, battleMonsterUrl(options.photoId, options.playerName)));
-    // 相手は見本のモンスターから毎回ランダムに選ぶ(最初に出す相手は仕様で未決定。結合のときに決めた)
-    const cpu = monsters[pickIndex(monsters.length)];
+    // ボスの一覧が読めないときは、これまでどおり 見本のモンスターから毎回ランダムに選ぶ
+    const cpu = boss ?? monsters[pickIndex(monsters.length)];
     if (!cpu) throw new Error('対戦に使うモンスターが見つかりません。');
     return { player, cpu, practiceCpu: await pickPracticeCpu(fetcher, monsters, player, cpu, pickIndex) };
   }
 
   const player = monsters.find((monster) => monster.id === config.samplePlayerMonsterId);
-  const cpu = monsters.find((monster) => monster.id === config.sampleCpuMonsterId);
+  // 見本の道も ボスは 看板から。一覧が読めないときだけ これまでどおり game-config の sampleCpuMonsterId
+  const cpu = boss ?? monsters.find((monster) => monster.id === config.sampleCpuMonsterId);
 
   if (!player || !cpu) throw new Error('対戦に使うモンスターが見つかりません。');
   return { player, cpu, practiceCpu: await pickPracticeCpu(fetcher, monsters, player, cpu, pickIndex) };

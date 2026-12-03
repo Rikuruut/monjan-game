@@ -95,7 +95,8 @@ function fitPreview() {
   const mm = 96 / 25.4;   // 1mm の CSS ピクセル
   const [w, h] = SHEET_SIZE_MM;
   const zoom = Math.min(window.innerWidth / (w * mm), window.innerHeight / (h * mm)) * (embed ? 1 : 0.9);
-  document.documentElement.style.setProperty("--zoom", Math.max(zoom, 1).toFixed(3));
+  // はめこみは 窓が実寸より小さいこともある(スマホの横向きの「みんなのカード」など)ので、窓に合わせて縮める
+  document.documentElement.style.setProperty("--zoom", Math.max(zoom, embed ? 0.3 : 1).toFixed(3));
 }
 window.addEventListener("resize", fitPreview);
 fitPreview();

@@ -203,6 +203,7 @@ function connectPhone() {
       clearPendingResult();
       forgetCard();
       closeSaveSheet();
+      closeGallery();
       resetPicker();
       showView("view-ready", { curtain: true });
     } else if (msg.type === "revealed") {
@@ -732,6 +733,26 @@ function closeSaveSheet() {
 
 el("pcard-save").addEventListener("click", openSaveSheet);
 el("save-close").addEventListener("click", closeSaveSheet);
+
+// ----------------------------------------------------------------------
+// みんなのカード(2026年12月3日):/gallery?from=phone を 全画面の重ね窓で開く。
+// ページを移ると WebSocket が切れて 撮影の合図を受け取れないので、このページの上に重ねる。
+// 閉じるのは 中の「もどる」(postMessage の monjan-gallery-close)と、撮影の合図が来たとき(connectPhone)
+// ----------------------------------------------------------------------
+function openGallery() {
+  closeSaveSheet();
+  el("gallery-frame").src = "/gallery?from=phone";   // 開くたびに 読みなおす(新しいカードも出る)
+  el("gallery-sheet").classList.remove("hidden");
+}
+function closeGallery() {
+  if (el("gallery-sheet").classList.contains("hidden")) return;
+  el("gallery-sheet").classList.add("hidden");
+  el("gallery-frame").src = "about:blank";
+}
+document.querySelectorAll("[data-gallery-open]").forEach((b) => b.addEventListener("click", openGallery));
+window.addEventListener("message", (e) => {
+  if (e.origin === location.origin && e.data && e.data.type === "monjan-gallery-close") closeGallery();
+});
 
 // 最後の1枚を覚える・忘れる・読む(読めない・書けないときは 覚えないだけ)
 function saveCard(card) {

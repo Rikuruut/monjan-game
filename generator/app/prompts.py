@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Literal, get_args
 
+from app.name_parts import POWER_PARTS, animal_parts, creature_parts, feature_parts
+
 # ----------------------------------------------------------------------
 # タイプ(9種類。じゃんけんバトルの属性と同じで、攻撃の色と音が変わる)
 # ----------------------------------------------------------------------
@@ -708,8 +710,17 @@ def build_describe_prompt(
     power: str | None = None,
     character: str | None = None,
     element: str | None = None,
+    creature: str | None = None,
+    feature: str | None = None,
+    carrier: bool = False,
 ) -> str:
     """名前・説明(短いプロンプト用)の依頼文。画像生成と同時に作る。
+
+    `creature`・`feature` は キャラクターに関わる物の もとの生き物(恐竜 など)・ありふれた形の特徴(トゲの並び など)。
+    キャラの物では 名前の「物」側の材料を 物の種類(フィギュア など)の音ではなく、力・生き物・特徴から取らせる
+    (2026年12月4日。依頼者と決めた。物の種類だけだと「ゾウギュア」のように どのフィギュアでも同じ名前になった)。
+    `carrier` が True(キャラの絵が 印刷されているだけの物で、物の名前が 台の物(筆箱 など))のときは、
+    台の物は ふつうの物なので その音を使ってよい(材料の段落を足さない)。
 
     `element` は すぐ要る判定で決めたタイプ(2026年12月3日。絵に そのタイプのエフェクトを描くので、説明文も そろえる)。
 
@@ -747,6 +758,7 @@ def build_describe_prompt(
         f"子供が選んだ動物は「{animal}」、写真に写っている物は「{object_name}」です。\n"
         f"添付した写真も見て、「{animal}」と「{object_name}」が合体したモンスターの、名前・説明文を作ってください。"
     )
+    text += NAME_COUNT_LINE
     if (element or "").strip() in ELEMENT_EFFECTS:
         text += (f"\n\nこのモンスターのタイプは「{element}」です(絵にも そのタイプの力が 少しだけ描かれます)。"
                  "たたかいかたに使ってかまいません。")
@@ -757,9 +769,14 @@ def build_describe_prompt(
                  "モンスター名のヒントにしてかまいません。")
     elif fusion_place:
         text += f"\n\n物の特徴は、主に「{fusion_place}」に取り込まれます。モンスター名のヒントにしてかまいません。"
-    if character in ("clear", "unclear"):
+    character_thing = character in ("clear", "unclear")
+    # 名前の部品(2026年12月4日。依頼者と決めた。name_parts)。キャラの物(台の物でないとき)は 物の側も 材料の部品から
+    text += animal_parts_paragraph(animal, object_side=not (character_thing and not carrier))
+    if character_thing:
         text += (f"\n\n写真の物は 物の種類(「{object_name}」)としてだけ扱ってください。キャラクターや作品の名前・"
                  "その名前に似た音・決めぜりふ・技の名前は、名前にも説明文にも使いません。")
+        if not carrier:
+            text += character_name_materials(animal, object_name, power, creature, feature)
     if power in CHARACTER_POWERS:
         text += f"\n\nこのモンスターは、{power}の力も持っています(絵にも描かれます)。たたかいかたに使ってかまいません。"
     uses = f"上に書いた「{part}」を使って" if part and fusion_place else "取り込んだところを使って"
@@ -782,6 +799,68 @@ def build_describe_prompt(
     return text
 
 
+# 名前の候補の数(2026年12月4日。依頼者:PC に いつも3つ 出す)。
+# 3つ頼むと、1つでも チェック(禁止語・小さい字・キャラの名前)で外れたら 2つ以下になったので、5つ頼んで 良い順の3つを使う
+# (validator.NAME_SHOW_COUNT)。NAME_RULES の「候補は3つ」は detailed と共有なので 変えず、ここで上書きする
+NAME_COUNT_LINE = ("\n\nモンスター名の候補(name_candidates)は、5つ 書いてください"
+                   "(【モンスター名のつけ方】の「候補は3つ」より、こちらを優先します)。"
+                   "作り方 A・B・C を それぞれ1つ以上 使い、良い順に並べます。monster_name には 1つ目を書きます。")
+
+
+def animal_parts_paragraph(animal: str, object_side: bool = True) -> str:
+    """名前の 動物の側の部品の段落(2026年12月4日。依頼者と決めた。部品の表は name_parts.ANIMAL_PARTS)。
+
+    AI が その場で 動物の名前の頭を切った音(ゴリ・ティラ・ウサ)と 物の名前を つなぐだけの名前が多かったので、
+    人が選んだ かっこいい音を 材料として渡す。`object_side` のときは 物の側の言いかえも頼む(キャラの物は 材料の段落で頼む)。
+    具体的な 名前の完成例は書かない(写されるため)。表にない動物(自由入力)は 動物の段は なし。
+    """
+    parts = animal_parts(animal)
+    text = ""
+    if parts:
+        text += (f"\n\nモンスター名の「{animal}」の側の音は、次の部品から選んでください:{'・'.join(parts)}。"
+                 f"作り方A(重ね合わせ)で 物の名前と音が重なるときだけは、{animal}の名前の音を そのまま使ってかまいません。"
+                 f"それ以外で、{animal}の名前の頭を切っただけの音は使いません。")
+    if object_side:
+        text += ("\n\n物の側は、物の名前を そのまま つないだだけの名前(物の名前 + 部品)を、3つの候補のうち1つまでにしてください。"
+                 "ほかは、物を 英語・外来語や、物の動き・音・働きを表す かっこいい言葉に 言いかえてから まぜます。")
+    return text
+
+
+def character_name_materials(
+    animal: str, object_name: str, power: str | None, creature: str | None, feature: str | None,
+) -> str:
+    """キャラクターに関わる物の 名前の材料の段落(build_describe_prompt。2026年12月4日。依頼者と決めた)。
+
+    物の種類(フィギュア・ぬいぐるみ・絵 など)の音は どのキャラの物でも同じで、名前が似てしまう。
+    そこで 物の側の材料を、判定が答えた 力・もとの生き物・ありふれた特徴(どれも キャラの名前を含まず、絵にも使っている)から取らせる。
+    材料は 部品の表(name_parts)の かっこいい音で渡す。表にない材料は 言葉のまま。
+    色は使わない(依頼者と決めた)。具体的な名前の例は書かない(写されるため)。
+    """
+    def line(label: str, word: str, parts: tuple[str, ...]) -> str:
+        if parts:
+            return f"- {label}({word}):{'・'.join(parts)}"
+        return f"- {label}:{word}(英語や かっこいい言葉に 言いかえて)"
+
+    lines = []
+    if power in CHARACTER_POWERS:
+        lines.append(line("力", power, POWER_PARTS.get(power, ())))
+    found = creature_parts(creature or "", animal)
+    if found:
+        lines.append(line("もとになった生き物", *found))
+    feature = (feature or "").strip()
+    if feature:
+        lines.append(line("形の特徴", feature, feature_parts(feature)))
+    text = (f"\n\nモンスター名の「物」の側の材料には、物の種類の言葉(「{object_name}」)の音を使いません"
+            "(どの物でも同じ名前になってしまうため)。")
+    if lines:
+        text += ("かわりに、次の部品・材料から音を取ってください。"
+                 "3つの候補で、ちがう材料を使ってもかまいません。\n" + "\n".join(lines))
+        text += f"\n【モンスター名のつけ方】の「何の物か分かる」は、ここでは「{animal}か、上の材料のどれかが分かる」と読みかえてください。"
+    else:
+        text += "かわりに、写真の物の形や雰囲気から 思いうかぶ 強そうな言葉を材料にしてください。"
+    return text
+
+
 # ----------------------------------------------------------------------
 # 名前のテスト(PC画面の「名前のテスト」。写真も画像生成も使わず、名前だけを作る)
 # ----------------------------------------------------------------------
@@ -797,8 +876,9 @@ def build_name_test_prompt(animal: str, object_name: str, fusion_place: str | No
     """名前のテストで、ユーザー発言として渡す文を作る。"""
     text = (
         f"動物は「{animal}」、物は「{object_name}」です。\n"
-        f"この2つが合体したモンスターの名前の候補を、name_candidates に3つ、良い順に書いてください。"
+        f"この2つが合体したモンスターの名前の候補を、name_candidates に 良い順に書いてください。"
     )
+    text += NAME_COUNT_LINE + animal_parts_paragraph(animal)   # 本番(build_describe_prompt)と同じ 数・部品(2026年12月4日)
     if fusion_place:
         text += f"\n物の特徴は、主に「{fusion_place}」に取り込まれる予定です。名前の雰囲気の参考にしてかまいませんが、部位の言葉はそのまま名前に入れないでください。"
     return text

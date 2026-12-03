@@ -622,7 +622,7 @@ function onPhotoReceived(msg) {
   state.photoId = msg.photo_id;
   state.animal = msg.animal || "";
   el("photo").src = msg.photo_url + "?t=" + Date.now();
-  el("animal-icon").textContent = iconFor(state.animal);
+  showAnimalIcon(state.animal);
   el("animal-name").textContent = state.animal || "どうぶつ";
   stage.classList.add("has-photo", "has-animal");
   setScene("s2");
@@ -791,7 +791,7 @@ function restart() {
   state.animal = "";
   resetMachine();   // 名前の候補・選んだ名前も消す
   el("photo").removeAttribute("src");
-  el("animal-icon").textContent = "";
+  showAnimalIcon("");
   el("animal-name").textContent = "どうぶつ";
   el("card-img").removeAttribute("src");
   stage.classList.remove("has-photo", "has-animal");
@@ -1081,6 +1081,24 @@ let animalIcons = {};
 let defaultAnimalIcon = "🐾";
 function iconFor(animal) {
   return animalIcons[animal] || (animal ? defaultAnimalIcon : "");
+}
+
+// 右の玉の動物は スマホの動物えらびと同じ絵(static/phone/animals/<key>.webp。2026年12月3日)。
+// 名前 → 絵のパスは boot.js の loadAnimals が /api/animals の categories から入れる。
+// 絵がない・読めないときは これまでの絵文字。fallback は 絵文字もないときの代わり(見本の 🦍)
+let animalImages = {};
+function showAnimalIcon(animal, fallback = "") {
+  const box = el("animal-icon");
+  const emoji = () => { box.textContent = iconFor(animal) || fallback; };
+  const src = animal ? animalImages[animal] : "";
+  if (!src) { emoji(); return; }
+  const img = document.createElement("img");
+  img.className = "orb-animal-img";
+  img.alt = "";
+  img.draggable = false;
+  img.addEventListener("error", () => { if (img.parentNode === box) emoji(); });
+  img.src = src;
+  box.replaceChildren(img);
 }
 
 // ----------------------------------------------------------------------

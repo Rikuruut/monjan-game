@@ -1,0 +1,13 @@
+{
+  "id": "MON-0007",
+  "name": "ブロロオン",
+  "source": {
+    "animal": "ライオン",
+    "object": "くるま"
+  },
+  "attribute": "火",
+  "attack": 3000,
+  "hp": 4000,
+  "description": "せなかの タイヤを うならせて、ほのおを まといながら だいちを かけぬける。",
+  "image": "/monsters/boss_lion_car.png"
+}
