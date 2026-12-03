@@ -20,6 +20,7 @@ from starlette.datastructures import MutableHeaders
 from . import config  # 先に読み込む(.env の読み込みとログの設定)
 from .kiosk import kiosk_enabled, open_kiosk_in_background
 from .net_utils import port_in_use
+from .printing import print_queue
 from .routes import generate, link, monsters, name_test, pages
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,11 @@ async def lifespan(app: FastAPI):
     print("  ※ PCとスマホを同じWi-Fiにつないでください")
     print("=" * 56)
     print("", flush=True)
+    # 前のサーバーで 刷り終わらなかった カードを「失敗」に直す(開発者メニューの「印刷」から 刷りなおせる)
+    try:
+        print_queue.recover_interrupted()
+    except Exception as e:   # 印刷の記録が読めなくても 展示は止めない
+        logger.warning("印刷の記録を 確かめられませんでした: %s", e)
     yield
 
 

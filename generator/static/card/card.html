@@ -13,6 +13,15 @@
        レイアウトは依頼者の案(2026年11月9日):
          名前 [タイプ] / 動物 × 物 / 絵 / 攻撃 ⚔⚔⚔ 体力 ♥♥♥♥♥(数だけ満) / 説明 / [ロゴ] No.0042 -->
   <main class="sheet">
+    <!-- L判に面付けして刷るとき(?sheet=l。2026年12月3日)だけ出す:塗り足し・トンボ・No.。card.css の .sheet-l -->
+    <div class="sheet-bleed" aria-hidden="true"></div>
+    <!-- トンボ(切り取りの印)。L判(89×127mm)の mm の座標。カードは (13, 19.5)〜(76, 107.5)。
+         印は 塗り足し(2mm)の さらに 1mm 外から 5mm -->
+    <svg class="sheet-crop" viewBox="0 0 89 127" aria-hidden="true">
+      <path d="M13 16.5V11.5M76 16.5V11.5M13 110.5V115.5M76 110.5V115.5
+               M10 19.5H5M79 19.5H84M10 107.5H5M79 107.5H84" />
+    </svg>
+    <p id="sheet-no" class="sheet-no" aria-hidden="true"></p>
     <article id="card" class="card" data-ready="0">
       <!-- キラキラの星(画面で見るときだけ。card.css) -->
       <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>

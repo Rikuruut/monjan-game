@@ -5,6 +5,9 @@
 outputs/
 uploads/
 
+# カードの印刷に使う SumatraPDF(ポータブル版。会場の PC にだけ置く。app/printing.py)
+tools/SumatraPDF/
+
 # Python
 __pycache__/
 *.py[cod]

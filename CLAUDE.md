@@ -61,7 +61,8 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
   - `name` は子供が選んだ名前、`attribute` はタイプ(火 など9つ。バトルの属性と同じ)、`image` は `/api/monster-image/{photo_id}`
   - ⚔(attack)は 1〜3、♡(hp)は 3〜5 をランダム。絵ができたときに決めて `result.json` の `battle` に残す(カード印刷と数字をそろえるため)
   - id は photo_id のほか、`outputs/` のフォルダ名(絵は `/api/output-image/<フォルダ名>`)と `demo`(見本のゴリラ × はさみ。`?name=` で名前)も受け付ける
-  - カード印刷(試作。誕生の「いんさつ」ボタンは 2026年11月30日に外した。いまは 開発者メニューからだけ):`/card?id=<photo_id>`(同じ id の形。⚔♡は `result.json` の `battle` を個数で載せる)。くわしくは `generator/CLAUDE.md` の 1.
+  - カード印刷(試作。誕生の「いんさつ」ボタンは 2026年11月30日に外した):`/card?id=<photo_id>`(同じ id の形。⚔♡は `result.json` の `battle` を個数で載せる)。くわしくは `generator/CLAUDE.md` の 1.
+  - 展示の印刷(2026年12月3日。依頼者と決めた。実機では まだ):**「たたかう!」を押すと サーバーが 自動で刷りはじめ**、バトルのあいだに L判の写真用紙(Canon TS3730・USB)に刷り上げ、スタッフが カードの形に切って 遊び終わったら手渡し。勝ち負けは載せない。`app/printing.py`・`.env` の `PRINT_MODE`(既定 off)。見本と 通しの自動プレイでは 刷らない。届いたときの手順は `generator/CLAUDE.md` の 1.
   - スマホの「カードを ほぞん」(2026年12月2日):`GET /api/card-image/<id>` がカードの表を PNG にして返す(`outputs/<フォルダ>/card.png`)。スマホは それを長押しで カメラロールへ。くわしくは `generator/CLAUDE.md` の 1. と 5.
   - カードゲットの画面は、撮影のモンスター(`?photo=`・テストプレイの見本)なら実際に刷ったカードを iframe で見せる(`/card?id=<id>&embed=1`。`integration.ts` の `cardPreviewUrl`。スタッフが No. を見て渡せる)。バトルの見本・単体の開発用は 画面の中のカード
   - CPU は バトルの見本のモンスター(`battle/public/data/monsters/`)からランダム。1体目(round 1。はじめに指南)の相手は、ボス(本番の CPU)・自分のモンスター以外の見本(見本が足りないときだけ同じ)。ボスは CPU

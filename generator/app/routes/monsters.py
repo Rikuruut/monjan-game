@@ -15,6 +15,7 @@ from ..card import (
     CARD_PDF_NAME, CARD_PNG_NAME, card_number, card_png_filename, card_png_is_fresh, make_card_pdf, make_card_png, to_card,
 )
 from ..kiosk import find_browser
+from ..printing import SHEET_PDF_NAME, print_queue, printer_info
 from ..session import find_monster
 from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs
 
@@ -82,6 +83,34 @@ async def api_card_pdf(monster_id: str) -> JSONResponse:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
     logger.info("カードの PDF を保存しました: %s", out_path)
     return JSONResponse({"ok": True, "output_dir": out_name, "file": CARD_PDF_NAME})
+
+
+# 印刷(2026年12月3日。app/printing.py):「たたかう!」で 自動で 刷る列に積む。刷り直し・ためし刷りは 開発者メニューから
+@router.post("/api/card-print/{monster_id}")
+async def api_card_print(monster_id: str, force: bool = False) -> JSONResponse:
+    """カードを 刷る列に積んで すぐ返す(刷り上がりは待たない)。同じモンスターは1回だけ(force で もう一度)。"""
+    if monster_id == DEMO_ID:
+        return JSONResponse({"ok": False, "error": "見本のモンスターは 刷りません"}, status_code=400)
+    card = await run_in_threadpool(_card_data, monster_id)
+    res = await run_in_threadpool(print_queue.submit, card["output_dir"], card.get("no"), card.get("name") or "", force)
+    return JSONResponse(res)
+
+
+@router.get("/api/print-jobs")
+async def api_print_jobs() -> dict:
+    """いまの印刷の設定と、直近の印刷(新しい順。開発者メニューの「印刷」)。"""
+    return {**printer_info(), "jobs": print_queue.jobs()}
+
+
+@router.get("/api/card-sheet-pdf/{out_name}")
+async def api_card_sheet_pdf(out_name: str) -> FileResponse:
+    """刷った L判の PDF(開発者メニューの「PDF を見る」)。"""
+    if not OUTPUT_NAME_PATTERN.match(out_name or ""):
+        raise HTTPException(status_code=400, detail="フォルダの名前の形が正しくありません")
+    path = config.OUTPUTS_DIR / out_name / SHEET_PDF_NAME
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="まだ PDF がありません")
+    return FileResponse(path, media_type="application/pdf")
 
 
 # スマホの「ほぞん」(2026年12月2日):カードの表を PNG にして返す。

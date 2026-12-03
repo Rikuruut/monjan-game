@@ -2,6 +2,7 @@
 
 このリポジトリを自分の Windows PC に取り込んで、撮影 → 合体 → バトルまで通しで動かすための手順です。
 くわしい仕様は `CLAUDE.md`(全体)・`generator/README.md`(撮影・合体)・`battle/AGENTS.md`(バトル)を見てください。
+カードを刷るプリンター(Canon TS3730)の準備は `PRINTER-SETUP.md` にあります。
 
 ---
 

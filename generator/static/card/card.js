@@ -2,6 +2,7 @@
 //   ?print=1:絵とフォントを読み終えたら印刷する(撮影の画面の 開発者メニューの「いんさつ」が、見えない iframe で開く)
 //   ?name=  :demo のときの名前
 //   ?side=back:裏面だけ(スマホのカードの 裏向き)
+//   ?sheet=l:L判に面付け(サーバーが刷る PDF。app/printing.py)。&dx= &dy= で 位置を直す(mm)
 // 中身は /api/card-data/<id>(app/card.py の to_card)。載せる項目を変えるときは、そこと card.html を直す
 "use strict";
 
@@ -12,6 +13,22 @@ document.documentElement.classList.toggle("embed", embed);
 // ?side=back:裏面だけを出す(スマホのカードの 裏向き。phone.js)
 document.documentElement.classList.toggle("side-back", params.get("side") === "back");
 const cardEl = document.getElementById("card");
+
+// ?sheet=l:L判(89×127mm)に面付けして刷る(2026年12月3日。サーバーの app/printing.py が この形で PDF にする)。
+// カードは 真ん中に 実寸・まわりに 塗り足し 2mm とトンボ・下に No.。裏面は刷らない(写真用紙は片面)。
+// ?dx= / ?dy=(mm。右・下が +)で 全体を ずらす(プリンターの 位置のずれを直す。.env の PRINT_OFFSET_X_MM / _Y_MM)
+const SHEET_L = params.get("sheet") === "l";
+const SHEET_SIZE_MM = SHEET_L ? [89, 127] : [63, 88];   // 画面で見るときの 大きさの もと
+if (SHEET_L) {
+  document.documentElement.classList.add("sheet-l");
+  const mm = (key) => (Number.isFinite(Number(params.get(key))) ? Number(params.get(key)) : 0);
+  document.documentElement.style.setProperty("--dx", mm("dx") + "mm");
+  document.documentElement.style.setProperty("--dy", mm("dy") + "mm");
+  // 紙の大きさ(card.css の @page は カード1枚の 63×88mm。あとに書いたほうが効く)
+  const page = document.createElement("style");
+  page.textContent = "@page { size: 89mm 127mm; margin: 0; }";
+  document.head.appendChild(page);
+}
 
 // タイプのバッジ:アイコン(撮影の画面 static/common/core.js の ELEMENT_STYLES と同じ)と名前。
 // タイプの漢字1字をそのまま出す(2026年11月16日 依頼者:もう少し漢字を使う。闇も漢字でよい)
@@ -76,7 +93,8 @@ function formatNo(no) {
 // 画面で見るときは、カードを窓いっぱいに大きく見せる(印刷は CSS の @media print で実寸)
 function fitPreview() {
   const mm = 96 / 25.4;   // 1mm の CSS ピクセル
-  const zoom = Math.min(window.innerWidth / (63 * mm), window.innerHeight / (88 * mm)) * (embed ? 1 : 0.9);
+  const [w, h] = SHEET_SIZE_MM;
+  const zoom = Math.min(window.innerWidth / (w * mm), window.innerHeight / (h * mm)) * (embed ? 1 : 0.9);
   document.documentElement.style.setProperty("--zoom", Math.max(zoom, 1).toFixed(3));
 }
 window.addEventListener("resize", fitPreview);
@@ -107,6 +125,8 @@ function fill(card) {
   fillIcons("card-hp", "♥", card.hp, HP_SLOTS);
   set("card-desc", card.description);
   set("card-no", formatNo(card.no));
+  // L判の下の余白:スタッフが 取り違えないよう No. と名前(切ると 捨てるところ)
+  set("sheet-no", formatNo(card.no) + "  " + card.name);
 }
 
 // 絵が読み終わるのを待つ(読めなくても止めない)

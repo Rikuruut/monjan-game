@@ -282,6 +282,59 @@ html, body {
   filter: drop-shadow(0 0.6mm 0 rgb(0 0 0 / 0.4));
 }
 
+/* ---- L判に面付け(?sheet=l。2026年12月3日。サーバーが刷る PDF。app/printing.py) ----
+   L判(89×127mm)の真ん中に カードを実寸で置き、まわりに 塗り足し 2mm(枠と同じ森の色。切りずれで 白が出ない)、
+   四隅に トンボ、下の余白に No. と名前(スタッフの 取り違え防止。切ると捨てる)。
+   --dx / --dy でぜんぶを ずらす(プリンターの 位置のずれを直す) */
+.sheet-bleed, .sheet-crop, .sheet-no { display: none; }
+.sheet-l body { background: #fff; }
+.sheet-l .sheet {
+  position: relative;
+  width: 89mm;
+  height: 127mm;
+  overflow: hidden;
+  background: #fff;
+}
+.sheet-l .card {
+  position: absolute;
+  left: calc(13mm + var(--dx, 0mm));
+  top: calc(19.5mm + var(--dy, 0mm));
+}
+.sheet-l .card--back { display: none !important; }   /* 写真用紙は 片面 */
+.sheet-l .sheet-bleed {
+  display: block;
+  position: absolute;
+  left: calc(11mm + var(--dx, 0mm));
+  top: calc(17.5mm + var(--dy, 0mm));
+  width: 67mm;
+  height: 92mm;
+  background: color-mix(in srgb, var(--forest) 78%, #000);
+}
+.sheet-l .sheet-crop {
+  display: block;
+  position: absolute;
+  left: var(--dx, 0mm);
+  top: var(--dy, 0mm);
+  width: 89mm;
+  height: 127mm;
+  fill: none;
+  stroke: #000;
+  stroke-width: 0.15;
+}
+.sheet-l .sheet-no {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(118mm + var(--dy, 0mm));
+  margin: 0;
+  text-align: center;
+  font-size: 2.4mm;
+  font-weight: 700;
+  color: #666;
+  white-space: nowrap;
+}
+
 .card-error {
   font-family: sans-serif;
   color: #c00;
@@ -386,6 +439,12 @@ html, body {
     0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
     50%      { opacity: 1; transform: scale(1) rotate(45deg); }
   }
+
+  /* L判を 画面で見るとき:刷る形のまま(角の丸み・影・キラキラなし)で 紙を見せる */
+  .sheet-l body { background: #1d2330; }
+  .sheet-l .sheet { box-shadow: 0 2mm 6mm rgb(0 0 0 / 0.5); }
+  .sheet-l .card { border-radius: 0; box-shadow: none; }
+  .sheet-l .card::before, .sheet-l .card::after, .sheet-l .sparkles { display: none; }
 
   /* 動きを減らす設定のときは、キラキラを止める(枠の虹色だけ残す) */
   @media (prefers-reduced-motion: reduce) {

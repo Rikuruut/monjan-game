@@ -16,6 +16,7 @@ document.body.insertAdjacentHTML("beforeend", `
       <button role="tab" data-dev-tab="fx">演出を見る</button>
       <button role="tab" data-dev-tab="result" id="dev-tab-result">前回の結果</button>
       <button role="tab" data-dev-tab="phone">スマホ</button>
+      <button role="tab" data-dev-tab="print">印刷</button>
       <button role="tab" data-dev-tab="names">名前のテスト</button>
     </nav>
   </div>
@@ -178,6 +179,26 @@ document.body.insertAdjacentHTML("beforeend", `
     </section>
   </div>
 
+  <div class="dev-panel" role="tabpanel" data-dev-panel="print" hidden>
+    <section>
+      <h4>カードの印刷 <span class="dev-badge dev-free">無料</span></h4>
+      <p class="dev-desc">「たたかう!」を押すと、サーバーが L判の PDF を作って プリンターへ送ります(見本・通しの自動プレイでは 刷りません)。同じモンスターは1回だけ。送り先は .env の PRINT_MODE(off / pdf / printer)。</p>
+      <ul id="dev-print-info" class="dev-print-info"></ul>
+      <p class="dev-row">
+        <button id="dev-print-test" class="dev-primary" title="outputs/ の いちばん新しいモンスターを もう一度 刷る(位置合わせ用)">ためし刷り(いちばん新しいモンスター)</button>
+        <button id="dev-print-reload">読み直す</button>
+      </p>
+      <p id="dev-print-msg" class="dev-muted"></p>
+    </section>
+    <section>
+      <h4>直近の印刷(新しい順・このサーバーを起動してから)</h4>
+      <table id="dev-print-table" class="dev-print-table">
+        <thead><tr><th>No.</th><th>名前</th><th>状態</th><th>時刻</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </div>
+
   <div class="dev-panel" role="tabpanel" data-dev-panel="names" hidden>
     <section>
       <h4>名前のテスト <span class="dev-badge dev-paid">API 有料・1回 0.1円以下</span></h4>
@@ -210,6 +231,7 @@ function showDevTab(name) {
   tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.devTab === name)));
   document.querySelectorAll("[data-dev-panel]").forEach((p) => { p.hidden = p.dataset.devPanel !== name; });
   if (name === "result") el("dev-tab-result").classList.remove("dev-tab-alert");
+  if (name === "print") loadPrintJobs();
   safely(() => localStorage.setItem(DEV_TAB_KEY, name));   // 覚えられなくても動く
 }
 document.querySelectorAll("[data-dev-tab]").forEach((t) => t.addEventListener("click", () => showDevTab(t.dataset.devTab)));
@@ -236,6 +258,7 @@ function toggleDev(force) {
   dev.hidden = typeof force === "boolean" ? !force : !dev.hidden;
   if (!dev.hidden) {
     loadRecentMonsters();   // 作ったモンスターの一覧は、開くたびに読み直す
+    loadPrintJobs();
     showPerf();
   }
 }
@@ -744,7 +767,12 @@ async function loadRecentMonsters() {
           ? "outputs/" + res.output_dir + "/" + res.file + " に保存しました"
           : "PDF を作れませんでした(" + ((res && res.error) || "?") + ")";
       });
-      li.append(cardBtn, pdfBtn);
+      const printBtn = document.createElement("button");
+      printBtn.className = "dev-monster-sub";
+      printBtn.textContent = "刷る";
+      printBtn.title = "L判で プリンターへ送る(刷ったことがあっても もう一度。.env の PRINT_MODE)";
+      printBtn.addEventListener("click", () => requestCardPrint(m.id, msg));
+      li.append(cardBtn, pdfBtn, printBtn);
       list.appendChild(li);
     });
     msg.textContent = data.monsters.length ? "" : "まだ ありません(outputs/ が空)。";
@@ -752,3 +780,90 @@ async function loadRecentMonsters() {
     msg.textContent = "一覧を読めませんでした。";
   }
 }
+
+// ---- 印刷(2026年12月3日。サーバーの app/printing.py)----
+const PRINT_STATUS_LABELS = {
+  queued: "待っている", making: "PDF を作っている", sending: "プリンターへ送っている",
+  sent: "✓ 送った", saved: "✓ PDF だけ(pdf)", failed: "× 失敗",
+};
+const PRINT_MODE_LABELS = { off: "off(刷らない)", pdf: "pdf(PDF を作るだけ)", printer: "printer(プリンターへ送る)" };
+const PRINT_POLL_MS = 2000;
+let printPollTimer = 0;
+
+// 刷る列に積む(force:刷ったことがあっても もう一度)。msgBox に結果を出す
+async function requestCardPrint(id, msgBox) {
+  try {
+    const res = await fetchJson("/api/card-print/" + encodeURIComponent(id) + "?force=true", { method: "POST" });
+    msgBox.textContent = res.queued ? "刷る列に積みました(" + res.mode + ")" : res.reason || res.error || res.detail || "積みませんでした";
+  } catch (e) {
+    msgBox.textContent = "積めませんでした(" + e.message + ")";
+  }
+  loadPrintJobs();
+}
+
+function printTime(iso) { return iso ? String(iso).slice(11, 19) : ""; }
+
+async function loadPrintJobs() {
+  clearTimeout(printPollTimer);
+  const panel = document.querySelector('[data-dev-panel="print"]');
+  if (el("dev").hidden || panel.hidden) return;   // 見ていないときは 読まない
+  try {
+    const data = await fetchJson("/api/print-jobs");
+    const info = el("dev-print-info");
+    info.innerHTML = "";
+    [
+      "送り先:" + (PRINT_MODE_LABELS[data.mode] || data.mode),
+      "プリンター:" + data.printer + "(" + data.settings + ")",
+      "SumatraPDF:" + (data.sumatra_found ? "✓ " : "× 見つかりません ") + data.sumatra,
+      "位置のずれ:右 " + data.offset_mm[0] + "mm・下 " + data.offset_mm[1] + "mm",
+    ].forEach((text) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      info.appendChild(li);
+    });
+    const tbody = el("dev-print-table").querySelector("tbody");
+    tbody.innerHTML = "";
+    data.jobs.forEach((job) => {
+      const tr = document.createElement("tr");
+      const cells = [
+        Number.isInteger(job.no) ? String(job.no).padStart(4, "0") : "----",
+        job.name + (job.count > 1 ? "(" + job.count + "回目)" : ""),
+        (PRINT_STATUS_LABELS[job.status] || job.status) + (job.error ? ":" + job.error : ""),
+        printTime(job.queued_at) + (job.finished_at ? " → " + printTime(job.finished_at) : ""),
+      ];
+      cells.forEach((text, i) => {
+        const td = document.createElement("td");
+        td.textContent = text;
+        if (i === 2 && job.status === "failed") td.className = "dev-error";
+        tr.appendChild(td);
+      });
+      const actions = document.createElement("td");
+      const again = document.createElement("button");
+      again.textContent = "刷りなおす";
+      again.addEventListener("click", () => requestCardPrint(job.output_dir, el("dev-print-msg")));
+      const pdf = document.createElement("button");
+      pdf.textContent = "PDF を見る";
+      pdf.disabled = !["sent", "saved", "sending"].includes(job.status);
+      pdf.addEventListener("click", () => window.open("/api/card-sheet-pdf/" + encodeURIComponent(job.output_dir), "_blank"));
+      actions.append(again, pdf);
+      tr.appendChild(actions);
+      tbody.appendChild(tr);
+    });
+    if (!data.jobs.length) tbody.innerHTML = '<tr><td colspan="5" class="dev-muted">まだ ありません</td></tr>';
+  } catch (e) {
+    el("dev-print-msg").textContent = "印刷の状態を読めませんでした。";
+  }
+  printPollTimer = setTimeout(loadPrintJobs, PRINT_POLL_MS);   // 開いているあいだは 2秒ごとに
+}
+
+el("dev-print-reload").addEventListener("click", loadPrintJobs);
+el("dev-print-test").addEventListener("click", async () => {
+  const msgBox = el("dev-print-msg");
+  try {
+    const data = await fetchJson("/api/recent-monsters");
+    if (!data.monsters.length) { msgBox.textContent = "outputs/ に モンスターが ありません。"; return; }
+    requestCardPrint(data.monsters[0].id, msgBox);
+  } catch (e) {
+    msgBox.textContent = "一覧を読めませんでした。";
+  }
+});

@@ -421,8 +421,21 @@ function printCard() {
 
 // じゃんけんバトル(友人の担当。/battle/)へ。できたモンスターは、バトルが /api/battle-monster/<photo_id> から読む。
 // テストプレイ・確認用の見本(写真の ID がない)では、見本のゴリラ × はさみで戦う(名前は選んだことにしたもの)
+// カードを刷りはじめる(2026年12月3日。依頼者と決めた:「たたかう!」を押したとき・ボタンなし・遊び終わったら手渡し)。
+// サーバーが 列に積んで 刷る(app/printing.py。.env の PRINT_MODE。既定 off)。ページが移っても 届くよう keepalive で、返事は待たない。
+// 見本(テストプレイ)と 通しの自動プレイでは 刷らない(紙とインクの むだ遣い。自動プレイの印は dev.js と同じ sessionStorage)
+function startCardPrint(id) {
+  if (id === "demo") return;
+  let autoplay = false;
+  try { autoplay = JSON.parse(sessionStorage.getItem("monjan-autoplay") || "null")?.on === true; } catch { /* 読めなければ 刷る */ }
+  if (autoplay) return;
+  fetch("/api/card-print/" + encodeURIComponent(id), { method: "POST", keepalive: true })
+    .catch((e) => console.warn("カードを 刷る列に積めませんでした:", e));
+}
+
 function goBattle() {
   const id = cardId();
+  startCardPrint(id);
   const url = id !== "demo"
     ? "/battle/?photo=" + id
     : "/battle/?play=demo&name=" + encodeURIComponent(shownDemoName());

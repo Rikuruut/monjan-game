@@ -26,6 +26,8 @@ def safe_env(monkeypatch, tmp_path):
     # .env の値によらず、決まった設定で試す(詳しいプロンプトを試すテストは、その中で変える)
     monkeypatch.setenv("IMAGE_PROMPT_STYLE", "simple")
     monkeypatch.setenv("IMAGE_PARTIAL_IMAGES", "2")
+    # カードを 本当に刷らない(.env が printer でも。印刷を試すテストは その中で変える)
+    monkeypatch.setenv("PRINT_MODE", "off")
     for module in (openai_client, recognizer, generator):
         if hasattr(module, "get_client"):
             monkeypatch.setattr(module, "get_client", _no_api)
