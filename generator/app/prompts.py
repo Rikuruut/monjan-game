@@ -103,6 +103,18 @@ _RULE_ELEMENT = f"""タイプ(element)は、次の9つから必ず1つだけ選�
    火 = 熱い・燃える・火を使う物 / 水 = 水・液体・冷たい物 / 草 = 植物・木・やわらかい物 / 光 = 光る・きらきらした物 /
    雷 = 電気を使う・電気が走る物 / 闇 = 黒い・夜・影に関わる物 / 風 = 軽い・空を飛ぶ・とがった物 / 土 = 石・金属などのかたい物 / 無 = どれにも当てはまらない物"""
 
+# 短いプロンプト(simple)の すぐ要る判定で、物だけのタイプを答える規則(2026年12月3日。依頼者と決めた)
+# ※ タイプは 物 → 動物 → くじ の順で プログラムが決める(element_rule.decide_element)。判定が答えるのは 物の分だけ。
+#   「金属だから土」「黒いから闇」のように 見た目・素材で決めると、ほとんどの物が 土・風 などになり 動物で決まる段が働かない。
+#   なので 物の使い方・中身・働きが そのタイプそのもののときだけにし、迷ったら none
+# ※ 具体的な物の例は書かない(指示文に例を書くと そのまま写されやすい。CLAUDE.md)
+_RULE_OBJECT_ELEMENT = f"""物のタイプ(object_element)は、次の8つのどれか、または none を1つだけ書く。
+   {" / ".join(e for e in ELEMENTS if e != "無")} / none
+   物の使い方・中身・働きが、そのタイプそのものの物のときだけ選ぶ。目安:
+   雷 = 電気をためる・電気を流す・電気で光や音を出すのが役目の物 / 火 = 火や熱を出す物 / 水 = 水や飲み物を入れる・水を使う物 /
+   草 = 植物そのもの・植物を育てる物 / 光 = 光を出すのが役目の物 / 風 = 風を起こす物 / 土 = 石・砂・土そのもの / 闇 = 暗くする・夜に使う物
+   色・素材・形(金属・黒い・とがった・かたい など)だけを理由に選ばない。どれにも はっきり当てはまらない・迷ったときは none にする。"""
+
 _RULE_NAMES = """モンスター名は、下の【モンスター名のつけ方】に従って、name_candidates に候補を3つ、良い順に書く。
    monster_name には、3つの中でいちばん良いと思うもの(1つ目)を書く。"""
 
@@ -294,11 +306,15 @@ _RULE_CHARACTER = """character は、写真の物が 実在のキャラクター
 #   いちばん特徴的な部分(ほっぺ・鈴 など)は そのキャラだと分かる元なので、部位の名前を使わず「形と色」に言いかえさせ、
 #   元にあった場所とは ちがう場所に 飾りとして付ける(似る元は「生き物の種類 + 場所 + 形」の組み合わせなので、場所をずらして崩す)
 
+# ※ 2026年12月3日:タイプを 名前・説明(describe)から ここへ移した(依頼者と決めた)。
+#   絵に タイプごとのエフェクトを描くため(element_effect_line)、絵を描き始める前に タイプが要る。
+#   判定が答えるのは 物のタイプ(object_element)だけで、動物・くじの段は element_rule.decide_element。
+#   ほかの規則の番号がずれないよう いちばん最後に足す
 _QUICK_CHECK_RULES = [_RULE_OBJECT_NAME, _RULE_OBJECT_PART, _RULE_RETAKE, _RULE_RETAKE_FILL,
-                      _RULE_RETAKE_REASON_EMPTY, _RULE_HAS_PERSON, _RULE_CHARACTER]
+                      _RULE_RETAKE_REASON_EMPTY, _RULE_HAS_PERSON, _RULE_CHARACTER, _RULE_OBJECT_ELEMENT]
 QUICK_CHECK_INSTRUCTIONS = (
     _ASSISTANT
-    + "写真に写っている「身の回りの物」の名前と、写真を撮り直す必要があるかを、すばやく判定します。\n"
+    + "写真に写っている「身の回りの物」の名前・物のタイプと、写真を撮り直す必要があるかを、すばやく判定します。\n"
     + _MUST
     + _numbered(_QUICK_CHECK_RULES)
 )
@@ -306,9 +322,9 @@ QUICK_CHECK_INSTRUCTIONS = (
 # 短いプロンプト(simple)の、名前・説明。画像生成と同時に作る
 DESCRIBE_INSTRUCTIONS = (
     _ASSISTANT
-    + "子供が選んだ「動物」と、写真に写っている「身の回りの物」が合体したモンスターの、タイプ・名前・説明文を作ります。\n"
+    + "子供が選んだ「動物」と、写真に写っている「身の回りの物」が合体したモンスターの、名前・説明文を作ります。\n"
     + _MUST
-    + _numbered([_RULE_ELEMENT, _RULE_NAMES, _RULE_DESCRIPTION_SIMPLE])
+    + _numbered([_RULE_NAMES, _RULE_DESCRIPTION_SIMPLE])
     + "\n\n" + NAME_RULES
 )
 
@@ -680,7 +696,7 @@ def build_recognize_prompt(
 
 
 # すぐ要る判定(短いプロンプト用)の依頼文
-QUICK_CHECK_PROMPT = "添付した写真に写っている物の名前(object_name)と目立つパーツ2つ(object_part・object_sub_part)、撮り直しが必要か(needs_retake)、実在のキャラクターに関わるか(character・generic_look・generic_power・generic_creature・signature_mark・carrier_object)を判定してください。"
+QUICK_CHECK_PROMPT = "添付した写真に写っている物の名前(object_name)と目立つパーツ2つ(object_part・object_sub_part)、物のタイプ(object_element)、撮り直しが必要か(needs_retake)、実在のキャラクターに関わるか(character・generic_look・generic_power・generic_creature・signature_mark・carrier_object)を判定してください。"
 
 
 def build_describe_prompt(
@@ -691,8 +707,11 @@ def build_describe_prompt(
     fusion_style: str | None = None,
     power: str | None = None,
     character: str | None = None,
+    element: str | None = None,
 ) -> str:
     """名前・説明(短いプロンプト用)の依頼文。画像生成と同時に作る。
+
+    `element` は すぐ要る判定で決めたタイプ(2026年12月3日。絵に そのタイプのエフェクトを描くので、説明文も そろえる)。
 
     `character` が clear・unclear(キャラクターに関わる物)なら、キャラ・作品の名前やその音を使わせない1行を足す
     (依拠性の対策。2026年12月2日。キャラの名前は この依頼文には書かない。validator が判定の character_names で はじく)。
@@ -726,8 +745,11 @@ def build_describe_prompt(
     """
     text = (
         f"子供が選んだ動物は「{animal}」、写真に写っている物は「{object_name}」です。\n"
-        f"添付した写真も見て、「{animal}」と「{object_name}」が合体したモンスターの、タイプ・名前・説明文を作ってください。"
+        f"添付した写真も見て、「{animal}」と「{object_name}」が合体したモンスターの、名前・説明文を作ってください。"
     )
+    if (element or "").strip() in ELEMENT_EFFECTS:
+        text += (f"\n\nこのモンスターのタイプは「{element}」です(絵にも そのタイプの力が 少しだけ描かれます)。"
+                 "たたかいかたに使ってかまいません。")
     part = (object_part or "").strip()
     if fusion_place and part:
         made = f"「{fusion_place}」の武器" if fusion_style == "weapon" else f"「{fusion_place}」"
@@ -906,13 +928,13 @@ def no_character_lines(animal: str, use_photo: bool, character: str = "none", lo
 # ※ 短いプロンプトでは、判定の design_plan(設計図)と融合の型は使わない。
 #   プログラムが選んだ「取り込む場所」「ポーズ・視点・表情」「背景(時間帯・天気と場所)」を1行ずつ足す。
 SIMPLE_IMAGE_PROMPT_TEMPLATE = """添付写真の{object_name}と{animal}を融合させて、新たなモンスターを生成して。
-{fusion_part_line}{pose_line}{background_line}画風は2Dデジタル風で、トレーディングカードに表示されてそうな画風。
+{fusion_part_line}{pose_line}{element_effect_line}{background_line}画風は2Dデジタル風で、トレーディングカードに表示されてそうな画風。
 ターゲットは小中学生で、親しみやすいデザインにして。
 
 {person_section}守ること:
 - モンスター1体の全身を描く
 - 手足・しっぽの数は、動物本来の数のままにする(武器や飾りにした部位も数に入れ、足を足さない)
-{body_line}- 画像の中に文字・ロゴ・数字を入れない
+{body_line}{element_guard_line}- 画像の中に文字・ロゴ・数字を入れない
 {no_character_line}"""
 
 # 写真を渡さない版(判定で character が clear・unclear のとき。2026年12月2日)
@@ -941,6 +963,62 @@ def power_line(power: str) -> str:
     if power not in CHARACTER_POWERS:
         return ""
     return f"{power}の力を持ち、体のまわりや 武器から {power}が ほとばしっている。\n"
+
+
+# タイプごとのエフェクト(2026年12月3日。依頼者と決めた:無は なし)
+# (陸・空の動物の文, 水の中の動物 AQUATIC_ANIMALS の文)。画像プロンプトの「背景」の行の前に1行で入れる
+# ※ 強さ:はじめは「ひかえめ」(小さな・数枚・少し)。同じ日に「もう少しだけ派手に」と言われて「中くらい」に上げた
+#   (量を「いくつも・たくさん」に・2つめの見どころを1つ足す。控えは archive/20261203_before_effect_stronger/)
+# ※ 絵を崩さないための書き方:
+#   - 体のまわり / 足もと / 武器の先 に置く。「ほとばしる」「包む」「全身」「巨大」など 強い言葉は使わない
+#     (2026年12月2日の power_line「ほとばしっている」で、炎の3枚が 画面じゅう炎になり 主役が目立たなくなった)
+#   - 草・闇・光は「体の色は そのまま」を文の中にも書く(ひかえめの試しで、草は たてがみが緑・闇は 体が黒になった。
+#     power_line の光で 体が金に寄った)
+#   - 水の中の動物は、水の中で無理のないものに言いかえる(水の中で 火が燃えるなど)
+#   - 「守ること」に ELEMENT_EFFECT_GUARD_LINE(顔と体を かくさない・画面全体を 覆わない・体の一部にならない・形や色を変えない)
+ELEMENT_EFFECTS: dict[str, tuple[str, str]] = {
+    "火": ("体のまわりに 火の粉が たくさん 舞い、武器の先や 体のふちに 明るい炎が ゆらめいている",
+           "まわりの水が 熱で ゆらめき、オレンジ色に光る 泡と 熱の光が 体のまわりに 立ちのぼっている"),
+    # 水の中は「泡」だと 背景の泡にまぎれて見えなかった(2026年12月3日。サメ × はさみ)。
+    # 背景にない 光る流れの帯にする(風の「うず」とは 形を分ける)
+    "水": ("体のまわりに 水しぶきが はじけ、水の流れが 弧を描いて めぐっている",
+           "体のまわりを 青く光る 水の流れが 何本かの 帯になって めぐり、光る水のつぶが 舞っている"),
+    "草": ("体のまわりに 葉っぱと 花びらが たくさん 舞い、足もとに 小さな花が 咲いている(体の毛や色は そのまま)",
+           "まわりに 水草の葉と 光る花びらが たくさん ただよっている(体の色は そのまま)"),
+    "光": ("体のまわりに 光のつぶが たくさん きらめき、うしろから やわらかな 光の筋が さしている(体の色は そのまま)",
+           "体のまわりに 光のつぶが たくさん きらめき、うしろから やわらかな 光の筋が さしている(体の色は そのまま)"),
+    "雷": ("体のまわりに 青白い電気の筋が いくつも パチパチと 走り、武器の先で 小さな火花が はじけている",
+           "体のまわりに 青白い電気の筋が いくつも パチパチと 走り、武器の先で 小さな火花が はじけている"),
+    "闇": ("足もとから 紫がかった 影のもやが 立ちのぼり、小さな 紫の光のつぶが 舞っている(体の色は そのまま)",
+           "体のまわりに 紫がかった 影のもやが ただよい、小さな 紫の光のつぶが 舞っている(体の色は そのまま)"),
+    "風": ("体のまわりを 白い風の筋が 何本も うずを巻き、葉っぱや 光のつぶが 風に乗って 舞っている",
+           "まわりに 水の流れの うずが 何本も 巻き、小さな泡が うずに乗って 回っている"),
+    "土": ("足もとから 小石と 砂ぼこりが 勢いよく 舞い上がり、地面に 小さな ひびが 入っている",
+           "まわりに 砂つぶと 小石が 水の中に 勢いよく 舞っている"),
+}
+
+ELEMENT_EFFECT_GUARD_LINE = ("- {element}タイプの エフェクトは、モンスターの顔と体を かくさず、画面全体を 覆わない。"
+                             "エフェクトで 体の形・色・手足の数を 変えず、体の一部(手足・翼・しっぽ)としても 描かない\n")
+
+
+def element_effect_text(animal: str, element: str) -> str:
+    """タイプのエフェクトの文(句点・改行なし)。無・知らないタイプは空。"""
+    texts = ELEMENT_EFFECTS.get((element or "").strip())
+    if not texts:
+        return ""
+    return texts[1] if animal in AQUATIC_ANIMALS else texts[0]
+
+
+def element_effect_line(animal: str, element: str) -> str:
+    """画像プロンプトに足す タイプのエフェクトの1行(改行つき)。無・知らないタイプは空。"""
+    text = element_effect_text(animal, element)
+    return f"{element.strip()}タイプなので、{text}。\n" if text else ""
+
+
+def element_guard_line(element: str) -> str:
+    """「守ること」に足す エフェクトの1行。エフェクトがないときは空。"""
+    element = (element or "").strip()
+    return ELEMENT_EFFECT_GUARD_LINE.format(element=element) if element in ELEMENT_EFFECTS else ""
 
 
 def _kana_key(text: str) -> str:
@@ -1486,7 +1564,9 @@ def build_image_prompt(
     動物名は製品版で自由入力になる予定なので、一覧に無い名前でもそのまま埋め込む。
     `design_plan` は判定で決めた融合の設計図(DEFAULT_DESIGN_PLAN と同じ6項目)。
     空や欠けている項目は既定値で補う。
-    `element`(タイプ)は、いまのテンプレートには差し込み口がないので使われない。
+    `element`(タイプ)は、短いプロンプトでは そのタイプのエフェクトの1行と「守ること」の1行にする
+    (element_effect_line・element_guard_line。無は なし。2026年12月3日)。写真なしで 力(`generic_power`)もあるときは、
+    エフェクトだけにする。詳しいプロンプトでは使わない。
     人の扱いの節は、人モード(`allow_person`)で、かつ判定で人が写っていた(`has_person`)ときだけ入れる。
     """
     person_section = PERSON_IMAGE_SECTION if (allow_person and has_person) else ""
@@ -1511,7 +1591,10 @@ def build_image_prompt(
                 used = feature_place_for(animal, feature_place) if generic_feature else ""
                 mark_place = signature_place(animal, design_plan or {}, signature_from, (used,) if used else ())
                 fusion_part_line += signature_line(animal, signature_mark, mark_place)
-            fusion_part_line += creature_line(animal, generic_creature) + power_line(generic_power)
+            # 力の行は、タイプのエフェクトがあるときは入れない(2つ重なると 派手になりすぎる。2026年12月3日)
+            fusion_part_line += creature_line(animal, generic_creature)
+            if not element_effect_text(animal, element):
+                fusion_part_line += power_line(generic_power)
         # ポーズ・視点・表情(判定のときに recognizer.py で選び、design_plan["staging"] に入れてある)。
         # 短いプロンプトだけだと、ポーズが毎回似た構えになったので、取り込む場所と同じく1行だけ足す。
         staging = (design_plan or {}).get("staging") or {}
@@ -1538,6 +1621,8 @@ def build_image_prompt(
                 animal, staging.get("scene"), (design_plan or {}).get("background_place")),
             person_section=person_section,
             body_line=body_line(animal),
+            element_effect_line=element_effect_line(animal, element),
+            element_guard_line=element_guard_line(element),
         )
 
     plan = dict(DEFAULT_DESIGN_PLAN)

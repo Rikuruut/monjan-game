@@ -44,7 +44,7 @@ from app import recognizer  # noqa: E402
 from app.animals import ALL_ANIMALS  # noqa: E402
 from app.openai_client import is_dry_run  # noqa: E402
 from app.pricing import to_yen  # noqa: E402
-from app.prompts import body_type, build_image_prompt  # noqa: E402
+from app.prompts import ELEMENTS, body_type, build_image_prompt, element_effect_text  # noqa: E402
 from app.storage import append_usage_log, iter_finished_outputs  # noqa: E402
 
 OUTPUTS = BASE_DIR / "outputs"
@@ -66,6 +66,9 @@ BODY_TYPE_LABELS = {
 
 STYLE_LABELS = {"weapon": "武器", "body": "体の部位"}
 
+# タイプが どの段で決まったか(app/element_rule.py)
+SOURCE_LABELS = {"object": "物から", "animal": "動物から", "random": "くじ", "forced": "固定"}
+
 
 def collect_photos() -> list[dict]:
     """前の結果から、使える写真と判定(物の名前・パーツ)を集める。同じ物は いちばん新しいもの。"""
@@ -85,8 +88,12 @@ def collect_photos() -> list[dict]:
     return list(by_object.values())
 
 
-def make_jobs(animals: list, photos: list[dict], count: int, seed: int, shuffle: bool = True) -> list[dict]:
-    """動物ごとの組み合わせと、本番と同じ抽選の指示を決める(API なし)。"""
+def make_jobs(animals: list, photos: list[dict], count: int, seed: int, shuffle: bool = True,
+              elements: list[str] | None = None) -> list[dict]:
+    """動物ごとの組み合わせと、本番と同じ抽選の指示を決める(API なし)。
+
+    `elements`(--element)があれば、1枚ずつ 順にそのタイプに固定する(判定のタイプは使わない。2026年12月3日)。
+    """
     rng = random.Random(seed)
     order = photos[:]
     if shuffle:
@@ -99,8 +106,10 @@ def make_jobs(animals: list, photos: list[dict], count: int, seed: int, shuffle:
         plan = recognizer.choose_plan(animal.name, simple=True)
         design_plan = {"object_part": photo["object_part"], "object_sub_part": photo["object_sub_part"]}
         plan.apply(design_plan, animal.name)
-        prompt = build_image_prompt(animal.name, photo["object_name"], "", design_plan, prompt_style="simple")
+        element = elements[i % len(elements)] if elements else ""
+        prompt = build_image_prompt(animal.name, photo["object_name"], element, design_plan, prompt_style="simple")
         jobs.append({
+            "element": element, "element_forced": bool(element),
             "no": i + 1, "animal": animal.name, "key": animal.key, "category": "",
             "body_type": body_type(animal.name), "style": style,
             "object_name": photo["object_name"], "photo_folder": photo["folder"],
@@ -123,15 +132,22 @@ def fresh_check(job: dict, photo: bytes) -> dict | None:
       ロゴのパーツの捨て方を通らず、りんごのマーク・表紙の絵が パーツに残った。1枚 約0.1円 増える。
     撮り直しなら None(作らない)。
     """
-    from app.recognizer import carrier_parts, object_parts, quick_check
+    from app.recognizer import apply_element, carrier_parts, object_parts, quick_check
     from app.validator import uses_photo, validate_monster
 
     check = quick_check(photo)
+    # 本番と同じ:タイプは 物 → 動物 → くじ(2026年12月3日)。--element で固定したときは あとで上書き
+    job["element_source"] = apply_element(check, job["animal"])
+    job["object_element"] = (check.raw or {}).get("object_element", "")
     job["check_usd"] = (check.usage or {}).get("estimated_cost_usd") or 0.0
     job["_check_raw"] = check.raw
     first, notes = validate_monster(check.raw, job["animal"], with_design_plan=False)
     job["check"] = {k: first.get(k) for k in ("object_name", "object_part", "object_sub_part", "character",
-                                               "logo_shape", "generic_look", "generic_power")}
+                                               "logo_shape", "generic_look", "generic_power", "element")}
+    if job.get("element_forced"):
+        job["element_source"] = "forced"
+    else:
+        job["element"] = first["element"]
     job["check_notes"] = notes
     if first["needs_retake"]:
         job["error"] = f"撮り直し:{first['retake_reason']}"
@@ -167,14 +183,14 @@ def describe_one(job: dict, photo: bytes) -> None:
     plan = SimpleNamespace(fusion_part=job["design_plan"].get("fusion_part"),
                            fusion_style=job["design_plan"].get("fusion_style"))
     details = describe(photo, job["animal"], job["object_name"], plan, False,
-                       job["design_plan"].get("object_part", ""), first["generic_power"], first["character"])
+                       job["design_plan"].get("object_part", ""), first["generic_power"], first["character"],
+                       job["element"])
     job["describe_usd"] = (details.usage or {}).get("estimated_cost_usd") or 0.0
     monster, notes = validate_monster({**(job["_check_raw"] or {}), **(details.raw or {})}, job["animal"],
                                       with_design_plan=False)
     job["monster_name"] = monster["monster_name"]
     job["name_candidates"] = [c["name"] for c in monster["name_candidates"]]
     job["description"] = monster["description"]
-    job["element"] = monster["element"]
     job["describe_notes"] = [n for n in notes if "名前" in n or "description" in n]
 
 
@@ -188,7 +204,7 @@ def generate_one(gen, job: dict, out_dir: Path) -> dict:
             return job
         if job.get("describe"):
             describe_one(job, photo)
-        r = gen.generate(photo, job["animal"], job["object_name"], "", job["design_plan"], **kwargs)
+        r = gen.generate(photo, job["animal"], job["object_name"], job["element"], job["design_plan"], **kwargs)
     except Exception as e:   # コンテンツフィルターなど。同じ入力ではやり直さない
         job["error"] = f"{type(e).__name__}: {e}"
         print(f"  {job['no']:02d} {job['animal']}: 失敗 {job['error']}", flush=True)
@@ -341,8 +357,10 @@ def write_page(out_dir: Path, jobs: list[dict], note: str) -> Path:
   <div class="body">
     <div class="title"><span class="no">{j['no']:02d}</span>{e(title)}</div>
     <div class="tags"><span class="tag">{e(BODY_TYPE_LABELS.get(j['body_type'], j['body_type']))}</span>
-      <span class="tag">{e(STYLE_LABELS.get(j['style'], j['style']))}</span></div>
+      <span class="tag">{e(STYLE_LABELS.get(j['style'], j['style']))}</span>
+      {f'<span class="tag">{e(j["element"])}タイプ({e(SOURCE_LABELS.get(j.get("element_source", ""), "?"))})</span>' if j.get('element') else ''}</div>
     <dl>
+      {f"<dt>エフェクト</dt><dd>{e(element_effect_text(j['animal'], j['element']) or 'なし')}</dd>" if j.get('element') else ''}
       <dt>取り込み</dt><dd>{e(j.get('fusion', ''))}</dd>
       <dt>ポーズ</dt><dd>{e(st.get('pose', ''))} ・ {e(st.get('view', ''))} ・ {e(st.get('expression', ''))}</dd>
       <dt>背景</dt><dd>{e(scene)} の {e(j.get('background_place') or '')}</dd>
@@ -398,6 +416,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=None, help="写真の割り当ての乱数の種")
     parser.add_argument("--describe", action="store_true", help="名前・説明も作る(本番と同じ。1枚 約0.2円 増える)")
     parser.add_argument("--photos", help="使う写真の outputs/ のフォルダ名をカンマ区切りで(この順に 動物へ当てる)")
+    parser.add_argument("--element", help="タイプをカンマ区切りで(1枚ずつ順に固定。例:火,雷。既定:判定のタイプ)")
     parser.add_argument("--dry-run", action="store_true", help="API を呼ばない(組み合わせと指示だけのページ)")
     parser.add_argument("--html-only", metavar="DIR", help="log.json からページだけ作りなおす")
     args = parser.parse_args()
@@ -430,7 +449,11 @@ def main() -> None:
     if not photos:
         raise SystemExit("使える写真が outputs/ にありません")
     seed = args.seed if args.seed is not None else random.randrange(10**6)
-    jobs = make_jobs(animals, photos, max(1, args.count), seed, shuffle=not args.photos)
+    elements = [w.strip() for w in (args.element or "").split(",") if w.strip()]
+    unknown = [w for w in elements if w not in ELEMENTS]
+    if unknown:
+        raise SystemExit(f"タイプにない:{', '.join(unknown)}(使えるのは {' '.join(ELEMENTS)})")
+    jobs = make_jobs(animals, photos, max(1, args.count), seed, shuffle=not args.photos, elements=elements)
 
     for job in jobs:
         job["describe"] = args.describe

@@ -25,8 +25,9 @@ from .card import next_card_number
 from .generator import GenerationResult, PartialCallback, get_generator
 from .openai_client import allow_person, character_mode, image_prompt_style
 from .pricing import format_cost, to_yen
-from .recognizer import (carrier_parts, choose_plan, combine, describe, image_design_plan, object_parts, quick_check,
-                         recognize)
+from .prompts import element_effect_text
+from .recognizer import (apply_element, carrier_parts, choose_plan, combine, describe, image_design_plan, object_parts,
+                         quick_check, recognize)
 from .validator import uses_photo
 from .storage import append_usage_log, save_result
 from .uploads import load_photo, remove_upload
@@ -199,6 +200,9 @@ async def _generate_split(run: _Run) -> JSONResponse:
         return await _recognize_failed(run, e)
     run.settings["text_model"] = check.model
     run.record("check", check.elapsed_seconds, check.usage)
+    # タイプを 物 → 動物 → くじ の順で決める(2026年12月3日。element_rule)。どの段で決まったかを残す
+    run.settings["element_source"] = apply_element(check, run.animal)
+    run.settings["object_element"] = (check.raw or {}).get("object_element", "")
 
     # 撮り直しかどうかは、すぐ要る判定だけで決まる
     first, first_notes = combine(run.animal, plan, check, None)
@@ -229,13 +233,16 @@ async def _generate_split(run: _Run) -> JSONResponse:
     signature_from = first.get("signature_from", "")
     run.settings["signature_mark"] = signature_mark
     run.settings["character_mode"] = character_mode()
+    # タイプ(上の apply_element で決めた。絵に そのタイプのエフェクトを描く。2026年12月3日。卵に知らせるのは これまでどおり names)
+    element = first.get("element", "")
+    run.settings["element_effect"] = element if element_effect_text(run.animal, element) else ""
 
     # ローディング:「え を かいているよ」(名前の候補は、名前・説明ができてから names で送る)
     await ws_manager.notify_progress(
         "drawing", expected_seconds=round(last_generate_seconds, 1), photo_id=run.photo_id,
     )
     design_plan = image_design_plan(plan, run.animal, parts)
-    draw_task = asyncio.create_task(_draw(run, object_name, "", design_plan, has_person,
+    draw_task = asyncio.create_task(_draw(run, object_name, element, design_plan, has_person,
                                           use_photo=use_photo, generic_look=generic_look,
                                           generic_feature=generic_feature, feature_place=feature_place,
                                           generic_power=generic_power, generic_creature=generic_creature,
@@ -248,7 +255,7 @@ async def _generate_split(run: _Run) -> JSONResponse:
     try:
         details = await run_in_threadpool(
             describe, run.photo_bytes, run.animal, object_name, plan, has_person and allow_person(),
-            parts.get("object_part", ""), generic_power, first["character"],
+            parts.get("object_part", ""), generic_power, first["character"], element,
         )
         run.record("describe", details.elapsed_seconds, details.usage)
     except Exception as e:

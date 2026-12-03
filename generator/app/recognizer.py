@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from .env import env_str
 from .openai_client import allow_person, get_client, is_dry_run
+from .element_rule import decide_element
 from .pricing import format_cost, read_usage
 from .prompts import (
     COMMON_BACKGROUND_PLACES,
@@ -431,12 +432,13 @@ class QuickCheck(BaseModel):
     carrier_object: str     # キャラの絵が 印刷されているだけの物の種類(筆箱 など。なければ空)
     carrier_part: str       # 台の物の 目立つパーツ
     carrier_sub_part: str   # 台の物の 2番目のパーツ
+    # 物のタイプ(2026年12月3日。はっきりしなければ none。タイプは 物 → 動物 → くじ の順で決める:element_rule)
+    object_element: Literal["火", "水", "草", "光", "雷", "闇", "風", "土", "none"]
 
 
 class MonsterDetails(BaseModel):
-    """名前・説明で返してもらう形式。"""
+    """名前・説明で返してもらう形式(タイプは すぐ要る判定 QuickCheck で決める)。"""
 
-    element: ElementName
     monster_name: str
     name_candidates: list[str]   # 名前の候補3つ(validator がチェックし、合格したものからランダムに選ぶ)
     description: str
@@ -448,9 +450,8 @@ _DRY_CHECK = {"needs_retake": False, "retake_reason": "", "has_person": False, "
               "character": "none", "character_names": [], "generic_look": "", "generic_feature": "", "feature_place": "none",
               "generic_power": "none", "generic_creature": "", "signature_mark": "",
               "signature_from": "none", "carrier_object": "", "carrier_part": "",
-              "carrier_sub_part": ""}
+              "carrier_sub_part": "", "object_element": "none"}
 _DRY_DETAILS = {
-    "element": "土",
     "monster_name": "ダミーモン",
     "name_candidates": ["ダミーモン", "ダミガオン", "モノドラ"],
     "description": "からうちモードの ダミーの モンスター",
@@ -475,8 +476,11 @@ def describe(
     object_part: str = "",
     power: str = "",
     character: str = "none",
+    element: str = "",
 ) -> StepResult:
-    """名前・説明:タイプ・モンスター名の候補・説明文。画像生成と同時に呼ぶ。
+    """名前・説明:モンスター名の候補・説明文。画像生成と同時に呼ぶ。
+
+    `element` は すぐ要る判定で決めたタイプ(説明文の たたかいかたを 絵のエフェクトと そろえる。2026年12月3日)。
 
     `person` は、人モードで写真の主役が人のとき(名前や説明で本人をからかわないよう伝える)。
     `object_part` は、すぐ要る判定で分かった物のパーツ(絵で武器・体にしたもの。説明文の戦い方に使う)。
@@ -488,10 +492,23 @@ def describe(
     raw, elapsed, usage = _ask(
         model, "名前・説明", build_describe_instructions(person),
         build_describe_prompt(animal, object_name, fusion_part_place(animal, plan.fusion_part),
-                              object_part, plan.fusion_style, power, character),
+                              object_part, plan.fusion_style, power, character, element),
         MonsterDetails, photo_bytes,
     )
     return StepResult(raw, elapsed, model, usage)
+
+
+def apply_element(check: StepResult, animal: str) -> str:
+    """すぐ要る判定の答えに、物 → 動物 → くじ の順で決めたタイプ(element)を入れ、決まった段を返す。
+
+    `combine`・validator は これまでどおり element を読む(2026年12月3日。element_rule.decide_element)。
+    返答を読めなかったとき(撮り直しになる)は 何もしない。
+    """
+    if check.raw is None:
+        return ""
+    element, source = decide_element(animal, check.raw.get("object_element"))
+    check.raw["element"] = element
+    return source
 
 
 def object_parts(first: dict[str, Any]) -> dict[str, str]:
