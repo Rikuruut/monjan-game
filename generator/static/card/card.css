@@ -259,81 +259,125 @@ html, body {
   color: #fff;
 }
 
-/* ---- 裏面(印刷の2ページ目):カードバトルの裏向きのカード(battle の .cb-card--back)と同じデザインを mm で ----
-   両面印刷で表と裏が 1〜2mm ずれても目立たないよう、枠は表と同じ 3mm、マークのまわりは広めにあける。
-   上下さかさまでも同じに見える(四すみの葉は4か所) */
+/* ---- 裏面(印刷の2ページ目・スマホの裏向き):カードバトルの裏向きのカード(battle の .cb-card--back)と同じデザインを mm で ----
+   金の ふち(3mm。2026年12月7日 依頼者が選んだ。はじめ 4.5mm で「細く」と言われた)+ 深緑のパネル(57×82mm)+ 四すみの金の葉 + マーク。
+   ふちは 透明な border のうしろに 金のグラデーションを敷く。はがきの うらでは 帯を 切り口の外まで 広げるので、
+   表と うらが 1〜2mm ずれても 帯の太さが 少し変わるだけ(細い線のように 目立たない)。
+   上下さかさまでも同じに見える(四すみの葉は4か所・金の帯も 180°回して同じ) */
 .card--back {
-  /* 枠(.card の背景・padding 3mm)は表と同じ森の深緑 */
+  padding: 0;   /* 表の 森の枠(padding 3mm)は 使わず、ふちは .card-back-inner の 金の帯 */
   break-before: page;
 }
 .card-back-inner {
+  --back-band: 3mm;   /* 金の帯の太さ(切ったあとに見える分) */
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 2mm;
-  border: 0.6mm solid #FFE9A8;
+  border: var(--back-band) solid transparent;
+  box-shadow: inset 0 0 0 0.35mm #6b4410;   /* 帯とパネルの さかいの こげ茶の線 */
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 134' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cg id='s' fill='%23FFE9A8' fill-opacity='.35'%3E%3Cpath d='M0 0C10 0 17 4 20 11C12 11 5 8 0 0Z'/%3E%3Cpath d='M0 0C0 10 4 17 11 20C11 12 8 5 0 0Z'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23s' x='3' y='3'/%3E%3Cuse href='%23s' transform='translate(97 3) scale(-1 1)'/%3E%3Cuse href='%23s' transform='translate(3 131) scale(1 -1)'/%3E%3Cuse href='%23s' transform='translate(97 131) scale(-1 -1)'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat,
-    radial-gradient(circle at 50% 50%, #ffe9a826 0 22%, transparent 45%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23fff' fill-opacity='.06'%3E%3Cpath d='M8 30C8 18 16 10 30 10C30 22 22 30 8 30Z'/%3E%3Cpath d='M33 45C33 38 37 33 45 33C45 40 41 45 33 45Z'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 8mm 8mm,
-    radial-gradient(ellipse at 50% 50%, #2f6b4c, #0d2219 80%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 134' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cg id='s' fill='%23FFE9A8' fill-opacity='.5'%3E%3Cpath d='M0 0C10 0 17 4 20 11C12 11 5 8 0 0Z'/%3E%3Cpath d='M0 0C0 10 4 17 11 20C11 12 8 5 0 0Z'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23s' x='4' y='4'/%3E%3Cuse href='%23s' transform='translate(96 4) scale(-1 1)'/%3E%3Cuse href='%23s' transform='translate(4 130) scale(1 -1)'/%3E%3Cuse href='%23s' transform='translate(96 130) scale(-1 -1)'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat padding-box,
+    radial-gradient(circle at 50% 50%, #ffe9a826 0 22%, transparent 45%) padding-box,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23fff' fill-opacity='.06'%3E%3Cpath d='M8 30C8 18 16 10 30 10C30 22 22 30 8 30Z'/%3E%3Cpath d='M33 45C33 38 37 33 45 33C45 40 41 45 33 45Z'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 8mm 8mm padding-box,
+    radial-gradient(ellipse at 50% 50%, #2f6b4c, #0d2219 80%) padding-box,
+    linear-gradient(160deg, #c98a1b, #f2c14e 22%, #fff1c2 50%, #f2c14e 78%, #c98a1b) border-box;
 }
 .card-mark {
-  width: 58%;   /* 82% だと主張が強すぎた(2026年11月16日 依頼者) */
+  width: 58%;   /* パネルの幅の 58%(82% だと主張が強すぎた。2026年11月16日 依頼者) */
   height: auto;
   display: block;
   filter: drop-shadow(0 0.6mm 0 rgb(0 0 0 / 0.4));
 }
 
-/* ---- L判に面付け(?sheet=l。2026年12月3日。サーバーが刷る PDF。app/printing.py) ----
-   L判(89×127mm)の真ん中に カードを実寸で置き、まわりに 塗り足し 2mm(枠と同じ森の色。切りずれで 白が出ない)、
-   四隅に トンボ、下の余白に No. と名前(スタッフの 取り違え防止。切ると捨てる)。
+/* ---- はがきに面付け(?sheet=hagaki。2026年12月7日。サーバーが刷る PDF。app/printing.py) ----
+   両面に刷れる インクジェット用の はがき(100×148mm)。うらを 前の日に まとめて刷り、当日 表を刷って、スタッフが トンボで 切る。
+   表:真ん中(18.5mm, 30mm)に カードを実寸で置き、まわりに 塗り足し 3mm(枠と同じ森の色。切りずれで 白が出ない)、
+       四隅に トンボ、下の余白に No. と名前(スタッフの 取り違え防止。切ると捨てる)。
+   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm(69×94mm)まで 敷き、表と同じ トンボを付ける(どこが カードか 見てわかる)。
+       表と うらが 刷るたびに 1〜2mm ずれても、切り口に 白が出ない。ふちの 金の帯は 塗り足しまで のばす(ずれても 帯の太さが 少し変わるだけ)。
+       金を 敷く広さは カードの まわり 3mm だけ(インクを 使いすぎない)。マークは カードの真ん中に。
+   どちらも 紙の真ん中なので、紙を 左右・上下 どちらに 裏返しても 表と うらの 位置が合う。
    --dx / --dy でぜんぶを ずらす(プリンターの 位置のずれを直す) */
-.sheet-bleed, .sheet-crop, .sheet-no { display: none; }
-.sheet-l body { background: #fff; }
-.sheet-l .sheet {
+.sheet-bleed, .sheet-crop, .sheet-no, .sheet-back-note { display: none; }
+.sheet-hagaki body { background: #fff; }
+.sheet-hagaki .sheet {
   position: relative;
-  width: 89mm;
-  height: 127mm;
+  width: 100mm;
+  height: 148mm;
   overflow: hidden;
   background: #fff;
 }
-.sheet-l .card {
+.sheet-hagaki .card {
   position: absolute;
-  left: calc(13mm + var(--dx, 0mm));
-  top: calc(19.5mm + var(--dy, 0mm));
+  left: calc(18.5mm + var(--dx, 0mm));
+  top: calc(30mm + var(--dy, 0mm));
 }
-.sheet-l .card--back { display: none !important; }   /* 写真用紙は 片面 */
-.sheet-l .sheet-bleed {
+.sheet-hagaki .card--back { display: none !important; }   /* 表の はがきには うらを 出さない */
+.sheet-hagaki .sheet-bleed {
   display: block;
   position: absolute;
-  left: calc(11mm + var(--dx, 0mm));
-  top: calc(17.5mm + var(--dy, 0mm));
-  width: 67mm;
-  height: 92mm;
-  background: color-mix(in srgb, var(--forest) 78%, #000);
+  left: calc(15.5mm + var(--dx, 0mm));
+  top: calc(27mm + var(--dy, 0mm));
+  width: 69mm;
+  height: 94mm;
+  /* カードの枠(.card の背景)と 同じ グラデーション。切る位置が 外へ ずれても 色の境目が 出ない */
+  background:
+    radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.22), transparent 45%),
+    linear-gradient(160deg, color-mix(in srgb, var(--forest) 85%, #fff), color-mix(in srgb, var(--forest) 70%, #000));
 }
-.sheet-l .sheet-crop {
+.sheet-hagaki .sheet-crop {
   display: block;
   position: absolute;
   left: var(--dx, 0mm);
   top: var(--dy, 0mm);
-  width: 89mm;
-  height: 127mm;
+  width: 100mm;
+  height: 148mm;
   fill: none;
   stroke: #000;
   stroke-width: 0.15;
 }
-.sheet-l .sheet-no {
+.sheet-hagaki .sheet-no {
   display: block;
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(118mm + var(--dy, 0mm));
+  top: calc(131mm + var(--dy, 0mm));
   margin: 0;
   text-align: center;
-  font-size: 2.4mm;
+  font-size: 2.6mm;
+  font-weight: 700;
+  color: #666;
+  white-space: nowrap;
+}
+
+/* はがきの うら(&side=back) */
+.sheet-hagaki.side-back #card,
+.sheet-hagaki.side-back .sheet-bleed,
+.sheet-hagaki.side-back .sheet-no { display: none !important; }
+.sheet-hagaki.side-back .card--back {
+  display: block !important;
+  position: absolute;
+  left: calc(15.5mm + var(--dx, 0mm));
+  top: calc(27mm + var(--dy, 0mm));
+  width: 69mm;
+  height: 94mm;
+  padding: 0;
+  break-before: auto;
+}
+/* 金の帯を 塗り足しの 3mm ぶん 太くする(3 + 3 = 6mm)。トンボで 切ると カードと同じ 3mm の帯と 57×82mm のパネルが残る。
+   表と うらが ずれても 帯の太さが 左右(上下)で 少し変わるだけで、白は 出ない(3mm より 大きく ずれたら 刷りなおす) */
+.sheet-hagaki.side-back .card-back-inner { --back-band: 6mm; }
+.sheet-hagaki.side-back .card-mark { width: 33mm; }   /* カード(パネル 57mm の 58%)と同じ大きさ */
+.sheet-hagaki.side-back .sheet-back-note {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(133mm + var(--dy, 0mm));
+  margin: 0;
+  text-align: center;
+  font-size: 2.6mm;
   font-weight: 700;
   color: #666;
   white-space: nowrap;
@@ -444,11 +488,11 @@ html, body {
     50%      { opacity: 1; transform: scale(1) rotate(45deg); }
   }
 
-  /* L判を 画面で見るとき:刷る形のまま(角の丸み・影・キラキラなし)で 紙を見せる */
-  .sheet-l body { background: #1d2330; }
-  .sheet-l .sheet { box-shadow: 0 2mm 6mm rgb(0 0 0 / 0.5); }
-  .sheet-l .card { border-radius: 0; box-shadow: none; }
-  .sheet-l .card::before, .sheet-l .card::after, .sheet-l .sparkles { display: none; }
+  /* はがきを 画面で見るとき:刷る形のまま(角の丸み・影・キラキラなし)で 紙を見せる */
+  .sheet-hagaki body { background: #1d2330; }
+  .sheet-hagaki .sheet { box-shadow: 0 2mm 6mm rgb(0 0 0 / 0.5); }
+  .sheet-hagaki .card { border-radius: 0; box-shadow: none; }
+  .sheet-hagaki .card::before, .sheet-hagaki .card::after, .sheet-hagaki .sparkles { display: none; }
 
   /* 動きを減らす設定のときは、キラキラを止める(枠の虹色だけ残す) */
   @media (prefers-reduced-motion: reduce) {

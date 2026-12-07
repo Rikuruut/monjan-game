@@ -2,7 +2,7 @@
 //   ?print=1:絵とフォントを読み終えたら印刷する(撮影の画面の 開発者メニューの「いんさつ」が、見えない iframe で開く)
 //   ?name=  :demo のときの名前
 //   ?side=back:裏面だけ(スマホのカードの 裏向き)
-//   ?sheet=l:L判に面付け(サーバーが刷る PDF。app/printing.py)。&dx= &dy= で 位置を直す(mm)
+//   ?sheet=hagaki:はがきに面付け(サーバーが刷る PDF。app/printing.py)。&side=back で うら。&dx= &dy= で 位置を直す(mm)
 // 中身は /api/card-data/<id>(app/card.py の to_card)。載せる項目を変えるときは、そこと card.html を直す
 "use strict";
 
@@ -14,19 +14,21 @@ document.documentElement.classList.toggle("embed", embed);
 document.documentElement.classList.toggle("side-back", params.get("side") === "back");
 const cardEl = document.getElementById("card");
 
-// ?sheet=l:L判(89×127mm)に面付けして刷る(2026年12月3日。サーバーの app/printing.py が この形で PDF にする)。
-// カードは 真ん中に 実寸・まわりに 塗り足し 2mm とトンボ・下に No.。裏面は刷らない(写真用紙は片面)。
+// ?sheet=hagaki:はがき(100×148mm)に面付けして刷る(2026年12月7日。サーバーの app/printing.py が この形で PDF にする)。
+//   表:カード(63×88mm)を 真ん中に 実寸・まわりに 塗り足し 3mm とトンボ・下に No. と名前。スタッフが トンボで 切る。
+//   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm まで 敷き、表と同じ トンボを付ける(前の日に まとめて刷る。表と うらが 少し ずれても 切り口に 白が出ない)。
+//   両面に刷れる インクジェット用の はがきを使う。表も うらも 真ん中なので、紙を どちら向きに 裏返しても 位置が合う。
 // ?dx= / ?dy=(mm。右・下が +)で 全体を ずらす(プリンターの 位置のずれを直す。.env の PRINT_OFFSET_X_MM / _Y_MM)
-const SHEET_L = params.get("sheet") === "l";
-const SHEET_SIZE_MM = SHEET_L ? [89, 127] : [63, 88];   // 画面で見るときの 大きさの もと
-if (SHEET_L) {
-  document.documentElement.classList.add("sheet-l");
+const SHEET = params.get("sheet") === "hagaki";
+const SHEET_SIZE_MM = SHEET ? [100, 148] : [63, 88];   // 画面で見るときの 大きさの もと
+if (SHEET) {
+  document.documentElement.classList.add("sheet-hagaki");
   const mm = (key) => (Number.isFinite(Number(params.get(key))) ? Number(params.get(key)) : 0);
   document.documentElement.style.setProperty("--dx", mm("dx") + "mm");
   document.documentElement.style.setProperty("--dy", mm("dy") + "mm");
   // 紙の大きさ(card.css の @page は カード1枚の 63×88mm。あとに書いたほうが効く)
   const page = document.createElement("style");
-  page.textContent = "@page { size: 89mm 127mm; margin: 0; }";
+  page.textContent = "@page { size: 100mm 148mm; margin: 0; }";
   document.head.appendChild(page);
 }
 
@@ -133,7 +135,7 @@ function fill(card) {
   fillIcons("card-hp", "♥", card.hp, HP_SLOTS);
   set("card-desc", card.description);
   set("card-no", formatNo(card.no));
-  // L判の下の余白:スタッフが 取り違えないよう No. と名前(切ると 捨てるところ)
+  // はがきの下の余白:スタッフが 取り違えないよう No. と名前(切ると 捨てるところ)
   set("sheet-no", formatNo(card.no) + "  " + card.name);
 }
 

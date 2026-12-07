@@ -1,0 +1,465 @@
+/* モンスターカード(印刷用。63×88mm のトレカの大きさ)。
+   配置はすべて mm で書く(印刷したときの大きさがそのまま決まる)。
+   文字・ロゴは端から 3mm 以上内側に置く(フチなし印刷で端が少し切れても欠けないように)。背景の色は端まで。
+   画面で開いたときは、card.js が --zoom でカードを大きく見せる(印刷は実寸) */
+
+@page {
+  size: 63mm 88mm;
+  margin: 0;
+}
+
+:root {
+  /* タイプの色(撮影の画面 static/themes/fusion/style.css の .el-* と同じ) */
+  --el: #536e80;
+  --paper: #fffaf0;
+  --ink: #2b2118;
+  /* ⚔♥ の色(じゃんけんバトルの battle/src/styles/base.css の --gold・--heart・--ink と同じ) */
+  --gold: #F2C14E;
+  --heart: #ff4d6d;
+  --battle-ink: #173A2E;
+  /* 背景:カードバトルのカード(battle/src/styles/cardbattle.css の .cb-card)と同じ「森」のデザイン。
+     2026年11月16日 依頼者:背景は全カード共通にする。タイプの色(--el)は バッジ・絵のふち・下の帯 だけに使う */
+  --forest: #1F4D3A;
+  --moss: #3F8F4A;
+  --card-bg-a: #FFF8E6;
+  --card-bg-b: #e3f1cc;
+  --card-leaves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23173A2E' fill-opacity='.07'%3E%3Cpath d='M8 30C8 18 16 10 30 10C30 22 22 30 8 30Z'/%3E%3Cpath d='M33 45C33 38 37 33 45 33C45 40 41 45 33 45Z'/%3E%3C/g%3E%3Cpath d='M8 30L30 10M33 45L45 33' stroke='%23173A2E' stroke-opacity='.08' fill='none'/%3E%3C/svg%3E");
+  --card-sprig-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23173A2E' fill-opacity='.26'%3E%3Cpath d='M1 1C11 1 18 5 21 12C13 12 6 9 1 1Z'/%3E%3Cpath d='M1 1C1 11 5 18 12 21C12 13 9 6 1 1Z'/%3E%3C/g%3E%3C/svg%3E");
+  --card-sprig-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23173A2E' fill-opacity='.26' transform='rotate(180 12 12)'%3E%3Cpath d='M1 1C11 1 18 5 21 12C13 12 6 9 1 1Z'/%3E%3Cpath d='M1 1C1 11 5 18 12 21C12 13 9 6 1 1Z'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  /* 背景の色も印刷する(ふつうは印刷で消される) */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.card[data-element="火"] { --el: #a72d2d; }
+.card[data-element="水"] { --el: #176aa1; }
+.card[data-element="草"] { --el: #33743e; }
+.card[data-element="光"] { --el: #a77c1d; }
+.card[data-element="雷"] { --el: #9a8a00; }
+.card[data-element="闇"] { --el: #51398d; }
+.card[data-element="風"] { --el: #277a69; }
+.card[data-element="土"] { --el: #77502c; }
+.card[data-element="無"] { --el: #536e80; }
+
+/* ---- カード本体 ---- */
+.card {
+  width: 63mm;
+  height: 88mm;
+  padding: 3mm;   /* ここまでが安全域(森の深緑の枠) */
+  background:
+    radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.22), transparent 45%),
+    linear-gradient(160deg, color-mix(in srgb, var(--forest) 85%, #fff), color-mix(in srgb, var(--forest) 70%, #000));
+  overflow: hidden;
+  position: relative;
+  font-family: "M PLUS Rounded 1c", sans-serif;
+  color: var(--ink);
+}
+
+/* キラキラの飾り(画面だけ。下の @media screen で見せる) */
+.sparkles { display: none; }
+
+.card-inner {
+  position: relative;
+  z-index: 1;   /* 枠の虹色(.card::before)より上 */
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+  padding: 1.5mm;
+  border-radius: 2mm;
+  background:
+    var(--card-sprig-tl) left 0.6mm top 0.6mm / 6mm auto no-repeat,
+    var(--card-sprig-br) right 0.6mm bottom 0.6mm / 6mm auto no-repeat,
+    radial-gradient(ellipse at 50% 40%, rgb(255 255 255 / 0.7), transparent 62%),
+    var(--card-leaves) 0 0 / 8mm 8mm,
+    linear-gradient(170deg, var(--card-bg-a), var(--card-bg-b));
+  border: 0.5mm solid var(--moss);
+}
+
+/* 名前(左)とタイプのバッジ(右) */
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1mm;
+  min-height: 6mm;
+}
+
+/* 文字の大きさは card.js の fitName が、枠に収まるまで小さくする(5mm〜3mm)。
+   濁点・半濁点が上と右にはみ出すので、行の高さと右の余白をとり、はみ出しても切らない */
+.card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-right: 0.6mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 5mm;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.card-element {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6mm;
+  padding: 0.8mm 1.6mm;
+  border-radius: 99mm;
+  background: var(--el);
+  color: #fff;
+  font-size: 2.8mm;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+.card-element-icon { font-size: 2.6mm; }
+
+/* 動物 × 物(名前のすぐ下) */
+.card-recipe {
+  margin: -0.4mm 0 0;
+  font-size: 2.5mm;
+  font-weight: 800;
+  line-height: 1.1;
+  color: color-mix(in srgb, var(--el) 70%, #000);
+}
+
+/* 絵は横長(4:3)のまま */
+.card-art {
+  margin: 0;
+  flex: none;
+  aspect-ratio: 4 / 3;
+  border-radius: 1.2mm;
+  overflow: hidden;
+  border: 0.6mm solid var(--el);
+  background: #ddd;
+}
+.card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 攻撃 ●●●○○  体力 ●●●●○ */
+.card-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 1mm;
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 0.6mm;
+  padding: 0.5mm 0.9mm;
+  border-radius: 1mm;
+  background: color-mix(in srgb, var(--el) 12%, #fff);
+}
+.stat-label { font-size: 2.1mm; font-weight: 800; white-space: nowrap; }
+
+/* ⚔♥:じゃんけんバトルと同じ文字・色・ふち(battle/src/styles/base.css の .swords・.heart--full を mm に) */
+.icons { display: inline-flex; align-items: center; gap: 0.1mm; line-height: 1; }
+.icon {
+  display: inline-block;
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;   /* 絵文字にならないように */
+  font-size: 3.4mm;
+  /* 空:紙の白地でも形が分かる、薄いグレー(ふちは付けない。小さいと形がつぶれる) */
+  color: #d6d0c2;
+}
+.stat-attack .icon {
+  width: 3.6mm;
+  height: 3.6mm;
+  object-fit: contain;
+  opacity: 0.18;
+  filter: grayscale(1);
+}
+.stat-attack .icon.on {
+  opacity: 1;
+  filter: drop-shadow(0 0.25mm 0 var(--battle-ink));
+}
+.stat-hp .icon.on {
+  color: var(--heart);
+  text-shadow:
+    -0.12mm -0.12mm 0 #fff, 0.12mm -0.12mm 0 #fff,
+    -0.12mm 0.12mm 0 #fff, 0.12mm 0.12mm 0 #fff,
+    0 0.25mm 0 var(--battle-ink);
+}
+
+/* 説明 */
+.card-desc {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 1mm 1.4mm;
+  border-radius: 1mm;
+  background: #fff;
+  border: 0.3mm solid #e2d8c6;
+  font-size: 2.6mm;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+/* 下の段:タイプの色の帯(台座)に、ロゴと No. を乗せる。
+   ロゴだけを置くと、カードから浮いた「張りぼて」に見えたので(2026年11月9日 依頼者)、
+   カードの枠と同じ色・素材の帯を作り、ロゴを帯から少し上にはみ出させて「立たせる」 */
+.card-foot {
+  position: relative;
+  flex: none;
+  height: 5.6mm;
+  margin-top: 1.6mm;   /* ロゴが上にはみ出すぶん */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 1.2mm;
+  border-radius: 1.4mm;
+  background:
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 0.07) 0 0.6mm, transparent 0.6mm 1.4mm),
+    linear-gradient(180deg, color-mix(in srgb, var(--el) 80%, #fff), var(--el) 55%, color-mix(in srgb, var(--el) 70%, #000));
+  box-shadow:
+    inset 0 0.25mm 0 rgb(255 255 255 / 0.45),    /* 上のふちの明るい線 */
+    inset 0 -0.25mm 0 rgb(0 0 0 / 0.25),
+    0 0.3mm 0.6mm rgb(0 0 0 / 0.2);
+}
+
+/* ロゴ(static/card/logo.png。元は リポジトリの一番上の カード用ロゴ.png。tools/make_card_logo.py で背景を抜いた)。
+   文字がつぶれないよう、高さ 7.2mm(小さい「ゃ」でも 約2mm)より小さくしない */
+.card-logo {
+  position: absolute;
+  left: 0.6mm;
+  bottom: 0.5mm;
+  height: 7.2mm;
+  width: auto;
+  display: block;
+  /* 白いふち(シールの縁)+ 下にうすい影。カードの色が何でもロゴが沈まない */
+  filter:
+    drop-shadow(0.22mm 0 0 #fff) drop-shadow(-0.22mm 0 0 #fff)
+    drop-shadow(0 0.22mm 0 #fff) drop-shadow(0 -0.22mm 0 #fff)
+    drop-shadow(0 0.45mm 0.35mm rgb(0 0 0 / 0.35));
+}
+
+/* No.:帯の右の、濃い色の丸いバッジ */
+.card-no {
+  padding: 0.7mm 1.8mm 0.6mm;
+  border-radius: 99mm;
+  background: color-mix(in srgb, var(--el) 35%, #1a1410);
+  border: 0.25mm solid rgb(255 255 255 / 0.7);
+  font-family: "Dela Gothic One", sans-serif;
+  font-size: 2.6mm;
+  line-height: 1;
+  letter-spacing: 0.1mm;
+  color: #fff;
+}
+
+/* ---- 裏面(印刷の2ページ目):カードバトルの裏向きのカード(battle の .cb-card--back)と同じデザインを mm で ----
+   両面印刷で表と裏が 1〜2mm ずれても目立たないよう、枠は表と同じ 3mm、マークのまわりは広めにあける。
+   上下さかさまでも同じに見える(四すみの葉は4か所) */
+.card--back {
+  /* 枠(.card の背景・padding 3mm)は表と同じ森の深緑 */
+  break-before: page;
+}
+.card-back-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2mm;
+  border: 0.6mm solid #FFE9A8;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 134' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cg id='s' fill='%23FFE9A8' fill-opacity='.35'%3E%3Cpath d='M0 0C10 0 17 4 20 11C12 11 5 8 0 0Z'/%3E%3Cpath d='M0 0C0 10 4 17 11 20C11 12 8 5 0 0Z'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23s' x='3' y='3'/%3E%3Cuse href='%23s' transform='translate(97 3) scale(-1 1)'/%3E%3Cuse href='%23s' transform='translate(3 131) scale(1 -1)'/%3E%3Cuse href='%23s' transform='translate(97 131) scale(-1 -1)'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat,
+    radial-gradient(circle at 50% 50%, #ffe9a826 0 22%, transparent 45%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23fff' fill-opacity='.06'%3E%3Cpath d='M8 30C8 18 16 10 30 10C30 22 22 30 8 30Z'/%3E%3Cpath d='M33 45C33 38 37 33 45 33C45 40 41 45 33 45Z'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 8mm 8mm,
+    radial-gradient(ellipse at 50% 50%, #2f6b4c, #0d2219 80%);
+}
+.card-mark {
+  width: 58%;   /* 82% だと主張が強すぎた(2026年11月16日 依頼者) */
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 0.6mm 0 rgb(0 0 0 / 0.4));
+}
+
+/* ---- L判に面付け(?sheet=l。2026年12月3日。サーバーが刷る PDF。app/printing.py) ----
+   L判(89×127mm)の真ん中に カードを実寸で置き、まわりに 塗り足し 2mm(枠と同じ森の色。切りずれで 白が出ない)、
+   四隅に トンボ、下の余白に No. と名前(スタッフの 取り違え防止。切ると捨てる)。
+   --dx / --dy でぜんぶを ずらす(プリンターの 位置のずれを直す) */
+.sheet-bleed, .sheet-crop, .sheet-no { display: none; }
+.sheet-l body { background: #fff; }
+.sheet-l .sheet {
+  position: relative;
+  width: 89mm;
+  height: 127mm;
+  overflow: hidden;
+  background: #fff;
+}
+.sheet-l .card {
+  position: absolute;
+  left: calc(13mm + var(--dx, 0mm));
+  top: calc(19.5mm + var(--dy, 0mm));
+}
+.sheet-l .card--back { display: none !important; }   /* 写真用紙は 片面 */
+.sheet-l .sheet-bleed {
+  display: block;
+  position: absolute;
+  left: calc(11mm + var(--dx, 0mm));
+  top: calc(17.5mm + var(--dy, 0mm));
+  width: 67mm;
+  height: 92mm;
+  background: color-mix(in srgb, var(--forest) 78%, #000);
+}
+.sheet-l .sheet-crop {
+  display: block;
+  position: absolute;
+  left: var(--dx, 0mm);
+  top: var(--dy, 0mm);
+  width: 89mm;
+  height: 127mm;
+  fill: none;
+  stroke: #000;
+  stroke-width: 0.15;
+}
+.sheet-l .sheet-no {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(118mm + var(--dy, 0mm));
+  margin: 0;
+  text-align: center;
+  font-size: 2.4mm;
+  font-weight: 700;
+  color: #666;
+  white-space: nowrap;
+}
+
+.card-error {
+  font-family: sans-serif;
+  color: #c00;
+  text-align: center;
+}
+
+/* ---- 画面で見るとき(プレビュー) ---- */
+@media screen {
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #1d2330;
+  }
+  .sheet { zoom: var(--zoom, 3); }
+  /* 裏面は印刷だけ(画面のプレビュー・バトルのはめこみ には出さない) */
+  .card--back { display: none; }
+  .card {
+    border-radius: 3mm;
+    box-shadow: 0 2mm 6mm rgb(0 0 0 / 0.5);
+  }
+  .card-error { color: #ff8a8a; }
+
+  /* はめこみ(?embed=1。バトルのありがとうの画面):背景なし・影なし(まわりの光はバトルの画面が付ける) */
+  .embed body { background: transparent; overflow: hidden; }
+  .embed .card { box-shadow: none; }
+
+  /* 裏面だけ(?side=back。スマホのカード(phone.js)が 裏向きのカードに使う。2026年12月1日) */
+  .side-back #card { display: none; }
+  .side-back .card--back { display: block; }
+
+  /* ---- キラキラ(画面で見るときだけ。印刷・PDF には出さない) ---- */
+  /* ホログラムの枠:タイプの色の枠に、虹色のうすい模様がゆっくり流れる */
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;   /* 白い紙(.card-inner)の下。見えるのは枠のところだけ */
+    pointer-events: none;
+    /* 淡い虹色。最初と最後の色をそろえ、0〜100% の中だけを行き来させる。
+       ※ 2026年11月9日:0% → 300% で動かしていたころ、模様の繰り返しの境目(黄 → ピンク)が枠の中に入り、
+         色が2つにくっきり分かれて見えた。濃さも控えめにした(依頼者:派手すぎないように) */
+    background: linear-gradient(115deg,
+      #ffc2e2 0%, #ffe7b0 20%, #c8f5d8 40%, #bfe8ff 60%, #dccbff 80%, #ffc2e2 100%);
+    background-size: 300% 300%;
+    mix-blend-mode: soft-light;
+    opacity: 0.4;
+    animation: holo 10s ease-in-out infinite alternate;
+  }
+  /* 光の帯:斜めの白い光が、数秒ごとにカードの上をすっと横切る */
+  .card::after {
+    content: "";
+    position: absolute;
+    top: -20%;
+    bottom: -20%;
+    left: 0;
+    width: 40%;
+    z-index: 3;
+    pointer-events: none;
+    background: linear-gradient(100deg,
+      transparent 0%, rgb(255 255 255 / 0) 20%, rgb(255 255 255 / 0.28) 50%, rgb(255 255 255 / 0) 80%, transparent 100%);
+    transform: translateX(-150%) skewX(-18deg);
+    animation: shine 4.5s ease-in-out infinite;
+  }
+  /* 星のまたたき */
+  .sparkles {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .sparkles i {
+    position: absolute;
+    font-style: normal;
+    font-size: 2.6mm;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 0 0 0.8mm #fff, 0 0 1.6mm #ffe9a8;
+    opacity: 0;
+    transform: scale(0.3);
+    animation: twinkle 2.4s ease-in-out infinite;
+  }
+  .sparkles i::before { content: "✦"; }
+  .sparkles i:nth-child(1) { top: 1mm;   left: 6mm;  animation-delay: 0s; }
+  .sparkles i:nth-child(2) { top: 14mm;  right: 0.6mm; animation-delay: 0.6s; font-size: 2mm; }
+  .sparkles i:nth-child(3) { top: 40mm;  left: 0.4mm; animation-delay: 1.2s; }
+  .sparkles i:nth-child(4) { bottom: 0.8mm; right: 10mm; animation-delay: 1.8s; font-size: 2mm; }
+  .sparkles i:nth-child(5) { top: 25mm;  left: 30mm; animation-delay: 0.9s; font-size: 2.2mm; }
+  .sparkles i:nth-child(6) { top: 66mm;  right: 0.4mm; animation-delay: 1.5s; }
+  .sparkles i:nth-child(7) { bottom: 0.6mm; left: 18mm; animation-delay: 0.3s; font-size: 1.8mm; }
+
+  @keyframes holo {
+    from { background-position: 0% 50%; }
+    to   { background-position: 100% 50%; }
+  }
+  @keyframes shine {
+    0%, 55% { transform: translateX(-150%) skewX(-18deg); }
+    100%    { transform: translateX(350%) skewX(-18deg); }
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+    50%      { opacity: 1; transform: scale(1) rotate(45deg); }
+  }
+
+  /* L判を 画面で見るとき:刷る形のまま(角の丸み・影・キラキラなし)で 紙を見せる */
+  .sheet-l body { background: #1d2330; }
+  .sheet-l .sheet { box-shadow: 0 2mm 6mm rgb(0 0 0 / 0.5); }
+  .sheet-l .card { border-radius: 0; box-shadow: none; }
+  .sheet-l .card::before, .sheet-l .card::after, .sheet-l .sparkles { display: none; }
+
+  /* 動きを減らす設定のときは、キラキラを止める(枠の虹色だけ残す) */
+  @media (prefers-reduced-motion: reduce) {
+    .card::before { animation: none; }
+    .card::after, .sparkles { display: none; }
+  }
+}
+
+/* ---- 印刷するとき:1ページにカード1枚、実寸 ---- */
+@media print {
+  .sheet { zoom: 1; }
+  .card { break-inside: avoid; }
+  .card-error, .sparkles { display: none; }
+}

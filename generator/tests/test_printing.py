@@ -1,4 +1,4 @@
-"""カードの印刷(app/printing.py・/api/card-print・/api/print-jobs・/api/card-sheet-pdf)のテスト。
+"""カードの印刷(app/printing.py・/api/card-print・/api/print-jobs・/api/card-sheet-pdf・/api/card-back-*)のテスト。
 
 API は呼ばない(料金0円)。ブラウザ・プリンター(SumatraPDF)は 起動せずに 差しかえる。
 """
@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app import config, printing, session
-from app.printing import PRINT_STATE_NAME, SHEET_PDF_NAME, PrintQueue, read_print_state, sheet_url, sumatra_command
+from app.printing import (
+    BACK_PDF_NAME, PRINT_STATE_NAME, SHEET_PDF_NAME, PrintQueue, back_sheet_url, read_print_state, sheet_url, sumatra_command,
+)
 from app.routes import monsters
 from tests.helpers import make_output
 
@@ -25,7 +27,7 @@ def client():
 @pytest.fixture
 def fake_queue(monkeypatch):
     """ブラウザ・プリンターを使わない列(drain() で その場で こなす)。作った PDF・送った PDF を覚える。"""
-    made, sent = [], []
+    made, sent, copies = [], [], []
 
     def make_pdf(out_name):
         path = config.OUTPUTS_DIR / out_name / SHEET_PDF_NAME
@@ -33,8 +35,18 @@ def fake_queue(monkeypatch):
         made.append(out_name)
         return path
 
-    q = PrintQueue(autostart=False, make_pdf=make_pdf, send=sent.append)
-    q.made, q.sent = made, sent
+    def make_back():
+        path = config.OUTPUTS_DIR / BACK_PDF_NAME
+        path.write_bytes(b"%PDF-back")
+        made.append("back")
+        return path
+
+    def send(pdf, copies_=1, **kw):
+        sent.append(pdf)
+        copies.append(kw.get("copies", copies_))
+
+    q = PrintQueue(autostart=False, make_pdf=make_pdf, send=send, make_back_pdf=make_back)
+    q.made, q.sent, q.copies = made, sent, copies
     monkeypatch.setattr(monsters, "print_queue", q)
     return q
 
@@ -117,7 +129,7 @@ def test_failure_is_recorded_and_retried_next_time(client, fake_queue, monkeypat
     job = fake_queue.jobs()[0]
     assert job["status"] == "failed" and "SumatraPDF" in job["error"]
     # 失敗したものは、次に頼まれたら(force なしでも)もう一度
-    fake_queue._send = fake_queue.sent.append
+    fake_queue._send = lambda pdf, **kw: fake_queue.sent.append(pdf)
     assert client.post(f"/api/card-print/{FOLDER}").json()["queued"]
     fake_queue.drain()
     assert fake_queue.jobs()[0]["status"] == "sent"
@@ -139,26 +151,30 @@ def test_unknown_mode_is_off(monkeypatch):
 
 
 def test_sheet_url_with_offset(monkeypatch):
-    assert sheet_url("x").endswith("/card?id=x&sheet=l")
+    assert sheet_url("x").endswith("/card?id=x&sheet=hagaki")
+    assert back_sheet_url().endswith("/card?sheet=hagaki&side=back")
     monkeypatch.setenv("PRINT_OFFSET_X_MM", "1.5")
     monkeypatch.setenv("PRINT_OFFSET_Y_MM", "-0.5")
-    assert sheet_url("x").endswith("/card?id=x&sheet=l&dx=1.5&dy=-0.5")
+    assert sheet_url("x").endswith("/card?id=x&sheet=hagaki&dx=1.5&dy=-0.5")
+    assert back_sheet_url().endswith("&side=back&dx=1.5&dy=-0.5")   # うらも 同じだけ ずらす
     monkeypatch.setenv("PRINT_OFFSET_X_MM", "abc")   # 数でなければ 0
     assert sheet_url("x").endswith("&dx=0&dy=-0.5")
 
 
 def test_sumatra_command():
-    exe, pdf = Path("C:/tools/SumatraPDF.exe"), Path("C:/out/card-l.pdf")
+    exe, pdf = Path("C:/tools/SumatraPDF.exe"), Path("C:/out/card-hagaki.pdf")
     cmd = sumatra_command(exe, pdf, "Canon TS3700 series", "noscale")
     assert cmd == [str(exe), "-print-to", "Canon TS3700 series", "-print-settings", "noscale", "-silent", str(pdf)]
     # 名前が空なら 既定のプリンター
     assert sumatra_command(exe, pdf, "", "noscale")[1] == "-print-to-default"
+    # 何枚も刷るときは 部数(N x)を足す
+    assert sumatra_command(exe, pdf, "", "noscale", copies=10)[3] == "noscale,10x"
 
 
 def test_send_to_printer_without_sumatra(monkeypatch, tmp_path):
     monkeypatch.setenv("SUMATRA_PATH", str(tmp_path / "nai.exe"))
     with pytest.raises(RuntimeError, match="SumatraPDF"):
-        printing.send_to_printer(tmp_path / "card-l.pdf")
+        printing.send_to_printer(tmp_path / "card-hagaki.pdf")
 
 
 def test_send_to_printer_reports_exit_code(monkeypatch, tmp_path):
@@ -172,15 +188,63 @@ def test_send_to_printer_reports_exit_code(monkeypatch, tmp_path):
 
     monkeypatch.setattr(printing.subprocess, "run", lambda args, **kw: calls.append(args) or Done())
     with pytest.raises(RuntimeError, match="終了コード 1"):
-        printing.send_to_printer(tmp_path / "card-l.pdf")
+        printing.send_to_printer(tmp_path / "card-hagaki.pdf")
     assert calls[0][0] == str(exe)
 
 
 def test_card_page_has_sheet_parts(client):
-    # L判の面付け(塗り足し・トンボ・No.)は カードのページの中
+    # はがきの面付け(塗り足し・トンボ・No.・うらの注意書き)は カードのページの中
     html = client.get("/card").text
     assert 'class="sheet-bleed"' in html and 'class="sheet-crop"' in html and 'id="sheet-no"' in html
+    assert 'class="sheet-back-note"' in html and 'viewBox="0 0 100 148"' in html
     assert PRINT_STATE_NAME == "print.json"
+
+
+def test_back_print_queues_copies(client, fake_queue, monkeypatch):
+    monkeypatch.setenv("PRINT_MODE", "printer")
+    res = client.post("/api/card-back-print", params={"copies": 12}).json()
+    assert res["queued"] and res["job"]["kind"] == "back" and res["job"]["copies"] == 12
+    fake_queue.drain()
+    assert fake_queue.made == ["back"]
+    assert fake_queue.sent == [config.OUTPUTS_DIR / BACK_PDF_NAME] and fake_queue.copies == [12]
+    job = fake_queue.jobs()[0]
+    assert job["status"] == "sent" and job["name"] == "カードの うら ×12"
+    # うらは モンスターの フォルダが ないので print.json を書かない
+    assert not list(config.OUTPUTS_DIR.glob(f"*/{PRINT_STATE_NAME}"))
+
+
+def test_back_print_limits(client, fake_queue, monkeypatch):
+    assert not client.post("/api/card-back-print").json()["queued"]   # off は 刷らない
+    monkeypatch.setenv("PRINT_MODE", "pdf")
+    assert client.post("/api/card-back-print", params={"copies": 0}).status_code == 400
+    assert client.post("/api/card-back-print", params={"copies": 21}).status_code == 400
+    assert client.post("/api/card-back-print", params={"copies": 1}).json()["queued"]
+    fake_queue.drain()
+    assert fake_queue.sent == [] and fake_queue.jobs()[0]["status"] == "saved"   # pdf は 送らない
+
+
+def test_back_pdf_api(client, monkeypatch):
+    def fake_make():
+        path = config.OUTPUTS_DIR / BACK_PDF_NAME
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"%PDF-back")
+        return path
+
+    monkeypatch.setattr(monsters, "make_back_pdf", fake_make)
+    assert client.get("/api/card-back-pdf").content == b"%PDF-back"
+
+
+def test_front_pdf_can_be_made_without_printing(client, monkeypatch):
+    make_output(FOLDER)
+
+    def fake_make(out_name):
+        path = config.OUTPUTS_DIR / out_name / SHEET_PDF_NAME
+        path.write_bytes(b"%PDF-front")
+        return path
+
+    monkeypatch.setattr(monsters, "make_sheet_pdf", fake_make)
+    assert client.get(f"/api/card-sheet-pdf/{FOLDER}", params={"make": "true"}).content == b"%PDF-front"
+    assert client.get("/api/card-sheet-pdf/20991231_000000", params={"make": "true"}).status_code == 404
 
 
 def test_restart_marks_unfinished_as_failed(client, fake_queue, monkeypatch):

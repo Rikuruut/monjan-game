@@ -15,7 +15,7 @@ from ..card import (
     CARD_PDF_NAME, CARD_PNG_NAME, card_number, card_png_filename, card_png_is_fresh, make_card_pdf, make_card_png, to_card,
 )
 from ..kiosk import find_browser
-from ..printing import SHEET_PDF_NAME, print_queue, printer_info
+from ..printing import SHEET_PDF_NAME, make_back_pdf, make_sheet_pdf, print_queue, printer_info
 from ..session import find_monster
 from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs
 
@@ -103,14 +103,40 @@ async def api_print_jobs() -> dict:
 
 
 @router.get("/api/card-sheet-pdf/{out_name}")
-async def api_card_sheet_pdf(out_name: str) -> FileResponse:
-    """刷った L判の PDF(開発者メニューの「PDF を見る」)。"""
+async def api_card_sheet_pdf(out_name: str, make: bool = False) -> FileResponse:
+    """はがきの 表の PDF(開発者メニューの「PDF を見る」)。make=true なら 刷らずに いま作る(確かめる用。約8秒)。"""
     if not OUTPUT_NAME_PATTERN.match(out_name or ""):
         raise HTTPException(status_code=400, detail="フォルダの名前の形が正しくありません")
     path = config.OUTPUTS_DIR / out_name / SHEET_PDF_NAME
+    if make:
+        if not (config.OUTPUTS_DIR / out_name / RESULT_NAME).is_file():
+            raise HTTPException(status_code=404, detail="そのモンスターは 見つかりませんでした")
+        try:
+            # ブラウザがこのサーバーからカードのページを読むので、待つあいだもサーバーが止まらないよう別のスレッドで
+            path = await run_in_threadpool(make_sheet_pdf, out_name)
+        except RuntimeError as e:
+            raise HTTPException(status_code=500, detail=str(e)) from e
     if not path.is_file():
         raise HTTPException(status_code=404, detail="まだ PDF がありません")
-    return FileResponse(path, media_type="application/pdf")
+    return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+
+
+# カードの うら(2026年12月7日):全員同じなので、前の日に はがきへ まとめて刷る
+@router.get("/api/card-back-pdf")
+async def api_card_back_pdf() -> FileResponse:
+    """はがきの うらの PDF を いま作って返す(開発者メニューの「うらの PDF を見る」。約8秒)。"""
+    try:
+        path = await run_in_threadpool(make_back_pdf)
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+
+
+@router.post("/api/card-back-print")
+async def api_card_back_print(copies: int = 10) -> JSONResponse:
+    """カードの うらを copies 枚(1〜MAX_BACK_COPIES)刷る列に積んで すぐ返す。"""
+    res = await run_in_threadpool(print_queue.submit_back, copies)
+    return JSONResponse(res, status_code=200 if res["ok"] else 400)
 
 
 # スマホの「ほぞん」(2026年12月2日):カードの表を PNG にして返す。

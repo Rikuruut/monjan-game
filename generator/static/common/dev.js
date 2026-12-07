@@ -184,13 +184,24 @@ document.body.insertAdjacentHTML("beforeend", `
   <div class="dev-panel" role="tabpanel" data-dev-panel="print" hidden>
     <section>
       <h4>カードの印刷 <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">「たたかう!」を押すと、サーバーが L判の PDF を作って プリンターへ送ります(見本・通しの自動プレイでは 刷りません)。同じモンスターは1回だけ。送り先は .env の PRINT_MODE(off / pdf / printer)。</p>
+      <p class="dev-desc">「たたかう!」を押すと、サーバーが はがき(100×148mm)の 表の PDF を作って プリンターへ送ります(見本・通しの自動プレイでは 刷りません)。同じモンスターは1回だけ。送り先は .env の PRINT_MODE(off / pdf / printer)。はがきには 前の日に うらを刷っておき、刷ったら トンボで 63×88mm に切ります。</p>
       <ul id="dev-print-info" class="dev-print-info"></ul>
       <p class="dev-row">
         <button id="dev-print-test" class="dev-primary" title="outputs/ の いちばん新しいモンスターを もう一度 刷る(位置合わせ用)">ためし刷り(いちばん新しいモンスター)</button>
+        <button id="dev-print-front-pdf" title="刷らずに、いちばん新しいモンスターの 表の PDF を作って 見る(約8秒)">表の PDF を見る</button>
         <button id="dev-print-reload">読み直す</button>
       </p>
       <p id="dev-print-msg" class="dev-muted"></p>
+    </section>
+    <section>
+      <h4>カードの うら(前の日に まとめて刷る) <span class="dev-badge dev-free">無料</span></h4>
+      <p class="dev-desc">うらは 全員同じです。両面に刷れる はがきを 後ろのトレイに入れて、まとめて刷ります。乾いたら、刷った面を 下にして 入れ直します(当日は その上に 表を刷る)。</p>
+      <p class="dev-row">
+        <label>枚数 <input id="dev-back-copies" type="number" min="1" max="20" value="10" style="width:4em"></label>
+        <button id="dev-back-print" class="dev-primary" title="うらを 刷る列に積む(.env の PRINT_MODE)">うらを 刷る</button>
+        <button id="dev-back-pdf" title="うらの PDF を作って 見る(約8秒)">うらの PDF を見る</button>
+      </p>
+      <p id="dev-back-msg" class="dev-muted"></p>
     </section>
     <section>
       <h4>直近の印刷(新しい順・このサーバーを起動してから)</h4>
@@ -772,7 +783,7 @@ async function loadRecentMonsters() {
       const printBtn = document.createElement("button");
       printBtn.className = "dev-monster-sub";
       printBtn.textContent = "刷る";
-      printBtn.title = "L判で プリンターへ送る(刷ったことがあっても もう一度。.env の PRINT_MODE)";
+      printBtn.title = "はがきで プリンターへ送る(刷ったことがあっても もう一度。.env の PRINT_MODE)";
       printBtn.addEventListener("click", () => requestCardPrint(m.id, msg));
       li.append(cardBtn, pdfBtn, printBtn);
       list.appendChild(li);
@@ -840,13 +851,16 @@ async function loadPrintJobs() {
         tr.appendChild(td);
       });
       const actions = document.createElement("td");
+      const back = job.kind === "back";   // カードの うら(モンスターの フォルダが ない)
       const again = document.createElement("button");
       again.textContent = "刷りなおす";
+      again.hidden = back;
       again.addEventListener("click", () => requestCardPrint(job.output_dir, el("dev-print-msg")));
       const pdf = document.createElement("button");
       pdf.textContent = "PDF を見る";
       pdf.disabled = !["sent", "saved", "sending"].includes(job.status);
-      pdf.addEventListener("click", () => window.open("/api/card-sheet-pdf/" + encodeURIComponent(job.output_dir), "_blank"));
+      pdf.addEventListener("click", () => window.open(
+        back ? "/api/card-back-pdf" : "/api/card-sheet-pdf/" + encodeURIComponent(job.output_dir), "_blank"));
       actions.append(again, pdf);
       tr.appendChild(actions);
       tbody.appendChild(tr);
@@ -859,6 +873,34 @@ async function loadPrintJobs() {
 }
 
 el("dev-print-reload").addEventListener("click", loadPrintJobs);
+// 刷らずに 表の PDF を見る(いちばん新しいモンスター。PDF は outputs/<フォルダ>/card-hagaki.pdf に残る)
+el("dev-print-front-pdf").addEventListener("click", async () => {
+  const msgBox = el("dev-print-msg");
+  try {
+    const data = await fetchJson("/api/recent-monsters");
+    if (!data.monsters.length) { msgBox.textContent = "outputs/ に モンスターが ありません。"; return; }
+    msgBox.textContent = "表の PDF を作っています(約8秒)…";
+    window.open("/api/card-sheet-pdf/" + encodeURIComponent(data.monsters[0].id) + "?make=true", "_blank");
+  } catch (e) {
+    msgBox.textContent = "一覧を読めませんでした。";
+  }
+});
+// カードの うら(前の日に まとめて刷る)
+el("dev-back-pdf").addEventListener("click", () => {
+  el("dev-back-msg").textContent = "うらの PDF を作っています(約8秒)…";
+  window.open("/api/card-back-pdf", "_blank");
+});
+el("dev-back-print").addEventListener("click", async () => {
+  const msgBox = el("dev-back-msg");
+  const copies = Number(el("dev-back-copies").value) || 0;
+  try {
+    const res = await fetch("/api/card-back-print?copies=" + copies, { method: "POST" }).then((r) => r.json());
+    msgBox.textContent = res.queued ? "うらを " + copies + "枚 刷る列に積みました(" + res.mode + ")" : res.reason || res.error || "積みませんでした";
+  } catch (e) {
+    msgBox.textContent = "積めませんでした(" + e.message + ")";
+  }
+  loadPrintJobs();
+});
 el("dev-print-test").addEventListener("click", async () => {
   const msgBox = el("dev-print-msg");
   try {

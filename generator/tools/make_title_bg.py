@@ -17,7 +17,8 @@ from pathlib import Path
 from PIL import Image, ImageEnhance, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "battle" / "public" / "backgrounds" / "fantasy-title.png"
+# 元の絵は ビルドに入らないよう public の外に置く(2026年12月7日に移した。ゲームでは使わない)
+SRC = ROOT / "battle" / "source-art" / "fantasy-title.png"
 OUT = ROOT / "battle" / "public" / "backgrounds" / "fantasy-title-soft.webp"
 
 

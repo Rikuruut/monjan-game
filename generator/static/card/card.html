@@ -13,15 +13,17 @@
        レイアウトは依頼者の案(2026年11月9日):
          名前 [タイプ] / 動物 × 物 / 絵 / 攻撃 ⚔⚔⚔ 体力 ♥♥♥♥♥(数だけ満) / 説明 / [ロゴ] No.0042 -->
   <main class="sheet">
-    <!-- L判に面付けして刷るとき(?sheet=l。2026年12月3日)だけ出す:塗り足し・トンボ・No.。card.css の .sheet-l -->
+    <!-- はがきに面付けして刷るとき(?sheet=hagaki。2026年12月7日)だけ出す:塗り足し・トンボ・No.。card.css の .sheet-hagaki -->
     <div class="sheet-bleed" aria-hidden="true"></div>
-    <!-- トンボ(切り取りの印)。L判(89×127mm)の mm の座標。カードは (13, 19.5)〜(76, 107.5)。
-         印は 塗り足し(2mm)の さらに 1mm 外から 5mm -->
-    <svg class="sheet-crop" viewBox="0 0 89 127" aria-hidden="true">
-      <path d="M13 16.5V11.5M76 16.5V11.5M13 110.5V115.5M76 110.5V115.5
-               M10 19.5H5M79 19.5H84M10 107.5H5M79 107.5H84" />
+    <!-- トンボ(切り取りの印)。はがき(100×148mm)の mm の座標。カードは (18.5, 30)〜(81.5, 118)。
+         印は 塗り足し(3mm)の さらに 1mm 外から 5mm -->
+    <svg class="sheet-crop" viewBox="0 0 100 148" aria-hidden="true">
+      <path d="M18.5 26V21M81.5 26V21M18.5 122V127M81.5 122V127
+               M14.5 30H9.5M85.5 30H90.5M14.5 118H9.5M85.5 118H90.5" />
     </svg>
     <p id="sheet-no" class="sheet-no" aria-hidden="true"></p>
+    <!-- うらの はがき(?sheet=hagaki&side=back)の 下の余白の 注意書き(切ると 捨てるところ) -->
+    <p class="sheet-back-note" aria-hidden="true">カードの うら ― トンボの 内がわが カード<br>この面を 下にして、表(モンスター)を 刷る</p>
     <article id="card" class="card" data-ready="0">
       <!-- キラキラの星(画面で見るときだけ。card.css) -->
       <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -46,7 +48,8 @@
         </footer>
       </div>
     </article>
-    <!-- 裏面(印刷の2ページ目。両面印刷で カードの裏に刷る。画面のプレビューには出さない。card.css の .card--back)。
+    <!-- 裏面(印刷の2ページ目。画面のプレビューには出さない。card.css の .card--back)。
+         はがきの うら(?sheet=hagaki&side=back)では カードより 広く 敷いて、前の日に まとめて刷る。
          マークは mark.png(元は リポジトリ直下の カード用マーク.png。tools/make_card_mark.py で背景を抜いた) -->
     <article class="card card--back" aria-hidden="true">
       <div class="card-back-inner">
