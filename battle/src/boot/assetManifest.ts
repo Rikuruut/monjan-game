@@ -11,7 +11,7 @@ import { assetUrl } from '../integration';
 // 素材を足したら ここにも足す(足し忘れても 動きは変わらない。出たときに読むだけ)
 
 /** タイトル画面で使う絵(展開まで) */
-export const TITLE_IMAGES = [SCHOOL_LOGO_PATH, TITLE_LOGO_PATH,assetUrl('/backgrounds/fantasy-title.png')];
+export const TITLE_IMAGES = [SCHOOL_LOGO_PATH, TITLE_LOGO_PATH,assetUrl('/backgrounds/fantasy-title-soft.webp')];
 
 /** バトルで使う絵(standalone では このページで戦うので展開まで。展示では キャッシュだけ) */
 export const BATTLE_IMAGES = [

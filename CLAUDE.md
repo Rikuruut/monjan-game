@@ -51,6 +51,7 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
   - 時間は `timings.ts` の `SPLASH_*`:最短 4.9秒(学校のロゴ 2.5秒 + モンじゃん! のロゴ 2.4秒)と 読みこみの 両方が終わったら 0.5秒で 黒へ消える(約5.4秒)。読みこみが長くても 6.5秒で打ち切る(7秒をこえない。学校のロゴを足すまでは 最短 2.4秒・5秒以内)。3つのボタンは効かない(飛ばせない。依頼者と決めた)・あいだは BGM なし
   - 測った時間(headless Edge・この PC):キャッシュなし 2.5秒・キャッシュあり 0.9秒(81件。いちばん遅いのは タイトル背景の PNG と タイトル BGM)。開発者メニューの「データ」に 件ごとの時間、「画面へとぶ」→「スプラッシュ」で もう一度 見て 測りなおせる
   - タイトルコール・アニメを足すときは `SplashScreen.tsx` の timeline に足して `SPLASH_MIN_MS` を のばす
+- **タイトルの見た目**(2026年12月7日。依頼者と決めた):下の操作盤(`.deck`)の帯をやめ、ロゴの下・中央に 大きな札「● スタート！」(ロゴの帯と同じ 紺の地に金の字・金のふち。クリーム〜金だと ロゴの黄色・草にとけた。脈打って呼びかける。● は まんなかのボタンの印)、その下に「まんなかの ボタンを おしてね」、右下に「みんなの カード ▶」(→ のボタン)。画面の下は 帯の代わりに うすい暗がり。背景は 風景を ぼかして・少し暗く・色をおさえた `battle/public/backgrounds/fantasy-title-soft.webp`(元の `fantasy-title.png` は残す。`generator/tools/make_title_bg.py` で作る。強さは引数 `--blur`・`--bright` など。CSS の blur は 動く背景で重いので使わない)。`screens/TitleScreen.tsx`・`styles/title.css`。ほかの画面の `.deck` は そのまま
 - ページをまたぐときは「葉のカーテン」(2026年11月16日。依頼者が選んだ):葉と花びらが うずを巻いて画面を覆い → 移る → 次のページは 覆われた状態から 葉が風に散って開く。
   部品は `generator/static/common/curtain.js` の1つ(依存なし・Web Animations。CSS も中)で、撮影側の `themes/fusion/index.html` と `battle/index.html` の `<head>` で読む。
   `window.monjanCurtain.leave(url)` で閉じてから移る(撮影側 `core.js` の `goBattle`・バトル側 `integration.ts` の `navigateTo`。読めていなければ すぐ移る)。

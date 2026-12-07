@@ -1,13 +1,29 @@
 /* ==================================================================
-   タイトル:草原の背景に、友人のロゴを大きく。スタートは下の操作盤の中ボタン(光って呼びかける)
+   タイトル:草原の背景に、友人のロゴを大きく。その下に 大きな金の札「● スタート！」(脈打って呼びかける)。
+   2026年12月7日:下の操作盤(.deck)の帯をやめた(依頼者と決めた。ゲームらしく・遠くから見やすく)。
+   「●」は 会場の まんなかのボタン(操作盤の緑の丸と同じ色)。右下の「みんなの カード ▶」は → のボタン
    ================================================================== */
-/* タイトルだけ、専用の背景(fantasy-title.png)。ほかの画面は base.css の .screen::before の草原 */
-.title-screen::before { background-image: url('/backgrounds/fantasy-title.png'); }
+/* タイトルだけ、専用の背景。2026年12月7日から 風景(fantasy-title.png)を ぼかして・少し暗く・色をおさえた fantasy-title-soft.webp
+   (generator/tools/make_title_bg.py で作る。ロゴと札が 風景にとけないように)。ほかの画面は base.css の .screen::before の草原 */
+.title-screen::before { background-image: url('/backgrounds/fantasy-title-soft.webp'); }
+
+/* 帯の代わりに、画面の下を うすく暗くして 札と案内の字を 背景から浮かせる(影。ふちの線はない) */
+.title-screen::after {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 420px;
+  background: linear-gradient(180deg, transparent, #0d22195c 55%, #0d2219a8);
+  content: '';
+  pointer-events: none;
+}
 
 .title-copy {
   position: absolute;
   z-index: 2;
-  top: 60px;
+  top: 40px;
   left: 0;
   right: 0;
   display: flex;
@@ -23,16 +39,112 @@
   animation: logoFloat 4s ease-in-out infinite alternate;
 }
 @keyframes logoFloat { to { transform: translateY(-14px); } }
-.title-hint {
-  margin: 10px 0 0;
-  padding: 8px 40px 10px;
-  background: var(--panel);
-  border: 3px solid var(--leaf);
-  border-radius: 999px;
-  box-shadow: 0 6px 0 var(--forest-deep);
-  font-family: var(--font-title);
-  font-size: 34px;
-  color: var(--white);
-  animation: hintBlink 1.4s ease-in-out infinite;
+
+/* ---- スタートの札 ---- */
+.title-start-wrap { margin-top: 16px; }
+.title-start {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
-@keyframes hintBlink { 50% { color: var(--sun); } }
+/* 後ろの光:opacity だけを動かす(box-shadow を毎フレーム描き直さない。.knob--call と同じ考え) */
+.title-start__glow {
+  position: absolute;
+  inset: -26px -40px;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, #ffe9a8d9, #ffe9a855 60%, transparent);
+  opacity: 0.35;
+  pointer-events: none;
+  animation: startGlow 1.6s ease-in-out infinite;
+}
+@keyframes startGlow { 50% { opacity: 1; } }
+.title-start__body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  width: 640px;
+  height: 142px;
+  border-radius: 999px;
+  /* 2026年12月7日:ロゴの帯(「生き物×モノで、…」)と同じ 紺の地に金の字・金のふち(依頼者と決めた。
+     クリーム〜金だと ロゴの黄色・手前の草にとけて 目立たなかった) */
+  background: linear-gradient(180deg, #3a5aa8 0%, #24438c 45%, #142a5e 100%);
+  /* ふちは 金の太い線 → 外に 森の深緑の細い線、下に厚み(押せそうに) */
+  box-shadow:
+    inset 0 -8px 0 #0a183a88,
+    inset 0 6px 0 #ffffff40,
+    0 0 0 7px var(--gold),
+    0 0 0 11px var(--forest-deep),
+    0 14px 0 11px #061510;
+  animation: startPulse 1.6s ease-in-out infinite;
+}
+@keyframes startPulse { 50% { transform: scale(1.05); } }
+.title-start:active .title-start__body { transform: translateY(8px); animation: none; }
+.title-start:focus-visible .title-start__body { outline: 5px dashed var(--white); outline-offset: 22px; }
+/* 会場の まんなかのボタンの印(操作盤の緑の丸と同じ色) */
+.title-start__dot {
+  flex: none;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 34%, #8fd86c, var(--leaf) 50%, var(--moss));
+  box-shadow: 0 0 0 5px var(--forest-deep), 0 5px 0 5px #061510;
+}
+.title-start__label {
+  font-family: var(--font-title);
+  font-size: 74px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+  background: linear-gradient(180deg, #fff3c2 10%, var(--sun) 45%, var(--gold) 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 0 #0a183a);
+}
+
+.title-hint {
+  margin: 34px 0 0;
+  font-family: var(--font-title);
+  font-size: 33px;
+  color: var(--white);
+  text-shadow: var(--ink-outline);
+}
+
+/* ---- 右下の「みんなの カード ▶」(→ のボタン) ---- */
+.title-gallery-wrap {
+  position: absolute;
+  z-index: 3;
+  right: 56px;
+  bottom: 48px;
+}
+.title-gallery {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 30px 18px 36px;
+  background: var(--panel);
+  border: 4px solid var(--leaf);
+  border-radius: 999px;
+  box-shadow: 0 7px 0 var(--forest-deep);
+  font-family: var(--font-title);
+  font-size: 32px;
+  color: var(--white);
+  cursor: pointer;
+}
+.title-gallery:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--forest-deep); }
+.title-gallery:focus-visible { outline: 4px dashed var(--white); outline-offset: 8px; }
+.title-gallery__arrow { color: var(--leaf); font-size: 0.85em; }
+
+/* 「動きを減らす」の設定では 脈打たない */
+@media (prefers-reduced-motion: reduce) {
+  .title-start__glow,
+  .title-start__body,
+  .title-logo { animation: none; }
+  .title-start__glow { opacity: 0.7; }
+}
