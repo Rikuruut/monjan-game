@@ -1,5 +1,6 @@
 import { forwardRef, type CSSProperties } from 'react';
 import type { AttributeTheme } from './attributes';
+import { assetUrl } from './integration';
 
 // 戦闘のエフェクト(見た目は styles/effects.css)。
 // 攻撃(attack)で、攻撃した側のカードから相手のカードへタイプごとの飛び道具が飛び、
@@ -13,6 +14,25 @@ const TRAIL = 6;
 // 命中ではじけるかけらの数(--i で向きを変える)
 const SHARDS = 10;
 
+// タイプごとの AI の絵(2026年12月7日。火・雷 で試して、同じ日に 9タイプ ぜんぶ。作り方は generator/tools/make_attack_fx.py)。
+// 背景が透明な 512px の 1枚絵を、今の CSS の玉・輪・粒の上に重ねて CSS で動かす(transform と opacity だけ)。
+// ここに無いタイプは これまでどおり。絵は battle/public/assets/fx/<タイプ>-projectile.webp・-impact.webp
+const FX_ART_THEMES: readonly AttributeTheme[] = ['fire', 'water', 'nature', 'light', 'thunder', 'dark', 'wind', 'earth', 'neutral'];
+export const FX_ART_PATHS = FX_ART_THEMES.flatMap((theme) => [
+  assetUrl(`/assets/fx/${theme}-projectile.webp`),
+  assetUrl(`/assets/fx/${theme}-impact.webp`),
+]);
+/** 開発者メニューの 見くらべ用(localStorage が 'off' なら 絵を出さない) */
+export const FX_ART_KEY = 'monjan-fx-art';
+
+function fxArt(theme: AttributeTheme, kind: 'projectile' | 'impact'): string | null {
+  if (!FX_ART_THEMES.includes(theme)) return null;
+  try {
+    if (window.localStorage.getItem(FX_ART_KEY) === 'off') return null;
+  } catch { /* 読めなければ 出す */ }
+  return assetUrl(`/assets/fx/${theme}-${kind}.webp`);
+}
+
 function indexed(count: number, className?: string) {
   return Array.from({ length: count }, (_, index) => (
     <i key={index} className={className} style={{ '--i': index } as CSSProperties} />
@@ -21,6 +41,7 @@ function indexed(count: number, className?: string) {
 
 /** 攻撃の飛び道具。meet は あいこ(両方から飛んで、真ん中でぶつかる) */
 export function AttackProjectile({ from, theme, meet = false }: { from: Side; theme: AttributeTheme; meet?: boolean }) {
+  const art = fxArt(theme, 'projectile');
   return (
     <div
       className={[
@@ -28,20 +49,24 @@ export function AttackProjectile({ from, theme, meet = false }: { from: Side; th
         `projectile--from-${from}`,
         `projectile--${theme}`,
         meet ? 'projectile--meet' : '',
+        art ? 'projectile--art' : '',
       ].filter(Boolean).join(' ')}
       aria-hidden="true"
     >
       <b className="projectile__core" />
       {indexed(TRAIL, 'projectile__trail')}
+      {art && <img className="projectile__art" src={art} alt="" draggable={false} />}
     </div>
   );
 }
 
 /** 当たったところで はじける光の輪とかけら。at は当たったカードの側(center は あいこの真ん中) */
 export function ImpactBurst({ at, theme }: { at: Side | 'center'; theme: AttributeTheme }) {
+  const art = fxArt(theme, 'impact');
   return (
-    <div className={`impact-effect impact-effect--${at} impact-effect--${theme}`} aria-hidden="true">
+    <div className={`impact-effect impact-effect--${at} impact-effect--${theme}${art ? ' impact-effect--art' : ''}`} aria-hidden="true">
       <span className="impact-glow" />
+      {art && <img className="impact-art" src={art} alt="" draggable={false} />}
       <span className="impact-ring" />
       <span className="impact-ring impact-ring--late" />
       <span className="impact-ring impact-ring--wide" />

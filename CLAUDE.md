@@ -39,9 +39,10 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
 
 ## つなぎ方
 ```
-(起動のスプラッシュ)→ /battle/(タイトル)→ スタート → /(撮影・合体・誕生)→ たたかう! → /battle/?photo=<photo_id>(あそびかた → パック選び → カードバトル)
+(起動のスプラッシュ)→ /battle/(タイトル)→ スタート → /(撮影・合体・誕生・この すがたで いい?・なまええらび)→ たたかう! → /battle/?photo=<photo_id>(あそびかた → パック選び → カードバトル)
  → リザルト → カードゲット → タイトルへ もどる(/battle/)
 ```
+- **ほかの すがた**(2026年12月7日。依頼者と決めた):1枚目と同時に 絵の候補を2枚(`.env` の `IMAGE_CANDIDATES`)描く。誕生は 1枚目のまま、なまええらびの前に「この すがたで いい?」(カードの左右に 札2枚。← → で えらび ● で決める。はじめは「これにする」)→「ほかの すがたを みる」で 3枚を大きく並べて ← → ● ● で選べる(子供が ほかにしたいときだけ見せる)。誕生までの時間は変わらない(候補は あとから届く)。費用は 1人 約4円 → 約10円。選んだ絵が `monster.png` になるので カード・バトル・印刷も その絵。くわしくは `generator/CLAUDE.md` の 4.
 - **起動のスプラッシュ**(2026年11月30日):キオスクで `/battle/` を開いた はじめの1回だけ(同じタブのあいだは `sessionStorage` の `monjan-booted`。`?photo=` で もどってきたときは出ない)、
   **はじめに 白い画面で 学校のロゴ「MIYAJYO presents」**(2026年12月2日。依頼者が決めた。よくあるゲームの 会社ロゴの出し方。ロゴは 依頼者の 800×113 の PNG `battle/public/assets/miyajyo-logo.png`(`Scenery.tsx` の `SCHOOL_LOGO_PATH`)を 幅 760px で。
   白が ふわっと出る → MIYAJYO が 左から右へ現れて 少し寄る → presents が 字間を広げながら → 2.5秒(`SPLASH_STUDIO_MS`)で 黒へ消える)→ 黒い画面に ロゴが浮かび、そのあいだに 字体・絵・音を 先に読む(`AppScreen` の `splash`・`screens/SplashScreen.tsx`・`styles/splash.css`)。
@@ -196,4 +197,8 @@ D キーか右下の ⚙ で開く(会場の3つのボタンでは開かない)�
 - 効果音ラボの音(2026年11月18日。依頼者が聴いて選んだ):バトル・撮影の一部の音を 録音に差しかえた。ファイルは `generator/static/sfx/`(**再配布禁止なので Git に入れない。会場の PC へ手でコピー**)。読めないときは これまでの合成音・仮の音。
   バトルは `gameAudio.ts` の `SAMPLES`(新しい場面 `merge`・`shuffle`・`cpu-put`・`seal`・`impact-big`・`charge` も足した。代わりの合成音は `SYNTH_FALLBACK`)、撮影は `sound.js` の `lab`。一覧は `generator/static/sounds/README.md`
 - 攻撃の演出は CSS(`battle/src/styles/effects.css`)と、命中ではじける粒(`battle/src/attackParticles.ts`。canvas-confetti)。タイプの判定は `battle/src/attributes.ts` の1か所
+  - **AI の絵**(2026年12月7日。依頼者と決めた。火・雷 で試し、同じ日に 9タイプ ぜんぶにした):飛び道具と命中に 背景が透明な1枚絵(`battle/public/assets/fx/<タイプ>-projectile.webp`・`-impact.webp`。512px)を 今の CSS の玉・輪・粒の上に重ねる(動きは CSS の transform と opacity だけ。飛び道具は 回る(風は速く・光と無は ゆっくり・土は 逆に転がる)・雷 = かくかく ふるえる、命中は ポンと開いて消える。命中の ✦ は 出さない)。`BattleEffects.tsx` の `FX_ART_THEMES` に あるタイプだけ(いまは 9つ ぜんぶ)。
+    絵は `generator/tools/make_attack_fx.py`(`images.generate`・`background="transparent"`。透明を受け付けないモデルなら 黒で描かせて 明るさで抜く。`--dry-run` で0円・`--pick` で WebP に書き出す。1枚 約2.2円)。
+    火・雷は 候補2枚から(8枚 約17.5円。`outputs/attackfx_20261207_171005/`)、残りの7タイプは 1枚ずつ(14枚 約30.6円。`outputs/attackfx_20261207_172032/`)。光と無は 少し似ている(無は オレンジの輪)。
+    開発者メニューの「演出を見る」→「攻撃のタイプ」の「AI の絵 あり / なし」で 前の CSS と見くらべる(`localStorage` の `monjan-fx-art`)
 - 撮影・合体だけ:`generator/CLAUDE.md` の 5.

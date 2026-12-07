@@ -1,5 +1,6 @@
 import { GAME_BGM_TRACKS } from '../audio/gameBgm';
 import { BATTLE_BGM_PATH } from '../audio/battleBgm';
+import { FX_ART_PATHS } from '../BattleEffects';
 import { JANKEN_VOICE_PATH, SAMPLES } from '../audio/gameAudio';
 import { HAND_META } from '../components/HandIcon';
 import { SCHOOL_LOGO_PATH, TITLE_LOGO_PATH } from '../components/Scenery';
@@ -19,6 +20,7 @@ export const BATTLE_IMAGES = [
   assetUrl('/backgrounds/card-table-battle.png'),
   assetUrl('/assets/card-mark.png'),
   assetUrl('/assets/packs/pack-mascot.webp'),
+  ...FX_ART_PATHS,
   ...Object.values(HAND_META).map((meta) => meta.image),
   // バトルの見本のモンスター(battle/public/data/monsters/ の image。CPU は ここから選ぶ)
   ...['cpu_lion_dryer', 'cpu_penguin_kettle', 'cpu_shark_umbrella', 'monster_mitsuki', 'monster_saurus']

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { lastBootReport } from './boot/bootLoader';
 import type { AppScreen } from './App';
 import { ELEMENTS } from './attributes';
+import { FX_ART_KEY } from './BattleEffects';
 import type { CardDemoKind, CardDevCommand, ForcedResult } from './card/cardDev';
 import type { GodPackLook } from './card/useCardBattle';
 import type { GameData } from './data/loadGameData';
@@ -221,6 +222,13 @@ export function DevMenu({
   const [tab, setTab] = useState<DevTab>(readTab);
   const [round, setRound] = useState(currentRound);
   const [fxFrom, setFxFrom] = useState<'win' | 'lose'>('win');
+  // 攻撃の AI の絵の あり / なし。見くらべ用(BattleEffects.tsx の FX_ART_KEY)
+  const [fxArt, setFxArtState] = useState(() => window.localStorage.getItem(FX_ART_KEY) !== 'off');
+  const setFxArt = (on: boolean) => {
+    if (on) window.localStorage.removeItem(FX_ART_KEY);
+    else window.localStorage.setItem(FX_ART_KEY, 'off');
+    setFxArtState(on);
+  };
   const [lastDemo, setLastDemo] = useState<LastDemo | null>(null);
   const selectTab = (next: DevTab) => {
     setTab(next);
@@ -339,6 +347,11 @@ export function DevMenu({
                     <span className="dev-segment__label">向き</span>
                     <button type="button" role="radio" aria-checked={fxFrom === 'win'} onClick={() => setFxFrom('win')}>自分 → 相手</button>
                     <button type="button" role="radio" aria-checked={fxFrom === 'lose'} onClick={() => setFxFrom('lose')}>相手 → 自分</button>
+                  </p>
+                  <p className="dev-segment" role="radiogroup" aria-label="AI の絵">
+                    <span className="dev-segment__label">AI の絵</span>
+                    <button type="button" role="radio" aria-checked={fxArt} onClick={() => setFxArt(true)}>あり</button>
+                    <button type="button" role="radio" aria-checked={!fxArt} onClick={() => setFxArt(false)}>なし(前の CSS)</button>
                   </p>
                   <p className="dev-row">
                     {ELEMENTS.map((element) => (

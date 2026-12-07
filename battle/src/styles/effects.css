@@ -298,6 +298,34 @@
 .projectile--neutral .projectile__core { clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%); background: radial-gradient(circle, #fff 18%, var(--fx-b) 55%, #c8102e); box-shadow: none; }
 .projectile--neutral .projectile__trail { background: var(--fx-b); }
 
+/* AI の絵のあるタイプ(BattleEffects.tsx の FX_ART_THEMES。2026年12月7日):
+   CSS の玉は 絵の うしろの光として うすく残し、絵を その上に重ねる。動かすのは transform と opacity だけ */
+.projectile--art .projectile__core { opacity: 0.5; }
+.projectile__art {
+  position: absolute;
+  left: -115px;
+  top: -115px;
+  width: 230px;
+  height: 230px;
+  animation: fxArtSpin 0.55s linear infinite;
+}
+/* 相手から飛ぶときは 左右を返す(うずの向き・尾が 進む向きと そろう) */
+.projectile--from-cpu .projectile__art { scale: -1 1; }
+@keyframes fxArtSpin { to { transform: rotate(-360deg); } }
+/* 回る速さ:風は 竜巻なので速く、光・無は ゆっくり 光る、土は 岩が ごろんと 転がる */
+.projectile--wind .projectile__art { animation-duration: 0.3s; }
+.projectile--light .projectile__art,
+.projectile--neutral .projectile__art { animation-duration: 1.4s; }
+.projectile--earth .projectile__art { animation-duration: 0.9s; animation-direction: reverse; }
+/* 雷:なめらかに回さず、かくかくと 向きと大きさが変わる(ばちばち) */
+.projectile--thunder .projectile__art { animation: fxArtZap 0.24s steps(1) infinite; }
+@keyframes fxArtZap {
+  0%   { transform: rotate(0) scale(1); }
+  25%  { transform: rotate(80deg) scale(1.1); }
+  50%  { transform: rotate(170deg) scale(0.94); }
+  75%  { transform: rotate(260deg) scale(1.06); }
+}
+
 /* ------------------------------------------------------------------ */
 /* 命中:光の輪とかけら(はじまりは ヒットストップの 80ms あと)             */
 /* ------------------------------------------------------------------ */
@@ -374,6 +402,31 @@
 @keyframes impactStar {
   0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.3) rotate(0); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.6) rotate(45deg); }
+}
+/* AI の絵のあるタイプの命中:絵が ポンと開いて 少し回り、消える(✦ は 絵と重なるので出さない) */
+.impact-effect--art .impact-star { display: none; }
+.impact-art {
+  position: absolute;
+  left: -240px;
+  top: -240px;
+  width: 480px;
+  height: 480px;
+  opacity: 0;
+  animation: fxArtPop 0.55s ease-out 0.08s both;
+}
+@keyframes fxArtPop {
+  0%   { opacity: 1; transform: scale(0.3) rotate(-14deg); }
+  30%  { opacity: 1; transform: scale(1.12) rotate(2deg); }
+  100% { opacity: 0; transform: scale(1.4) rotate(12deg); }
+}
+/* 雷:開いてから 2回 かくっと ふるえる */
+.impact-effect--thunder .impact-art { animation-name: fxArtPopZap; }
+@keyframes fxArtPopZap {
+  0%   { opacity: 1; transform: scale(0.3) rotate(0); }
+  25%  { opacity: 1; transform: scale(1.12) rotate(0); }
+  40%  { opacity: 1; transform: scale(1.05) rotate(8deg); }
+  55%  { opacity: 0.9; transform: scale(1.18) rotate(-4deg); }
+  100% { opacity: 0; transform: scale(1.35) rotate(4deg); }
 }
 
 /* 当たったカード:白く光って一瞬止まり(0〜15%)、それからゆれる */
