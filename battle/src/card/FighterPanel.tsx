@@ -4,6 +4,7 @@ import { MonsterCard } from '../components/MonsterCard';
 import { cx } from '../cx';
 import { gsap } from '../fx/gsap';
 import type { Side } from '../game/engine';
+import { assetUrl } from '../integration';
 import { CARD_HP_COUNT_MS } from '../timings';
 import type { Monster } from '../types';
 import type { DamageShown } from './useCardBattle';
@@ -69,6 +70,7 @@ export function HpBar({ hp, maxHp, healing = false }: { hp: number; maxHp: numbe
 
 // こうげきの ⚔ の枠の数(印刷カードと同じ 3つ)
 const SWORD_SLOTS = [0, 1, 2];
+const ATTACK_ICON_SRC = assetUrl('/assets/monjan_attack_crossed_swords.png');
 
 // まんたんの キラッ:バーのまわりで はじける星の位置(バーの幅に対する % と、上下の px)
 const FULL_SPARKS = [
@@ -157,7 +159,15 @@ export function FighterPanel({
                 <span className="cb-power__label" aria-hidden="true">こうげき</span>
                 {/* 印刷カードと同じ:3つの枠のうち 数だけ光る */}
                 <span className="cb-power__swords" aria-hidden="true">
-                  {SWORD_SLOTS.map((slot) => <i key={slot} className={cx('cb-power__sword', slot < swords && 'cb-power__sword--on')}>⚔</i>)}
+                  {SWORD_SLOTS.map((slot) => (
+                    <img
+                      key={slot}
+                      className={cx('cb-power__sword', slot < swords && 'cb-power__sword--on')}
+                      src={ATTACK_ICON_SRC}
+                      alt=""
+                      draggable={false}
+                    />
+                  ))}
                 </span>
               </span>
             </div>

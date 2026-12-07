@@ -174,12 +174,16 @@ html, body {
   /* 空:紙の白地でも形が分かる、薄いグレー(ふちは付けない。小さいと形がつぶれる) */
   color: #d6d0c2;
 }
+.stat-attack .icon {
+  width: 3.6mm;
+  height: 3.6mm;
+  object-fit: contain;
+  opacity: 0.18;
+  filter: grayscale(1);
+}
 .stat-attack .icon.on {
-  color: var(--gold);
-  text-shadow:
-    -0.12mm -0.12mm 0 var(--battle-ink), 0.12mm -0.12mm 0 var(--battle-ink),
-    -0.12mm 0.12mm 0 var(--battle-ink), 0.12mm 0.12mm 0 var(--battle-ink),
-    0 0.25mm 0 var(--battle-ink);
+  opacity: 1;
+  filter: drop-shadow(0 0.25mm 0 var(--battle-ink));
 }
 .stat-hp .icon.on {
   color: var(--heart);

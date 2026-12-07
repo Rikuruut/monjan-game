@@ -219,7 +219,14 @@ button { font: inherit; }
 .heart { position: relative; display: inline-block; }
 .heart--full { color: var(--heart); text-shadow: -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff, 2px 2px 0 #fff, 0 4px 0 var(--ink); }
 .heart--empty { color: #ffffff40; text-shadow: -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 2px 2px 0 var(--ink); }
-.swords { color: var(--gold); text-shadow: -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 2px 2px 0 var(--ink), 0 4px 0 var(--ink); }
+.swords { color: var(--gold); }
+.sword {
+  display: block;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  user-select: none;
+}
 
 /* ------------------------------------------------------------------ */
 /* 下の操作盤(fusion の .deck / .knob と同じ:緑の円盤に花のしるし)        */

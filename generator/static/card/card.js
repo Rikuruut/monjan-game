@@ -48,6 +48,7 @@ const ELEMENT_LABELS = {
 // 文字と見た目は じゃんけんバトルと同じ(battle/src/App.tsx の Swords・Hearts、styles/base.css)
 const ATTACK_SLOTS = 3;
 const HP_SLOTS = 5;
+const ATTACK_ICON_SRC = "/static/card/monjan_attack_crossed_swords.png";
 
 // 名前の文字の大きさ(mm)。枠に収まるまで小さくする
 const NAME_SIZE_MAX = 5;
@@ -58,14 +59,20 @@ function set(id, text) {
   document.getElementById(id).textContent = text;
 }
 
-// ⚔⚔⚔ / ♥♥♥♥♥ を作り、数だけ「満」(.on)にする。色は card.css
-function fillIcons(id, glyph, count, slots) {
+// 攻撃画像 / ♥♥♥♥♥ を作り、数だけ「満」(.on)にする。見た目は card.css
+function fillIcons(id, glyph, count, slots, imageSrc = "") {
   const box = document.getElementById(id);
   box.innerHTML = "";
   for (let i = 0; i < slots; i++) {
-    const icon = document.createElement("span");
+    const icon = document.createElement(imageSrc ? "img" : "span");
     icon.className = "icon" + (i < count ? " on" : "");
-    icon.textContent = glyph;
+    if (imageSrc) {
+      icon.src = imageSrc;
+      icon.alt = "";
+      icon.draggable = false;
+    } else {
+      icon.textContent = glyph;
+    }
     box.appendChild(icon);
   }
   box.setAttribute("aria-label", count + " / " + slots);
@@ -122,7 +129,7 @@ function fill(card) {
   set("card-element-icon", el.icon);
   set("card-element-label", el.label);
   set("card-recipe", card.animal && card.object ? card.animal + " × " + card.object : "");
-  fillIcons("card-attack", "⚔", card.attack, ATTACK_SLOTS);
+  fillIcons("card-attack", "", card.attack, ATTACK_SLOTS, ATTACK_ICON_SRC);
   fillIcons("card-hp", "♥", card.hp, HP_SLOTS);
   set("card-desc", card.description);
   set("card-no", formatNo(card.no));

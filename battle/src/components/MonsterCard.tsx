@@ -1,7 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { cx } from '../cx';
+import { assetUrl } from '../integration';
 import type { Monster } from '../types';
+
+const ATTACK_ICON_SRC = assetUrl('/assets/monjan_attack_crossed_swords.png');
 
 /** ⚔・♡ の数(JSON では 1000 = 1個) */
 export function statCount(value: number): number {
@@ -29,7 +32,14 @@ export function Swords({ count, glow = 0 }: { count: number; glow?: number }) {
   return (
     <span className="swords" aria-label={`こうげき力 ${count}`}>
       {Array.from({ length: count }, (_, index) => (
-        <span key={index} className={`sword ${index < glow ? 'sword--glow' : ''}`} aria-hidden="true">⚔</span>
+        <img
+          key={index}
+          className={`sword ${index < glow ? 'sword--glow' : ''}`}
+          src={ATTACK_ICON_SRC}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+        />
       ))}
     </span>
   );
