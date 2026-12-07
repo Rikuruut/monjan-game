@@ -256,6 +256,8 @@ img { pointer-events: none; }
 }
 
 /* ここから撮影・合体だけの項目 */
+/* 手動テストプレイの札(dev.js)。下の操作盤に かからないよう 上に出す */
+.dev-manual-badge { top: 10px; bottom: auto; background: #6b3f8fcc; }
 .dev-monsters button.dev-monster-sub { flex: none; width: auto; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
 #qr { border: 2px solid var(--dev-navy); border-radius: 6px; background: #fff; }
 .status { font-weight: 700; padding: 1px 10px; border-radius: 999px; border: 2px solid currentColor; }

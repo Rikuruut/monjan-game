@@ -70,6 +70,27 @@ document.body.insertAdjacentHTML("beforeend", `
       </p>
     </section>
     <section>
+      <h4>手動テストプレイ</h4>
+      <p class="dev-desc">見本のデータで「写真がとどいた」から始め、<b>ボタンは 自分で押します</b>(がったい! → 連打 → 誕生 → この すがたで いい? → 名前 → たたかう!)。サーバーからの知らせは 本番と同じ順で 見本が作ります(API・スマホは使いません)。「もう一回」「とりなおす」でも 手動のまま。「はじめに もどす」で 終わります。</p>
+      <p class="dev-row dev-field">
+        <label>判定の時間 <select id="manual-judge" title="がったい! から 絵を描き始めるまで(最初の判定の時間)">
+          <option value="3">3秒(ふつう)</option>
+          <option value="12">12秒(キャラの物)</option>
+          <option value="20">20秒(遅い回)</option>
+        </select></label>
+        <label>ほかの すがた <select id="manual-cand" title="絵の候補2枚の届き方">
+          <option value="late">2枚目が 誕生の8秒後</option>
+          <option value="now">2枚とも すぐ</option>
+          <option value="never">2枚目が 届かない(20秒で消える)</option>
+          <option value="fail">2枚とも 失敗(たずねない)</option>
+          <option value="off">作らない(IMAGE_CANDIDATES=0)</option>
+        </select></label>
+      </p>
+      <p class="dev-row">
+        <button id="demo-manual" class="dev-primary">▶ 手動テストプレイ</button>
+      </p>
+    </section>
+    <section>
       <h4>場面へとぶ</h4>
       <p class="dev-row">
         <button data-demo-scene="s1" title="しゃしんを とろう">s1 撮影まち</button>
@@ -432,13 +453,64 @@ function demoSample() {
                description: "はさみの つのを ふりかざし、なんでも きりひらく ちからもち。" },
     settings: { animal: state.animal },
     monster_url: params.get("img") || DEMO_IMG,
+    // ほかの すがた(2026年12月7日):見本の絵から 作った候補2枚(demoLooks)。URL は prepareDemoLooks が入れる
+    candidates: 2,
+    candidate_urls: [],
   };
+}
+
+// 見本の「ほかの すがた」:見本の絵を 左右反転・色変えした2枚を その場で作る(API なし。1回だけ作って 使い回す)
+let demoLookCache = null;
+function demoLooks() {
+  if (!demoLookCache) {
+    demoLookCache = new Promise((resolve) => {
+      const base = params.get("img") || DEMO_IMG;
+      const img = new Image();
+      img.onload = () => {
+        const make = (draw) => {
+          const c = document.createElement("canvas");
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          draw(c.getContext("2d"), c);
+          return c.toDataURL("image/jpeg", 0.85);
+        };
+        resolve([
+          base,
+          make((g, c) => { g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(img, 0, 0); }),
+          make((g) => { g.filter = "hue-rotate(150deg) saturate(1.2)"; g.drawImage(img, 0, 0); }),
+        ]);
+      };
+      img.onerror = () => resolve([base, base, base]);
+      img.src = base;
+    });
+  }
+  return demoLookCache;
+}
+
+// 見本の結果に 候補の URL を入れて返す。ready に入れた番号の候補は もう描けたことにする(ほかは あとで setLook)
+async function prepareDemoLooks(ready = [1, 2]) {
+  const urls = await demoLooks();
+  const sample = demoSample();
+  sample.candidate_urls = urls;
+  ready.forEach((i) => setLook(i, urls[i], "ready"));
+  return sample;
+}
+
+// 見本の 誕生のあと:この すがたで いい?(→ すがたえらび)→ なまええらび
+async function demoAfterBirth(ready) {
+  const run = fusionRun;
+  const sample = await prepareDemoLooks(ready);
+  if (run !== fusionRun) return;
+  const looked = await runLooks(sample);
+  if (run !== fusionRun) return;
+  await runNaming(sample.monster, { afterLook: looked });
 }
 
 // 見本のデータで、その場面を表示する。progress は s3 の進み具合(0〜1)
 // eggType:がったい中の卵のタイプ(省くと メニューで選んだもの → URL の &element=。どちらもなければ 無地)
 function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get("element") ?? "" } = {}) {
   cancelRunning();
+  stopManualPlay();
   state.chosenName = "";
   state.animal = params.get("animal") || "ゴリラ";
   el("animal-name").textContent = state.animal;
@@ -459,10 +531,10 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
     el("demo-progress-value").textContent = Number(progress).toFixed(2);
   }
   if (scene === "s4") {
-    // たんじょうは なまええらびから(2026年11月27日。名前は 誕生のあとに選ぶ)
+    // たんじょうは「この すがたで いい?」→ なまええらびから(名前は 誕生のあとに選ぶ。2026年11月27日。すがたは 2026年12月7日)
     setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
     fillCard(demoSample());
-    runNaming(demoSample().monster);
+    demoAfterBirth();
   }
 }
 
@@ -471,7 +543,7 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
 const BIRTH_DEMO_DELAY_MS = 300;   // がったい中の画面が描かれるのを待つだけの短い間
 function playBirthDemo() {
   showDemo("s3", { progress: 1 });
-  setTimeout(() => birth(demoSample()).then(() => runNaming(demoSample().monster)), BIRTH_DEMO_DELAY_MS);
+  setTimeout(() => birth(demoSample()).then(() => demoAfterBirth()), BIRTH_DEMO_DELAY_MS);
 }
 
 function runDemo() {
@@ -530,24 +602,120 @@ function playTestRun(onDone) {
     // 途中の絵(うずの中心に透けて見える)
     afterSeconds(3 + draw * 0.4, () => onProgress({ stage: "partial", image_url: img, index: 1, total: 2, photo_id: photoId }));
     afterSeconds(3 + draw * 0.75, () => onProgress({ stage: "partial", image_url: img, index: 2, total: 2, photo_id: photoId }));
-    // できあがり → 誕生 → なまええらび
-    afterSeconds(3 + draw, () => {
+    // できあがり → 誕生 → この すがたで いい?(→ すがたえらび)→ なまええらび
+    afterSeconds(3 + draw, async () => {
       onProgress({ stage: "done", photo_id: photoId, image_url: img });
-      birth(demoSample()).then(async () => {
+      // 絵の候補:1枚目は 1枚目と同時に届き、2枚目は あとから届く(すがたえらびで「かいているよ…」の枠も通す)
+      const sample = await prepareDemoLooks([1]);
+      if (run !== testPlayRun) return;
+      birth(sample).then(async () => {
         if (run !== testPlayRun) return;
-        // 子供が ▶ で2つ目の候補へ動かし、● ● で けってい したことにする(本物の操作の道 press を通る)。
-        // 守りの時間(出るまで + 出てから)が明けてから押す。押さないと 誕生のあとで止まり、通しの自動プレイが進まない
-        const open = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6;
-        // 1回目の ● は 前に押してから NAME_QUIET_MS あける(連打の守り。2回目は すぐ押せるが、見えるよう 1秒あける)
-        afterSeconds(open, () => press("right"));
-        afterSeconds(open + 1.0, () => press("center"));
-        afterSeconds(open + 2.0, () => press("center"));
-        await runNaming(demoSample().monster);
+        // 守りの時間(出るまで + 出てから)が明けてから押す。押さないと 誕生のあとで止まり、通しの自動プレイが進まない。
+        // はじめの1回は 前に押してから NAME_QUIET_MS あける(連打の守り。そのあとは すぐ押せるが、見えるよう あいだを あける)
+        const askOpen = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6;
+        afterSeconds(askOpen + 0.5, () => setLook(2, sample.candidate_urls[2], "ready"));
+        let nameOpen;
+        if (Math.random() < 0.5) {
+          // ▶ で「ほかの すがたを みる」→ ● で すがたえらび → ▶ を 0〜2回(1枚目のまま・候補1・候補2)→ ● ●
+          afterSeconds(askOpen, () => press("right"));
+          afterSeconds(askOpen + 0.9, () => press("center"));
+          const rights = Math.floor(Math.random() * 3);
+          for (let i = 0; i < rights; i += 1) afterSeconds(askOpen + 1.7 + i * 0.4, () => press("right"));
+          afterSeconds(askOpen + 3.0, () => press("center"));
+          afterSeconds(askOpen + 4.0, () => press("center"));
+          nameOpen = askOpen + 4.0 + (LOOK_DONE_MS + NAME_ENTRY_MS) / 1000 + 0.6;
+        } else {
+          // カーソルは はじめから「これにする」:● 1回で 決まる
+          afterSeconds(askOpen, () => press("center"));
+          nameOpen = askOpen + NAME_ENTRY_MS / 1000 + 0.8;
+        }
+        // なまえ:子供が ▶ で2つ目の候補へ動かし、● ● で けってい したことにする(本物の操作の道 press を通る)
+        afterSeconds(nameOpen, () => press("right"));
+        afterSeconds(nameOpen + 1.0, () => press("center"));
+        afterSeconds(nameOpen + 2.0, () => press("center"));
+        const looked = await runLooks(sample);
+        if (run !== testPlayRun) return;
+        await runNaming(sample.monster, { afterLook: looked });
         if (run === testPlayRun && onDone) onDone();
       });
     });
   });
 }
+
+// ----------------------------------------------------------------------
+// 手動テストプレイ(2026年12月7日。依頼者の希望:自動で動く テストプレイとは別に、誕生までの手順を 自分のボタンで試したい)。
+// 見本の写真で s2 から始め、「がったい!」(core.js の startFusion)を manualPlayHooks で ここへ差しかえる。
+// サーバーからの知らせ(drawing・names・partial・done・candidate)は テストプレイと同じ順で 見本が作るが、ボタンは 押さない。
+// 判定の時間・候補の届き方は メニューで選ぶ(本番で 遅かった回・候補が間に合わない回を 再現する)
+// ----------------------------------------------------------------------
+let manualPlay = null;   // { judge: 秒, cand: "late" | "now" | "never" | "fail" | "off" }
+const MANUAL_LATE_CANDIDATE_S = 8;
+
+function startManualPlay(settings) {
+  showDemo("s2");   // cancelRunning(テストプレイも止まる)。showDemo は 手動を終えるので、そのあとで入れ直す
+  manualPlay = settings || {
+    judge: Number(el("manual-judge").value) || 3,
+    cand: el("manual-cand").value || "late",
+  };
+  manualPlayHooks = {
+    capture: () => { startManualPlay(manualPlay); return true; },   // s1「スマホで とる」・s2「とりなおす」
+    fusion: () => { runManualFusion(); return true; },              // s2「がったい!」
+  };
+  renderManualBadge();
+}
+
+function stopManualPlay() {
+  manualPlay = null;
+  manualPlayHooks = null;
+  renderManualBadge();
+}
+
+function renderManualBadge() {
+  let badge = el("dev-manual-badge");
+  if (!manualPlay) { if (badge) badge.remove(); return; }
+  if (!badge) {
+    document.body.insertAdjacentHTML("beforeend", '<p id="dev-manual-badge" class="dev-autoplay-badge dev-manual-badge"></p>');
+    badge = el("dev-manual-badge");
+  }
+  const cand = el("manual-cand").querySelector(`option[value="${manualPlay.cand}"]`);
+  badge.textContent = "手動テストプレイ(API なし)判定 " + manualPlay.judge + "秒・" + (cand ? cand.textContent : "");
+}
+
+async function runManualFusion() {
+  if (state.generating || !manualPlay) return;
+  const { judge, cand } = manualPlay;
+  const draw = TEST_PLAY_DRAW_SECONDS;
+  const img = params.get("img") || DEMO_IMG;
+  const photoId = "manual";
+  const names = [demoName(), ...DEMO_OTHER_NAMES];
+  stopTestPlay();
+  const run = testPlayRun;
+  await beginFusion();
+  if (run !== testPlayRun) return;
+  // 判定 → 絵を描き始める(タイプも ここで届く)→ 名前・説明 → 途中の絵 → できあがり(本番の pipeline と同じ順)
+  afterSeconds(judge, () => onProgress({ stage: "drawing", expected_seconds: draw, photo_id: photoId, element: demoElement() }));
+  afterSeconds(judge + 5, () => onProgress({ stage: "names", name_choices: names, monster_name: names[0], photo_id: photoId, element: demoElement() }));
+  afterSeconds(judge + draw * 0.4, () => onProgress({ stage: "partial", image_url: img, index: 1, total: 2, photo_id: photoId }));
+  afterSeconds(judge + draw * 0.75, () => onProgress({ stage: "partial", image_url: img, index: 2, total: 2, photo_id: photoId }));
+  afterSeconds(judge + draw, async () => {
+    onProgress({ stage: "done", photo_id: photoId, image_url: img });
+    const sample = await prepareDemoLooks(cand === "now" ? [1, 2] : cand === "late" || cand === "never" ? [1] : []);
+    if (run !== testPlayRun) return;
+    if (cand === "off") { sample.candidates = 0; sample.candidate_urls = []; }
+    if (cand === "fail") { setLook(1, "", "failed"); setLook(2, "", "failed"); }
+    await birth(sample);
+    if (run !== testPlayRun) return;
+    if (cand === "late") afterSeconds(MANUAL_LATE_CANDIDATE_S, () => setLook(2, sample.candidate_urls[2], "ready"));
+    const looked = await runLooks(sample);
+    if (run !== testPlayRun) return;
+    await runNaming(sample.monster, { afterLook: looked });
+  });
+}
+
+el("demo-manual").addEventListener("click", () => {
+  toggleDev(false);   // メニューを閉じて、画面全体で見る
+  startManualPlay();
+});
 
 // テストプレイの 合体中の連打(2026年11月30日。通しの自動プレイで パワー・魔法陣・区切りの演出を通すため)。
 // 半分の回は 満タンまで たたきつづけ、のこりは 何回かに分けて たたいて 手を止める(減っていくところも通る)。
@@ -623,7 +791,7 @@ el("demo-retake").addEventListener("click", () => {
   showDemo("s3");
   endWithMessage("もういちど とってね", "ひとが うつっているよ");
 });
-el("demo-reset").addEventListener("click", restart);
+el("demo-reset").addEventListener("click", () => { stopManualPlay(); restart(); });
 el("dev-card-open").addEventListener("click", () => showCardPreview(cardId()));
 el("dev-card-print").addEventListener("click", printCard);
 document.querySelectorAll("[data-demo-sfx]").forEach((btn) => {

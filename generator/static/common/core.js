@@ -12,7 +12,8 @@
 //   s2 しゃしん × どうぶつ = ? … 中ボタン「がったい!」で生成を始めて s3 へ。左ボタンで撮り直し
 //   s3 がったい中            … サーバーからの progress に合わせて、進み具合を画面に渡す。3つのボタンは ずっと連打。
 //                              名前の候補は 裏で受け取るだけ。結果が届いたら 誕生して s4 へ
-//   s4 たんじょう            … カードを見せる。はじめに なまええらび(←→ で えらび、● 2回で けってい)、
+//   s4 たんじょう            … カードを見せる。はじめに「この すがたで いい?」(絵の候補があるとき。下の「ほかの すがた」)→
+//                              なまええらび(←→ で えらび、● 2回で けってい)、
 //                              そのあと 左「もう一回」/中「たたかう!」(じゃんけんバトル /battle/ へ)。右は なし(「いんさつ」は 2026年11月30日に外した)
 // 操作は3つのボタン。キーボードの ← / Enter(Space)/ → でも押せる(USB の大きなボタンはキーとして届く)。
 // 開発者メニューは右下のボタンか D キーで開く(このファイルが画面に足す)。
@@ -27,6 +28,10 @@
 //   (なくてもよい)#stage.naming:誕生のあとの なまええらびのあいだ付く。data-name-step は wait(連打の勢いを待つ。押せない)/
 //     pick(←→ で えらぶ)/ armed(● を1回押した。もう1回で けってい)。#name-list の li には cursor・armed が付く。
 //     #name-help に いまの案内を書く
+//   (なくてもよい)#look-list:誕生のあとの すがたえらび(絵の候補。2026年12月7日)。たずねる段は #stage に asking、すがたえらびは looking が付く。
+//     li には cursor・armed・pending(まだ描いている)・chosen が付き、中に img と .look-wait・.look-tag(1枚目)。data-name-step は なまええらびと同じ + done(決めた直後)
+//   (なくてもよい)#ask-choices:たずねる段の札2枚(.ask-choice の data-i が 0 = これにする・1 = ほかの すがたを みる)。カーソルの札に cursor、
+//     中の .ask-hint に 案内(● で けってい / ● で みる / てを はなしてね)
 //   (なくてもよい)#partial-img:画像生成の途中の絵。届くと src が入り、#stage に data-partial(何枚目か。1から)が付く。
 //     読みこめたときに #stage に partialchange イベント(detail: { index })も送る
 //   (なくてもよい)がったい中の連打のパワー:#power-meter(なければ #stage)の --power(0〜1)、#stage の data-power-step(0〜3)・data-power-full(満タン)、
@@ -82,6 +87,8 @@ fitStage();
 const SCENES = ["s1", "s2", "s3", "s4"];
 
 function headlineFor(scene) {
+  if (scene === "s4" && naming.active && naming.mode === "ask") return "この すがたで いい?";
+  if (scene === "s4" && naming.active && naming.mode === "look") return "すがたを えらぼう!";
   if (scene === "s1") return "スマホで しゃしんを とってね";
   if (scene === "s2") return "しゃしん × " + (state.animal || "どうぶつ") + " = ?";
   if (scene === "s3") {
@@ -98,7 +105,10 @@ function headlineFor(scene) {
 // 連打の勢いで決まらないための守り(押しつづけていると、手を止めるまで のびる):
 //   ・出てから NAME_ENTRY_MS は どのボタンも効かない
 //   ・最初の1回は、前に押してから NAME_QUIET_MS あいていないと効かない(がったい中・誕生中の連打も数える)
-//   ・1回目の ●(もういちど で けってい! にする)は、前に押してから NAME_QUIET_MS あいていないと効かない(●●● の連打では 決まらない。←→ は 続けて押せる)
+//   ・1回 受け付けたあと(naming.ready。手を止めた証拠)は、←→ は 続けて押せる。1回目の ●(もういちど で けってい! にする)は
+//     前に押してから NAME_ARM_GAP_MS だけ あければよい(●●● の速い連打だけ はじく)。はじいても「てを はなして」には せず、守りも のばさない
+//     (2026年12月7日。それまでは ready のあとも 1回目の ● に NAME_QUIET_MS を求め、はじくたびに のびたので、
+//      「▶ ●」と ふつうに押すと効かず、効かないので また押すと ずっと効かなかった)
 //   ・2回目の ●(けってい)は すぐ押せる(NAME_CONFIRM_GAP_MS だけ。1回目で 連打は いったん止まっているので。
 //     2026年12月2日。それまでは 2回目も 0.7秒あける必要があり、ふつうに ● ● と押すと 決まらなかった)
 //   ・けってい したあとも、NAME_DONE_MS たって 手を止めるまで s4 のボタン(たたかう! など)は効かない
@@ -107,9 +117,12 @@ const NAME_MAX = 3;               // 候補の数(札の数)
 const NAME_ENTRY_MS = 1200;       // なまええらびが出てから この時間は 押せない
 const NAME_QUIET_MS = 700;        // 前に押してから この時間あいていないと 効かない(上の守り)
 const NAME_CONFIRM_GAP_MS = 120;  // 2回目の ●(けってい)は この時間だけ あければよい(ボタンの ばたつきを除くだけ)
+const NAME_ARM_GAP_MS = 250;      // 1回 受け付けたあとの 1回目の ● は この時間だけ あければよい(1秒に4回より速い連打だけ はじく)
 const NAME_OPEN_DELAY_MS = 800;   // 誕生の演出が終わってから なまええらびを出すまで
 const NAME_DONE_MS = 900;         // けってい してから s4 のボタンを出すまで(カードの名前が ポンと出るのを見せる)
-const naming = { active: false, ready: false, hold: false, cursor: 0, armed: false, openedAt: 0 };
+// mode:"name"(なまええらび)/ "ask"(この すがたで いい?)/ "look"(すがたえらび)。ask・look は 下の「ほかの すがた」。守りは同じ。
+// done:すがたを決めた直後(押せない)
+const naming = { active: false, ready: false, hold: false, cursor: 0, armed: false, openedAt: 0, mode: "name", done: false };
 let lastPress = 0;                // 最後に ボタン(キー)が押された時刻。連打も 押せないボタンも 数える
 let namingTimer = null;           // 守りの時間が明けたら 描き直す
 let namedHold = false;            // けってい した直後は s4 のボタンを押せない
@@ -119,17 +132,19 @@ let namedAt = 0;
 // この1回(pos)を受け付けるか。prev は この1回の前に押した時刻
 function namingAccepts(pos, prev, now) {
   if (now - naming.openedAt < NAME_ENTRY_MS) return false;
-  const quiet = now - prev >= NAME_QUIET_MS;
-  if (pos === "center") return naming.armed ? now - prev >= NAME_CONFIRM_GAP_MS : quiet;
-  return naming.ready || quiet;
+  const gap = now - prev;
+  // はじめの1回(がったい中・誕生中の連打の持ちこし):手を止めるまで 効かない
+  if (!naming.ready) return gap >= NAME_QUIET_MS;
+  if (pos !== "center") return true;
+  return gap >= (naming.armed ? NAME_CONFIRM_GAP_MS : NAME_ARM_GAP_MS);
 }
 
 // 見せ方の「まってね」(札をうすく・ボタンを暗く・「てを はなしてね」)か
 function namingLocked() {
   const now = Date.now();
   if (now - naming.openedAt < NAME_ENTRY_MS) return true;
-  if (naming.armed) return false;   // 2回目の ● は すぐ押せる(押せる見た目のまま)
-  return now - lastPress < NAME_QUIET_MS && (!naming.ready || naming.hold);
+  // 1回 受け付けたあとは 押せる見た目のまま(速い連打を はじいても 暗くしない)
+  return !naming.ready && now - lastPress < NAME_QUIET_MS;
 }
 
 // 守りの時間が明ける時刻に 描き直す(ボタンを押せるようにする)
@@ -155,24 +170,38 @@ function scheduleNamedRelease() {
   }, Math.max(0, wait) + 20);
 }
 
+// いま えらんでいるものの数(なまえ / すがた)
+function pickCount() {
+  return naming.mode === "look" ? visibleLooks().length : state.nameChoices.length;
+}
+
 function namingButtons() {
-  const locked = namingLocked();
-  const last = state.nameChoices.length - 1;
+  if (naming.mode === "ask") return askButtons();
+  const locked = namingLocked() || naming.done;
+  const last = pickCount() - 1;
+  // すがたは まだ描いている絵では 決められない
+  const notReady = naming.mode === "look" && !lookReady(visibleLooks()[naming.cursor]);
   return {
     left: { label: "◀", action: () => moveNameCursor(-1), disabled: locked || naming.cursor <= 0 },
-    center: { label: naming.armed ? "けってい!" : "きめる", action: pressNameCenter, disabled: locked },
+    center: { label: naming.armed ? "けってい!" : "きめる", action: pressNameCenter, disabled: locked || notReady },
     right: { label: "▶", action: () => moveNameCursor(1), disabled: locked || naming.cursor >= last },
   };
 }
 
 function moveNameCursor(delta) {
-  const next = Math.max(0, Math.min(state.nameChoices.length - 1, naming.cursor + delta));
+  const next = Math.max(0, Math.min(pickCount() - 1, naming.cursor + delta));
   naming.armed = false;   // ←→ で 1回目を取り消す
   naming.cursor = next;
   renderNaming();
 }
 
 function pressNameCenter() {
+  if (naming.mode === "look") {
+    if (!lookReady(visibleLooks()[naming.cursor])) return;
+    if (!naming.armed) { naming.armed = true; renderNaming(); return; }
+    chooseLook(visibleLooks()[naming.cursor]);
+    return;
+  }
   if (!naming.armed) {
     naming.armed = true;
     renderNaming();
@@ -184,6 +213,8 @@ function pressNameCenter() {
 // 札・案内・カードの名前のプレビューを いまの状態に合わせる
 function renderNaming() {
   if (!naming.active) return;
+  if (naming.mode === "look") { renderLooks(); return; }
+  if (naming.mode === "ask") { renderAsk(); return; }
   const locked = namingLocked();
   stage.dataset.nameStep = locked ? "wait" : naming.armed ? "armed" : "pick";
   el("name-list").querySelectorAll("li").forEach((li, i) => {
@@ -201,14 +232,19 @@ function renderNaming() {
   if (state.scene === "s4") renderControls();
 }
 
-function openNaming() {
+function openNaming(mode = "name") {
   naming.active = true;
+  naming.mode = mode;
+  naming.done = false;
   naming.ready = false;
   naming.hold = false;
   naming.cursor = 0;
   naming.armed = false;
   naming.openedAt = Date.now();
-  stage.classList.add("naming");
+  // naming:名前の板(カードを縮める)/ looking:すがたの板(カードを隠す)/ asking:たずねる(カードは そのまま)
+  stage.classList.toggle("naming", mode === "name");
+  stage.classList.toggle("looking", mode === "look");
+  stage.classList.toggle("asking", mode === "ask");
   sound("tick");
   renderNaming();
   scheduleNamingUnlock();
@@ -217,26 +253,287 @@ function openNaming() {
 function closeNaming() {
   naming.active = false;
   naming.armed = false;
+  naming.done = false;
+  naming.mode = "name";
   clearTimeout(namingTimer);
-  stage.classList.remove("naming");
+  stage.classList.remove("naming", "looking", "asking");
   delete stage.dataset.nameStep;
   el("card-name").classList.remove("preview");
 }
 
-// 誕生のあと:なまええらびをして、決まったら終わる。候補が1つ以下なら すぐ決める
-async function runNaming(monster) {
-  if (state.chosenName) return;
+// 誕生のあと:なまええらびをして、決まったら終わる。候補が1つ以下なら すぐ決める。
+// afterLook:たずねる段・すがたえらびの すぐあと(誕生の待ちは もう済んでいるので 待たずに 名前へ切りかえる)
+async function runNaming(monster, { afterLook = false } = {}) {
+  if (state.chosenName) { if (naming.active) closeNaming(); return; }
   if (!state.nameChoices.length) setNameChoices(nameChoicesFromMonster(monster));
   if (state.nameChoices.length <= 1) {
     chooseName(state.nameChoices[0] || (monster && monster.monster_name) || "なぞのモンスター");
     return;
   }
   const run = fusionRun;
-  await new Promise((r) => setTimeout(r, NAME_OPEN_DELAY_MS));
+  if (!afterLook) await new Promise((r) => setTimeout(r, NAME_OPEN_DELAY_MS));
   if (run !== fusionRun || state.chosenName || state.scene !== "s4") return;
   const done = waitForName();
   openNaming();
   await done;
+}
+
+// ----------------------------------------------------------------------
+// ほかの すがた(2026年12月7日。依頼者と決めた)。サーバーは 1枚目と同時に 絵の候補を作る(.env の IMAGE_CANDIDATES。既定 2)。
+// 誕生は 1枚目のまま・ふつうの大きさ。そのあと なまええらびの前に「この すがたで いい?」とたずねる(mode ask):
+//   中「これにする」→ なまええらび / 右「ほかの すがた」→ すがたえらび(mode look)。押さなければ ASK_AUTO_SECONDS で「これにする」。
+//   ※ はじめは 誕生のすぐあとに 3枚を並べていたが、本番で試した依頼者に「カードが小さい・いつも全部見えてしまう」と言われ、
+//     子供が ほかにしたいときだけ見せる形にした(同じ日)
+// すがたえらび:カードを隠し、1枚目と候補を大きく並べて ←→ で見くらべ、● 2回で決める(守りは なまええらびと同じ)。
+// 候補は 生成時間に差があり あとから届くので、まだの枠は「かいているよ…」で待つ。開いてから LOOK_WAIT_MS たっても届かない枠・
+// 失敗した枠は 消す(1枚目しか残らなければ 1枚目のまま なまええらびへ)。押さなければ LOOK_AUTO_SECONDS で カーソルの絵(まだなら 1枚目)。
+// 候補が全部 失敗と分かっていれば「ほかの すがた」は出さない。
+// 選んだ絵は POST /api/choose-image で monster.png になる(カード・バトル・印刷も その絵。見本では 送らない)
+// ----------------------------------------------------------------------
+const ASK_AUTO_SECONDS = 20;       // たずねる段で 押さなければ「これにする」
+const LOOK_WAIT_MS = 20000;        // すがたえらびを開いてから、まだの候補を この時間まで待つ
+const LOOK_AUTO_SECONDS = 40;      // すがたえらびで 押さなければ 決める
+const LOOK_OPEN_LOCK_MS = 400;     // すがたえらびを開いた直後は 押せない(右ボタンの押しっぱなしで 動かないように)
+const LOOK_DONE_MS = 900;          // 決めてから なまええらびへ 切りかえるまで(選んだ絵が はじけるのを見せる)
+// looks[i] = { index(0 = 1枚目), url, status: "wait" | "ready" | "failed" }
+state.looks = [];
+state.chosenLook = null;
+let lookWaiter = null;
+let lookAutoTimer = null;
+let lookWaitTimer = null;
+
+function lookReady(look) { return !!look && look.status === "ready"; }
+function visibleLooks() { return state.looks.filter((l) => l && l.status !== "failed"); }
+function hasOtherLooks() { return visibleLooks().length > 1; }
+
+// 候補の絵を 先に読みこんでから「描けた」にする(枠に すぐ出せるように)
+function setLook(index, url, status) {
+  const look = state.looks[index] || (state.looks[index] = { index, url, status: "wait" });
+  if (url) look.url = url;
+  if (status === "failed") { look.status = "failed"; afterLooksChanged(); return; }
+  if (status !== "ready" || look.status === "ready") return;
+  const img = new Image();
+  img.onload = () => { if (state.looks[index] === look && look.status !== "failed") { look.status = "ready"; afterLooksChanged(); } };
+  img.onerror = () => { if (state.looks[index] === look) { look.status = "failed"; afterLooksChanged(); } };
+  img.src = look.url;
+}
+
+// サーバーからの知らせ(候補が 描けた / 描けなかった)。誕生の前に届いても 覚えておく
+function onCandidate(msg) {
+  if (!msg.photo_id || msg.photo_id !== state.photoId) return;
+  setLook(msg.index, msg.image_url, msg.ok ? "ready" : "failed");
+}
+
+function afterLooksChanged() {
+  if (!naming.active) return;
+  if (naming.mode === "ask") {
+    if (!hasOtherLooks()) keepFirstLook();   // 候補が全部 描けなかった:たずねずに 1枚目のまま
+    else renderNaming();
+    return;
+  }
+  if (naming.mode !== "look" || naming.done) return;
+  if (!hasOtherLooks()) {   // 1枚目だけに なった:1枚目のまま なまええらびへ
+    toast("ほかの すがたは かけなかったよ");
+    finishLook(state.looks[0]);
+    return;
+  }
+  naming.cursor = Math.min(naming.cursor, visibleLooks().length - 1);
+  renderNaming();
+}
+
+// 1枚目の結果から 並びを用意する(先に届いた候補は そのまま)
+function prepareLooks(data) {
+  const count = Number(data.candidates) || 0;
+  const urls = data.candidate_urls || [];
+  state.looks[0] = { index: 0, url: urls[0] || data.monster_url, status: "ready" };
+  for (let i = 1; i <= count; i += 1) {
+    if (!state.looks[i]) state.looks[i] = { index: i, url: urls[i] || "", status: "wait" };
+  }
+  state.looks.length = count + 1;
+  return count;
+}
+
+// たずねる段:画面の札2枚(#ask-choices。0 = これにする・1 = ほかの すがたを みる)を ←→ で えらび、● 1回で決める。
+// はじめの カーソルは「これにする」なので、そのまま ● 1回で 1枚目に決まる。
+// 2026年12月7日:はじめは 中ボタン =「これにする」・右ボタン =「ほかのにする」と ボタンごとに答えを割りつけていたが、
+// 「見づらい(左右対称でない)」と言われ、ほかのゲームの「はい / いいえ」(画面の選択肢を カーソルで選ぶ)・
+// このゲームの パック選び・なまええらびと同じ形にした(依頼者が選んだ)
+function askButtons() {
+  const locked = namingLocked();
+  return {
+    left: { label: "◀", action: () => moveAskCursor(0), disabled: locked || naming.cursor <= 0 },
+    center: { label: "けってい", action: pressAskCenter, disabled: locked },
+    right: { label: "▶", action: () => moveAskCursor(1), disabled: locked || naming.cursor >= 1 },
+  };
+}
+
+function moveAskCursor(index) {
+  if (naming.cursor === index) return;
+  naming.cursor = index;
+  sound("tick");
+  renderNaming();
+}
+
+function pressAskCenter() {
+  if (naming.cursor === 1 && hasOtherLooks()) openLookPicker();
+  else keepFirstLook();
+}
+
+function renderAsk() {
+  const locked = namingLocked();
+  stage.dataset.nameStep = locked ? "wait" : "pick";
+  const box = el("ask-choices");
+  if (box) {
+    box.querySelectorAll(".ask-choice").forEach((c) => {
+      const i = Number(c.dataset.i);
+      c.classList.toggle("cursor", i === naming.cursor);
+      const hint = c.querySelector(".ask-hint");
+      if (hint) hint.textContent = locked ? "✋ てを はなしてね" : i === 0 ? "● で けってい" : "● で みる";
+    });
+  }
+  if (state.scene === "s4") renderControls();
+}
+
+function renderLooks() {
+  const locked = namingLocked();
+  const looks = visibleLooks();
+  const cur = looks[naming.cursor];
+  stage.dataset.nameStep = naming.done ? "done" : locked ? "wait" : naming.armed ? "armed" : "pick";
+  const ul = el("look-list");
+  if (ul) {
+    // 枠の数が変わったときだけ 作り直す(毎回作ると 絵が ちらつく)
+    if (ul.children.length !== looks.length || [...ul.children].some((li, i) => li.dataset.index !== String(looks[i].index))) {
+      ul.innerHTML = "";
+      looks.forEach((look) => {
+        const li = document.createElement("li");
+        li.dataset.index = look.index;
+        const img = document.createElement("img");
+        img.alt = "";
+        img.draggable = false;
+        const wait = document.createElement("span");
+        wait.className = "look-wait";
+        wait.textContent = "かいているよ…";
+        li.append(img, wait);
+        if (look.index === 0) {
+          const tag = document.createElement("span");
+          tag.className = "look-tag";
+          tag.textContent = "いまの すがた";
+          li.appendChild(tag);
+        }
+        ul.appendChild(li);
+      });
+    }
+    [...ul.children].forEach((li, i) => {
+      const look = looks[i];
+      const img = li.querySelector("img");
+      if (lookReady(look) && img.getAttribute("src") !== look.url) img.src = look.url;
+      li.classList.toggle("pending", !lookReady(look));
+      li.classList.toggle("cursor", i === naming.cursor);
+      li.classList.toggle("armed", i === naming.cursor && naming.armed);
+      li.classList.toggle("chosen", naming.done && look.index === state.chosenLook);
+    });
+  }
+  el("name-help").textContent = naming.done ? "この すがたに けってい!"
+    : locked ? "✋ ボタンから てを はなしてね"
+    : !lookReady(cur) ? "まだ かいているよ… ◀ ▶ で ほかを みてね"
+    : naming.armed ? "この すがたで いい? もういちど ● で けってい!"
+    : "◀ ▶ で えらんで ● を おしてね";
+  if (state.scene === "s4") renderControls();
+}
+
+// 誕生のあと:たずねる段(→ すがたえらび)。候補を作っていない(見本・IMAGE_CANDIDATES=0)・全部 描けなかったときは 何もしない。
+// 終わったら true(なまええらびを 待たずに出す)
+async function runLooks(data) {
+  const count = prepareLooks(data);
+  if (!count || state.chosenLook !== null) return false;
+  const run = fusionRun;
+  await new Promise((r) => setTimeout(r, NAME_OPEN_DELAY_MS));
+  if (run !== fusionRun || state.scene !== "s4" || state.chosenLook !== null) return false;
+  if (!hasOtherLooks()) return false;
+  const done = new Promise((resolve) => { lookWaiter = resolve; });
+  clearTimeout(lookAutoTimer);
+  lookAutoTimer = setTimeout(keepFirstLook, ASK_AUTO_SECONDS * 1000);
+  openNaming("ask");
+  await done;
+  return run === fusionRun;
+}
+
+// 右「ほかの すがた」:すがたえらびを開く(カードを隠し、1枚目と候補を大きく並べる)
+function openLookPicker() {
+  if (!naming.active || naming.mode !== "ask") return;
+  naming.mode = "look";
+  naming.cursor = 0;
+  naming.armed = false;
+  naming.ready = true;   // ←→ は 続けて押せる(● の1回目は NAME_ARM_GAP_MS あければ よい)
+  naming.openedAt = Date.now() - NAME_ENTRY_MS + LOOK_OPEN_LOCK_MS;
+  stage.classList.remove("asking");
+  stage.classList.add("looking");
+  clearTimeout(lookWaitTimer);
+  lookWaitTimer = setTimeout(() => {
+    state.looks.forEach((l) => { if (l && l.status === "wait") l.status = "failed"; });
+    afterLooksChanged();
+  }, LOOK_WAIT_MS);
+  clearTimeout(lookAutoTimer);
+  lookAutoTimer = setTimeout(() => {
+    const cur = visibleLooks()[naming.cursor];
+    finishLook(lookReady(cur) ? cur : state.looks[0]);
+  }, LOOK_AUTO_SECONDS * 1000);
+  renderNaming();
+  scheduleNamingUnlock();
+}
+
+// 中「これにする」(たずねる段)・自動:1枚目のまま なまええらびへ
+function keepFirstLook() {
+  if (!naming.active || naming.mode !== "ask") return;
+  state.chosenLook = 0;
+  finishLook(state.looks[0], { quiet: true });
+}
+
+// すがたを決めた(子供が ● 2回で)。選んだ絵を はじけさせて 少し見せてから なまええらびへ
+function chooseLook(look) {
+  if (!naming.active || naming.mode !== "look" || naming.done || !lookReady(look)) return;
+  sound("tick", { rate: 1.5 });
+  state.chosenLook = look.index;
+  naming.done = true;
+  naming.armed = false;
+  sendChosenLook(look.index);
+  renderNaming();
+  setTimeout(() => finishLook(look, { quiet: true }), LOOK_DONE_MS);
+}
+
+// すがたえらび・たずねる段を終える(自動で決めた・1枚目しか残らなかったときは 演出なしで)
+function finishLook(look, { quiet = false } = {}) {
+  clearTimeout(lookAutoTimer);
+  clearTimeout(lookWaitTimer);
+  const target = lookReady(look) ? look : state.looks[0];
+  if (!quiet && state.chosenLook === null && target) {
+    state.chosenLook = target.index;
+    sendChosenLook(target.index);
+  }
+  // カードの絵を 選んだ絵にする(1枚目のままなら 変えない。見えている絵が ちらつかないように)
+  if (target && target.index !== 0 && target.url) el("card-img").src = target.url;
+  naming.done = false;
+  const resolve = lookWaiter;
+  lookWaiter = null;
+  if (resolve) resolve();
+}
+
+// 選んだ絵をサーバーに知らせる(monster.png になる)。1枚目のままなら送らない。見本(写真の ID がない)も送らない
+function sendChosenLook(index) {
+  if (!index || cardId() === "demo") return;
+  postForm("/api/choose-image", { photo_id: state.photoId, index }).catch((e) => {
+    showDevError("えらんだ すがたを 送れませんでした: " + e.message);
+  });
+}
+
+function stopLooks() {
+  clearTimeout(lookAutoTimer);
+  clearTimeout(lookWaitTimer);
+  lookWaiter = null;
+  state.looks = [];
+  state.chosenLook = null;
+  const ul = el("look-list");
+  if (ul) ul.innerHTML = "";
 }
 
 // がったい中の「雷パワーを ためる」連打(2026年11月16日。待ち時間に 退屈しないように。依頼者が選んだ)。
@@ -532,6 +829,7 @@ function press(pos) {
   }
   if (naming.active) {
     if (!namingAccepts(pos, prev, now)) {
+      if (naming.ready && now - naming.openedAt >= NAME_ENTRY_MS) return;   // 1回 受け付けたあとの 速い連打:何もしない(守りも のばさない)
       naming.hold = true;   // 「てを はなしてね」を 守りが明けるまで出す
       renderNaming();
       scheduleNamingUnlock();
@@ -600,7 +898,12 @@ function toast(text, seconds = 2.5) {
 // ----------------------------------------------------------------------
 // s1 → s2:撮影の合図と、写真の受け取り
 // ----------------------------------------------------------------------
+// 手動テストプレイ(dev.js)のあいだは、撮影の合図・「がったい!」を 見本の流れに差しかえる(API・スマホを使わない)。
+// dev.js が関数を入れる。true を返したら 本番の処理はしない
+let manualPlayHooks = null;   // { capture: () => boolean, fusion: () => boolean }
+
 async function requestCapture() {
+  if (manualPlayHooks && manualPlayHooks.capture()) return;
   try {
     const data = await fetchJson("/api/capture-request", { method: "POST" });
     if (data.ok) {
@@ -632,6 +935,7 @@ function onPhotoReceived(msg) {
 // s2 → s3 → s4:がったい と たんじょう
 // ----------------------------------------------------------------------
 async function startFusion() {
+  if (manualPlayHooks && manualPlayHooks.fusion()) return;
   if (!state.photoId || state.generating) return;
   await beginFusion();
 
@@ -649,7 +953,10 @@ async function startFusion() {
       const run = fusionRun;
       await birth(data);
       if (run !== fusionRun) return;
-      await runNaming(data.monster);
+      // 誕生 → ほかの すがた(絵の候補があるとき。2026年12月7日)→ なまええらび
+      const looked = await runLooks(data);
+      if (run !== fusionRun) return;
+      await runNaming(data.monster, { afterLook: looked });
       if (run !== fusionRun) return;   // 待っているあいだに「はじめに もどす」などで取り消された
       reportRevealed(state.photoId);   // スマホにも絵と名前を見せてよい(誕生と なまええらびが終わった)
     }
@@ -779,6 +1086,7 @@ function cancelRunning() {
   stopTestPlay();
   stopTimers();
   stopNameWait();
+  stopLooks();
   closeNaming();
   clearNamed();
   fusionRun += 1;   // 名前を待っている「がったい!」の続き(誕生・なまええらび)を動かさない
@@ -844,9 +1152,21 @@ function setSteps(now) {
   });
 }
 
+// がったいを始めてから 卵が出る(段2 = 進み具合 0.3)までの時間(2026年12月7日)。
+// それまでは 判定が終わって drawing が届くまで 卵が出ず、判定が 12〜20秒かかった回(キャラの物)は 長く待たせた。
+// 判定を待たず この時間で 卵を出す(タイプの変身は 判定が終わって drawing の element が届いてから)
+const EGG_EARLY_MS = 3000;
+
 function startNaming() {
   setSteps("naming");
   setProgress(0.12);
+  const started = Date.now();
+  clearInterval(drawTimer);
+  drawTimer = setInterval(() => {
+    const r = (Date.now() - started) / EGG_EARLY_MS;
+    if (r >= 1) { setProgress(0.3); clearInterval(drawTimer); return; }
+    setProgress(0.12 + r * 0.18);
+  }, 200);
 }
 
 // 決まった進み具合で止めて見せる(見本・開発者メニュー)
@@ -859,7 +1179,8 @@ function showProgressAt(ratio) {
 function onProgress(msg) {
   if (state.scene !== "s3") return;
   if (msg.stage === "naming") {
-    startNaming();
+    // 進み具合(卵を出すタイマー)は がったい開始の beginFusion → startNaming で もう動いているので、段の札だけ
+    setSteps("naming");
   } else if (msg.stage === "drawing") {
     setSteps("drawing");
     // 詳しいプロンプトでは、名前の候補はここで届く(短いプロンプトでは届かないので、空で上書きしない)
@@ -1061,6 +1382,7 @@ function stopTimers() {
 }
 
 function resetMachine() {
+  stopLooks();
   setProgress(0);
   setSteps("");
   state.nameChoices = [];
@@ -1108,6 +1430,7 @@ function connectPc() {
   connectWebSocket("pc", (msg) => {
     if (msg.type === "phone_status") setPhoneStatus(msg.connected);
     else if (msg.type === "photo_received") onPhotoReceived(msg);
+    else if (msg.type === "progress" && msg.stage === "candidate") onCandidate(msg);   // 誕生のあとにも届く
     else if (msg.type === "progress") onProgress(msg);
     else if (msg.type === "name_chosen") onNameChosen(msg);
   }, () => setPhoneStatus(false));

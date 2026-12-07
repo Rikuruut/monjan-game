@@ -57,7 +57,8 @@ def test_split_flow_order(client, stages):
     data = client.post("/api/generate", data={"photo_id": photo_id}).json()
     assert data["ok"] is True and data["needs_retake"] is False
 
-    order = names_of(stages)
+    # 絵の候補(「ほかの すがた」。2026年12月7日)は 1枚目の done のあとに 裏で届くので、ここでは数えない(tests/test_image_candidates.py)
+    order = [s for s in names_of(stages) if s != "candidate"]
     assert order[:2] == ["naming", "drawing"]
     assert order[-1] == "done"
     # 名前の候補は、絵ができる(done)より前に届く
@@ -68,6 +69,8 @@ def test_split_flow_order(client, stages):
     assert names["element"] == "土"
     # drawing では、まだ名前を送らない
     assert "name_choices" not in dict(stages)["drawing"]
+    # タイプは drawing で もう届く(卵が すぐ変わる。2026年12月7日)
+    assert dict(stages)["drawing"]["element"] == "土"
     # 途中の絵が2枚届き、どれも取り出せる
     partials = [extra for stage, extra in stages if stage == "partial"]
     assert sorted(p["index"] for p in partials) == [1, 2]
@@ -132,7 +135,8 @@ def test_detailed_flow_is_sequential(client, stages, monkeypatch):
     monkeypatch.setenv("IMAGE_PROMPT_STYLE", "detailed")
     data = client.post("/api/generate", data={"photo_id": upload(client)["photo_id"]}).json()
     assert data["ok"] is True
-    order = names_of(stages)
+    # 絵の候補(「ほかの すがた」。2026年12月7日)は 1枚目の done のあとに 裏で届くので、ここでは数えない(tests/test_image_candidates.py)
+    order = [s for s in names_of(stages) if s != "candidate"]
     assert order[:2] == ["naming", "drawing"] and order[-1] == "done"
     assert "names" not in order
     assert dict(stages)["drawing"]["name_choices"]

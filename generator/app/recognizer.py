@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import base64
+import dataclasses
 import logging
 import random
 import time
@@ -268,6 +269,20 @@ def choose_plan(animal: str, simple: bool) -> Plan:
         fusion_style=style,
         sub_fusion_part=random.choice(subs) if subs else "",
     )
+
+
+def variant_plan(base: Plan, animal: str, used_poses: set[str] | None = None) -> Plan:
+    """絵の候補(「ほかの すがた」。2026年12月7日)の方向:取り込み(型・場所・飾り)は `base` と同じで、ポーズ・背景だけ選び直す。
+
+    名前・説明文は 取り込みの場所と型から作るので、どの候補を選んでも 説明と食い違わない。
+    背景と時間帯は 袋から取り出す(直前と同じ系統は続かない)ので、ほかの絵と自然に ちがう。
+    ポーズは `used_poses`(これまでの絵のポーズ)と ちがうものを選ぶ(候補が それしかなければ 同じでよい)。
+    """
+    place = choose_background_place(animal)
+    poses = pose_candidates(animal, base.fusion_part)
+    fresh = [p for p in poses if p not in (used_poses or set())]
+    staging = choose_staging(fresh or poses, scene_candidates(place))
+    return dataclasses.replace(base, staging=staging, background_place=place)
 
 
 def choose_fusion_style() -> str:

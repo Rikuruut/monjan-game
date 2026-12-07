@@ -5,11 +5,14 @@
 - photo.jpg   : 元の写真(縮小後)
 - monster.png : 生成されたモンスター画像
 - result.json : 判定結果、使ったモデル名、画質、各処理の時間、動物の名前
+- candidate_0〜2.png : 絵の候補(1枚目の控えと、同時に作った ほかの すがた。IMAGE_CANDIDATES が 1以上のとき)
 """
 
 from __future__ import annotations
 
 import json
+import os
+import time
 import logging
 import re
 from collections.abc import Iterator
@@ -22,6 +25,14 @@ logger = logging.getLogger(__name__)
 PHOTO_NAME = "photo.jpg"
 MONSTER_NAME = "monster.png"
 RESULT_NAME = "result.json"
+
+
+def candidate_name(index: int) -> str:
+    """絵の候補のファイル名(「ほかの すがた」。2026年12月7日)。0 は 1枚目の控え、1〜 は あとから届く候補。
+
+    選んだ候補は monster.png に写す(カード・バトル・ギャラリー・印刷は monster.png を読むので そのまま動く)。
+    """
+    return f"candidate_{index}.png"
 
 # outputs/ のフォルダ名の形(make_output_dir。YYYYMMDD_HHMMSS、同じ秒なら _2 など)。1つ目の組は日付
 OUTPUT_NAME_PATTERN = re.compile(r"^(\d{8})_\d{6}(_\d+)?$")
@@ -140,11 +151,23 @@ def save_result(
 
 
 def write_result(out_dir: Path, result: dict[str, Any]) -> None:
-    """outputs/<フォルダ>/result.json を書く。"""
-    (out_dir / RESULT_NAME).write_text(
-        json.dumps(result, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    """outputs/<フォルダ>/result.json を書く。
+
+    となりの一時ファイルに書いてから 差しかえる(2026年12月7日)。絵の候補は 返事のあとに 裏で result.json を書き直すので、
+    そのまま上書きすると、同じときに読んだ カード・バトル・ギャラリーが 書きかけの JSON を読んで 失敗した。
+    Windows では 読んでいる人がいると 差しかえが 一瞬 断られるので、少し待って やり直す。
+    """
+    path = out_dir / RESULT_NAME
+    tmp = out_dir / (RESULT_NAME + ".tmp")
+    tmp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    for attempt in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
 
 
 def read_result(out_dir: Path) -> dict[str, Any] | None:

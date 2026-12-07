@@ -203,4 +203,5 @@ async def api_output_image(out_name: str) -> FileResponse:
     path = config.OUTPUTS_DIR / out_name / MONSTER_NAME
     if not path.is_file():
         raise HTTPException(status_code=404, detail="その絵は見つかりませんでした")
-    return FileResponse(path, media_type="image/png")
+    # 「ほかの すがた」で monster.png が入れかわるので、毎回 新しさを確かめさせる(2026年12月7日)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})

@@ -811,6 +811,109 @@ body {
   .name-list li.cursor, .named .name-list li.chosen, .name-help { animation: none !important; }
 }
 
+/* ------------------------------------------------------------------ */
+/* たんじょう:ほかの すがた(2026年12月7日。core.js が #stage に、たずねる段は asking・すがたえらびは looking を付ける) */
+/* たずねる段は カードを そのまま見せる(ボタンだけ「これにする」「ほかの すがた」)。                       */
+/* すがたえらびは カードを隠し、なまええらびの板に 名前の札の代わりに 絵を大きく並べる                       */
+/* ------------------------------------------------------------------ */
+.look-list { display: none; }
+[data-scene="s4"].looking .name-pick { display: flex; top: 150px; }
+[data-scene="s4"].looking .look-list { display: flex; }
+[data-scene="s4"].looking .name-list { display: none; }
+/* 誕生の演出(effects.js の GSAP)が カードに インラインで書くので !important */
+[data-scene="s4"].looking .card { visibility: hidden !important; }
+/* ◀ ▶ を大きく(なまええらびと同じ) */
+.stage.looking .knob-side .knob-label { font-size: 34px; color: var(--sun); }
+.stage.looking .knob:disabled .knob-label { color: #7f9a8a; }
+
+.look-list { list-style: none; margin: 40px 0 26px; padding: 0; justify-content: center; gap: 36px; }
+.look-list li {
+  position: relative;
+  width: 520px;
+  height: 390px;
+  border: 6px solid #4f8f6a;
+  border-radius: 18px;
+  background: #1e4a36;
+  box-shadow: 0 7px 0 #061510;
+  opacity: 0.75;
+  transition: opacity 0.15s, transform 0.15s, border-color 0.15s;
+}
+.look-list li img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+/* 1枚目の枠の札「いまの すがた」 */
+.look-list li .look-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -20px;
+  transform: translateX(-50%);
+  padding: 2px 20px;
+  font-family: var(--font-title);
+  font-size: 24px;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+}
+.look-list li .look-wait { display: none; }
+/* まだ描いている枠:絵の代わりに「かいているよ…」が ゆっくり明滅 */
+.look-list li.pending img { visibility: hidden; }
+.look-list li.pending .look-wait {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-title);
+  font-size: 40px;
+  color: #cfe7d8;
+  animation: look-wait 1.6s ease-in-out infinite;
+}
+@keyframes look-wait {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+/* カーソル・1回目の ●:名前の札と同じ 金のふち・▼ と 橙 */
+.look-list li.cursor {
+  opacity: 1;
+  border-color: var(--sun);
+  box-shadow: 0 7px 0 #061510, 0 0 34px 6px #ffe9a8aa;
+  transform: scale(1.08);
+  animation: name-cursor 0.9s ease-in-out infinite;
+}
+.look-list li.cursor::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -40px;
+  width: 40px;
+  height: 28px;
+  transform: translateX(-50%);
+  background: var(--sun);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 3px 0 var(--ink));
+}
+.look-list li.armed {
+  border-color: #ffb347;
+  box-shadow: 0 7px 0 #061510, 0 0 40px 10px #ffb347aa;
+  animation: none;
+  transform: scale(1.12) translateY(-8px);
+}
+.look-list li.armed::before { background: #ffb347; }
+[data-name-step="wait"] .look-list li { opacity: 0.45; animation: none; }
+[data-name-step="wait"] .look-list li.cursor { transform: scale(1.08); }
+/* 決めた直後:選んだ絵が 金に はじけ、ほかは 消える */
+[data-name-step="done"] .look-list li { opacity: 0; transition: opacity 0.2s; }
+[data-name-step="done"] .look-list li.chosen {
+  opacity: 1;
+  border-color: var(--white);
+  animation: name-burst 0.6s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+[data-name-step="done"] .name-step-armed { color: var(--ink); background: var(--sun); border-color: var(--white); }
+[data-name-step="done"] .name-help { background: var(--sun); animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .look-list li.cursor, [data-name-step="done"] .look-list li.chosen, .look-list li.pending .look-wait { animation: none !important; }
+}
+
 .status-plate {
   position: absolute;
   top: 834px;
@@ -966,7 +1069,8 @@ body {
 .knob:focus-visible .knob-face { outline: 4px dashed var(--white); outline-offset: 16px; }
 /* がったい!のボタンは、押せるときだけ光って呼びかける(ふちが花の色から金に変わり、まわりがぼうっと光る)
    ※ 2026年11月9日:box-shadow を動かしていた(毎フレーム描き直し)のを、金のふちと光をのせた層の opacity を動かす形にした */
-[data-scene="s2"] .knob-main .knob-face::before {
+[data-scene="s2"] .knob-main .knob-face::before,
+.stage.asking .knob-main:not(:disabled) .knob-face::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -980,6 +1084,104 @@ body {
 @keyframes knob-call {
   0%, 100% { opacity: 0; }
   50%      { opacity: 1; }
+}
+
+/* たずねる段(「この すがたで いい?」。core.js が #stage に asking を付ける)。
+   2026年12月7日:はじめは 操作盤の ボタンの横に 札を出したが「見づらい(右に寄って 左右対称でない)」と言われ、
+   ほかのゲームの「はい / いいえ」と同じく 画面の中に 選択肢を並べて ←→ で えらび ● で決める形にした(依頼者が選んだ)。
+   カードの下には 余白がないので、カードの 左右に 大きな札を 対称に置く。カーソルは 太い金のふち + ▼ + はずむ、ほかは うすく */
+.ask-choices { display: none; }
+[data-scene="s4"].asking .ask-choices { display: block; }
+.ask-choice {
+  position: absolute;
+  z-index: 7;
+  top: 250px;
+  width: 400px;
+  height: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-family: var(--font-title);
+  text-align: center;
+  border: 7px solid #4f8f6a;
+  border-radius: 34px;
+  box-shadow: 0 10px 0 #061510, 0 0 40px #00000088;
+  opacity: 0.72;
+  transform: scale(0.92);
+  transition: opacity 0.15s, transform 0.15s, border-color 0.15s;
+  pointer-events: none;
+}
+.ask-keep  { left: 110px;  background: linear-gradient(180deg, #3a2f0c, #1b1606); }
+.ask-other { right: 110px; background: linear-gradient(180deg, #1e4a36, #0d2219); }
+.ask-icon { font-size: 76px; line-height: 1; }
+.ask-text { font-size: 52px; line-height: 1.15; color: var(--white); white-space: nowrap; }
+.ask-hint {
+  padding: 4px 22px;
+  font-size: 26px;
+  color: #a9bfb2;
+  border-radius: 999px;
+  background: #00000055;
+  visibility: hidden;
+}
+/* 「ほかの すがた」の印:小さな絵の枠が 3枚 ずれて重なる */
+.ask-icon-looks { position: relative; width: 120px; height: 80px; }
+.ask-icon-looks i {
+  position: absolute;
+  width: 66px;
+  height: 50px;
+  border: 4px solid #9fd3b1;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #7cc89a, #2d6a48);
+}
+.ask-icon-looks i:nth-child(1) { left: 0;    top: 26px; }
+.ask-icon-looks i:nth-child(2) { left: 26px; top: 13px; }
+.ask-icon-looks i:nth-child(3) { left: 52px; top: 0; }
+/* カーソル:太い金のふち・上に ▼・少し大きく はずむ。光は 重ねた層の opacity だけを動かす(box-shadow を動かさない) */
+.ask-choice.cursor {
+  opacity: 1;
+  transform: scale(1);
+  border-color: var(--sun);
+  animation: ask-cursor 0.9s ease-in-out infinite;
+}
+.ask-choice.cursor .ask-text { color: var(--sun); }
+.ask-choice.cursor .ask-hint { visibility: visible; color: var(--ink); background: var(--sun); }
+.ask-choice.cursor::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -48px;
+  width: 48px;
+  height: 34px;
+  transform: translateX(-50%);
+  background: var(--sun);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 3px 0 var(--ink));
+}
+.ask-choice.cursor::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 34px;
+  box-shadow: 0 0 44px 12px #ffe9a8cc;
+  opacity: 0;
+  pointer-events: none;
+  animation: knob-call 1.4s ease-in-out infinite;
+}
+@keyframes ask-cursor {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50%      { transform: scale(1) translateY(-8px); }
+}
+/* 連打の勢いを待っているあいだ:はずませない・案内を「てを はなしてね」に */
+[data-name-step="wait"] .ask-choice { opacity: 0.45; animation: none; }
+[data-name-step="wait"] .ask-choice.cursor::after { display: none; }
+[data-name-step="wait"] .ask-choice.cursor .ask-hint { color: var(--white); background: #5d6f66; }
+/* 操作盤:◀ ▶ を大きく(なまええらびと同じ) */
+.stage.asking .knob-side .knob-label { font-size: 34px; color: var(--sun); }
+.stage.asking .knob:disabled .knob-label { color: #7f9a8a; }
+@media (prefers-reduced-motion: reduce) {
+  .ask-choice.cursor, .ask-choice.cursor::after { animation: none; }
 }
 
 /* 短いお知らせ */

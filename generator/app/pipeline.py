@@ -23,13 +23,13 @@ from . import config, session
 from .battle import make_battle_stats, monster_image_url
 from .card import next_card_number
 from .generator import GenerationResult, PartialCallback, get_generator
-from .openai_client import allow_person, character_mode, image_prompt_style
+from .openai_client import allow_person, character_mode, image_candidates, image_prompt_style
 from .pricing import format_cost, to_yen
 from .prompts import element_effect_text
-from .recognizer import (apply_element, carrier_parts, choose_plan, combine, describe, image_design_plan, object_parts,
-                         quick_check, recognize)
+from .recognizer import (Plan, apply_element, carrier_parts, choose_plan, combine, describe, image_design_plan,
+                         object_parts, quick_check, recognize, variant_plan)
 from .validator import uses_photo
-from .storage import append_usage_log, save_result
+from .storage import append_usage_log, candidate_name, save_result
 from .uploads import load_photo, remove_upload
 from .ws_manager import ws_manager
 
@@ -45,6 +45,18 @@ partials: dict[str, dict[int, bytes]] = {}
 
 # 生成は1つずつ(PCのタブが2つあるときなどに、2回呼ばれて料金が2回かからないように)
 generate_lock = asyncio.Lock()
+
+# 絵の候補(「ほかの すがた」)を待って保存する 裏の仕事。終わるまで 参照を持っておく(持たないと 途中で消されることがある)
+_candidate_jobs: set[asyncio.Task] = set()
+
+
+@dataclass
+class _Candidate:
+    """1枚目と同時に作る 絵の候補(2026年12月7日。依頼者と決めた)。ポーズ・背景だけ 1枚目と ちがう。"""
+
+    index: int                       # 1〜(0 は 1枚目)
+    design_plan: dict[str, Any]
+    task: asyncio.Task
 
 
 def now_iso() -> str:
@@ -237,18 +249,23 @@ async def _generate_split(run: _Run) -> JSONResponse:
     element = first.get("element", "")
     run.settings["element_effect"] = element if element_effect_text(run.animal, element) else ""
 
-    # ローディング:「え を かいているよ」(名前の候補は、名前・説明ができてから names で送る)
+    # ローディング:「え を かいているよ」(名前の候補は、名前・説明ができてから names で送る)。
+    # タイプは すぐ要る判定で もう決まっているので ここで送る(卵が すぐ そのタイプに変わる。2026年12月7日。
+    # それまでは names だけで送っていて、絵の候補を同時に描くようにしたら 名前・説明が遅れ、卵の変身も遅れた)
     await ws_manager.notify_progress(
         "drawing", expected_seconds=round(last_generate_seconds, 1), photo_id=run.photo_id,
+        element=first.get("element", ""),
     )
     design_plan = image_design_plan(plan, run.animal, parts)
-    draw_task = asyncio.create_task(_draw(run, object_name, element, design_plan, has_person,
-                                          use_photo=use_photo, generic_look=generic_look,
-                                          generic_feature=generic_feature, feature_place=feature_place,
-                                          generic_power=generic_power, generic_creature=generic_creature,
-                                          carrier_object=carrier_object, signature_mark=signature_mark,
-                                          signature_from=signature_from, character=first["character"],
-                                          logo_shape=first.get("logo_shape", "")))
+    draw_options = dict(use_photo=use_photo, generic_look=generic_look,
+                        generic_feature=generic_feature, feature_place=feature_place,
+                        generic_power=generic_power, generic_creature=generic_creature,
+                        carrier_object=carrier_object, signature_mark=signature_mark,
+                        signature_from=signature_from, character=first["character"],
+                        logo_shape=first.get("logo_shape", ""))
+    draw_task = asyncio.create_task(_draw(run, object_name, element, design_plan, has_person, **draw_options))
+    # 絵の候補(「ほかの すがた」)も 同時に描きはじめる。1枚目を待たせないよう、途中の絵なし・あとから届く
+    candidates = _start_candidates(run, plan, parts, object_name, element, has_person, draw_options)
 
     # 名前・説明(画像生成と同時)。失敗しても止めず、既定の名前で続ける
     describe_error = ""
@@ -280,8 +297,94 @@ async def _generate_split(run: _Run) -> JSONResponse:
     try:
         generation = await draw_task
     except Exception as e:
+        # 1枚目が描けなかった:候補は 選ぶ画面に出ないので 保存しない(料金の記録だけ 残す)
+        _watch_candidates(run, candidates, None)
         return await _draw_failed(run, monster, notes, e)
-    return await _save_success(run, monster, notes, generation)
+    return await _save_success(run, monster, notes, generation, candidates)
+
+
+def candidate_image_url(photo_id: str, index: int) -> str:
+    return f"/api/candidate-image/{photo_id}/{index}"
+
+
+def _start_candidates(
+    run: _Run, plan: Plan, parts: dict[str, str], object_name: str, element: str, has_person: bool,
+    draw_options: dict[str, Any],
+) -> list[_Candidate]:
+    """絵の候補を `IMAGE_CANDIDATES` 枚、1枚目と同時に描きはじめる(2026年12月7日。依頼者と決めた)。
+
+    取り込み(型・場所・パーツ)は 1枚目と同じで、ポーズ・背景だけ選び直す(recognizer.variant_plan)。
+    名前・説明文・タイプ・キャラとロゴの守りは 1枚目と同じものを使う。1枚 約3円(途中の絵なし)。
+    """
+    count = image_candidates()
+    session.candidate_counts[run.photo_id] = count
+    candidates: list[_Candidate] = []
+    used_poses = {plan.staging.get("pose", "")}
+    for index in range(1, count + 1):
+        variant = variant_plan(plan, run.animal, used_poses)
+        used_poses.add(variant.staging.get("pose", ""))
+        design_plan = image_design_plan(variant, run.animal, parts)
+        task = asyncio.create_task(_draw(run, object_name, element, design_plan, has_person,
+                                         partial=False, record=False, **draw_options))
+        candidates.append(_Candidate(index, design_plan, task))
+    return candidates
+
+
+def _watch_candidates(run: _Run, candidates: list[_Candidate], out_name: str | None) -> None:
+    """候補の できあがりを 裏で待つ(1枚目の返事・誕生は 待たせない)。"""
+    if not candidates:
+        return
+    job = asyncio.create_task(_finish_candidates(run, candidates, out_name))
+    _candidate_jobs.add(job)
+    job.add_done_callback(_candidate_jobs.discard)
+
+
+async def _finish_candidates(run: _Run, candidates: list[_Candidate], out_name: str | None) -> None:
+    """候補ができた順に outputs/<フォルダ>/candidate_<n>.png へ保存して PC に知らせ、料金を記録する。
+
+    `out_name` が None(1枚目が描けなかった)なら 保存も 知らせも しない。
+    失敗した候補は 知らせるだけ(コンテンツフィルターでも やり直さない)。最後に result.json の candidates に まとめて残す。
+    """
+    async def one(c: _Candidate) -> dict[str, Any]:
+        entry: dict[str, Any] = {"index": c.index, "design_plan": c.design_plan}
+        try:
+            generation: GenerationResult = await c.task
+        except Exception as e:
+            logger.warning("絵の候補 %d を描けませんでした(1枚目は そのまま): %s", c.index, e)
+            entry["error"] = str(e)
+            if out_name:
+                await ws_manager.notify_progress("candidate", photo_id=run.photo_id, index=c.index, ok=False)
+            return entry
+        entry.update(prompt=generation.prompt, elapsed_seconds=round(generation.elapsed_seconds, 2),
+                     usage=generation.usage, notes=generation.notes)
+        cost = (generation.usage or {}).get("estimated_cost_usd")
+        if cost:
+            await run_in_threadpool(functools.partial(
+                log_cost, cost, kind="candidate", photo_id=run.photo_id, index=c.index,
+                generate_tokens=generation.usage.get("total_tokens"),
+            ))
+        if out_name:
+            path = config.OUTPUTS_DIR / out_name / candidate_name(c.index)
+            await run_in_threadpool(path.write_bytes, generation.image_bytes)
+            await ws_manager.notify_progress("candidate", photo_id=run.photo_id, index=c.index, ok=True,
+                                             image_url=candidate_image_url(run.photo_id, c.index))
+        return entry
+
+    entries = await asyncio.gather(*(one(c) for c in candidates))
+    if not out_name:
+        return
+    costs = [e["usage"]["estimated_cost_usd"] for e in entries if (e.get("usage") or {}).get("estimated_cost_usd")]
+
+    def change(data: dict[str, Any]) -> None:
+        data["candidates"] = entries
+        if costs:
+            usage = data.setdefault("usage", {})
+            usage["candidates_cost_usd"] = round(sum(costs), 6)
+            usage["candidates_cost_yen"] = round(to_yen(sum(costs)), 2)
+
+    await run_in_threadpool(session.edit_result, out_name, change)
+    logger.info("絵の候補を保存しました: %s(%d/%d枚)", out_name,
+                sum(1 for e in entries if "error" not in e), len(entries))
 
 
 def partial_image_url(photo_id: str, index: int) -> str:
@@ -310,14 +413,16 @@ async def _draw(
     use_photo: bool = True, generic_look: str = "", generic_feature: str = "", feature_place: str = "",
     generic_power: str = "", generic_creature: str = "", carrier_object: str = "",
     signature_mark: str = "", signature_from: str = "", character: str = "none", logo_shape: str = "",
+    partial: bool = True, record: bool = True,
 ) -> GenerationResult:
     """画像生成。設定・時間・使用量を run に残す。失敗したら例外のまま返す。
 
     `use_photo` が False のときは、写真を画像モデルに渡さず `generic_look` の言葉で描く(キャラクターの絵がある物)。
+    絵の候補(「ほかの すがた」)は `partial=False`(途中の絵なし)・`record=False`(run には残さず、_finish_candidates が残す)。
     """
     global last_generate_seconds
     generator = get_generator()
-    on_partial = _partial_sender(run.photo_id, getattr(generator, "partial_images", 0))
+    on_partial = _partial_sender(run.photo_id, getattr(generator, "partial_images", 0)) if partial else None
     generation = await run_in_threadpool(
         functools.partial(
             generator.generate, run.photo_bytes, run.animal, object_name, element,
@@ -328,6 +433,8 @@ async def _draw(
             logo_shape=logo_shape,
         ),
     )
+    if not record:
+        return generation
     run.settings["image_model"] = generation.model
     run.settings["image_quality"] = generation.quality
     run.settings["image_size"] = generation.size
@@ -365,6 +472,7 @@ async def _draw_failed(run: _Run, monster: dict[str, Any], notes: list[str], e: 
 
 async def _save_success(
     run: _Run, monster: dict[str, Any], notes: list[str], generation: GenerationResult,
+    candidates: list[_Candidate] | None = None,
 ) -> JSONResponse:
     """できた絵と結果を保存し、PC とスマホに知らせる。"""
     report = await run.report(monster, notes, generator_notes=generation.notes)
@@ -391,6 +499,11 @@ async def _save_success(
     session.photo_outputs[run.photo_id] = out_dir.name
     await run_in_threadpool(remove_upload, run.photo_id)
     monster_url = monster_image_url(run.photo_id)
+    candidate_count = len(candidates or [])
+    if candidate_count:
+        # 1枚目の控え(「ほかの すがた」で 1枚目に もどすとき monster.png へ写し直す)。候補は 裏で 届いた順に保存する
+        await run_in_threadpool((out_dir / candidate_name(0)).write_bytes, generation.image_bytes)
+        _watch_candidates(run, candidates, out_dir.name)
 
     # ローディング:終わり。スマホにもモンスターの絵を見せるため、画像のURLも送る
     await ws_manager.notify_progress(
@@ -398,6 +511,7 @@ async def _save_success(
         photo_id=run.photo_id,
         monster_name=monster.get("monster_name", ""),
         image_url=monster_url,
+        candidates=candidate_count,
     )
 
     logger.info("生成が完了しました: %s (合計 %.1f秒, 試算 %s)",
@@ -409,4 +523,7 @@ async def _save_success(
         **report,
         "monster_url": monster_url,
         "output_dir": out_dir.name,
+        # 1枚目のほかに 作っている絵の候補の数(PC が「ほかの すがた」を出すか決める。届くのは WebSocket の candidate)
+        "candidates": candidate_count,
+        "candidate_urls": [candidate_image_url(run.photo_id, i) for i in range(candidate_count + 1)],
     })

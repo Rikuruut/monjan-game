@@ -3,18 +3,20 @@
     name_choices :選べる名前の候補(判定が終わったときに決まる)
     chosen_names :子供がスマホで選んだ名前
     photo_outputs:保存先のフォルダ(名前を選んだときに result.json を書きかえるためと、絵を返すため)
+    candidate_counts:絵の候補(「ほかの すがた」)を いくつ作っているか(1枚目は数えない)
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+import threading
+from typing import Any, Callable
 
 from fastapi import HTTPException
 
 from . import config
 from .battle import output_image_url
-from .storage import OUTPUT_NAME_PATTERN, read_result, write_result
+from .storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, candidate_name, read_result, write_result
 from .uploads import check_photo_id
 
 logger = logging.getLogger(__name__)
@@ -22,6 +24,26 @@ logger = logging.getLogger(__name__)
 name_choices: dict[str, list[str]] = {}
 chosen_names: dict[str, str] = {}
 photo_outputs: dict[str, str] = {}
+candidate_counts: dict[str, int] = {}
+
+# result.json を 読んで書きかえる処理は 1つずつ(名前えらび・絵の候補の保存・すがたえらびが 別のスレッドで重なっても 消し合わないように)
+_result_lock = threading.Lock()
+
+
+def edit_result(out_name: str, change: Callable[[dict[str, Any]], None]) -> bool:
+    """outputs/<フォルダ>/result.json を読み、`change` で書きかえて保存する。読めなければ False(処理は止めない)。"""
+    out_dir = config.OUTPUTS_DIR / out_name
+    with _result_lock:
+        try:
+            data = read_result(out_dir)
+            if data is None:
+                return False
+            change(data)
+            write_result(out_dir, data)
+            return True
+        except Exception as e:
+            logger.warning("result.json を書きかえられませんでした(処理は続けます): %s", e)
+            return False
 
 
 def remember_name_choices(photo_id: str, monster: dict) -> list[str]:
@@ -46,14 +68,30 @@ def apply_chosen_name(photo_id: str, monster: dict) -> None:
 
 def save_chosen_name(out_name: str, name: str) -> None:
     """画像ができたあとに選んだ名前を、保存した result.json に書く(失敗しても処理は続ける)。"""
-    out_dir = config.OUTPUTS_DIR / out_name
-    try:
-        data = read_result(out_dir)
+    def change(data: dict[str, Any]) -> None:
         data["monster"]["monster_name"] = name
         data["monster"]["name_chosen_by_child"] = True
-        write_result(out_dir, data)
-    except Exception as e:
-        logger.warning("選んだ名前を result.json に書けませんでした(処理は続けます): %s", e)
+
+    edit_result(out_name, change)
+
+
+def choose_image(out_name: str, index: int) -> None:
+    """「ほかの すがた」で選んだ絵の候補を monster.png に写し、result.json に `chosen_image` を残す(2026年12月7日)。
+
+    0 は 1枚目(candidate_0.png の控え)。カード・バトル・ギャラリー・印刷は monster.png を読むので そのまま動く。
+    write_bytes で書くので 更新時刻が新しくなり、ギャラリーの thumb.webp・カードの card.png は 作り直される。
+    候補のファイルがなければ FileNotFoundError。
+    """
+    out_dir = config.OUTPUTS_DIR / out_name
+    src = out_dir / candidate_name(index)
+    if not src.is_file():
+        raise FileNotFoundError(src.name)
+    (out_dir / MONSTER_NAME).write_bytes(src.read_bytes())
+
+    def change(data: dict[str, Any]) -> None:
+        data["chosen_image"] = index
+
+    edit_result(out_name, change)
 
 
 def find_monster(monster_id: str) -> tuple[str, dict[str, Any], str | None]:

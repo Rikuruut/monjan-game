@@ -79,12 +79,25 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 2. スマホで撮影(`<input type="file" accept="image/*" capture="environment">`。`getUserMedia` は HTTPS が要るので使わない。カメラはスマホでのタップが必要)
 3. スマホが canvas で**長辺1024pxの JPEG** にして、動物と一緒に `POST /api/upload`(HEIC 対策)。サーバーは Pillow で開けるか確かめ、動物を `photo_id` に紐づける
 4. PC の「がったい!」→ `POST /api/generate`:判定 → チェック → (撮り直しなら理由を出して終了)→ 画像生成 → 保存(simple は 6. のとおり分けて同時に)
+4b. **ほかの すがた**(2026年12月7日。依頼者と決めた:来場者は 50人くらい(多くて100人)・3枚を いつも同時に・誕生は 1枚のまま、子供が ほかにしたいときだけ見せる。控えは `archive/20261207_before_image_candidates/`):
+   1枚目と同時に 絵の候補を `.env` の `IMAGE_CANDIDATES`(既定 2。0 で これまでどおり)枚 描く(`pipeline._start_candidates`)。取り込み(型・場所・パーツ)は 1枚目と同じで、ポーズ・背景だけ選び直す(`recognizer.variant_plan`)。名前・説明文・タイプ・キャラとロゴの守りは 1枚目と同じ。
+   1枚目は これまでどおり 途中の絵つきで 先に返して 誕生する(**誕生までの時間は 変わらない**)。候補は 途中の絵なしで 裏で待ち(`_finish_candidates`)、できた順に `outputs/<フォルダ>/candidate_<n>.png` に保存して WebSocket の `progress` `candidate`(`index`・`ok`・`image_url`)で知らせる。1枚目の控えは `candidate_0.png`。失敗した候補は 知らせるだけ(やり直さない)。最後に `result.json` の `candidates`(候補ごとの design_plan・プロンプト・料金)と `usage.candidates_cost_*` に残す。
+   PC は 誕生(1枚目・ふつうの大きさ)のあと なまええらびの前に **「この すがたで いい?」**(`core.js` の `runLooks`。#stage に `asking`):カードの 左右に 大きな札2枚を 左右対称に置き(`#ask-choices`。左「これにする!」・右「ほかの すがたを みる」)、← → で えらび ● 1回で決める(`askButtons`・`renderAsk`)。はじめの カーソルは「これにする!」なので ● 1回で 1枚目のまま → なまええらび / ▶ ● → **すがたえらび**(`openLookPicker`。#stage に `looking`)。押さなければ `ASK_AUTO_SECONDS`(20秒)で「これにする」。候補が全部 失敗と分かれば たずねる段を 飛ばす。
+   ※ はじめは 中ボタン =「これにする」・右ボタン =「ほかのにする」と ボタンごとに答えを割りつけ、札を ボタンの横に出したが、同じ日に「見づらい(右に寄って 左右対称でない)」と言われた。ほかのゲームの「はい / いいえ」(ポケモン・ドラクエ・Switch。画面の選択肢を カーソルで選び 決定で決める)と、このゲームの パック選び・なまええらびに そろえた(依頼者が選んだ)。カードの下には 余白がないので 左右に置く。
+   すがたえらびは カードを隠し、1枚目(札「いまの すがた」)と候補を 520×390 で大きく並べ、←→ で見くらべ、● 2回で決める(守りは なまええらびと同じ。`data-name-step` に `done`(決めた直後)が増えた)。
+   生成時間に差があるので、まだの枠は「かいているよ…」で待つ。開いてから `LOOK_WAIT_MS`(20秒)たっても届かない枠と失敗した枠は消し、1枚目しか残らなければ 1枚目のまま なまええらびへ。押さなければ `LOOK_AUTO_SECONDS`(40秒)で決める。
+   ※ はじめは 誕生のすぐあとに 3枚を(カードを 0.5倍に縮めて)並べていたが、本番で試した依頼者に「モンスターが小さい・いつも全部見えてしまう」と言われ、同じ日に たずねる形にした。
+   **卵は がったい開始から 3秒で出す**(同じ日。`core.js` の `EGG_EARLY_MS`):それまでは 判定が終わって drawing が届くまで(段2 = 進み具合 0.3)卵が出ず、判定が 12〜20秒かかった回(キャラの物)は 長く待たせた。
+   いまは `startNaming` が 0.12 → 0.3 を 3秒で進め、判定を待たず 無地の卵が出る(段の札は「なまえを かんがえているよ」のまま)。タイプの変身は drawing の element で。
+   **タイプは drawing の知らせで送る**(同じ日):候補を同時に描くと 名前・説明が遅れ、names で送っていたタイプ(卵の変身)も遅れたため。タイプは すぐ要る判定で もう決まっている
+   選んだ絵は `POST /api/choose-image`(`photo_id`・`index`)で `monster.png` に写す(`session.choose_image`)ので、カード・バトル・ギャラリー・印刷(「たたかう!」で始まる)は そのまま選んだ絵になる。`/api/monster-image`・`/api/output-image` は 入れかわるので `Cache-Control: no-cache`。
+   見本・テストプレイ・通しの自動プレイは 見本の絵を 左右反転・色変えした2枚で 同じ段を通る(`dev.js` の `demoLooks`。API なし。テストプレイは 半分の回で「ほかの すがた」を開く)
 5. **名前は 誕生のあとに PC で選ぶ**(2026年11月27日。依頼者と決めた。それまでは がったい中に 3つのボタンが そのまま候補になり 1回押すと決まったが、卵・天気で 画面の情報が多く、連打の勢いで うっかり決まった。元は `archive/20261127_before_name_after_birth/`):
    候補(最大3つ)は がったい中に届くが 裏で受け取るだけ。卵が割れて カードが出る(名前の欄は「???」)→ 0.8秒後に **なまええらび**(`core.js` の `runNaming`):カードが上を軸に縮み(CSS の `scale: 0.62 !important`。誕生の GSAP が カードに インラインで `scale: none` を書くので `!important` が要る。付けないと 本番では縮まず 札に重なった)、
    下に 濃い緑・金のふちの板(段の印「① えらぶ ▶ ② けってい」・名前の札3つ・案内の帯)、見出し「なまえを きめよう!」。
    案内の帯は 色つきの帯に濃い字(白い字は 森の背景で読みにくかった。2026年11月27日):wait 灰「✋ ボタンから てを はなしてね」/ pick 金「◀ ▶ で えらんで ● を おしてね」/ armed 橙「「名前」で いい? もういちど ● で けってい!」/ けってい 金「「名前」に けってい!」。
    ← → で カーソル(端で止まる。カーソルの名前は カードの名前の欄に うすく出る)、● の1回目で札が橙に浮いて「● もういちど で けってい!」、2回目で `POST /api/choose-name`。←→ で 1回目を取り消す。決まると札が金に はじけ、カードが元の大きさへ → s4 のボタン。
-   **連打の守り**(`NAME_ENTRY_MS` 1.2秒・`NAME_QUIET_MS` 0.7秒):出てから1.2秒は効かない / 最初の1回は 前に押してから0.7秒あいていないと効かない(がったい中・誕生中の連打も数える)/ 1回目の ● は 前に押してから0.7秒あいていないと効かない(●●● の連打では決まらない。←→ は続けて押せる)/ 2回目の ●(けってい)は すぐ押せる(`NAME_CONFIRM_GAP_MS` 0.12秒。2026年12月2日。それまでは 2回目も0.7秒あける必要があり、ふつうに ● ● と押すと決まらなかった)/ けってい のあとも 0.9秒たって 手を止めるまで s4 のボタン(たたかう! など)は効かない。効かないあいだは 札がうすくなり「ボタンから てを はなしてね」。
+   **連打の守り**(`NAME_ENTRY_MS` 1.2秒・`NAME_QUIET_MS` 0.7秒):出てから1.2秒は効かない / 最初の1回は 前に押してから0.7秒あいていないと効かない(がったい中・誕生中の連打も数える)/ 1回 受け付けたあとは ←→ は続けて押せ、1回目の ● は 前に押してから0.25秒あければよい(`NAME_ARM_GAP_MS`。1秒に4回より速い ●●● だけ はじく。はじいても「てを はなしてね」にせず 守りも のばさない。2026年12月7日。それまでは 1回目の ● に 0.7秒を求め、はじくたびに のびたので、「▶ ●」と ふつうに押すと効かず、押し直すと ずっと効かなかった。すがたえらび・「この すがたで いい?」も同じ)/ 2回目の ●(けってい)は すぐ押せる(`NAME_CONFIRM_GAP_MS` 0.12秒。2026年12月2日。それまでは 2回目も0.7秒あける必要があり、ふつうに ● ● と押すと決まらなかった)/ けってい のあとも 0.9秒たって 手を止めるまで s4 のボタン(たたかう! など)は効かない。効かないあいだは 札がうすくなり「ボタンから てを はなしてね」。
    #stage に `naming` と `data-name-step`(wait / pick / armed)、決まった直後は `named`。押さなければ60秒で カーソルの名前に決める(`AUTO_NAME_SECONDS`)。スマホへの `revealed` は 名前が決まってから。
    **がったい中は ずっと「雷パワーを ためる」連打**(2026年11月16日。待ち時間に退屈しないように。依頼者が選んだ):3つのボタンが どれも「⚡ れんだ!」で、押すたびにパワー +1(`POWER_MAX` 100)。
    手を止めて0.6秒たつと 1秒に4ずつ減る(満タンは減らない。同じ日に「たまるのが速すぎる」と言われて 30 → 100 にし、減るようにした。1秒6回で約17秒)。
@@ -93,10 +106,10 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
    2026年11月9日まではスマホで選んでいた(スマホ → PC → スマホ と行き来するのが分かりにくかった。元は `archive/20261109_before_pc_naming/`)
 
 - WebSocket は `/ws?role=pc|phone`。メッセージ:`capture_request` / `photo_received` / `phone_status` / `upload_done` /
-  `progress`(`stage`:naming・drawing・names・partial・done・retake・error。drawing に `expected_seconds`(detailed では `name_choices` も)、
-  names に `name_choices` と タイプ `element`(simple。絵を作っているあいだに届く。detailed では drawing に入る。2026年11月27日に element を足した)、partial に途中の絵の `image_url`・`index`・`total`、done に `image_url`)/ `name_chosen` / `revealed`(PC の誕生の演出が終わった。スマホはここで絵と決まった名前 `name` を見せる。PC が `POST /api/revealed` で知らせる)
+  `progress`(`stage`:naming・drawing・names・partial・done・candidate・retake・error。drawing に `expected_seconds` と タイプ `element`(simple も。2026年12月7日)(detailed では `name_choices` も)、
+  names に `name_choices` と タイプ `element`(simple。絵を作っているあいだに届く。detailed では drawing に入る。2026年11月27日に element を足した)、partial に途中の絵の `image_url`・`index`・`total`、done に `image_url` と 候補の数 `candidates`、candidate に `index`・`ok`・`image_url`(done のあとに 届く))/ `name_chosen` / `revealed`(PC の誕生の演出が終わった。スマホはここで絵と決まった名前 `name` を見せる。PC が `POST /api/revealed` で知らせる)
 - バトルとの受け渡し(`/api/battle-monster/{id}`・`/api/recent-monsters`・`/api/output-image/{フォルダ名}`)は `../CLAUDE.md`
-- そのほかの API:`/api/photo/{photo_id}`・`/api/monster-image/{photo_id}`・`/api/partial-image/{photo_id}/{index}`(写真と絵と途中の絵。`uploads/`・`outputs/` は公開しない)・`/api/capture-request`・`/api/name-test`(名前だけを作る。1回0.1円以下)・`/api/themes`・`/api/qr`・`/api/info`
+- そのほかの API:`/api/photo/{photo_id}`・`/api/monster-image/{photo_id}`・`/api/partial-image/{photo_id}/{index}`・`/api/candidate-image/{photo_id}/{index}`(写真と絵と途中の絵と絵の候補。`uploads/`・`outputs/` は公開しない)・`/api/capture-request`・`/api/name-test`(名前だけを作る。1回0.1円以下)・`/api/themes`・`/api/qr`・`/api/info`
 - 動物は一覧(`animals.py` の `CATEGORIES`。2026年12月1日に依頼者の「採用生き物」で 陸15・水11・空5・虫10・恐竜5 の46種類にした。鷹は タカ に改名。同じ日に 絵が届き、ゴキブリ → カイコ・リュウグウノツカイを足して 水12 の47種類。クモの絵は ハエトリグモだが 名前は クモ)から選ぶが、
   プロンプトの動物ごとの設定は、2026年12月1日に 47種類 全部に足した(依頼者と決めた)。動物を **体のつくりの型**(`prompts.BODY_TYPES`:四本足・腕・鳥・泳ぐ・水辺・軟体・昆虫・8本足)に分け、
   型ごとに ポーズ(`pose_candidates`。泳ぐ・水辺・軟体は 水の中だけ = `AQUATIC_ANIMALS`、軟体は `MOLLUSK_POSES`、鳥・虫・クモは「後ろ足で立ち上がる」なし)と、
@@ -120,7 +133,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 
 ## 5. 画面
 ### PC(`/`。展示の大画面 1920×1080)
-- 1920×1080 の舞台を、モニターに合わせて拡大縮小(`core.js` の `fitStage`)。操作は3つのボタン = ← / Enter・Space / →。開発者メニュー(共通の項目は `../CLAUDE.md`)の撮影側だけの項目:テーマ・テストプレイ(見本のゴリラ × はさみで「がったい!」から誕生後まで通しで流す。がったい中 約25秒)・確認用の場面・演出・効果音のボタン(APIなし)・判定の JSON・時間・料金・名前のテスト
+- 1920×1080 の舞台を、モニターに合わせて拡大縮小(`core.js` の `fitStage`)。操作は3つのボタン = ← / Enter・Space / →。開発者メニュー(共通の項目は `../CLAUDE.md`)の撮影側だけの項目:テーマ・テストプレイ(見本のゴリラ × はさみで「がったい!」から誕生後まで通しで流す。がったい中 約25秒)・**手動テストプレイ**(2026年12月7日。「演出を見る」タブ。見本で s2 から始め、ボタンは 自分で押す。サーバーの知らせは 見本が 本番と同じ順で作る(API・スマホなし)。判定の時間(3 / 12 / 20秒)と ほかの すがたの届き方(2枚目が 誕生の8秒後・すぐ・届かない・失敗・作らない)を選べる。「がったい!」・撮影の合図は `core.js` の `manualPlayHooks` で差しかえ、「はじめに もどす」か ほかの場面へとぶで 終わる。`dev.js` の `startManualPlay`・`runManualFusion`)・確認用の場面・演出・効果音のボタン(APIなし)・判定の JSON・時間・料金・名前のテスト
 - 場面は `#stage` の `data-scene`:s1 しゃしんを とろう / s2 しゃしん × どうぶつ = ? / s3 がったい中 / s4 たんじょう(はじめに なまええらび → 左 もう一回・中 たたかう!。右は なし)。バトルの「スタート!」で s1 に来る
 - **見た目はテーマで切りかえる**:`static/themes/<名前>/`(index.html・style.css・theme.json)。`/?theme=名前`、なければ `.env` の `PC_THEME`(既定 fusion。`.env` が知らない名前のときも fusion)。フォルダを足すだけで選べる
   - 今あるテーマは fusion(たんじょうのもり)だけ(2026年11月2日に依頼者が決めた。ほかのテーマと元の背景 bg.png は `archive/20261102_before_fusion_only/`)。
@@ -501,6 +514,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 - タイムアウト:判定 60秒(`API_TIMEOUT_SECONDS`)/ 画像生成 120秒(`IMAGE_TIMEOUT_SECONDS`)
 - 失敗はエラーの内容をそのまま PC 画面に出す(本番では用意した画像に差しかえる予定)。サーバーは止めない
 - 料金(`app/pricing.py`。使う前に公式の単価を確認し直す):**今の設定で1回 約4円(3.8〜4.1円)**(2026年11月2日の実測から試算。1ドル150円)。
+  **絵の候補(ほかの すがた。2026年12月7日)を足して 1人 約10円**(候補は 途中の絵なしで 1枚 約3円 × 2)。来場者 50人で 約500円・100人で 約1,000円。候補の料金は `api_usage_log.jsonl` に 1枚ずつ `kind: candidate` で足す。
   内訳:判定(物の名前・撮り直し)約0.03円 + 名前・説明 約0.1円 + 画像 約2.8〜3.1円(sunburst / medium / 1024×768。出力 371〜441 トークン)+ 途中の絵2枚 約0.9円。
   sunburst は gpt-image-2 と単価が同じで、1枚の出力トークンが少ない(gpt-image-2 / medium は 1204 トークンで 約7円)。high は 約7円、xhigh は 約11円。
   途中の絵は1枚 100 画像出力トークン(公式)。API の使用量に入っていないので、`generator._add_partial_image_cost` が試算に足す

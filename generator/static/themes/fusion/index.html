@@ -298,8 +298,24 @@
         <li class="name-step-arrow">▶</li>
         <li class="name-step-armed">② けってい</li>
       </ol>
+      <!-- ほかの すがた(2026年12月7日):なまええらびの前に 絵の候補を並べる(#stage に looking が付くあいだだけ出る) -->
+      <ul id="look-list" class="look-list"></ul>
       <ul id="name-list" class="name-list"></ul>
       <p id="name-help" class="name-help"></p>
+    </div>
+    <!-- この すがたで いい?(2026年12月7日。#stage に asking が付くあいだだけ出る):カードの左右に 大きな札2枚を 左右対称に。
+         ←→ で カーソル(.cursor。core.js の renderAsk)、● 1回で決める。左 = これにする・右 = ほかの すがたを みる -->
+    <div id="ask-choices" class="ask-choices" aria-hidden="true">
+      <div class="ask-choice ask-keep" data-i="0">
+        <span class="ask-icon">👍</span>
+        <span class="ask-text">これに<br>する!</span>
+        <span class="ask-hint">● で けってい</span>
+      </div>
+      <div class="ask-choice ask-other" data-i="1">
+        <span class="ask-icon ask-icon-looks"><i></i><i></i><i></i></span>
+        <span class="ask-text">ほかの<br>すがたを みる</span>
+        <span class="ask-hint">● で みる</span>
+      </div>
     </div>
     <!-- もうすぐ(4段目)の見せ場:大きな「もうすぐ!」が 1文字ずつ はねて出て 消える(effects.js) -->
     <p class="soon-banner" aria-hidden="true">もうすぐ!</p>

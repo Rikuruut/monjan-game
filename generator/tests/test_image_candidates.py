@@ -1,0 +1,163 @@
+"""絵の候補(「ほかの すがた」。2026年12月7日)のテスト。からうちモードなので料金0円。"""
+
+import json
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app.main as main
+from app import config, generator, openai_client, recognizer, session
+from app.recognizer import choose_plan, variant_plan
+from app.ws_manager import ws_manager
+from tests.helpers import upload
+
+
+@pytest.fixture
+def client():
+    # with で使う:候補は 返事のあとに 裏で保存するので、同じイベントループを 開いたままにする
+    with TestClient(main.app) as c:
+        yield c
+
+
+@pytest.fixture
+def stages(monkeypatch):
+    sent = []
+
+    async def record(stage, **extra):
+        sent.append((stage, extra))
+
+    monkeypatch.setattr(ws_manager, "notify_progress", record)
+    return sent
+
+
+def wait_for(check, seconds=5.0):
+    """裏の仕事が終わるのを待つ(からうちなので すぐ終わる)。"""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.02)
+    return check()
+
+
+def result_of(data):
+    return json.loads((config.OUTPUTS_DIR / data["output_dir"] / "result.json").read_text(encoding="utf-8"))
+
+
+def test_image_candidates_setting(monkeypatch):
+    monkeypatch.delenv("IMAGE_CANDIDATES", raising=False)
+    assert openai_client.image_candidates() == 2
+    for value, expected in (("0", 0), ("1", 1), ("5", 2), ("-1", 0), ("abc", 2)):
+        monkeypatch.setenv("IMAGE_CANDIDATES", value)
+        assert openai_client.image_candidates() == expected
+
+
+def test_variant_plan_keeps_fusion_and_changes_pose():
+    base = choose_plan("ライオン", simple=True)
+    v = variant_plan(base, "ライオン", {base.staging["pose"]})
+    # 取り込み(名前・説明文の材料)は同じ
+    assert (v.fusion_part, v.fusion_style, v.sub_fusion_part) == (base.fusion_part, base.fusion_style, base.sub_fusion_part)
+    # ポーズは ちがう(候補が2つ以上ある動物)
+    assert v.staging["pose"] != base.staging["pose"]
+    assert v.background_place
+
+
+def test_candidates_are_saved_and_announced(client, stages, monkeypatch):
+    monkeypatch.setenv("IMAGE_CANDIDATES", "2")
+    photo_id = upload(client)["photo_id"]
+    data = client.post("/api/generate", data={"photo_id": photo_id}).json()
+    assert data["ok"] is True
+    assert data["candidates"] == 2
+    assert data["candidate_urls"] == [f"/api/candidate-image/{photo_id}/{i}" for i in range(3)]
+    out_dir = config.OUTPUTS_DIR / data["output_dir"]
+    # 1枚目の控えは 返事の前に 保存してある
+    assert (out_dir / "candidate_0.png").read_bytes() == (out_dir / "monster.png").read_bytes()
+    # done にも 候補の数が入る
+    assert dict(stages)["done"]["candidates"] == 2
+
+    # 候補は 裏で 保存され、1枚ずつ知らせる
+    assert wait_for(lambda: "candidates" in result_of(data))
+    announced = sorted(extra["index"] for stage, extra in stages if stage == "candidate" and extra["ok"])
+    assert announced == [1, 2]
+    for i in range(3):
+        res = client.get(f"/api/candidate-image/{photo_id}/{i}")
+        assert res.status_code == 200 and res.headers["content-type"] == "image/png"
+    entries = result_of(data)["candidates"]
+    assert [e["index"] for e in entries] == [1, 2]
+    # 取り込みは 1枚目と同じ
+    first = result_of(data)["monster"]["design_plan"]
+    for e in entries:
+        assert e["design_plan"]["fusion_part"] == first["fusion_part"]
+    # 途中の絵は 1枚目の2枚だけ(候補は 途中の絵なし)
+    assert len([1 for stage, _ in stages if stage == "partial"]) == 2
+
+
+def test_choose_image_swaps_monster_png(client, stages, monkeypatch):
+    monkeypatch.setenv("IMAGE_CANDIDATES", "2")
+    photo_id = upload(client)["photo_id"]
+    data = client.post("/api/generate", data={"photo_id": photo_id}).json()
+    out_dir = config.OUTPUTS_DIR / data["output_dir"]
+    assert wait_for(lambda: (out_dir / "candidate_2.png").is_file())
+    # 見分けられるよう 候補の中身を書きかえておく
+    (out_dir / "candidate_2.png").write_bytes(b"\x89PNG-candidate-2")
+
+    res = client.post("/api/choose-image", data={"photo_id": photo_id, "index": "2"})
+    assert res.status_code == 200 and res.json()["ok"] is True
+    assert (out_dir / "monster.png").read_bytes() == b"\x89PNG-candidate-2"
+    assert wait_for(lambda: result_of(data).get("chosen_image") == 2)
+    # monster-image は 毎回 新しさを確かめさせる
+    img = client.get(f"/api/monster-image/{photo_id}")
+    assert img.content == b"\x89PNG-candidate-2" and img.headers["cache-control"] == "no-cache"
+
+    # 1枚目に もどせる
+    client.post("/api/choose-image", data={"photo_id": photo_id, "index": "0"})
+    assert (out_dir / "monster.png").read_bytes() == (out_dir / "candidate_0.png").read_bytes()
+    # ない候補は 404
+    assert client.post("/api/choose-image", data={"photo_id": photo_id, "index": "7"}).status_code == 404
+
+
+def test_choose_name_and_candidates_keep_both(client, stages, monkeypatch):
+    # 名前えらびと 候補の保存が 重なっても、result.json の どちらも 消えない
+    monkeypatch.setenv("IMAGE_CANDIDATES", "2")
+    photo_id = upload(client)["photo_id"]
+    data = client.post("/api/generate", data={"photo_id": photo_id}).json()
+    name = session.name_choices[photo_id][-1]
+    client.post("/api/choose-name", data={"photo_id": photo_id, "name": name})
+    assert wait_for(lambda: "candidates" in result_of(data))
+    result = result_of(data)
+    assert result["monster"]["monster_name"] == name
+
+
+def test_no_candidates_when_disabled(client, stages, monkeypatch):
+    monkeypatch.setenv("IMAGE_CANDIDATES", "0")
+    photo_id = upload(client)["photo_id"]
+    data = client.post("/api/generate", data={"photo_id": photo_id}).json()
+    assert data["ok"] is True and data["candidates"] == 0
+    out_dir = config.OUTPUTS_DIR / data["output_dir"]
+    assert not list(out_dir.glob("candidate_*.png"))
+    assert "candidate" not in [stage for stage, _ in stages]
+
+
+def test_failed_candidate_does_not_stop_first(client, stages, monkeypatch):
+    # 候補の1枚が失敗しても、1枚目と もう1枚は そのまま
+    monkeypatch.setenv("IMAGE_CANDIDATES", "2")
+    real = generator.OpenAIImageGenerator.generate
+    calls = {"n": 0}
+
+    def flaky(self, *args, **kwargs):
+        if args[6] is None if len(args) > 6 else kwargs.get("on_partial") is None:   # 候補(途中の絵なし)だけ数える
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise generator.ContentFilterError("止められました")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(generator.OpenAIImageGenerator, "generate", flaky)
+    photo_id = upload(client)["photo_id"]
+    data = client.post("/api/generate", data={"photo_id": photo_id}).json()
+    assert data["ok"] is True
+    assert wait_for(lambda: "candidates" in result_of(data))
+    results = sorted((extra["index"], extra["ok"]) for stage, extra in stages if stage == "candidate")
+    assert [ok for _, ok in results].count(False) == 1
+    assert [ok for _, ok in results].count(True) == 1
+    assert sum(1 for e in result_of(data)["candidates"] if "error" in e) == 1

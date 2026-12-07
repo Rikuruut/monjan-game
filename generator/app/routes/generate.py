@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .. import config, pipeline, session
 from ..battle import monster_image_url
-from ..storage import MONSTER_NAME
+from ..storage import MONSTER_NAME, candidate_name
 from ..uploads import check_photo_id, photo_path, save_upload
 from ..ws_manager import ws_manager
 
@@ -63,7 +63,36 @@ async def api_monster_image(photo_id: str) -> FileResponse:
     path = config.OUTPUTS_DIR / out_name / MONSTER_NAME if out_name else None
     if path is None or not path.is_file():
         raise HTTPException(status_code=404, detail="その絵は見つかりませんでした")
+    # 「ほかの すがた」で monster.png が入れかわるので、毎回 新しさを確かめさせる(2026年12月7日)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/api/candidate-image/{photo_id}/{index}")
+async def api_candidate_image(photo_id: str, index: int) -> FileResponse:
+    """絵の候補(「ほかの すがた」。0 は 1枚目の控え、1〜 は 同時に作った候補。2026年12月7日)。"""
+    out_name = session.photo_outputs.get(check_photo_id(photo_id))
+    path = config.OUTPUTS_DIR / out_name / candidate_name(index) if out_name and 0 <= index <= 9 else None
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="その絵の候補は見つかりませんでした")
     return FileResponse(path, media_type="image/png")
+
+
+@router.post("/api/choose-image")
+async def api_choose_image(photo_id: str = Form(...), index: int = Form(...)) -> JSONResponse:
+    """子供が「ほかの すがた」で選んだ絵を受け取り、monster.png をその絵にする(2026年12月7日。依頼者と決めた)。
+
+    カード・バトル・ギャラリー・印刷は monster.png を読むので、そのまま 選んだ絵になる。
+    印刷は「たたかう!」で始まるので、それより前に選ぶ。
+    """
+    out_name = session.photo_outputs.get(check_photo_id(photo_id))
+    if not out_name:
+        raise HTTPException(status_code=404, detail="その写真のモンスターは見つかりませんでした")
+    try:
+        await run_in_threadpool(session.choose_image, out_name, index)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="その絵の候補は見つかりませんでした")
+    logger.info("子供が絵の候補を選びました: %s → %d", photo_id, index)
+    return JSONResponse({"ok": True, "index": index, "image_url": monster_image_url(photo_id)})
 
 
 @router.get("/api/partial-image/{photo_id}/{index}")

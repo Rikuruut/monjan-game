@@ -84,6 +84,21 @@ def character_mode() -> str:
     return value if value in CHARACTER_MODES else DEFAULT_CHARACTER_MODE
 
 
+# 1枚目と同時に作る 絵の候補の数(`.env` の IMAGE_CANDIDATES。2026年12月7日。依頼者と決めた)。
+# 誕生のあとの「ほかの すがた」で 1枚目と並べて 選べる。画面の枠が3つなので 0〜2
+DEFAULT_IMAGE_CANDIDATES = 2
+MAX_IMAGE_CANDIDATES = 2
+
+
+def image_candidates() -> int:
+    """1枚目のほかに作る 絵の候補の数(0 で 作らない = これまでどおり1枚だけ)。読めなければ既定値、範囲外は 0〜2 にそろえる。"""
+    try:
+        value = int(os.getenv("IMAGE_CANDIDATES", DEFAULT_IMAGE_CANDIDATES))
+    except (TypeError, ValueError):
+        return DEFAULT_IMAGE_CANDIDATES
+    return max(0, min(value, MAX_IMAGE_CANDIDATES))
+
+
 def _read_seconds(name: str, default: float) -> float:
     """`.env`から秒数を読む。読めなければ既定値を使う。"""
     try:
