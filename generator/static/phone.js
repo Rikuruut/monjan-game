@@ -55,6 +55,7 @@ async function loadAnimals() {
 function buildPicker() {
   const list = el("pick-list");
   list.innerHTML = "";
+  list.appendChild(buildRandomBand());
   animalCategories.forEach((cat) => {
     const section = document.createElement("section");
     section.className = "pick-cat";
@@ -100,8 +101,87 @@ function buildTile(animal) {
   check.setAttribute("aria-hidden", "true");
 
   tile.append(art, name, check);
-  tile.addEventListener("click", () => selectAnimal(animal.name, true));
+  tile.addEventListener("click", () => {
+    stopRoll();   // ルーレット中に じかに押したら そのタイルを優先
+    selectAnimal(animal.name, true);
+  });
   return tile;
+}
+
+// ----------------------------------------------------------------------
+// おまかせ(2026年12月7日。依頼者が選んだ:47種類あると 決められない子がいるので、一覧の先頭に帯を置く)
+// 押すと 下の えらんだ札が 動物を くるくる切りかえ、だんだん遅くなって 約1.5秒で止まる →
+// その動物のカテゴリを開き、タイルを選んで 見える位置へ送る。API は使わない
+// ----------------------------------------------------------------------
+const ROLL_STEPS = 14;          // 切りかわる回数
+const ROLL_FIRST_MS = 50;       // はじめの間隔
+const ROLL_LAST_MS = 230;       // 最後の間隔(この間で だんだん遅くする)
+let rollTimer = 0;
+
+function buildRandomBand() {
+  const section = document.createElement("section");
+  section.className = "pick-cat pick-random-wrap";
+  section.dataset.cat = "random";
+  const head = document.createElement("button");
+  head.type = "button";
+  head.id = "pick-random";
+  head.className = "pick-cat-head pick-random";
+  head.innerHTML = '<span class="pick-cat-icon pick-dice" aria-hidden="true">🎲</span>'
+    + '<span class="pick-cat-label">おまかせ!</span><span class="pick-random-spark" aria-hidden="true">✦</span>';
+  head.addEventListener("click", rollRandom);
+  section.appendChild(head);
+  return section;
+}
+
+function allAnimals() {
+  return animalCategories.flatMap((cat) => cat.animals);
+}
+
+// 直前と ちがう動物を1つ
+function pickOther(list, notName) {
+  const pool = list.length > 1 ? list.filter((a) => a.name !== notName) : list;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function rollRandom() {
+  const list = allAnimals();
+  if (!list.length || rollTimer) return;
+  el("view-ready").classList.add("is-rolling");
+  // 当たりは はじめに決める(いまの動物とは ちがうもの)
+  const winner = pickOther(list, selectedAnimal);
+  let shown = selectedAnimal;
+  let step = 0;
+  const tick = () => {
+    step += 1;
+    if (step >= ROLL_STEPS) {
+      rollTimer = 0;
+      el("view-ready").classList.remove("is-rolling");
+      selectAnimal(winner.name, true);
+      revealTile(winner.name);
+      return;
+    }
+    const a = pickOther(list, shown);
+    shown = a.name;
+    showChosen(a);
+    // 0 → 1 を 2乗で のばして、終わりほど 遅くする
+    const t = step / ROLL_STEPS;
+    rollTimer = setTimeout(tick, ROLL_FIRST_MS + (ROLL_LAST_MS - ROLL_FIRST_MS) * t * t);
+  };
+  rollTimer = setTimeout(tick, ROLL_FIRST_MS);
+}
+
+function stopRoll() {
+  if (!rollTimer) return;
+  clearTimeout(rollTimer);
+  rollTimer = 0;
+  el("view-ready").classList.remove("is-rolling");
+}
+
+// 当たった動物のカテゴリを開いて、そのタイルを 一覧の まんなかへ
+function revealTile(name) {
+  openCategory(categoryOf(name));
+  const tile = document.querySelector('.pick-tile[data-name="' + CSS.escape(name) + '"]');
+  if (tile) tile.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
 // 動物の絵(画像があれば画像。ないか読めないときは 絵文字の仮の絵)
@@ -134,7 +214,7 @@ function toggleCategory(id) {
 }
 
 function openCategory(id) {
-  document.querySelectorAll(".pick-cat").forEach((section) => {
+  document.querySelectorAll(".pick-cat:not(.pick-random-wrap)").forEach((section) => {
     const open = section.dataset.cat === id;
     section.classList.toggle("is-open", open);
     section.querySelector(".pick-cat-head").setAttribute("aria-expanded", String(open));
@@ -154,13 +234,18 @@ function selectAnimal(name, pop) {
   // えらんだ札
   const animal = animalsByName[name];
   if (!animal) return;
+  showChosen(animal);
+  if (pop) replayClass(el("pick-chosen"), "is-popping");
+}
+
+// えらんだ札に 動物を出す(おまかせの ルーレットでも使う)
+function showChosen(animal) {
   const art = el("pick-chosen-art");
   art.innerHTML = "";
   art.appendChild(buildArt(animal));
   el("pick-chosen-name").textContent = animal.label;
   el("pick-chosen-name").style.setProperty("--len", Math.max(6, [...animal.label].length));
-  el("pick-chosen").dataset.cat = categoryOf(name);
-  if (pop) replayClass(el("pick-chosen"), "is-popping");
+  el("pick-chosen").dataset.cat = categoryOf(animal.name);
 }
 
 function categoryOf(name) {
@@ -177,6 +262,7 @@ function replayClass(node, cls) {
 
 // 次の子のために、はじめの状態へもどす
 function resetPicker() {
+  stopRoll();
   const first = animalCategories[0];
   if (!first) return;
   openCategory(first.id);

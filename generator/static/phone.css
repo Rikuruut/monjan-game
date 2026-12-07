@@ -213,14 +213,14 @@ body.phone .view {
   filter: drop-shadow(0 2px 0 #173a2e88);
 }
 /* 押せるときの呼びかけ:金のふちと光を のせた層の 透明度だけを動かす(毎フレームの描き直しをしない) */
+/* この層は 見た目の ふちの外まで(-9px)広げて、指も受ける(ふちを押しても ボタンが効くように。透明でも 指は受ける) */
 .pick-go::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -9px;
   border-radius: inherit;
-  box-shadow: 0 0 0 6px var(--forest-deep), 0 0 0 9px var(--sun), 0 7px 0 9px #061510, 0 0 40px 12px #ffe9a8bb;
+  box-shadow: inset 0 0 0 3px var(--sun), 0 7px 0 0 #061510, 0 0 31px 3px #ffe9a8bb;
   opacity: 0;
-  pointer-events: none;
   animation: go-call 1.8s ease-in-out infinite;
 }
 @keyframes go-call {
@@ -249,6 +249,14 @@ body.phone .view {
   text-shadow: 0 2px 0 var(--forest-deep);
 }
 .shoot-button.small { margin-top: 24px; }
+/* 当たりの広さを 見た目の ふち(box-shadow の輪 7px)まで広げる(2026年12月7日。透明な層) */
+.confirm-retake::after,
+.shoot-button.small::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: inherit;
+}
 
 /* ------------------------------------------------------------------ */
 /* スマホ:生成中(たまご・進み具合)                                    */
@@ -719,6 +727,37 @@ body.phone .view.pick {
   border-color: var(--ink) transparent transparent transparent;
 }
 
+/* おまかせ の帯(2026年12月7日。一覧の先頭。カテゴリの帯と同じ形で、選んだタイルと同じ 金の地) */
+.pick-random-wrap {
+  border-color: #a86a00;
+  box-shadow: 0 0 0 3px var(--gold), 0 5px 0 3px var(--forest-deep), 0 0 18px 2px #ffe9a888;
+}
+.pick-cat-head.pick-random {
+  background: linear-gradient(#fff6c8, var(--gold));
+}
+.pick-random .pick-dice { background: #fffdf0; }
+.pick-random-spark {
+  flex: none;
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  -webkit-text-stroke: 2px #a86a00;
+  paint-order: stroke fill;
+  animation: pick-twinkle 2.4s ease-in-out infinite;
+}
+/* ルーレット中:さいころが回る・帯と「これにする!」は 押せない(止まる前に 撮影へ進まないように) */
+#view-ready.is-rolling .pick-random { pointer-events: none; }
+#view-ready.is-rolling .pick-dice { animation: pick-dice-roll 0.35s linear infinite; }
+@keyframes pick-dice-roll {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+#view-ready.is-rolling .pick-go {
+  pointer-events: none;
+  opacity: 0.55;
+}
+#view-ready.is-rolling .pick-go::after { animation: none; opacity: 0; }
+
 /* 3列のタイル。開いているカテゴリだけ出す */
 .pick-grid {
   display: none;
@@ -856,7 +895,10 @@ body.phone .view.pick {
   padding: 14px 16px calc(6px + env(safe-area-inset-bottom));
   background: linear-gradient(#0d221900, #0d2219e6 22px);
   z-index: 5;   /* 大きくした 選んだタイルより 手前 */
-  pointer-events: none;   /* 札・ボタンのまわりは 下の一覧を押せるように */
+  /* 下の固定の部分は 指を すべて受ける(2026年12月7日)。前は pointer-events: none で、
+     ボタンの ふち(box-shadow の輪)や まわりを押すと 指が うしろの一覧へ すり抜け、タイルが選ばれていた。
+     一覧の下は この高さだけ あけてあるので(--footer-h)、うしろに 押せないタイルは残らない */
+  pointer-events: auto;
 }
 
 /* えらんだ札(いま選んでいる動物) */
@@ -919,6 +961,7 @@ body.phone .view.pick {
 @media (prefers-reduced-motion: reduce) {
   .pick-tile.is-popping, .pick-chosen.is-popping, .pick-cat.is-open .pick-grid,
   .pick-title::before, .pick-title::after, .pick-go::after, #view-wait .phone-logo,
+  .pick-random-spark, #view-ready.is-rolling .pick-dice,
   .ph-egg-hop, .ph-egg-shadow { animation: none; }
 }
 
