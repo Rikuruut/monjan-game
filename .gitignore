@@ -10,3 +10,6 @@ generator/static/sfx/
 
 # スマホの動物の元の絵(1024px の PNG・約98MB)。Git には generator/tools/make_phone_animals.py で縮めた WebP だけ入れる
 /animals/
+
+# 先生向けの資料(キャラクターの物から作った絵がふくまれるので 公開しない。この PC だけに置く)
+docs/
