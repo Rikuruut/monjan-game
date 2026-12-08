@@ -82,7 +82,10 @@ async function imageAvailable(fetcher: Fetcher, monster: Monster): Promise<boole
   }
 }
 
-// 練習の相手は、本番の CPU と自分のモンスター以外の見本から選ぶ(本番の相手を、本番の召喚まで見せないため)。
+// 1体目(練習)の相手は data/round1.json の opponents からランダム(2026年12月8日。依頼者と決めた。
+// 絵は public/monsters/round1/、JSON は public/data/monsters/round1/。足すときは 2つを置いて 一覧に1行)。
+// 絵が読めるものだけから選び、一覧が読めない・1体も読めないときは これまでどおり
+// 本番の CPU と自分のモンスター以外の見本から選ぶ(本番の相手を、本番の召喚まで見せないため)。
 // 絵が読めない見本だと、相手が「？」の枠になってしまうので、絵が読めるものだけから選ぶ
 async function pickPracticeCpu(
   fetcher: Fetcher,
@@ -91,6 +94,9 @@ async function pickPracticeCpu(
   cpu: Monster,
   pickIndex: (length: number) => number,
 ): Promise<Monster> {
+  const round1 = await loadRound1Opponents(fetcher);
+  const listed = round1.filter((monster) => monster.id !== cpu.id && monster.id !== player.id);
+  if (listed.length > 0) return listed[pickIndex(listed.length)] ?? listed[0];
   const others = monsters.filter((monster) => monster.id !== cpu.id && monster.id !== player.id);
   const checked = await Promise.all(others.map(async (monster) => ((await imageAvailable(fetcher, monster)) ? monster : null)));
   const available = checked.filter((monster): monster is Monster => monster !== null);
@@ -122,6 +128,19 @@ async function loadAvailableMonsters(fetcher: Fetcher, paths: string[]): Promise
     }
   }));
   return checked.filter((monster): monster is Monster => monster !== null);
+}
+
+// 1体目の相手の一覧(data/round1.json)。読めなければ 空
+async function loadRound1Opponents(fetcher: Fetcher): Promise<Monster[]> {
+  let paths: unknown;
+  try {
+    const value = await fetchJson(fetcher, assetUrl('/data/round1.json'));
+    paths = isRecord(value) ? value.opponents : undefined;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && path.startsWith('/'))) return [];
+  return loadAvailableMonsters(fetcher, paths as string[]);
 }
 
 // ボス(本番の CPU)は 看板モンスター3体(data/bosses.json の bosses)からランダム(2026年12月3日)。

@@ -1,0 +1,13 @@
+{
+  "id": "MON-0010",
+  "name": "ビーセルガ",
+  "source": {
+    "animal": "ハチ",
+    "object": "電池"
+  },
+  "attribute": "雷",
+  "attack": 2000,
+  "hp": 3000,
+  "description": "おしりの金ぞくのでっぱりをはりにして、ビリビリ電気で相手の動きを止める。電池の力で勝負!",
+  "image": "/monsters/round1/round1_bee_battery.png"
+}

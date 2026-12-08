@@ -27,6 +27,9 @@ export const BATTLE_IMAGES = [
     .map((name) => assetUrl(`/monsters/${name}.png`)),
   // ボスの看板モンスター(data/bosses.json。絵は 依頼者が あとで置く。ないあいだは 読みこみ失敗で終わるだけ)
   ...['boss_lion_car', 'boss_dolphin_umbrella', 'boss_trex_scissors'].map((name) => assetUrl(`/monsters/${name}.png`)),
+  // 1体目の相手(data/round1.json。足したら ここにも)
+  ...['round1_bee_battery', 'round1_orca_speaker', 'round1_triceratops_bicycle']
+    .map((name) => assetUrl(`/monsters/round1/${name}.png`)),
 ];
 
 /** バトルの音(キャッシュだけ。タイトル BGM と 効果音は 別に 展開まで読む) */

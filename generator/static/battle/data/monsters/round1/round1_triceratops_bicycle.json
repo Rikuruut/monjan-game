@@ -1,0 +1,13 @@
+{
+  "id": "MON-0012",
+  "name": "トリクライド",
+  "source": {
+    "animal": "トリケラトプス",
+    "object": "自転車"
+  },
+  "attribute": "土",
+  "attack": 3000,
+  "hp": 4000,
+  "description": "ペダルをふんで走り、頭の車のわをグルグル回して相手を土けむりの中へおしもどす！",
+  "image": "/monsters/round1/round1_triceratops_bicycle.png"
+}

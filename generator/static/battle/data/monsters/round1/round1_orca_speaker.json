@@ -1,0 +1,13 @@
+{
+  "id": "MON-0011",
+  "name": "キランプ",
+  "source": {
+    "animal": "シャチ",
+    "object": "スピーカー"
+  },
+  "attribute": "水",
+  "attack": 1000,
+  "hp": 4000,
+  "description": "おびれになった箱の角で水をかき、ズドンと大きな音をぶつけて相手の動きを止める！",
+  "image": "/monsters/round1/round1_orca_speaker.png"
+}

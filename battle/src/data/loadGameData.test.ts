@@ -168,6 +168,44 @@ describe('モンスターデータ検証', () => {
       expect(data.cpu.id).toBe('MON-0005');
     });
 
+    describe('1体目の相手の一覧(round1.json)', () => {
+      const r1a = { ...player, id: 'MON-0010', name: 'イチA', image: '/monsters/round1/a.png' };
+      const r1b = { ...player, id: 'MON-0011', name: 'イチB', image: '/monsters/round1/b.png' };
+      // round1.json を足した fetcher(missing:読めないパス)
+      const withRound1 = (missing: string[] = []) => {
+        const base = fetcherFor(missing);
+        const extra: Record<string, unknown> = {
+          '/data/round1.json': { opponents: ['/r1a.json', '/r1b.json'] },
+          '/r1a.json': r1a,
+          '/r1b.json': r1b,
+        };
+        return vi.fn(async (input: RequestInfo | URL) => {
+          const path = String(input);
+          if (extra[path] === undefined) return base(input);
+          return { ok: !missing.includes(path), json: async () => extra[path] };
+        }) as unknown as typeof fetch;
+      };
+
+      it('一覧の中から選ぶ(見本の道も 撮影の道も)', async () => {
+        const sample = await loadGameData(withRound1(), { pickIndex: (length) => length - 1 });
+        expect(sample.practiceCpu.id).toBe('MON-0011');
+        const photo = await loadGameData(withRound1(), { photoId: 'abc', pickIndex: () => 0 });
+        expect(photo.practiceCpu.id).toBe('MON-0010');
+      });
+
+      it('絵が読めないものは選ばない', async () => {
+        const data = await loadGameData(withRound1([r1a.image]), { pickIndex: () => 0 });
+        expect(data.practiceCpu.id).toBe('MON-0011');
+      });
+
+      it('一覧が1体も読めなければ これまでどおり 見本から', async () => {
+        const data = await loadGameData(withRound1([r1a.image, r1b.image]), { photoId: 'abc', pickIndex: () => 0 });
+        expect(data.practiceCpu.id).toBe('MON-0001');
+        const none = await loadGameData(withRound1(['/data/round1.json']), { photoId: 'abc', pickIndex: () => 0 });
+        expect(none.practiceCpu.id).toBe('MON-0001');
+      });
+    });
+
     it('bosses.json が読めなければ これまでどおり', async () => {
       const sample = await loadGameData(fetcherFor(['/data/bosses.json']));
       expect(sample.cpu.id).toBe('MON-0002');
