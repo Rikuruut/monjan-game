@@ -49,16 +49,23 @@ export function specialWord(attribute = ''): string {
   return SPECIAL_WORDS[getAttributeTheme(attribute)];
 }
 
-type SpecialMoveMonster = { attribute: string; source?: { object?: string } };
+type SpecialMoveMonster = { attribute: string; source?: { object?: string }; special_move?: string };
 
-/** 必殺技の名前を2つに分けたもの(カットインでは2行で出す)。撮った物がなければ object は空で「ひっさつわざ!」だけ */
+/**
+ * 必殺技の名前を2つに分けたもの(カットインでは2行で出す)。
+ * 撮影側が作った技名 special_move(カタカナ2語を「・」で。2026年12月8日。generator/app/move_parts.py)があれば それを2行に、
+ * なければ(古い outputs/・見本)撮った物 + タイプの言葉。撮った物もなければ object は空で「ひっさつわざ!」だけ
+ */
 export function specialMoveParts(monster: SpecialMoveMonster): { object: string; word: string } {
+  const move = (monster.special_move ?? '').trim().replace(/[!！]+$/, '');
+  const [first, ...rest] = move.split(/[・･·\s]+/).filter(Boolean);
+  if (first && rest.length) return { object: first, word: `${rest.join('')}!` };
   const object = monster.source?.object?.trim() ?? '';
   if (!object) return { object: '', word: 'ひっさつわざ!' };
   return { object, word: `${specialWord(monster.attribute)}!` };
 }
 
-/** 必殺技の名前:撮った物 + タイプの言葉(例「はさみ ストーム!」)。撮った物がなければ「ひっさつわざ!」 */
+/** 必殺技の名前を1行で(技名があれば「ピーコック スマッシュ!」、なければ 撮った物 + タイプの言葉「はさみ ストーム!」)。撮った物もなければ「ひっさつわざ!」 */
 export function specialMoveName(monster: SpecialMoveMonster): string {
   const { object, word } = specialMoveParts(monster);
   return object ? `${object} ${word}` : word;

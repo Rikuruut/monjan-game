@@ -88,7 +88,8 @@ def recent_sources(count: int) -> list[dict]:
             continue
         seen.add(name)
         prev = [c["name"] if isinstance(c, dict) else c for c in monster.get("name_candidates") or []]
-        sources.append({"photo": photo, "animal": animal, "prev_names": prev})
+        sources.append({"photo": photo, "animal": animal, "prev_names": prev,
+                        "prev_description": monster.get("description") or ""})
         if len(sources) >= count:
             break
     return sources
@@ -126,7 +127,11 @@ def run_job(job: dict) -> dict:
         job["monster_name"] = monster["monster_name"]
         job["candidates"] = monster["name_candidates"]   # name・ok・reason(キャラの名前は 伏せてある)
         job["description"] = monster["description"]
-        job["notes"] = [n for n in notes if "名前" in n or "description" in n]
+        job["description_idea"] = monster.get("description_idea", "")   # 説明文の前の 技の案(2026年12月8日)
+        job["element"] = monster["element"]
+        job["special_move"] = monster["special_move"]                     # 必殺技の名前(2026年12月8日)
+        job["move_candidates"] = monster["special_move_candidates"]
+        job["notes"] = [n for n in notes if "名前" in n or "description" in n or "必殺技" in n]
     except Exception as e:   # 1組の失敗で 全体を止めない
         job["error"] = f"{type(e).__name__}: {e}"
     return job
@@ -161,20 +166,30 @@ def write_page(out_dir: Path, jobs: list[dict]) -> Path:
                 f"<div class='{'ok' if x['ok'] else 'ng'}'>{e(x['name'])}"
                 f"{'' if x['ok'] else ' <small>(' + e(x['reason']) + ')</small>'}"
                 f"{' ★' if x['name'] == j['monster_name'] else ''}</div>" for x in j["candidates"])
-            names += f"<p class=desc>{e(j['description'])}</p>"
+            names += f"<p class=desc>{e(j['description'])} <small>({len(j['description'])}字)</small></p>"
+            if j.get("description_idea"):
+                names += f"<p class=idea>案:{e(j['description_idea'])}</p>"
+            # 必殺技の名前の候補(★ = カットインに出るもの。空なら いつもの「物 + タイプの言葉」)
+            names += f"<div class=move><b>必殺技({e(j.get('element') or '')})</b>" + "".join(
+                f"<div class='{'ok' if x['ok'] else 'ng'}'>{e(x['name'])}"
+                f"{'' if x['ok'] else ' <small>(' + e(x['reason']) + ')</small>'}"
+                f"{' ★' if x['name'] == j.get('special_move') else ''}</div>"
+                for x in j.get("move_candidates") or []) + "</div>"
         else:
             names = f"<details><summary>依頼文</summary><pre>{e(j.get('prompt', ''))}</pre></details>"
         prev = " / ".join(e(n) for n in j.get("prev_names") or []) or "—"
+        if j.get("prev_description"):   # 前の説明文(ふつうの物は そのときの result.json。2026年12月8日)
+            prev += f"<p class=desc>{e(j['prev_description'])}</p>"
         note = f"<div class=note>{e(j['note'])}</div>" if j.get("note") else ""
         rows.append(f"<tr><td>{j['no']}</td><td><img src='{e(j['thumb'])}'></td><td><b>{e(j['animal'])}</b>{note}</td>"
                     f"<td class=info>{info}</td><td>{names}</td><td class=prev>{prev}</td></tr>")
     page = f"""<!doctype html><meta charset=utf-8><title>名前の試し {e(out_dir.name)}</title>
 <style>body{{font-family:sans-serif;margin:16px}}table{{border-collapse:collapse}}td{{border:1px solid #ccc;padding:6px;vertical-align:top}}
 img{{width:140px}}.info div{{font-size:13px}}.ok{{font-size:18px;font-weight:bold}}.ng{{color:#999;text-decoration:line-through}}
-.err{{color:#c00}}.desc{{font-size:13px;color:#333;max-width:300px}}.prev{{color:#777;font-size:14px}}.note{{color:#a60;font-size:12px}}
+.err{{color:#c00}}.desc{{font-size:13px;color:#333;max-width:300px}}.prev{{color:#777;font-size:14px}}.note{{color:#a60;font-size:12px}}.move{{margin-top:6px;font-size:15px}}.idea{{font-size:12px;color:#06c;max-width:300px}}
 pre{{white-space:pre-wrap;max-width:520px;font-size:12px}}</style>
 <h1>モンスター名の試し</h1><p>{len(jobs)}組・料金 約{to_yen(total):.2f}円。★ が選ばれた名前、取り消し線は validator が外した候補。右はしは 前の名前(キャラの写真は 12月2日・ふつうの物は そのときの記録)</p>
-<table><tr><th>#</th><th>写真</th><th>動物</th><th>判定</th><th>名前の候補・説明</th><th>前の名前</th></tr>{''.join(rows)}</table>"""
+<table><tr><th>#</th><th>写真</th><th>動物</th><th>判定</th><th>名前の候補・説明</th><th>前の名前・説明</th></tr>{''.join(rows)}</table>"""
     path = out_dir / "index.html"
     path.write_text(page, encoding="utf-8")
     return path
@@ -212,9 +227,13 @@ def main() -> None:
     out_dir.mkdir(parents=True)
     save_thumbs(jobs, out_dir)
     if args.dry_run or is_dry_run():
-        for j in jobs:   # 判定がないので 材料は 見本(力・生き物・特徴)で 依頼文の形だけ見せる
-            j["prompt"] = build_describe_prompt(j["animal"], "フィギュア", power="炎", character="clear",
-                                                creature="恐竜", feature="大きなトゲが何列も並ぶ")
+        for j in jobs:   # 判定がないので 材料は 見本で 依頼文の形だけ見せる
+            if args.no_character:   # ふつうの物(はさみの刃を 胸に。説明文の依頼の形を見る。2026年12月8日)
+                j["prompt"] = build_describe_prompt(j["animal"], "はさみ", "胸・おなか(よろいのように)", "刃",
+                                                    "body", element="土")
+            else:   # キャラの物(力・生き物・特徴)
+                j["prompt"] = build_describe_prompt(j["animal"], "フィギュア", power="炎", character="clear",
+                                                    creature="恐竜", feature="大きなトゲが何列も並ぶ")
     else:
         print(f"{len(jobs)}組を作ります(見こみ 約{len(jobs) * YEN_PER_JOB:.1f}円)")
         with ThreadPoolExecutor(WORKERS) as pool:

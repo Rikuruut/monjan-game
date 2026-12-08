@@ -5,8 +5,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal, get_args
 
+from app.move_parts import (ACTION_WORDS, MOVE_SEPARATOR, MOVE_TOTAL_MAX, MOVE_WORD_MAX, MOVE_WORD_MIN,
+                            element_move_words)
 from app.name_parts import POWER_PARTS, animal_parts, creature_parts, feature_parts
 
 # ----------------------------------------------------------------------
@@ -763,6 +766,7 @@ def build_describe_prompt(
         text += (f"\n\nこのモンスターのタイプは「{element}」です(絵にも そのタイプの力が 少しだけ描かれます)。"
                  "たたかいかたに使ってかまいません。")
     part = (object_part or "").strip()
+    fusion_place = describe_place(fusion_place)
     if fusion_place and part:
         made = f"「{fusion_place}」の武器" if fusion_style == "weapon" else f"「{fusion_place}」"
         text += (f"\n\nこのモンスターは、{object_name}の「{part}」が{made}になっています。"
@@ -779,23 +783,92 @@ def build_describe_prompt(
             text += character_name_materials(animal, object_name, power, creature, feature)
     if power in CHARACTER_POWERS:
         text += f"\n\nこのモンスターは、{power}の力も持っています(絵にも描かれます)。たたかいかたに使ってかまいません。"
-    uses = f"上に書いた「{part}」を使って" if part and fusion_place else "取り込んだところを使って"
+    # ※ 2026年12月8日:説明文の質を上げた(依頼者と決めた。前の版は archive/20261208_before_description_quality/)。
+    #   場所の言葉(「胸・おなか(よろいのように)」)・パーツ名(「前カバー」)を そのまま写す・体の作り方を書く
+    #   (「〜を せなかの はりにして」)・物の働き/パーツ/タイプ/力を 1文に詰めこむ・「動きを止める」ばかり、で崩れていた。
+    #   技は1つ + ひとこと にし、先に description_idea で 技の案を決めさせてから 文にする(構造化出力は 上から順に書く)
+    has_part = bool(part and fusion_place)
+    where = f"(「{fusion_place}」の「{part}」)" if has_part else ""
+    type_words = "、".join(w for w in ((element or "").strip() if (element or "").strip() in ELEMENT_EFFECTS else "",
+                                        power if power in CHARACTER_POWERS else "") if w)
     text += (
         "\n\n説明文(description)は、カードにのる「このモンスターの たたかいかた」の紹介にしてください。"
-        "読んだ子供が「つよそう!はやく たたかわせたい!」とわくわくする文にします。"
-        f"\n- 「{object_name}」の使い方・動き・音を、たたかいのわざに変える。"
-        f"{object_name}をふだんどう使うかを考え、それを相手へのこうげきや、まもりにする。"
-        f"\n- {uses}たたかうようすを書く。"
-        "\n- 1文目は、どうたたかうか(何をして、相手がどうなるか)。音や動きを表すカタカナのことばを1つ入れるとよい。"
-        "\n- 2文目(なくてもよい)は、すごさが伝わる短いひとこと。「!」で終わってよい。"
-        f"\n- 相手がどうなるかは、{object_name}の働きに合わせて毎回考える(どのモンスターでも同じ終わり方にしない)。"
+        "読んだ子供が「つよそう!はやく たたかわせたい!」とわくわくし、1回読めば どんな技か 頭にうかぶ文にします。"
+        "\n\nまず description_idea に、説明文を書く前の 技の案を 矢印で短く書きます(カードには出ません)。"
+        f"\n  形:「{object_name}」の ふだんの働き → それを使った 技 → 相手がどうなるか"
+        "\nそのあと、その案のとおりに description を書きます。"
+        "\n\n【説明文の 決まり】"
+        f"\n- 技は1つだけ。「{object_name}」を ふだん どう使うか(働き・動き・音)を1つ選び、それを そのまま"
+        " こうげき か まもり に変える。いろいろな技を 並べない。1文目に入れる 動き(〜して・〜する)は 2つまで。"
+        + (f"\n- 技には、取り込んだところ{where}を使う。パーツや体の名前は 写さず、"
+           "子供が絵を見て分かる 短い言い方に 言いかえてよい(体の場所の言葉は 1つだけ)。"
+           if has_part else
+           "\n- 技には、取り込んだところを使う。パーツや体の名前は、子供が絵を見て分かる 短い言い方にする。")
+        + "\n- 体が どう作られたか(「〜を 〜にして」「〜に 組みかえて」「〜が 合体した」)は 書かない。"
+        "体は もう その形になっている。使うところだけを書く。"
+        + (f"\n- タイプ・力({type_words})は、技の見た目として 1回だけ 使ってよい(使わなくてもよい)。"
+           "タイプや力を2つ並べない。タイプの名前だけの文(「〇のわざで 〜だ」)にしない。"
+           if type_words else "")
+        + f"\n- 相手がどうなるかは、「{object_name}」の働きから 自然に出る 結果にする。"
+        "「動きを止める」「はじきとばす」「ふきとばす」のような、どのモンスターにも使える 終わり方に たよらない。"
         "こわすぎる言葉・血・いたそうな言葉は書かない。"
+        "\n- 1文目に、音や動きを表すカタカナのことばを1つ入れるとよい。"
+        "\n- 2文目は、すごさ・とくちょうが伝わる 15文字くらいまでの ひとこと。「!」で終わってよい。1文目の くり返しにしない。"
         "\n- ポーズ・表情・目や体の光・色は書かない(絵を見れば分かるため)。"
         "\n- 天気・時間帯・場所(夜・雪・森・海など)は書かない(絵と食い違うため)。"
         "\n- 取り込んだところ以外の体の見た目(よろい・つばさ・武器などを新しく足すこと)は書かない。"
         "\n- 「きらめく」「ひかる」「はなつ」「ちから」「かぜ」のような、どのモンスターにも使える言葉にたよらない。"
-        "\n- 35〜45文字の、1文か2文にする(空白も数える。50文字をこえると、文のとちゅうで切られる)。"
+        "\n- 必殺技の名前(下に書く)は 説明文に入れない。"
+        "\n- あわせて 35〜45文字の 2文にする(空白も数える。50文字をこえると、文のとちゅうで切られる)。"
+        "\n- 書いたら 声に出して読み、小学2年生が 1回で分かるか・「だれが 何を使って どうした」が つながっているかを 確かめ、"
+        "おかしければ 書き直す。"
     )
+    text += special_move_paragraph(animal, object_name, part if fusion_place else "", element or "", character_thing)
+    return text
+
+
+def describe_place(place: str | None) -> str:
+    """説明文の依頼に渡す 体の場所の言葉(2026年12月8日)。
+
+    fusion_part_place の値は 画像向けに「胸・おなか(よろいのように)」「鼻・牙」と くわしいので、
+    そのまま渡すと 説明文が「むねやかたの」「はなときばで」と 読みにくくなった。かっこ書きを取り、1つ目だけにする。
+    """
+    text = re.sub(r"[(（][^)）]*[)）]", "", place or "").strip()
+    return text.split("・")[0].strip()
+
+
+def special_move_paragraph(animal: str, object_name: str, part: str = "", element: str = "",
+                           character_thing: bool = False) -> str:
+    """必殺技の名前の段落(2026年12月8日。依頼者と決めた。ことばの表は move_parts)。
+
+    それまでは バトル側が「撮った物の名前 + タイプの決まった言葉」(テニスボール リーフ!)を つなぐだけで 安直だった。
+    説明文の たたかいのわざ に 名前を付けてもらい、材料に タイプのことばと 動物の部品を渡す。
+    物の名前を そのまま使うのは 禁止(安直さの元。validator.check_special_move も はじく)。
+    完成例は書かない(写されるため)。
+    """
+    element = (element or "").strip()
+    type_words = "・".join(element_move_words(element))
+    animal_words = "・".join(animal_parts(animal))
+    uses = (f"「{object_name}」の 動き・働き・音、または 取り込んだ「{part}」" if part
+            else f"「{object_name}」の 動き・働き・音")
+    text = (
+        "\n\n必殺技の名前(special_move_candidates)を、良い順に3つ 書いてください。"
+        "説明文に書いた たたかいのわざ に付ける、バトルの とどめで 大きく出る名前です。"
+        f"\n- カタカナの ことばを 2つ、「{MOVE_SEPARATOR}」で つなぎます。「!」は付けません。"
+        f"\n- 1つめのことば:{uses}を、英語・外来語の かっこいい ことばに言いかえる。"
+        f"「{object_name}」の名前を そのまま使ったり、名前の一部を切って使ったりは しません。"
+        f"思いつかないときだけ、次の 動きのことばから選んでかまいません:{'・'.join(ACTION_WORDS)}。"
+        f"\n- 2つめのことば:タイプ「{element or '無'}」のことば({type_words})か、"
+        f"「{animal}」を 英語・外来語にした かっこいい ことば"
+        + (f"(部品の {animal_words} を使ってもよい)" if animal_words else "")
+        + "から 1つ。"
+        f"\n- 1つのことばは {MOVE_WORD_MIN}〜{MOVE_WORD_MAX}文字、2つ あわせて {MOVE_TOTAL_MAX}文字まで。"
+        "\n- 3つとも ちがう組み合わせにする。「アタック」「パンチ」「キック」のような、"
+        "どのモンスターにも使える ことばに たよらない。"
+        "\n- 実在の ゲーム・アニメの 技の名前を そのまま使わない。"
+    )
+    if character_thing:
+        text += "キャラクターや作品の名前・その名前に似た音・技の名前は、必殺技の名前にも使いません。"
     return text
 
 

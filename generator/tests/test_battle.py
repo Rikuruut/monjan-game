@@ -41,6 +41,7 @@ def test_to_battle_monster_has_the_battle_format():
         "attack": 2000,
         "hp": 4000,
         "description": "はさみの うでで なんでも きっちゃう",
+        "special_move": "",   # 技名がない古い outputs/ は 空(バトルが いつもの名前にする)
         "image": "/api/monster-image/" + "a" * 32,
     }
 

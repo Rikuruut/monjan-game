@@ -39,6 +39,21 @@ describe('必殺技の名前', () => {
     expect(specialMoveName({ attribute: '水', source: { object: '' } })).toBe('ひっさつわざ!');
     expect(specialMoveName({ attribute: '水' })).toBe('ひっさつわざ!');
   });
+
+  it('撮影側の技名(special_move)があれば それを2行に分ける', () => {
+    const peacock = { attribute: '草', source: { object: 'テニスボール' }, special_move: 'ピーコック・スマッシュ' };
+    expect(specialMoveParts(peacock)).toEqual({ object: 'ピーコック', word: 'スマッシュ!' });
+    expect(specialMoveName(peacock)).toBe('ピーコック スマッシュ!');
+    // 区切りの ゆれ・最後の「!」
+    expect(specialMoveParts({ ...peacock, special_move: 'ピーコック･スマッシュ!' })).toEqual({ object: 'ピーコック', word: 'スマッシュ!' });
+    // 8 + 6 文字(いちばん長い技名)でも カットインに収まる
+    expect(specialMoveFontSize(specialMoveParts({ ...peacock, special_move: 'スパイラルスピン・ライトニング' }))).toBeGreaterThan(72);
+  });
+
+  it('技名が空・1語だけなら これまでどおり 撮った物 + タイプの言葉', () => {
+    expect(specialMoveName({ attribute: '草', source: { object: 'テニスボール' }, special_move: '' })).toBe('テニスボール リーフ!');
+    expect(specialMoveName({ attribute: '草', source: { object: 'テニスボール' }, special_move: 'スマッシュ' })).toBe('テニスボール リーフ!');
+  });
 });
 
 describe('必殺技の名前の大きさ(カットインからはみ出さない)', () => {

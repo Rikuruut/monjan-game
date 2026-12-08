@@ -450,7 +450,8 @@ function demoElement() {
 function demoSample() {
   return {
     monster: { monster_name: demoName(), element: "風", object_name: "はさみ",
-               description: "はさみの つのを ふりかざし、なんでも きりひらく ちからもち。" },
+               description: "はさみの つのを ふりかざし、なんでも きりひらく ちからもち。",
+               special_move: "シザーカット・ゲイル" },   // 必殺技の名前(app/battle.py の DEMO_SPECIAL_MOVE と同じ)
     settings: { animal: state.animal },
     monster_url: params.get("img") || DEMO_IMG,
     // ほかの すがた(2026年12月7日):見本の絵から 作った候補2枚(demoLooks)。URL は prepareDemoLooks が入れる

@@ -1,7 +1,7 @@
 """じゃんけんバトル(battle/。友人の担当)にモンスターを渡すための変換。
 
 バトルは1体を次の形の JSON で受け取る(battle/docs/DATA_SPEC.md):
-    id・name・source{animal, object}・attribute・attack・hp・description・image
+    id・name・source{animal, object}・attribute・attack・hp・description・image(・special_move。なくてもよい)
 attack(⚔1〜3)と hp(♡1〜5)は判定では作らず、絵ができたときにここで決めて result.json に残す
 (あとでカードを印刷するときに、バトルと同じ数字にするため)。
 """
@@ -57,6 +57,8 @@ def to_battle_monster(photo_id: str, result: dict[str, Any], image: str | None =
         "attack": stats.get("attack") if stats.get("attack") in ATTACK_CHOICES else ATTACK_CHOICES[0],
         "hp": stats.get("hp") if stats.get("hp") in HP_CHOICES else HP_CHOICES[0],
         "description": monster.get("description") or "",
+        # 必殺技の名前(2026年12月8日。カタカナ2語を「・」で。空なら バトルが 物の名前 + タイプの言葉 にする)
+        "special_move": monster.get("special_move") or "",
         "image": image or monster_image_url(photo_id),
     }
 
@@ -79,6 +81,7 @@ def recent_monster_entry(out_name: str, result: dict[str, Any]) -> dict[str, Any
 # 名前・タイプ・説明・絵は static/common/dev.js の demoSample と同じにしている
 DEMO_ID = "demo"
 DEMO_NAME = "ゴリザミ"
+DEMO_SPECIAL_MOVE = "シザーカット・ゲイル"   # 必殺技の名前(dev.js の demoSample と同じ)
 DEMO_NAME_MAX = 20   # URL から来る名前なので、長すぎるものは切る
 
 
@@ -92,5 +95,6 @@ def demo_battle_monster(name: str | None = None) -> dict[str, Any]:
         "attack": ATTACK_CHOICES[1],
         "hp": HP_CHOICES[1],
         "description": "はさみの つのを ふりかざし、なんでも きりひらく ちからもち。",
+        "special_move": DEMO_SPECIAL_MOVE,
         "image": "/static/demo/monster.jpg",
     }

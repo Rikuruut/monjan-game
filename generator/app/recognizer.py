@@ -456,7 +456,12 @@ class MonsterDetails(BaseModel):
 
     monster_name: str
     name_candidates: list[str]   # 名前の候補(simple は 5つ頼み、validator が 合格した良い順の3つから ランダムに選ぶ。detailed は 3つ)
+    # 説明文を書く前の 技の案(2026年12月8日。カードには出さない)。構造化出力は 上から順に書くので、
+    # description より前に置くと 案が決まってから 文になる(支離滅裂を減らす)
+    description_idea: str
     description: str
+    # 必殺技の名前の候補(2026年12月8日。カタカナ2語を「・」で。validator が 合格した1つ目を special_move に)
+    special_move_candidates: list[str]
 
 
 # からうちモードで返す答え
@@ -469,7 +474,9 @@ _DRY_CHECK = {"needs_retake": False, "retake_reason": "", "has_person": False, "
 _DRY_DETAILS = {
     "monster_name": "ダミーモン",
     "name_candidates": ["ダミーモン", "ダミガオン", "モノドラ"],
+    "description_idea": "ダミーの働き → ダミーの技 → 相手がおどろく",
     "description": "からうちモードの ダミーの モンスター",
+    "special_move_candidates": ["ダミーショット・ブースト"],
 }
 
 

@@ -18,8 +18,10 @@ export interface Monster {
   hp: 1000 | 2000 | 3000 | 4000 | 5000;
   description: string;
   image: string;
+  special_move?: string;   // なくてもよい(2026年12月8日)
 }
 ```
+- `special_move`:必殺技の名前。撮影側(`generator/app/move_parts.py`)が AI で作る カタカナ2語を「・」でつないだもの(例の形「ピーコック・スマッシュ」)。カットインで2行に分けて出し、最後に「!」を付ける。ない・空・1語だけのときは これまでどおり「撮った物 + タイプの言葉」(`attributes.ts` の `specialMoveParts`)。見本の JSON には入れていない
 
 ## 数値とUIの変換
 - 表示ATK = '⚔' × (`attack / 1000`)

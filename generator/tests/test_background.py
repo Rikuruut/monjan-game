@@ -157,7 +157,8 @@ def test_describe_prompt_tells_weapon_part():
     text = build_describe_prompt("ゴリラ", "はさみ", "腕の先", "刃", "weapon")
     assert "はさみの「刃」が「腕の先」の武器になっています" in text
     text = build_describe_prompt("ゴリラ", "はさみ", "頭・角・とさか", "刃", "body")
-    assert "はさみの「刃」が「頭・角・とさか」になっています" in text and "武器になって" not in text
+    # 場所の言葉は 説明文向けに 1つ目だけ(2026年12月8日。prompts.describe_place)
+    assert "はさみの「刃」が「頭」になっています" in text and "武器になって" not in text
 
 
 def test_describe_instructions_use_easy_kanji():

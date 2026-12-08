@@ -61,6 +61,10 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
 - サーバー(`generator/app/main.py`)が `generator/static/battle/` を `/battle/` で配る(`battle/vite.config.ts` の `base`・`build.outDir`)
 - 受け渡しは `GET /api/battle-monster/{id}`(`generator/app/battle.py`)。バトルの JSON 形式(`battle/docs/DATA_SPEC.md`)で返す
   - `name` は子供が選んだ名前、`attribute` はタイプ(火 など9つ。バトルの属性と同じ)、`image` は `/api/monster-image/{photo_id}`
+  - `special_move` は 必殺技の名前(2026年12月8日。依頼者と決めた。それまでは バトル側が「撮った物 + タイプの言葉」(テニスボール リーフ!)を つなぐだけで 安直だった):
+    名前・説明の AI の依頼(`describe`)で いっしょに作る カタカナ2語を「・」で(1つめ = 物の動き・働き・取り込んだパーツの言いかえ、2つめ = タイプか動物の ことば。追加の料金は ほぼ0円)。
+    ことばの辞書は `generator/app/move_parts.py`(依頼者が直せる表)、チェックは `validator.check_special_move`(撮った物の名前そのまま・キャラの名前は はじく)。
+    **出すのは カットインだけ**(2行に分ける。`attributes.ts` の `specialMoveParts`)。手札の必殺技カード・印刷カード・スマホは これまでどおり。ない・不合格のとき(古い outputs/・見本)は これまでの名前。確かめは `tools/try_names.py`(技名の候補も出る)
   - ⚔(attack)は 1〜3、♡(hp)は 3〜5 をランダム。絵ができたときに決めて `result.json` の `battle` に残す(カード印刷と数字をそろえるため)
   - id は photo_id のほか、`outputs/` のフォルダ名(絵は `/api/output-image/<フォルダ名>`)と `demo`(見本のゴリラ × はさみ。`?name=` で名前)も受け付ける
   - カード印刷(試作。誕生の「いんさつ」ボタンは 2026年11月30日に外した):`/card?id=<photo_id>`(同じ id の形。⚔♡は `result.json` の `battle` を個数で載せる)。くわしくは `generator/CLAUDE.md` の 1.
@@ -73,7 +77,10 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
   - **ボス(本番の CPU)は 看板モンスター3体(`battle/public/data/bosses.json` の `bosses`:ライオン×車・イルカ×かさ・ティラノ×はさみ)からランダム**(2026年12月3日。依頼者と決めた。撮影の道も 見本の道も)。
     絵は `battle/public/monsters/boss_lion_car.png`・`boss_dolphin_umbrella.png`・`boss_trex_scissors.png`(ライオン・イルカは `generator/outputs/mascot_20261202_141852/` の 元の 1024×768(`tools/make_mascots.py` で作った)。ティラノは 直下の `もんジャン看板モンスター/` の 922×684)。絵の読めるものだけから選び、1体も読めなければ `fallback`(パックの外装の3体:ドライオン・チョキチョキザウルス・サメラソル)から。
     看板の JSON(`boss_*.json`。MON-0007〜0009)の名前・タイプ・説明・⚔♡ は 仮。`bosses.json` が読めないときは これまでどおり(撮影の道は 見本から ランダム・見本の道は `sampleCpuMonsterId`)。`battle/src/data/loadGameData.ts` の `pickBoss`。
-    1体目(round 1。はじめに指南)の相手は、ボス・自分のモンスター以外の見本(`game-config.json`。見本が足りないときだけ ボスと同じ)
+    **1体目(round 1。はじめに指南)の相手は 専用の一覧 `battle/public/data/round1.json` の `opponents` からランダム**(2026年12月8日。依頼者と決めた。それまでの見本からは 出さない):
+    いまは 来場者と同じ作り方で作った3体(ビーセルガ = ハチ×電池・キランプ = シャチ×スピーカー・トリクライド = トリケラトプス×自転車。MON-0010〜0012。元は `generator/outputs/20261208_110001`・`_110002`・`20261207_121712`)。
+    絵は `battle/public/monsters/round1/`、JSON は `battle/public/data/monsters/round1/`。**足すときは 絵と JSON を置き、`round1.json` に1行・`boot/assetManifest.ts` の round1 の一覧に名前を足す**(依頼者は あと2体 足す予定)。
+    絵が読めるものだけから選び、一覧が読めない・1体も読めないときは これまでどおり ボス・自分のモンスター以外の見本(`game-config.json`。見本が足りないときだけ ボスと同じ)。`loadGameData.ts` の `pickPracticeCpu`
 - バトル側のつなぎは `battle/src/integration.ts` にまとめてある(URL の読み方・パス・3つのボタン)
   - `?photo=<id>`:そのモンスターで、タイトルを飛ばして パック選びから
   - `?play=demo&name=<名前>`:見本のゴリラ × はさみで同じ(撮影側のテストプレイ・確認用の「たたかう!」)/ `?play=sample`:バトルの見本で同じ / `?card=1`:バトルの見本で同じ(開発用)
@@ -166,7 +173,8 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
 - これから(依頼者の方針:カードの機能・UI・ゲームデザインを先に固めて、通し(2b)は そのあと):UI・レベルデザイン・ゲーム性の調整(つづき)→ 2b の残り:ボスの読みこみ(直前の来場者)→ 段階3 演出 → 段階4 生成側・カード印刷・`POST /api/battle-result`
 
 ## エージェントのスキル
-`.claude/skills/` に GSAP の公式スキル(`gsap-*`)と `game-feel` を入れてある(出どころとライセンスは `.claude/skills/README.md`)。**バトルの演出・手ざわり(攻撃・回復・揺れ・ヒットストップ・ポンと出る動き など)を作るときは `game-feel` を、GSAP を書くときは `gsap-*` を読んでから作る**(`game-feel` の例は Godot / Unity 向けなので、考え方だけを CSS・GSAP に当てはめる)。当てはめた部品は `battle/src/fx/`(上の「演出の作り直し」)。新しい演出の強さは `fx/feedback.ts` の段から選ぶ
+`.claude/skills/` に GSAP の公式スキル(`gsap-*`)と `game-feel` を入れてある(出どころとライセンスは `.claude/skills/README.md`)。**バトルの演出・手ざわり(攻撃・回復・揺れ・ヒットストップ・ポンと出る動き など)を作るときは `game-feel` を、GSAP を書くときは `gsap-*` を読んでから作る**(`game-feel` の例は Godot / Unity 向けなので、考え方だけを CSS・GSAP に当てはめる)。当てはめた部品は `battle/src/fx/`(上の「演出の作り直し」)。新しい演出の強さは `fx/feedback.ts` の段から選ぶ。
+**ゲームの要素・仕様を考えるときは `/brainstorm <テーマ>`(案を3方向で出して選ぶ → 仕様の下書き `design/<テーマ>.md`)→ `/design-review <パス>`(下書きを見て判定)→ 実装の計画**(2026年12月8日。Claude Code Game Studios の2つを この作品用に作り直した)
 
 ## 開発者メニュー
 D キーか右下の ⚙ で開く(会場の3つのボタンでは開かない)。撮影・合体(`generator/static/common/dev.js`)とバトル(`battle/src/DevMenu.tsx`)で同じ見た目で、上の3つは共通。

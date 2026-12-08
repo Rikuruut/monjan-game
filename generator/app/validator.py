@@ -8,6 +8,7 @@ CLAUDE.md のチェックのルールに従って、不正な値をデフォル�
 | monster_name | 10文字以内 | 10文字で切る。候補がすべて不合格で、これもチェックに不合格なら「なぞのモンスター」 |
 | name_candidates | カタカナだけ・2〜10文字・NGの言葉なし・言いやすい・単語を並べただけでない | 合格した候補からランダムに1つを monster_name にする |
 | description | 50文字以内 | 50文字までの区切りで切る |
+| special_move_candidates | カタカナ2語を「・」で・1語2〜8文字・あわせて14文字まで・NGの言葉なし・撮った物の名前そのままなし・キャラの名前なし | 合格した1つ目を special_move に。なければ空(バトルが前の作り方の名前にする) |
 | object_name | 空でない | 「なにかのもの」にする |
 | character | none / unclear / clear(ないときは none) | unclear にする(CHARACTER_MODE=text のとき unclear・clear は写真を使わない) |
 | object_part・object_sub_part | キャラの物を写真から描くときは 顔の部位を含まない | 使わない(1つ目なら2つ目も) |
@@ -32,6 +33,7 @@ import re
 from typing import Any
 
 from .openai_client import character_mode
+from .move_parts import MOVE_SEPARATOR, MOVE_TOTAL_MAX, MOVE_WORD_MAX, MOVE_WORD_MIN
 from .prompts import CHARACTER_POWERS, DEFAULT_DESIGN_PLAN, DEFAULT_ELEMENT, ELEMENTS, FEATURE_PLACES, _kana_key
 
 logger = logging.getLogger(__name__)
@@ -39,6 +41,7 @@ logger = logging.getLogger(__name__)
 # 文字数の上限
 MAX_MONSTER_NAME = 10
 MAX_DESCRIPTION = 50   # 2026年11月9日に40から(説明文を「たたかいかた」にしたため)
+MAX_DESCRIPTION_IDEA = 80   # 説明文の前の 技の案(記録だけ。2026年12月8日)
 MAX_RETAKE_REASON = 60
 MAX_OBJECT_PART = 12
 MAX_GENERIC_LOOK = 30
@@ -99,6 +102,70 @@ def check_monster_name(name: str, animal: str = "", object_name: str = "") -> st
             and animal_kana in name and object_kana in name):
         return "物と動物の名前を並べただけ"
     return ""
+
+
+# 必殺技の名前(2026年12月8日。依頼者と決めた。prompts.special_move_paragraph)
+MAX_SPECIAL_MOVE_CANDIDATES = 3
+# 「・」の書き方の ゆれ(半角の・中黒の点・空白)
+_MOVE_SPLIT = re.compile(r"[・･·\s　]+")
+
+
+def normalize_special_move(text: str) -> str:
+    """技名の 書き方の ゆれを そろえる(区切りを「・」に・最後の「!」を取る)。"""
+    text = (text or "").strip().rstrip("!！")
+    return MOVE_SEPARATOR.join(w for w in _MOVE_SPLIT.split(text) if w)
+
+
+def check_special_move(move: str, object_name: str = "") -> str:
+    """必殺技の名前(normalize_special_move のあと)をチェックする。問題がなければ空文字、あれば理由を返す。
+
+    小さい字の続き(ショット の「ョッ」)は 技名では ふつうなので はじかない(モンスター名とちがう)。
+    """
+    if not move:
+        return "空"
+    words = move.split(MOVE_SEPARATOR)
+    if len(words) != 2:
+        return "ことばが2つでない"
+    for word in words:
+        if not _KATAKANA_ONLY.match(word):
+            return "カタカナ以外の文字がある"
+        if not MOVE_WORD_MIN <= len(word) <= MOVE_WORD_MAX:
+            return f"ことばが{MOVE_WORD_MIN}〜{MOVE_WORD_MAX}文字でない"
+    joined = "".join(words)
+    if len(joined) > MOVE_TOTAL_MAX:
+        return f"{MOVE_TOTAL_MAX}文字をこえている"
+    for word in NAME_NG_WORDS:
+        if word in joined:
+            return f"使わない言葉「{word}」が入っている"
+    # 撮った物の名前を そのまま使った(「テニスボール・リーフ」のような 安直な名前。依頼者が直したかったもの)
+    object_kana = _to_katakana((object_name or "").replace(" ", "").replace("　", "").strip())
+    if len(object_kana) >= 2 and _KATAKANA_ONLY.match(object_kana) and object_kana in joined:
+        return "撮った物の名前そのまま"
+    if words[0] == words[1]:
+        return "同じことばが2つ"
+    return ""
+
+
+def choose_special_move(
+    candidates: Any, object_name: str = "", banned: list[str] | None = None,
+) -> tuple[str, list[dict[str, Any]], list[str]]:
+    """技名の候補をチェックし、合格した いちばん良い(前の)ものを選ぶ。なければ空。
+
+    戻り値は (選んだ技名, 候補ごとのチェック結果, 補正のメモ)。キャラの名前の入った候補は 名前を伏せて残す。
+    """
+    checked: list[dict[str, Any]] = []
+    for item in (candidates if isinstance(candidates, list) else [])[:MAX_SPECIAL_MOVE_CANDIDATES]:
+        move = normalize_special_move(_as_text(item))
+        if banned and has_banned(move, banned):
+            checked.append({"name": HIDDEN_NAME, "ok": False, "reason": "キャラクターの名前が入っている"})
+            continue
+        reason = check_special_move(move, object_name)
+        checked.append({"name": move, "ok": not reason, "reason": reason})
+    notes = [f"必殺技の候補「{c['name']}」は使いません({c['reason']})" for c in checked if not c["ok"]]
+    chosen = next((c["name"] for c in checked if c["ok"]), "")
+    if not chosen and checked:
+        notes.append("使える必殺技の名前がないので、バトルの いつもの名前にします")
+    return chosen, checked, notes
 
 
 # キャラクターの名前(判定の character_names)。はじく判定だけに使い、monster・result.json・カードには残さない
@@ -319,6 +386,9 @@ DEFAULT_MONSTER: dict[str, Any] = {
     "monster_name": DEFAULT_MONSTER_NAME,
     "name_candidates": [],
     "description": DEFAULT_DESCRIPTION,
+    "description_idea": "",
+    "special_move": "",
+    "special_move_candidates": [],
     "design_plan": dict(DEFAULT_DESIGN_PLAN),
 }
 
@@ -542,6 +612,17 @@ def validate_monster(
     elif len(description) > MAX_DESCRIPTION:
         description = cut_description(description)
         notes.append(f"description が長いので、{MAX_DESCRIPTION}文字までの区切りで切りました")
+    # 説明文の前に考えた 技の案(2026年12月8日。カードには出さず、調整のために result.json に残すだけ)。
+    # キャラの名前は 記録にも残さない決まりなので、入っていたら捨てる
+    description_idea = _as_text(raw.get("description_idea"))[:MAX_DESCRIPTION_IDEA]
+    if description_idea and banned and has_banned(description_idea, banned):
+        description_idea = ""
+
+    # --- 必殺技の名前(合格した1つ目。なければ空で、バトルが いつもの名前にする) ---
+    special_move, special_move_candidates, move_notes = choose_special_move(
+        raw.get("special_move_candidates"), object_name, banned
+    )
+    notes.extend(move_notes)
 
     # --- 融合デザイン(文の項目。空や長すぎるときは既定値・切り詰め) ---
     raw_plan = raw.get("design_plan") if with_design_plan else {}
@@ -583,6 +664,9 @@ def validate_monster(
         "monster_name": monster_name,
         "name_candidates": name_candidates,
         "description": description,
+        "description_idea": description_idea,
+        "special_move": special_move,
+        "special_move_candidates": special_move_candidates,
         "design_plan": design_plan,
     }
 

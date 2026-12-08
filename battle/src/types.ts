@@ -13,6 +13,8 @@ export interface Monster {
   hp: 1000 | 2000 | 3000 | 4000 | 5000;
   description: string;
   image: string;
+  /** 必殺技の名前(撮影側が作る。カタカナ2語を「・」で。なければ 撮った物 + タイプの言葉。2026年12月8日) */
+  special_move?: string;
 }
 
 export interface RoundResult {
