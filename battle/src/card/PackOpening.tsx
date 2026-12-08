@@ -24,7 +24,8 @@ const PACK_ZOOM = 0.72;
 
 // 外装:看板モンスター3体の絵(public/assets/packs/pack-mascot.webp。cardbattle.css の .cb-pack の背景)の上に、
 // 「5まい いり」の帯(上)と タイトルロゴ(下)を重ねる。
-// 絵は 見本のモンスター(ライオン×ドライヤー・ティラノサウルス×はさみ・サメ×かさ)の元の絵を画像生成に渡して描かせた(2026年11月16日。依頼者が選んだ)
+// 絵は ボスの看板モンスター3体(ライオン×車・イルカ×かさ・ティラノ×はさみ。public/monsters/boss_*.png)を画像生成に渡して描かせた
+// (2026年12月8日。generator/tools/make_pack_cover.py。前の 見本3体の絵は generator/archive/20261208_before_pack_cover/)
 // ゴッドパック(仮)は 帯の字が「ゴッドパック」になり、ホロの光が流れて、きらめき(✦)が またたく
 const SPARKLES = [
   { x: 14, y: 22, s: 1.1, d: 0 },
