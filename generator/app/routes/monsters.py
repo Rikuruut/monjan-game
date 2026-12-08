@@ -15,7 +15,8 @@ from ..card import (
     CARD_PDF_NAME, CARD_PNG_NAME, card_number, card_png_filename, card_png_is_fresh, make_card_pdf, make_card_png, to_card,
 )
 from ..kiosk import find_browser
-from ..printing import SHEET_PDF_NAME, make_back_pdf, make_sheet_pdf, print_queue, printer_info
+from .. import winprint
+from ..printing import SHEET_PDF_NAME, make_back_pdf, make_sheet_pdf, print_queue, printer_info, printer_name
 from ..session import find_monster
 from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs
 
@@ -99,7 +100,8 @@ async def api_card_print(monster_id: str, force: bool = False) -> JSONResponse:
 @router.get("/api/print-jobs")
 async def api_print_jobs() -> dict:
     """いまの印刷の設定と、直近の印刷(新しい順。開発者メニューの「印刷」)。"""
-    return {**printer_info(), "jobs": print_queue.jobs()}
+    info = await run_in_threadpool(printer_info)   # gdi は プリンターへ 問い合わせる(60秒 ためておく)
+    return {**info, "jobs": print_queue.jobs()}
 
 
 @router.get("/api/card-sheet-pdf/{out_name}")
@@ -130,6 +132,21 @@ async def api_card_back_pdf() -> FileResponse:
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
     return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+
+
+# 表・うら の 用紙の設定を 覚える(2026年12月9日。app/winprint.py。PRINT_ENGINE=gdi のとき 使う):
+# Windows の「印刷設定」の既定を 表用(光沢)/ うら用(郵便はがき)にして 押すと、その設定を outputs/print-devmode-<面>.json に残す
+@router.post("/api/print-devmode/{side}")
+async def api_print_devmode(side: str, forget: bool = False) -> dict:
+    if side not in winprint.SIDES:
+        raise HTTPException(status_code=400, detail="面は front か back です")
+    if forget:
+        winprint.forget_devmode(side)
+        return {"ok": True, "side": side, "forgot": True}
+    try:
+        return {"ok": True, **await run_in_threadpool(winprint.remember_devmode, side, printer_name())}
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/api/card-back-print")

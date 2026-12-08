@@ -1,0 +1,347 @@
+"""カードの印刷(2026年12月3日。依頼者と決めた)。API は使わない。
+
+展示では、子供が「たたかう!」を押したときに 自動で刷りはじめ、バトルのあいだ(約2.5〜3分)に刷り上げて、
+遊び終わったら スタッフが 切って 手渡しする。
+
+- 用紙は 両面に刷れる インクジェット用の はがき(100×148mm。2026年12月7日に L判の写真用紙から変えた)。
+  カード(66×92mm)を 実寸で置き(左右は 真ん中・上下は 宛名面の 切手の枠を よけて 12mm 下)、塗り足し 3mm・トンボ・No.・名前・大きさを付ける
+  (カードのページ /card?id=<フォルダ>&sheet=hagaki。static/card/)。プリンターは Canon TS3730(会場に持ちこむルーターの Wi-Fi。USB は予備)
+- カードの うらは 全員同じなので、前の日に まとめて刷っておく(/card?sheet=hagaki&side=back。submit_back で 枚数を指定)。
+  TS3730 は 自動の両面印刷が できないので、当日は うらを刷った はがきに 表だけを刷る
+- ブラウザの印刷ではなく、サーバーが刷る(「たたかう!」のすぐあとに ページが /battle/ へ移るので、ブラウザの印刷は 途中で切れうる)。
+  1本の作業スレッドが 列を順にこなす:はがきの PDF を作る(card.make_card_pdf。約8秒)→ プリンターへ送る
+- 送り先は .env の PRINT_MODE:
+    off(既定)… 何もしない
+    pdf    … PDF を作って 記録だけ(プリンターなしで 流れを確かめる)
+    printer… SumatraPDF(ポータブル版。tools/SumatraPDF/ に置く。Git には入れない)で ダイアログなしに 実寸で送る
+  PRINTER_NAME(空なら 既定のプリンター)・SUMATRA_PATH(空なら tools/SumatraPDF/SumatraPDF.exe)・
+  PRINT_SETTINGS(Sumatra の -print-settings。既定 noscale = 実寸)・PRINT_OFFSET_X_MM / _Y_MM(位置のずれを直す)
+- 用紙の大きさ(はがき)・種類(紙の説明書どおり)・品質は、Windows の プリンターの「印刷設定」の既定にしておく
+- 同じモンスターは 1回だけ(outputs/<フォルダ>/print.json に残す)。刷り直しは 開発者メニューから(force)。
+  result.json に書かないのは、書くと スマホの カードの PNG が「古い」とみなされて 撮り直しになるため
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import queue
+import subprocess
+import threading
+from collections import deque
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from . import config
+from .card import make_card_pdf
+from .env import env_str
+from .kiosk import find_browser
+
+logger = logging.getLogger(__name__)
+
+SHEET_PDF_NAME = "card-hagaki.pdf"   # はがきに面付けした 表の PDF(刷るのは これ)
+BACK_PDF_NAME = "card-back-hagaki.pdf"   # カードの うらの PDF(全員同じ。outputs/ の すぐ下に1つ)
+PRINT_STATE_NAME = "print.json"
+
+PRINT_MODES = ("off", "pdf", "printer")
+DEFAULT_PRINT_SETTINGS = "noscale"   # 実寸(紙に合わせて 縮めない)
+DEFAULT_SUMATRA = Path("tools") / "SumatraPDF" / "SumatraPDF.exe"   # generator/ から
+
+# Sumatra がプリンターへ送り終えるのを待つ秒数(送るだけ。刷り上がりは待たない)
+SEND_TIMEOUT_SECONDS = 120
+# 開発者メニューに出す 直近の件数
+RECENT_JOBS_LIMIT = 30
+# うらを 1回に 刷る 枚数の上限(後ろのトレイに 入る はがきの 枚数ほど)
+MAX_BACK_COPIES = 20
+
+# 状態
+QUEUED = "queued"       # 列で待っている
+MAKING = "making"       # PDF を作っている
+SENDING = "sending"     # プリンターへ送っている
+SENT = "sent"           # プリンターへ送った(PRINT_MODE=printer)
+SAVED = "saved"         # PDF だけ作った(PRINT_MODE=pdf)
+FAILED = "failed"
+ACTIVE = (QUEUED, MAKING, SENDING)
+# 1回だけにするとき、刷ったとみなす状態(print.json の。失敗は 次の「たたかう!」で もう一度)。
+# 待っている・作っている・送っている は、このサーバーの列に いま あるときだけ(下の submit)。
+# print.json に残っていても 列になければ、サーバーが止まって 刷れなかったもの(recover_interrupted)
+DONE = (SENT, SAVED)
+INTERRUPTED_ERROR = "サーバーが止まって 刷れませんでした(刷りなおしてください)"
+
+
+def print_mode() -> str:
+    """.env の PRINT_MODE(off / pdf / printer)。知らない値は off。"""
+    mode = env_str("PRINT_MODE", lower=True)
+    return mode if mode in PRINT_MODES else "off"
+
+
+def printer_name() -> str:
+    """.env の PRINTER_NAME(空なら 既定のプリンター)。"""
+    return env_str("PRINTER_NAME")
+
+
+def print_settings() -> str:
+    return env_str("PRINT_SETTINGS") or DEFAULT_PRINT_SETTINGS
+
+
+def sumatra_path() -> Path:
+    """SumatraPDF の場所(.env の SUMATRA_PATH。相対なら generator/ から)。"""
+    path = Path(env_str("SUMATRA_PATH") or DEFAULT_SUMATRA)
+    return path if path.is_absolute() else config.BASE_DIR / path
+
+
+def _offset_mm(name: str) -> float:
+    """位置のずれを直す量(mm。右・下が +)。読めなければ 0。"""
+    try:
+        return float(env_str(name) or 0)
+    except ValueError:
+        logger.warning(".env の %s が 数ではありません(0 にします)", name)
+        return 0.0
+
+
+def _with_offset(url: str) -> str:
+    dx, dy = _offset_mm("PRINT_OFFSET_X_MM"), _offset_mm("PRINT_OFFSET_Y_MM")
+    if dx or dy:
+        url += f"&dx={dx:g}&dy={dy:g}"
+    return url
+
+
+def sheet_url(out_name: str) -> str:
+    """はがきに面付けした カードの表のページの URL(ブラウザが このサーバーから読む)。"""
+    return _with_offset(f"http://localhost:{config.PORT}/card?id={out_name}&sheet=hagaki")
+
+
+def back_sheet_url() -> str:
+    """はがきに面付けした カードの うらのページの URL(全員同じ)。"""
+    return _with_offset(f"http://localhost:{config.PORT}/card?sheet=hagaki&side=back")
+
+
+def sumatra_command(sumatra: Path, pdf: Path, printer: str, settings: str, copies: int = 1) -> list[str]:
+    """SumatraPDF で ダイアログなしに刷る 起動のしかた。copies が 2以上なら -print-settings に「N x」(部数)を足す。"""
+    target = ["-print-to", printer] if printer else ["-print-to-default"]
+    if copies > 1:
+        settings = f"{settings},{copies}x"
+    return [str(sumatra), *target, "-print-settings", settings, "-silent", str(pdf)]
+
+
+def send_to_printer(pdf: Path, copies: int = 1) -> None:
+    """PDF をプリンターへ送る(copies 枚)。できなかったら RuntimeError。"""
+    sumatra = sumatra_path()
+    if not sumatra.is_file():
+        raise RuntimeError(f"SumatraPDF が見つかりません({sumatra})")
+    command = sumatra_command(sumatra, pdf, printer_name(), print_settings(), copies)
+    try:
+        done = subprocess.run(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=SEND_TIMEOUT_SECONDS, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError(f"プリンターへ送れませんでした({e})") from e
+    if done.returncode != 0:
+        raise RuntimeError(f"プリンターへ送れませんでした(SumatraPDF の終了コード {done.returncode})")
+
+
+def make_sheet_pdf(out_name: str) -> Path:
+    """はがきの 表の PDF を outputs/<フォルダ>/card-hagaki.pdf に作る。できなかったら RuntimeError。"""
+    browser = find_browser()
+    if browser is None:
+        raise RuntimeError("ブラウザ(Edge / Chrome)が見つかりません")
+    out_path = config.OUTPUTS_DIR / out_name / SHEET_PDF_NAME
+    make_card_pdf(browser, sheet_url(out_name), out_path)
+    return out_path
+
+
+def make_back_pdf() -> Path:
+    """はがきの うらの PDF を outputs/card-back-hagaki.pdf に作る(毎回 作り直す)。できなかったら RuntimeError。"""
+    browser = find_browser()
+    if browser is None:
+        raise RuntimeError("ブラウザ(Edge / Chrome)が見つかりません")
+    config.OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = config.OUTPUTS_DIR / BACK_PDF_NAME
+    make_card_pdf(browser, back_sheet_url(), out_path)
+    return out_path
+
+
+def read_print_state(out_name: str) -> dict[str, Any] | None:
+    path = config.OUTPUTS_DIR / out_name / PRINT_STATE_NAME
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _write_print_state(out_name: str, state: dict[str, Any]) -> None:
+    path = config.OUTPUTS_DIR / out_name / PRINT_STATE_NAME
+    try:
+        path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError as e:
+        logger.warning("印刷の記録を残せませんでした(%s): %s", out_name, e)
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+class PrintQueue:
+    """印刷の列。submit で積み、1本の作業スレッドが 順にこなす(同時に刷らない)。
+
+    テストでは autostart=False にして、drain() で 積んだ分を その場でこなす。
+    make_pdf・make_back_pdf・send は 差しかえられる(テストで ブラウザ・プリンターを使わないため)。
+    うら(submit_back)も 同じ列に積む(プリンターへ 同時に 送らないため)。うらの仕事は kind が "back"・output_dir が 空。
+    """
+
+    def __init__(
+        self,
+        autostart: bool = True,
+        make_pdf: Callable[[str], Path] = make_sheet_pdf,
+        send: Callable[..., None] = send_to_printer,
+        make_back_pdf: Callable[[], Path] = make_back_pdf,
+    ) -> None:
+        self._autostart = autostart
+        self._make_pdf = make_pdf
+        self._make_back_pdf = make_back_pdf
+        self._send = send
+        self._queue: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._jobs: deque[dict[str, Any]] = deque(maxlen=RECENT_JOBS_LIMIT)
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+
+    def submit(self, out_name: str, no: int | None, name: str, force: bool = False) -> dict[str, Any]:
+        """刷る列に積む。戻り値は 積んだ(または 積まなかった)ことの知らせ。"""
+        mode = print_mode()
+        if mode == "off":
+            return {"ok": True, "queued": False, "mode": mode, "reason": "PRINT_MODE=off なので 刷りません"}
+        with self._lock:
+            if not force:
+                if any(j["output_dir"] == out_name and j["status"] in ACTIVE for j in self._jobs):
+                    return {"ok": True, "queued": False, "mode": mode, "reason": "いま 刷っています"}
+                state = read_print_state(out_name)
+                if state and state.get("status") in DONE:
+                    return {"ok": True, "queued": False, "mode": mode, "reason": "もう 刷りました(刷り直しは 開発者メニューから)"}
+            previous = read_print_state(out_name) or {}
+            job = {
+                "output_dir": out_name, "no": no, "name": name, "mode": mode,
+                "status": QUEUED, "error": "", "queued_at": _now(), "finished_at": "",
+                "count": int(previous.get("count") or 0) + 1,   # 何回目か(刷り直しで増える)
+            }
+            self._jobs.appendleft(job)
+            _write_print_state(out_name, job)
+        self._queue.put(job)
+        logger.info("カードを 刷る列に積みました: %s(No.%s・%s)", out_name, no, mode)
+        if self._autostart:
+            self._ensure_thread()
+        return {"ok": True, "queued": True, "mode": mode, "job": dict(job)}
+
+    def submit_back(self, copies: int) -> dict[str, Any]:
+        """カードの うらを copies 枚 刷る列に積む(前の日に まとめて刷る。開発者メニューの「印刷」)。"""
+        mode = print_mode()
+        if mode == "off":
+            return {"ok": True, "queued": False, "mode": mode, "reason": "PRINT_MODE=off なので 刷りません"}
+        if not 1 <= copies <= MAX_BACK_COPIES:
+            return {"ok": False, "queued": False, "mode": mode, "error": f"枚数は 1〜{MAX_BACK_COPIES} にしてください"}
+        job = {
+            "kind": "back", "output_dir": "", "no": None, "name": f"カードの うら ×{copies}", "copies": copies, "mode": mode,
+            "status": QUEUED, "error": "", "queued_at": _now(), "finished_at": "", "count": 1,
+        }
+        with self._lock:
+            self._jobs.appendleft(job)
+        self._queue.put(job)
+        logger.info("カードの うらを %d 枚 刷る列に積みました(%s)", copies, mode)
+        if self._autostart:
+            self._ensure_thread()
+        return {"ok": True, "queued": True, "mode": mode, "job": dict(job)}
+
+    def recover_interrupted(self) -> list[str]:
+        """サーバーを起動したときに呼ぶ。前のサーバーで 刷り終わらなかったもの(print.json が 待っている・作っている・送っている)を
+        失敗に直し、開発者メニューの「印刷」に出す(スタッフが 刷りなおせるように)。直したフォルダ名を返す。
+
+        ※ 2026年12月3日:列は メモリの中なので 再起動で消えるが、print.json の「待っている」が残り、
+          もう刷ったとみなして 二度と自動で刷らなかった。勝手に刷り直さないのは、いつ止まったか分からず、
+          子供が もう帰ったあとかもしれないため(刷るかは スタッフが決める)
+        """
+        found = []
+        for path in sorted(config.OUTPUTS_DIR.glob(f"*/{PRINT_STATE_NAME}")):
+            out_name = path.parent.name
+            state = read_print_state(out_name)
+            if not state or state.get("status") not in ACTIVE:
+                continue
+            state.update(status=FAILED, error=INTERRUPTED_ERROR, finished_at=_now())
+            _write_print_state(out_name, state)
+            with self._lock:
+                self._jobs.appendleft(state)
+            found.append(out_name)
+        if found:
+            logger.warning("前のサーバーで 刷り終わらなかった カードが %d 枚あります(開発者メニューの「印刷」から 刷りなおせます): %s",
+                           len(found), ", ".join(found))
+        return found
+
+    def jobs(self) -> list[dict[str, Any]]:
+        """直近の印刷(新しい順)。"""
+        with self._lock:
+            return [dict(j) for j in self._jobs]
+
+    def drain(self) -> None:
+        """積んである分を その場で こなす(テスト用)。"""
+        while True:
+            try:
+                job = self._queue.get_nowait()
+            except queue.Empty:
+                return
+            self._run(job)
+
+    def _ensure_thread(self) -> None:
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return
+            self._thread = threading.Thread(target=self._loop, name="card-print", daemon=True)
+            self._thread.start()
+
+    def _loop(self) -> None:
+        while True:
+            self._run(self._queue.get())
+
+    def _set(self, job: dict[str, Any], **changes: Any) -> None:
+        with self._lock:
+            job.update(changes)
+            if job.get("kind") != "back":   # うらは モンスターの フォルダが ないので 記録しない
+                _write_print_state(job["output_dir"], job)
+
+    def _run(self, job: dict[str, Any]) -> None:
+        out_name = job["output_dir"] or "カードの うら"
+        back = job.get("kind") == "back"
+        try:
+            self._set(job, status=MAKING)
+            pdf = self._make_back_pdf() if back else self._make_pdf(out_name)
+            if job["mode"] == "printer":
+                self._set(job, status=SENDING)
+                if back:
+                    self._send(pdf, copies=job["copies"])
+                else:
+                    self._send(pdf)
+                self._set(job, status=SENT, finished_at=_now())
+                logger.info("カードを プリンターへ送りました: %s", out_name)
+            else:
+                self._set(job, status=SAVED, finished_at=_now())
+                logger.info("カードの はがきの PDF を作りました(PRINT_MODE=pdf): %s", pdf)
+        except Exception as e:   # 作業スレッドを止めない(次の子のカードは 刷る)
+            logger.warning("カードを 刷れませんでした(%s): %s", out_name, e)
+            self._set(job, status=FAILED, error=str(e), finished_at=_now())
+
+
+print_queue = PrintQueue()
+
+
+def printer_info() -> dict[str, Any]:
+    """いまの印刷の設定(開発者メニューに出す)。"""
+    sumatra = sumatra_path()
+    return {
+        "mode": print_mode(),
+        "printer": printer_name() or "(既定のプリンター)",
+        "settings": print_settings(),
+        "sumatra": str(sumatra),
+        "sumatra_found": sumatra.is_file(),
+        "offset_mm": [_offset_mm("PRINT_OFFSET_X_MM"), _offset_mm("PRINT_OFFSET_Y_MM")],
+        "max_back_copies": MAX_BACK_COPIES,
+    }

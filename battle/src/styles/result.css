@@ -153,11 +153,11 @@
   0%        { transform: translateX(-66.6667%); }
   40%, 100% { transform: translateX(0); }
 }
-/* 実際に刷ったカード(縦 63×88mm。generator の /card?embed=1 を iframe で)。左の枠の中央に大きく */
+/* 実際に刷ったカード(縦 66×92mm。generator の /card?embed=1 を iframe で)。左の枠の中央に大きく */
 .thanks-card__visual--printed { display: flex; justify-content: center; }
 .printed-card {
-  width: 584px;
-  height: 816px;   /* カードと同じ 63:88 */
+  width: 585px;
+  height: 816px;   /* カードと同じ 66:92 */
   border-radius: 30px;
   box-shadow: 0 0 0 4px var(--ink), 0 0 60px #fff2c0, 0 0 120px #c8f0c099;
   /* 登場は ThanksScreen.tsx(GSAP) */

@@ -9,21 +9,21 @@
   <link rel="stylesheet" href="/static/card/card.css">
 </head>
 <body>
-  <!-- カード1枚(63×88mm)。中身は card.js が /api/card-data/<id> から差し込む。
+  <!-- カード1枚(66×92mm。2026年12月8日に 63×88mm → 66×92mm(→ 69×96mm も試したが 66×92mm に決めた。依頼者))。中身は card.js が /api/card-data/<id> から差し込む。
        レイアウトは依頼者の案(2026年11月9日):
          名前 [タイプ] / 動物 × 物 / 絵 / 攻撃 ⚔⚔⚔ 体力 ♥♥♥♥♥(数だけ満) / 説明 / [ロゴ] No.0042 -->
   <main class="sheet">
     <!-- はがきに面付けして刷るとき(?sheet=hagaki。2026年12月7日)だけ出す:塗り足し・トンボ・No.。card.css の .sheet-hagaki -->
     <div class="sheet-bleed" aria-hidden="true"></div>
-    <!-- トンボ(切り取りの印)。はがき(100×148mm)の mm の座標。カードは (18.5, 30)〜(81.5, 118)。
+    <!-- トンボ(切り取りの印)。はがき(100×148mm)の mm の座標。カードは (17, 38)〜(83, 130)(宛名面の 切手の枠を よけて 真ん中より 12mm 下)。
          印は 塗り足し(3mm)の さらに 1mm 外から 5mm -->
     <svg class="sheet-crop" viewBox="0 0 100 148" aria-hidden="true">
-      <path d="M18.5 26V21M81.5 26V21M18.5 122V127M81.5 122V127
-               M14.5 30H9.5M85.5 30H90.5M14.5 118H9.5M85.5 118H90.5" />
+      <path d="M17 34V29M83 34V29M17 134V139M83 134V139
+               M13 38H8M87 38H92M13 130H8M87 130H92" />
     </svg>
     <p id="sheet-no" class="sheet-no" aria-hidden="true"></p>
     <!-- うらの はがき(?sheet=hagaki&side=back)の 下の余白の 注意書き(切ると 捨てるところ) -->
-    <p class="sheet-back-note" aria-hidden="true">カードの うら ― トンボの 内がわが カード<br>この面を 下にして、表(モンスター)を 刷る</p>
+    <p class="sheet-back-note" aria-hidden="true">表は この面を 下・郵便番号の 辺から 入れて 刷る</p>
     <article id="card" class="card" data-ready="0">
       <!-- キラキラの星(画面で見るときだけ。card.css) -->
       <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>

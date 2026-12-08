@@ -120,7 +120,7 @@ def test_failure_is_recorded_and_retried_next_time(client, fake_queue, monkeypat
     monkeypatch.setenv("PRINT_MODE", "printer")
     make_output(FOLDER)
 
-    def broken(pdf):
+    def broken(pdf, **kw):
         raise RuntimeError("SumatraPDF が見つかりません")
 
     fake_queue._send = broken
@@ -151,6 +151,7 @@ def test_unknown_mode_is_off(monkeypatch):
 
 
 def test_sheet_url_with_offset(monkeypatch):
+    monkeypatch.setenv("PRINT_ENGINE", "sumatra")   # PDF の中を ずらすのは sumatra のときだけ
     assert sheet_url("x").endswith("/card?id=x&sheet=hagaki")
     assert back_sheet_url().endswith("/card?sheet=hagaki&side=back")
     monkeypatch.setenv("PRINT_OFFSET_X_MM", "1.5")
@@ -159,6 +160,32 @@ def test_sheet_url_with_offset(monkeypatch):
     assert back_sheet_url().endswith("&side=back&dx=1.5&dy=-0.5")   # うらも 同じだけ ずらす
     monkeypatch.setenv("PRINT_OFFSET_X_MM", "abc")   # 数でなければ 0
     assert sheet_url("x").endswith("&dx=0&dy=-0.5")
+
+
+def test_gdi_does_not_shift_pdf_and_sends_side(monkeypatch, tmp_path):
+    # gdi(既定)は PDF の中を ずらさず、置くときに 補正を足す。表とうらで 覚えた設定を分ける
+    monkeypatch.setenv("PRINT_OFFSET_X_MM", "1.5")
+    monkeypatch.setenv("PRINT_OFFSET_Y_MM", "-0.5")
+    monkeypatch.setenv("PRINTER_NAME", "EPSON")
+    assert printing.print_engine() == "gdi"
+    assert sheet_url("x").endswith("/card?id=x&sheet=hagaki")
+    calls = []
+    monkeypatch.setattr(printing.winprint, "print_pdf", lambda pdf, **kw: calls.append(kw))
+    printing.send_to_printer(tmp_path / "a.pdf", copies=3, side="back")
+    assert calls == [{"side": "back", "copies": 3, "offset_mm": (1.5, -0.5), "printer": "EPSON"}]
+    monkeypatch.setenv("PRINT_ENGINE", "nani")   # 知らない値は gdi
+    assert printing.print_engine() == "gdi"
+
+
+def test_queue_tells_side(client, fake_queue, monkeypatch):
+    monkeypatch.setenv("PRINT_MODE", "printer")
+    make_output(FOLDER)
+    sides = []
+    fake_queue._send = lambda pdf, **kw: sides.append(kw)
+    client.post(f"/api/card-print/{FOLDER}")
+    client.post("/api/card-back-print", params={"copies": 2})
+    fake_queue.drain()
+    assert sides == [{"side": "front"}, {"copies": 2, "side": "back"}]
 
 
 def test_sumatra_command():
@@ -172,12 +199,14 @@ def test_sumatra_command():
 
 
 def test_send_to_printer_without_sumatra(monkeypatch, tmp_path):
+    monkeypatch.setenv("PRINT_ENGINE", "sumatra")
     monkeypatch.setenv("SUMATRA_PATH", str(tmp_path / "nai.exe"))
     with pytest.raises(RuntimeError, match="SumatraPDF"):
         printing.send_to_printer(tmp_path / "card-hagaki.pdf")
 
 
 def test_send_to_printer_reports_exit_code(monkeypatch, tmp_path):
+    monkeypatch.setenv("PRINT_ENGINE", "sumatra")
     exe = tmp_path / "SumatraPDF.exe"
     exe.write_bytes(b"")
     monkeypatch.setenv("SUMATRA_PATH", str(exe))

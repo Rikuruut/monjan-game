@@ -11,11 +11,15 @@ OpenAI API は一切呼ばない(料金0円)。そのために2重に守って�
 import pytest
 
 import app.main  # noqa: F401  先に読みこむ(.env で上書きされるのを、ここで済ませておく)
-from app import config, generator, openai_client, recognizer, session
+from app import config, generator, openai_client, recognizer, session, winprint
 
 
 def _no_api(*args, **kwargs):
     raise AssertionError("テストで OpenAI API を呼ぼうとしました(料金がかかるので止めました)")
+
+
+def _no_printer(*args, **kwargs):
+    raise AssertionError("テストで 本物のプリンターへ 送ろうとしました")
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +32,13 @@ def safe_env(monkeypatch, tmp_path):
     monkeypatch.setenv("IMAGE_PARTIAL_IMAGES", "2")
     # カードを 本当に刷らない(.env が printer でも。印刷を試すテストは その中で変える)
     monkeypatch.setenv("PRINT_MODE", "off")
+    monkeypatch.setenv("PRINT_ENGINE", "gdi")
+    monkeypatch.setenv("PRINTER_NAME", "")
+    monkeypatch.setenv("PRINT_OFFSET_X_MM", "")
+    monkeypatch.setenv("PRINT_OFFSET_Y_MM", "")
+    # 本物のプリンターへ 送らない・問い合わせない(winprint を試すテストは 中の部品を 差しかえる)
+    monkeypatch.setattr(winprint, "print_pdf", _no_printer)
+    monkeypatch.setattr(winprint, "setup_info", lambda printer="": {"ok": False, "error": "テストでは プリンターを使いません", "sides": {}})
     for module in (openai_client, recognizer, generator):
         if hasattr(module, "get_client"):
             monkeypatch.setattr(module, "get_client", _no_api)

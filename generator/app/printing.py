@@ -4,7 +4,7 @@
 遊び終わったら スタッフが 切って 手渡しする。
 
 - 用紙は 両面に刷れる インクジェット用の はがき(100×148mm。2026年12月7日に L判の写真用紙から変えた)。
-  カード(63×88mm)を 真ん中に 実寸で置き、塗り足し 3mm・トンボ・No. を付ける
+  カード(66×92mm)を 実寸で置き(左右は 真ん中・上下は 宛名面の 切手の枠を よけて 12mm 下)、塗り足し 3mm・トンボ・No.・名前・大きさを付ける
   (カードのページ /card?id=<フォルダ>&sheet=hagaki。static/card/)。プリンターは Canon TS3730(会場に持ちこむルーターの Wi-Fi。USB は予備)
 - カードの うらは 全員同じなので、前の日に まとめて刷っておく(/card?sheet=hagaki&side=back。submit_back で 枚数を指定)。
   TS3730 は 自動の両面印刷が できないので、当日は うらを刷った はがきに 表だけを刷る
@@ -13,10 +13,17 @@
 - 送り先は .env の PRINT_MODE:
     off(既定)… 何もしない
     pdf    … PDF を作って 記録だけ(プリンターなしで 流れを確かめる)
-    printer… SumatraPDF(ポータブル版。tools/SumatraPDF/ に置く。Git には入れない)で ダイアログなしに 実寸で送る
+    printer… ダイアログなしに 実寸で プリンターへ送る
+  送り方は PRINT_ENGINE:
+    gdi(既定。2026年12月9日)… winprint.py が PDF を絵にして、紙の左上の角を基準に 自分で置いて刷る。
+        表用・うら用の 用紙の設定(DEVMODE)を 覚えておける(開発者メニューの「印刷」)。
+        SumatraPDF では 表とうらの トンボが 左右に 約0.7mm 合わず、PDF の中で ずらしても 直らなかったため
+    sumatra … SumatraPDF(ポータブル版。tools/SumatraPDF/ に置く。Git には入れない)。予備
   PRINTER_NAME(空なら 既定のプリンター)・SUMATRA_PATH(空なら tools/SumatraPDF/SumatraPDF.exe)・
-  PRINT_SETTINGS(Sumatra の -print-settings。既定 noscale = 実寸)・PRINT_OFFSET_X_MM / _Y_MM(位置のずれを直す)
-- 用紙の大きさ(はがき)・種類(紙の説明書どおり)・品質は、Windows の プリンターの「印刷設定」の既定にしておく
+  PRINT_SETTINGS(Sumatra の -print-settings。既定 noscale = 実寸)・PRINT_OFFSET_X_MM / _Y_MM(位置のずれを直す。
+  gdi では 置くときに足し、sumatra では PDF の中を ずらす)
+- 用紙の大きさ(はがき)・種類・品質は、gdi なら 表用・うら用に 覚えた設定、覚えていなければ(と sumatra は)
+  Windows の プリンターの「印刷設定」の既定
 - 同じモンスターは 1回だけ(outputs/<フォルダ>/print.json に残す)。刷り直しは 開発者メニューから(force)。
   result.json に書かないのは、書くと スマホの カードの PNG が「古い」とみなされて 撮り直しになるため
 """
@@ -37,6 +44,7 @@ from typing import Any
 from . import config
 from .card import make_card_pdf
 from .env import env_str
+from . import winprint
 from .kiosk import find_browser
 
 logger = logging.getLogger(__name__)
@@ -46,6 +54,7 @@ BACK_PDF_NAME = "card-back-hagaki.pdf"   # カードの うらの PDF(全員同�
 PRINT_STATE_NAME = "print.json"
 
 PRINT_MODES = ("off", "pdf", "printer")
+PRINT_ENGINES = ("gdi", "sumatra")
 DEFAULT_PRINT_SETTINGS = "noscale"   # 実寸(紙に合わせて 縮めない)
 DEFAULT_SUMATRA = Path("tools") / "SumatraPDF" / "SumatraPDF.exe"   # generator/ から
 
@@ -77,6 +86,12 @@ def print_mode() -> str:
     return mode if mode in PRINT_MODES else "off"
 
 
+def print_engine() -> str:
+    """.env の PRINT_ENGINE(gdi / sumatra)。知らない値は gdi。"""
+    engine = env_str("PRINT_ENGINE", lower=True)
+    return engine if engine in PRINT_ENGINES else "gdi"
+
+
 def printer_name() -> str:
     """.env の PRINTER_NAME(空なら 既定のプリンター)。"""
     return env_str("PRINTER_NAME")
@@ -101,7 +116,14 @@ def _offset_mm(name: str) -> float:
         return 0.0
 
 
+def offset_mm() -> tuple[float, float]:
+    return _offset_mm("PRINT_OFFSET_X_MM"), _offset_mm("PRINT_OFFSET_Y_MM")
+
+
 def _with_offset(url: str) -> str:
+    """sumatra のときだけ PDF の中を ずらす(gdi は 置くときに足すので ずらさない)。"""
+    if print_engine() != "sumatra":
+        return url
     dx, dy = _offset_mm("PRINT_OFFSET_X_MM"), _offset_mm("PRINT_OFFSET_Y_MM")
     if dx or dy:
         url += f"&dx={dx:g}&dy={dy:g}"
@@ -126,8 +148,11 @@ def sumatra_command(sumatra: Path, pdf: Path, printer: str, settings: str, copie
     return [str(sumatra), *target, "-print-settings", settings, "-silent", str(pdf)]
 
 
-def send_to_printer(pdf: Path, copies: int = 1) -> None:
-    """PDF をプリンターへ送る(copies 枚)。できなかったら RuntimeError。"""
+def send_to_printer(pdf: Path, copies: int = 1, side: str = "front") -> None:
+    """PDF をプリンターへ送る(copies 枚。side は 表 front / うら back)。できなかったら RuntimeError。"""
+    if print_engine() == "gdi":
+        winprint.print_pdf(pdf, side=side, copies=copies, offset_mm=offset_mm(), printer=printer_name())
+        return
     sumatra = sumatra_path()
     if not sumatra.is_file():
         raise RuntimeError(f"SumatraPDF が見つかりません({sumatra})")
@@ -317,9 +342,9 @@ class PrintQueue:
             if job["mode"] == "printer":
                 self._set(job, status=SENDING)
                 if back:
-                    self._send(pdf, copies=job["copies"])
+                    self._send(pdf, copies=job["copies"], side="back")
                 else:
-                    self._send(pdf)
+                    self._send(pdf, side="front")
                 self._set(job, status=SENT, finished_at=_now())
                 logger.info("カードを プリンターへ送りました: %s", out_name)
             else:
@@ -336,8 +361,11 @@ print_queue = PrintQueue()
 def printer_info() -> dict[str, Any]:
     """いまの印刷の設定(開発者メニューに出す)。"""
     sumatra = sumatra_path()
+    engine = print_engine()
     return {
         "mode": print_mode(),
+        "engine": engine,
+        "gdi": winprint.setup_info(printer_name()) if engine == "gdi" and print_mode() == "printer" else None,
         "printer": printer_name() or "(既定のプリンター)",
         "settings": print_settings(),
         "sumatra": str(sumatra),

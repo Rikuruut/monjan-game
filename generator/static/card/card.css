@@ -1,10 +1,11 @@
-/* モンスターカード(印刷用。63×88mm のトレカの大きさ)。
+/* モンスターカード(印刷用。66×92mm。2026年12月8日に 63×88mm → 66×92mm(→ 69×96mm も試したが 66×92mm に決めた。依頼者):
+   会場で使う スリーブに 余裕が大きかったため(依頼者が決めた)。字の大きさは そのままで、絵(幅で決まる 4:3)と 説明の欄が 広がる)。
    配置はすべて mm で書く(印刷したときの大きさがそのまま決まる)。
    文字・ロゴは端から 3mm 以上内側に置く(フチなし印刷で端が少し切れても欠けないように)。背景の色は端まで。
    画面で開いたときは、card.js が --zoom でカードを大きく見せる(印刷は実寸) */
 
 @page {
-  size: 63mm 88mm;
+  size: 66mm 92mm;
   margin: 0;
 }
 
@@ -24,8 +25,6 @@
   --card-bg-a: #FFF8E6;
   --card-bg-b: #e3f1cc;
   --card-leaves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23173A2E' fill-opacity='.07'%3E%3Cpath d='M8 30C8 18 16 10 30 10C30 22 22 30 8 30Z'/%3E%3Cpath d='M33 45C33 38 37 33 45 33C45 40 41 45 33 45Z'/%3E%3C/g%3E%3Cpath d='M8 30L30 10M33 45L45 33' stroke='%23173A2E' stroke-opacity='.08' fill='none'/%3E%3C/svg%3E");
-  --card-sprig-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23173A2E' fill-opacity='.26'%3E%3Cpath d='M1 1C11 1 18 5 21 12C13 12 6 9 1 1Z'/%3E%3Cpath d='M1 1C1 11 5 18 12 21C12 13 9 6 1 1Z'/%3E%3C/g%3E%3C/svg%3E");
-  --card-sprig-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23173A2E' fill-opacity='.26' transform='rotate(180 12 12)'%3E%3Cpath d='M1 1C11 1 18 5 21 12C13 12 6 9 1 1Z'/%3E%3Cpath d='M1 1C1 11 5 18 12 21C12 13 9 6 1 1Z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -50,8 +49,8 @@ html, body {
 
 /* ---- カード本体 ---- */
 .card {
-  width: 63mm;
-  height: 88mm;
+  width: 66mm;
+  height: 92mm;
   padding: 3mm;   /* ここまでが安全域(森の深緑の枠) */
   background:
     radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.22), transparent 45%),
@@ -74,9 +73,8 @@ html, body {
   gap: 1mm;
   padding: 1.5mm;
   border-radius: 2mm;
+  /* 左上・右下の すみの 葉の飾りは 2026年12月8日に 外した(名前・No. に かぶるため。依頼者) */
   background:
-    var(--card-sprig-tl) left 0.6mm top 0.6mm / 6mm auto no-repeat,
-    var(--card-sprig-br) right 0.6mm bottom 0.6mm / 6mm auto no-repeat,
     radial-gradient(ellipse at 50% 40%, rgb(255 255 255 / 0.7), transparent 62%),
     var(--card-leaves) 0 0 / 8mm 8mm,
     linear-gradient(170deg, var(--card-bg-a), var(--card-bg-b));
@@ -260,7 +258,7 @@ html, body {
 }
 
 /* ---- 裏面(印刷の2ページ目・スマホの裏向き):カードバトルの裏向きのカード(battle の .cb-card--back)と同じデザインを mm で ----
-   金の ふち(3mm。2026年12月7日 依頼者が選んだ。はじめ 4.5mm で「細く」と言われた)+ 深緑のパネル(57×82mm)+ 四すみの金の葉 + マーク。
+   金の ふち(3mm。2026年12月7日 依頼者が選んだ。はじめ 4.5mm で「細く」と言われた)+ 深緑のパネル(60×86mm)+ 四すみの金の葉 + マーク。
    ふちは 透明な border のうしろに 金のグラデーションを敷く。はがきの うらでは 帯を 切り口の外まで 広げるので、
    表と うらが 1〜2mm ずれても 帯の太さが 少し変わるだけ(細い線のように 目立たない)。
    上下さかさまでも同じに見える(四すみの葉は4か所・金の帯も 180°回して同じ) */
@@ -292,12 +290,15 @@ html, body {
 
 /* ---- はがきに面付け(?sheet=hagaki。2026年12月7日。サーバーが刷る PDF。app/printing.py) ----
    両面に刷れる インクジェット用の はがき(100×148mm)。うらを 前の日に まとめて刷り、当日 表を刷って、スタッフが トンボで 切る。
-   表:真ん中(18.5mm, 30mm)に カードを実寸で置き、まわりに 塗り足し 3mm(枠と同じ森の色。切りずれで 白が出ない)、
-       四隅に トンボ、下の余白に No. と名前(スタッフの 取り違え防止。切ると捨てる)。
-   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm(69×94mm)まで 敷き、表と同じ トンボを付ける(どこが カードか 見てわかる)。
+   表:(17mm, 38mm)に カードを実寸で置き、まわりに 塗り足し 3mm(枠と同じ森の色。切りずれで 白が出ない)、
+       四隅に トンボ、上の余白に No.・名前・カードの大きさ(スタッフの 取り違え防止。切ると捨てる)。
+       カードは 紙の真ん中より 12mm 下(2026年12月8日。はじめは 真ん中の 26mm):郵便はがきの 宛名面の 左上に 切手を貼る枠が 刷ってあり
+       (上のふちから 31〜35mm まで)、真ん中だと 切ったカードの うらに 枠の線が 入った。下は トンボで 139mm まで(TS3730 の 下の余白 5mm の内側)。
+   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm(72×98mm)まで 敷き、表と同じ トンボを付ける(どこが カードか 見てわかる)。
        表と うらが 刷るたびに 1〜2mm ずれても、切り口に 白が出ない。ふちの 金の帯は 塗り足しまで のばす(ずれても 帯の太さが 少し変わるだけ)。
        金を 敷く広さは カードの まわり 3mm だけ(インクを 使いすぎない)。マークは カードの真ん中に。
-   どちらも 紙の真ん中なので、紙を 左右・上下 どちらに 裏返しても 表と うらの 位置が合う。
+   上下は 真ん中ではないので、表も うらも **郵便番号の 枠がある辺を 上**(プリンターに 先に入る側)にして刷る。
+   紙は 左右に 裏返す(上下を 入れかえると 表と うらが 上下に 24mm ずれる)。左右は 真ん中なので 左右の向きは 気にしなくてよい。
    --dx / --dy でぜんぶを ずらす(プリンターの 位置のずれを直す) */
 .sheet-bleed, .sheet-crop, .sheet-no, .sheet-back-note { display: none; }
 .sheet-hagaki body { background: #fff; }
@@ -310,17 +311,17 @@ html, body {
 }
 .sheet-hagaki .card {
   position: absolute;
-  left: calc(18.5mm + var(--dx, 0mm));
-  top: calc(30mm + var(--dy, 0mm));
+  left: calc(17mm + var(--dx, 0mm));
+  top: calc(38mm + var(--dy, 0mm));
 }
 .sheet-hagaki .card--back { display: none !important; }   /* 表の はがきには うらを 出さない */
 .sheet-hagaki .sheet-bleed {
   display: block;
   position: absolute;
-  left: calc(15.5mm + var(--dx, 0mm));
-  top: calc(27mm + var(--dy, 0mm));
-  width: 69mm;
-  height: 94mm;
+  left: calc(14mm + var(--dx, 0mm));
+  top: calc(35mm + var(--dy, 0mm));
+  width: 72mm;
+  height: 98mm;
   /* カードの枠(.card の背景)と 同じ グラデーション。切る位置が 外へ ずれても 色の境目が 出ない */
   background:
     radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.22), transparent 45%),
@@ -342,7 +343,7 @@ html, body {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(131mm + var(--dy, 0mm));
+  top: calc(23mm + var(--dy, 0mm));   /* カードの上(上の トンボは 29〜34mm) */
   margin: 0;
   text-align: center;
   font-size: 2.6mm;
@@ -358,26 +359,27 @@ html, body {
 .sheet-hagaki.side-back .card--back {
   display: block !important;
   position: absolute;
-  left: calc(15.5mm + var(--dx, 0mm));
-  top: calc(27mm + var(--dy, 0mm));
-  width: 69mm;
-  height: 94mm;
+  left: calc(14mm + var(--dx, 0mm));
+  top: calc(35mm + var(--dy, 0mm));
+  width: 72mm;
+  height: 98mm;
   padding: 0;
   break-before: auto;
 }
-/* 金の帯を 塗り足しの 3mm ぶん 太くする(3 + 3 = 6mm)。トンボで 切ると カードと同じ 3mm の帯と 57×82mm のパネルが残る。
+/* 金の帯を 塗り足しの 3mm ぶん 太くする(3 + 3 = 6mm)。トンボで 切ると カードと同じ 3mm の帯と 60×86mm のパネルが残る。
    表と うらが ずれても 帯の太さが 左右(上下)で 少し変わるだけで、白は 出ない(3mm より 大きく ずれたら 刷りなおす) */
 .sheet-hagaki.side-back .card-back-inner { --back-band: 6mm; }
-.sheet-hagaki.side-back .card-mark { width: 33mm; }   /* カード(パネル 57mm の 58%)と同じ大きさ */
+.sheet-hagaki.side-back .card-mark { width: 35mm; }   /* カード(パネル 60mm の 58%)と同じ大きさ */
 .sheet-hagaki.side-back .sheet-back-note {
   display: block;
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(133mm + var(--dy, 0mm));
+  /* 宛名面の 左上の 切手の枠・右上の 郵便番号の枠を よけて、郵便番号の枠の下に 右寄せで 1行(上の トンボは 29mm から) */
+  left: auto;
+  right: calc(8mm - var(--dx, 0mm));
+  top: calc(23mm + var(--dy, 0mm));
   margin: 0;
-  text-align: center;
-  font-size: 2.6mm;
+  text-align: right;
+  font-size: 2.2mm;
   font-weight: 700;
   color: #666;
   white-space: nowrap;

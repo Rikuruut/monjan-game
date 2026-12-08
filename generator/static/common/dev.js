@@ -205,7 +205,7 @@ document.body.insertAdjacentHTML("beforeend", `
   <div class="dev-panel" role="tabpanel" data-dev-panel="print" hidden>
     <section>
       <h4>カードの印刷 <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">「たたかう!」を押すと、サーバーが はがき(100×148mm)の 表の PDF を作って プリンターへ送ります(見本・通しの自動プレイでは 刷りません)。同じモンスターは1回だけ。送り先は .env の PRINT_MODE(off / pdf / printer)。はがきには 前の日に うらを刷っておき、刷ったら トンボで 63×88mm に切ります。</p>
+      <p class="dev-desc">「たたかう!」を押すと、サーバーが はがき(100×148mm)の 表の PDF を作って プリンターへ送ります(見本・通しの自動プレイでは 刷りません)。同じモンスターは1回だけ。送り先は .env の PRINT_MODE(off / pdf / printer)。はがき(通信面が光沢)の 宛名面に 前の日に うらを刷っておき、表は 光沢の面へ。刷ったら トンボで 66×92mm に切ります。</p>
       <ul id="dev-print-info" class="dev-print-info"></ul>
       <p class="dev-row">
         <button id="dev-print-test" class="dev-primary" title="outputs/ の いちばん新しいモンスターを もう一度 刷る(位置合わせ用)">ためし刷り(いちばん新しいモンスター)</button>
@@ -216,13 +216,24 @@ document.body.insertAdjacentHTML("beforeend", `
     </section>
     <section>
       <h4>カードの うら(前の日に まとめて刷る) <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">うらは 全員同じです。両面に刷れる はがきを 後ろのトレイに入れて、まとめて刷ります。乾いたら、刷った面を 下にして 入れ直します(当日は その上に 表を刷る)。</p>
+      <p class="dev-desc">うらは 全員同じです。はがきを 宛名面に刷られる向きで 後ろのトレイに入れて、まとめて刷ります。乾いたら 向きを変えて 入れ直します(当日は 光沢の面に 表を刷る)。用紙の種類は 下の「用紙の設定」で 表用・うら用を 覚えておけば 切りかえ不要です。</p>
       <p class="dev-row">
         <label>枚数 <input id="dev-back-copies" type="number" min="1" max="20" value="10" style="width:4em"></label>
         <button id="dev-back-print" class="dev-primary" title="うらを 刷る列に積む(.env の PRINT_MODE)">うらを 刷る</button>
         <button id="dev-back-pdf" title="うらの PDF を作って 見る(約8秒)">うらの PDF を見る</button>
       </p>
       <p id="dev-back-msg" class="dev-muted"></p>
+    </section>
+    <section>
+      <h4>用紙の設定(表用・うら用を 覚える) <span class="dev-badge dev-free">無料</span></h4>
+      <p class="dev-desc">PRINT_ENGINE=gdi(既定)のとき。紙の左上の角を基準に 実寸で 刷ります。Windows の「印刷設定」の既定を 表用(用紙の種類 = 光沢・フチあり)にして「表用に 覚える」、うら用(郵便はがき)にして「うら用に 覚える」。以後は 既定を 切りかえなくても 表は表用・うらはうら用で 刷ります。覚えていない面は その時の既定(用紙サイズだけ はがき)。プリンターを替えたら 覚え直す。</p>
+      <ul id="dev-devmode-info" class="dev-print-info"></ul>
+      <p class="dev-row">
+        <button id="dev-devmode-front" title="いまの「印刷設定」の既定を 表用に 覚える">いまの既定を 表用に 覚える</button>
+        <button id="dev-devmode-back" title="いまの「印刷設定」の既定を うら用に 覚える">いまの既定を うら用に 覚える</button>
+        <button id="dev-devmode-forget" title="覚えた設定を 両方 消す(その時の既定で 刷る)">覚えた設定を 消す</button>
+      </p>
+      <p id="dev-devmode-msg" class="dev-muted"></p>
     </section>
     <section>
       <h4>直近の印刷(新しい順・このサーバーを起動してから)</h4>
@@ -996,13 +1007,16 @@ async function loadPrintJobs() {
     [
       "送り先:" + (PRINT_MODE_LABELS[data.mode] || data.mode),
       "プリンター:" + data.printer + "(" + data.settings + ")",
-      "SumatraPDF:" + (data.sumatra_found ? "✓ " : "× 見つかりません ") + data.sumatra,
+      data.engine === "sumatra"
+        ? "送り方:SumatraPDF(" + (data.sumatra_found ? "✓ " : "× 見つかりません ") + data.sumatra + ")"
+        : "送り方:gdi(紙の左上の角を基準に 実寸で置く)",
       "位置のずれ:右 " + data.offset_mm[0] + "mm・下 " + data.offset_mm[1] + "mm",
     ].forEach((text) => {
       const li = document.createElement("li");
       li.textContent = text;
       info.appendChild(li);
     });
+    renderDevmodeInfo(data);
     const tbody = el("dev-print-table").querySelector("tbody");
     tbody.innerHTML = "";
     data.jobs.forEach((job) => {
@@ -1040,6 +1054,53 @@ async function loadPrintJobs() {
   }
   printPollTimer = setTimeout(loadPrintJobs, PRINT_POLL_MS);   // 開いているあいだは 2秒ごとに
 }
+
+// 用紙の設定(gdi):表用・うら用に 覚えた設定・プリンターの 刷れないふち
+function renderDevmodeInfo(data) {
+  const list = el("dev-devmode-info");
+  list.innerHTML = "";
+  const lines = [];
+  const gdi = data.gdi;
+  if (data.engine !== "gdi") lines.push("PRINT_ENGINE=sumatra なので 使いません(印刷設定の既定で 刷ります)");
+  else if (!gdi) lines.push("PRINT_MODE=printer のときに プリンターへ 問い合わせます");
+  else if (!gdi.ok) lines.push("× プリンターを 読めません:" + gdi.error);
+  else {
+    const m = gdi.margins_mm;
+    lines.push("プリンター:" + gdi.printer + "(" + gdi.dpi[0] + "dpi・紙 " + gdi.paper_mm.join("×") + "mm)");
+    lines.push("刷れないふち:左 " + m.left + "・上 " + m.top + "・右 " + m.right + "・下 " + m.bottom + "mm");
+    [["front", "表"], ["back", "うら"]].forEach(([side, label]) => {
+      const s = gdi.sides[side] || {};
+      const media = (s.media_name || "?") + "(番号 " + s.media_type + ")";
+      const from = s.source === "remembered" ? "覚えた設定(" + String(s.saved_at).replace("T", " ") + ")" : "いまの既定";
+      lines.push(label + ":" + from + "・用紙の種類 " + media + "・用紙サイズ " + s.paper_size + (s.paper_size === 43 ? "(はがき)" : "") + "・" + s.orientation + (s.warning ? "・⚠ " + s.warning : ""));
+    });
+  }
+  lines.forEach((text) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    list.appendChild(li);
+  });
+}
+
+async function rememberDevmode(side, forget) {
+  const msgBox = el("dev-devmode-msg");
+  try {
+    const res = await fetch("/api/print-devmode/" + side + (forget ? "?forget=true" : ""), { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.status);
+    msgBox.textContent = forget ? "覚えた設定を 消しました。"
+      : (side === "front" ? "表" : "うら") + "用に 覚えました:用紙の種類 " + (data.media_name || "?") + "(番号 " + data.media_type + ")";
+  } catch (e) {
+    msgBox.textContent = "覚えられませんでした(" + e.message + ")";
+  }
+  loadPrintJobs();
+}
+el("dev-devmode-front").addEventListener("click", () => rememberDevmode("front"));
+el("dev-devmode-back").addEventListener("click", () => rememberDevmode("back"));
+el("dev-devmode-forget").addEventListener("click", async () => {
+  await rememberDevmode("front", true);
+  await rememberDevmode("back", true);
+});
 
 el("dev-print-reload").addEventListener("click", loadPrintJobs);
 // 刷らずに 表の PDF を見る(いちばん新しいモンスター。PDF は outputs/<フォルダ>/card-hagaki.pdf に残る)

@@ -29,9 +29,10 @@ PDF_PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "monjan-ca
 # PNG も 同じ理由で 別のプロフィール(PDF と同時に撮っても ぶつからないように)
 PNG_PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "monjan-card-png"
 
-# PNG の大きさ:窓は カード(63×88mm)の 3倍の CSS ピクセル(card.js の fitPreview が 窓いっぱいに広げる)、
-# それを 2倍の細かさで撮る → 1428×1996px。2026年12月2日に撮って 余白なし・角は透明・約3MB・約6秒を確かめた
-PNG_WINDOW_SIZE = (714, 998)
+# PNG の大きさ:窓は カード(66×92mm)の 3倍の CSS ピクセル(card.js の fitPreview が 窓いっぱいに広げる)、
+# それを 2倍の細かさで撮る → 1496×2086px(2026年12月8日に 63×88mm の 1428×1996px から)。
+# 2026年12月2日に(63×88mm で)撮って 余白なし・角は透明・約3MB・約6秒を確かめた
+PNG_WINDOW_SIZE = (748, 1043)
 PNG_SCALE = 2
 
 # カードのページが絵とフォントを読み終えるまで待つ時間(ミリ秒。ブラウザの中の時間)

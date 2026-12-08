@@ -128,7 +128,7 @@ def test_png_command():
     assert cmd[0] == str(Path("C:/edge/msedge.exe"))
     assert "--headless" in cmd and "--hide-scrollbars" in cmd
     assert "--screenshot=" + str(Path("C:/out/card.png")) in cmd
-    assert "--window-size=714,998" in cmd and "--force-device-scale-factor=2" in cmd
+    assert "--window-size=748,1043" in cmd and "--force-device-scale-factor=2" in cmd
     assert "--default-background-color=00000000" in cmd
     # PDF とは別のプロフィール(同時に動いても ぶつからない)
     assert f"--user-data-dir={card.PNG_PROFILE_DIR}" in cmd and card.PNG_PROFILE_DIR != card.PDF_PROFILE_DIR

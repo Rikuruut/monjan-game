@@ -192,9 +192,9 @@ main { padding: 6px 14px max(24px, env(safe-area-inset-bottom)); }
   max-width: 100%;
 }
 .g-card-wrap {
-  /* カード(63×88mm)の形。高さで決め、細い画面では 幅で決める */
-  height: min(80dvh, calc((100vw - 110px) * 88 / 63));
-  aspect-ratio: 63 / 88;
+  /* カード(66×92mm)の形。高さで決め、細い画面では 幅で決める */
+  height: min(80dvh, calc((100vw - 110px) * 92 / 66));
+  aspect-ratio: 66 / 92;
   flex: none;
 }
 /* 押せないようにする(押すと フォーカスが iframe に移り、会場のボタン(キー)が このページに届かなくなる) */
@@ -276,7 +276,7 @@ body:not(.keys) .g-viewer-hint { display: none; }
     /* 幅で決める。背の低い画面では 下の段(ボタン 約56px + すき間)と 上下の余白の分を 高さから引いて決める */
     width: min(
       calc(100vw - 24px),
-      calc((100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 63 / 88)
+      calc((100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 66 / 92)
     );
   }
   .g-nav { width: 56px; height: 56px; }
