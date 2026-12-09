@@ -18,9 +18,11 @@ export interface Autoplay {
   on: boolean;
   /** 何周したか(ありがとう → タイトルで1増える) */
   loops: number;
+  /** ゆっくり(子供の速さに近づける。timings.ts の AUTOPLAY_SLOW)。止めても 覚えておく */
+  slow: boolean;
 }
 
-const AUTOPLAY_OFF: Autoplay = { on: false, loops: 0 };
+const AUTOPLAY_OFF: Autoplay = { on: false, loops: 0, slow: false };
 
 function session(): Storage | null {
   try {
@@ -33,8 +35,10 @@ function session(): Storage | null {
 export function readAutoplay(storage: Storage | null = session()): Autoplay {
   try {
     const value = JSON.parse(storage?.getItem(AUTOPLAY_KEY) ?? 'null') as Partial<Autoplay> | null;
-    if (!value || value.on !== true) return AUTOPLAY_OFF;
-    return { on: true, loops: Number.isInteger(value.loops) ? Number(value.loops) : 0 };
+    if (!value) return AUTOPLAY_OFF;
+    const slow = value.slow === true;
+    if (value.on !== true) return { ...AUTOPLAY_OFF, slow };
+    return { on: true, loops: Number.isInteger(value.loops) ? Number(value.loops) : 0, slow };
   } catch {
     return AUTOPLAY_OFF;
   }
@@ -42,7 +46,7 @@ export function readAutoplay(storage: Storage | null = session()): Autoplay {
 
 export function writeAutoplay(autoplay: Autoplay, storage: Storage | null = session()) {
   try {
-    if (autoplay.on) storage?.setItem(AUTOPLAY_KEY, JSON.stringify(autoplay));
+    if (autoplay.on || autoplay.slow) storage?.setItem(AUTOPLAY_KEY, JSON.stringify(autoplay));
     else storage?.removeItem(AUTOPLAY_KEY);
   } catch {
     // 保存できなくても、このページの中では動く

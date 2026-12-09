@@ -27,7 +27,7 @@ import { ThanksScreen } from './screens/ThanksScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { Stage } from './stage';
 import { sendAutoKey } from './card/autoplay';
-import { AUTOPLAY_HOWTO_MS, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS, SPLASH_MAX_MS } from './timings';
+import { AUTOPLAY_HOWTO_MS, AUTOPLAY_SLOW, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS, SPLASH_MAX_MS } from './timings';
 
 // 画面の切りかえ:タイトル → あそびかた(スライド)→ カードバトル(card/)→ リザルト → カードゲット → タイトル。
 // バトルの中の進み方は card/useCardBattle.ts、画面の部品は card/・screens/・components/、時間は timings.ts
@@ -278,14 +278,16 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   useEffect(() => {
     if (!autoplay.on || !data || devOpen || screen === 'splash' || screen === 'battle') return;
     if (screen === 'howto') {
-      const timer = window.setInterval(() => sendAutoKey('center'), AUTOPLAY_HOWTO_MS);
+      const timer = window.setInterval(() => sendAutoKey('center'), autoplay.slow ? AUTOPLAY_SLOW.howtoMs : AUTOPLAY_HOWTO_MS);
       return () => window.clearInterval(timer);
     }
     // タイトル(スタート)・リザルト(カードゲットへ)・カードゲット(タイトルへ もどる)は 少し待って ● を送る(pressPad が受け取る)
     const timer = window.setTimeout(() => {
-      if (screen === 'card') setAutoplay({ on: true, loops: autoplay.loops + 1 });
+      if (screen === 'card') setAutoplay({ ...autoplay, loops: autoplay.loops + 1 });
       sendAutoKey('center');
-    }, screen === 'title' ? AUTOPLAY_TITLE_MS : AUTOPLAY_WAIT_MS);
+    }, screen === 'title'
+      ? (autoplay.slow ? AUTOPLAY_SLOW.titleMs : AUTOPLAY_TITLE_MS)
+      : (autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS));
     return () => window.clearTimeout(timer);
   }, [autoplay, data, devOpen, screen]);
 
@@ -381,7 +383,8 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         onBgmSeam={showBgmSeam}
         onCommand={sendCommand}
         onForced={setForced}
-        onAutoplay={(on) => setAutoplay({ on, loops: 0 })}
+        onAutoplay={(on) => setAutoplay({ on, loops: 0, slow: autoplay.slow })}
+        onAutoplaySlow={(slow) => setAutoplay({ ...autoplay, slow })}
       />
     </>
   );

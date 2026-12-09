@@ -35,6 +35,18 @@ export const AUTOPLAY_PACK_READY_MS = 2000;
 export const AUTOPLAY_ROUND_END_MS = 2000;
 // 押したのに 何も変わらなかったとき(受け付けない瞬間に押した など)、決め直すまで
 export const AUTOPLAY_RETRY_MS = 3000;
+// 自動プレイの「ゆっくり」(2026年12月9日。開発者メニューの ✓。全体の時間を 子供の速さに近づけて測る):
+// 指南も 飛ばさず、決定を ゆっくり押す。わざと 時間切れにする ターンは なし(連打勝負の速さは 同じ)
+export const AUTOPLAY_SLOW = {
+  titleMs: 3000,
+  waitMs: 5000,
+  keyMs: 1300,
+  confirmMs: 2200,
+  howtoMs: 7000,
+  readMs: 5000,
+  packReadyMs: 3500,
+  roundEndMs: 3500,
+} as const;
 // 開発者メニューの「演出を見る」:バトルの画面が出てから 演出を始めるまで(画面が落ち着くのを待つ)
 export const CARD_DEV_DEMO_LEAD_MS = 700;
 

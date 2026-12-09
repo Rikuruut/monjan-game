@@ -197,6 +197,7 @@ export function DevMenu({
   onCommand,
   onForced,
   onAutoplay,
+  onAutoplaySlow,
 }: {
   open: boolean;
   data: GameData;
@@ -218,6 +219,7 @@ export function DevMenu({
   onCommand: (command: CardDevCommand) => void;
   onForced: (mode: ForcedResult) => void;
   onAutoplay: (on: boolean) => void;
+  onAutoplaySlow: (slow: boolean) => void;
 }) {
   const [tab, setTab] = useState<DevTab>(readTab);
   const [round, setRound] = useState(currentRound);
@@ -304,6 +306,12 @@ export function DevMenu({
                       ? <button type="button" onClick={() => onAutoplay(false)}>■ 停止</button>
                       : <button type="button" className="dev-primary" onClick={() => onAutoplay(true)}>▶ 開始</button>}
                     <span className="dev-state">{autoplay.on ? `動いています(${autoplay.loops}周)` : '止まっています'}</span>
+                  </p>
+                  <p className="dev-row">
+                    <label>
+                      <input type="checkbox" checked={autoplay.slow} onChange={(event) => onAutoplaySlow(event.target.checked)} />
+                      {' '}ゆっくり(子供の速さで決定・時間切れなし。全体の時間を測るとき)
+                    </label>
                   </p>
                 </Section>
                 <PerfSection />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTOPLAY_KEY_MS, AUTOPLAY_READ_MS } from '../timings';
+import { AUTOPLAY_KEY_MS, AUTOPLAY_READ_MS, AUTOPLAY_SLOW } from '../timings';
 import { AUTO_MASH_MAX_MS, AUTO_MASH_MIN_MS, newAutoMemo, nextAutoKey, type AutoSnapshot } from './autoplay';
 
 // 通しの自動プレイの カードバトルの手(画面の状態を見て 次に押すボタンを決める)
@@ -56,6 +56,13 @@ describe('nextAutoKey', () => {
     expect(nextAutoKey(base, newAutoMemo(), fixed(0.95))).toBeNull();
     expect(nextAutoKey({ ...base, timeLimit: false }, newAutoMemo(), fixed(0.95))).not.toBeNull();
     expect(nextAutoKey({ ...base, guideIndex: 1 }, newAutoMemo(), fixed(0.95))).not.toBeNull();
+  });
+
+  it('ゆっくり:押す間かく・読む時間が のび、何もしない ターンは ない', () => {
+    const slow = { ...base, slow: true };
+    expect(nextAutoKey(slow, newAutoMemo(), fixed(0.95))).toEqual({ button: 'right', delayMs: AUTOPLAY_SLOW.keyMs });
+    expect(nextAutoKey({ ...slow, armed: true }, newAutoMemo(), fixed(0))?.delayMs).toBe(AUTOPLAY_SLOW.confirmMs);
+    expect(nextAutoKey({ ...slow, view: 'tutorial-tip' }, newAutoMemo(), fixed(0))?.delayMs).toBe(AUTOPLAY_SLOW.readMs);
   });
 
   it('パック選び:何回か ←→ で えらんでから 開ける。はしでは 内がわへ', () => {

@@ -444,7 +444,7 @@ describe('開発者メニュー(D キー)', () => {
     await renderTitle();
     openMenu();
     fireEvent.click(screen.getByRole('button', { name: /開始/ }));
-    expect(JSON.parse(window.sessionStorage.getItem('monjan-autoplay') ?? '{}')).toEqual({ on: true, loops: 0 });
+    expect(JSON.parse(window.sessionStorage.getItem('monjan-autoplay') ?? '{}')).toEqual({ on: true, loops: 0, slow: false });
     // メニューを開いているあいだは止まっている
     await advance(AUTOPLAY_TITLE_MS);
     expect(screen.getByRole('button', { name: /スタート！/ })).toBeInTheDocument();

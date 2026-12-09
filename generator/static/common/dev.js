@@ -41,6 +41,7 @@ document.body.insertAdjacentHTML("beforeend", `
         <button id="dev-autoplay" class="dev-primary"></button>
         <span id="dev-autoplay-state" class="dev-state"></span>
       </p>
+      <p class="dev-row"><label><input type="checkbox" id="dev-autoplay-slow"> ゆっくり(子供の速さで決定・時間切れなし。全体の時間を測るとき)</label></p>
     </section>
     <section>
       <h4>重さを測る <span class="dev-badge dev-free">無料</span></h4>
@@ -624,27 +625,29 @@ function playTestRun(onDone) {
         if (run !== testPlayRun) return;
         // 守りの時間(出るまで + 出てから)が明けてから押す。押さないと 誕生のあとで止まり、通しの自動プレイが進まない。
         // はじめの1回は 前に押してから NAME_QUIET_MS あける(連打の守り。そのあとは すぐ押せるが、見えるよう あいだを あける)
-        const askOpen = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6;
+        // ゆっくり(通しの自動プレイの ✓)は 押す間かくを のばす
+        const k = readAutoplay().slow ? 2 : 1;
+        const askOpen = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6 * k;
         afterSeconds(askOpen + 0.5, () => setLook(2, sample.candidate_urls[2], "ready"));
         let nameOpen;
         if (Math.random() < 0.5) {
           // ▶ で「ほかの すがたを みる」→ ● で すがたえらび → ▶ を 0〜2回(1枚目のまま・候補1・候補2)→ ● ●
           afterSeconds(askOpen, () => press("right"));
-          afterSeconds(askOpen + 0.9, () => press("center"));
+          afterSeconds(askOpen + 0.9 * k, () => press("center"));
           const rights = Math.floor(Math.random() * 3);
-          for (let i = 0; i < rights; i += 1) afterSeconds(askOpen + 1.7 + i * 0.4, () => press("right"));
-          afterSeconds(askOpen + 3.0, () => press("center"));
-          afterSeconds(askOpen + 4.0, () => press("center"));
-          nameOpen = askOpen + 4.0 + (LOOK_DONE_MS + NAME_ENTRY_MS) / 1000 + 0.6;
+          for (let i = 0; i < rights; i += 1) afterSeconds(askOpen + (1.7 + i * 0.4) * k, () => press("right"));
+          afterSeconds(askOpen + 3.0 * k, () => press("center"));
+          afterSeconds(askOpen + 4.0 * k, () => press("center"));
+          nameOpen = askOpen + 4.0 * k + (LOOK_DONE_MS + NAME_ENTRY_MS) / 1000 + 0.6 * k;
         } else {
           // カーソルは はじめから「これにする」:● 1回で 決まる
           afterSeconds(askOpen, () => press("center"));
-          nameOpen = askOpen + NAME_ENTRY_MS / 1000 + 0.8;
+          nameOpen = askOpen + NAME_ENTRY_MS / 1000 + 0.8 * k;
         }
         // なまえ:子供が ▶ で2つ目の候補へ動かし、● ● で けってい したことにする(本物の操作の道 press を通る)
         afterSeconds(nameOpen, () => press("right"));
-        afterSeconds(nameOpen + 1.0, () => press("center"));
-        afterSeconds(nameOpen + 2.0, () => press("center"));
+        afterSeconds(nameOpen + 1.0 * k, () => press("center"));
+        afterSeconds(nameOpen + 2.0 * k, () => press("center"));
         const looked = await runLooks(sample);
         if (run !== testPlayRun) return;
         await runNaming(sample.monster, { afterLook: looked });
@@ -871,14 +874,15 @@ const AUTOPLAY_BATTLE_DELAY_MS = 3000;   // 誕生のあと、「たたかう!�
 function readAutoplay() {
   return safely(() => {
     const value = JSON.parse(sessionStorage.getItem(AUTOPLAY_KEY) || "null");
-    return value && value.on === true ? { on: true, loops: Number(value.loops) || 0 } : { on: false, loops: 0 };
-  }, { on: false, loops: 0 });
+    const slow = !!(value && value.slow === true);   // ゆっくり(止めても 覚えておく。battle/src/devTools.ts と同じ)
+    return value && value.on === true ? { on: true, loops: Number(value.loops) || 0, slow } : { on: false, loops: 0, slow };
+  }, { on: false, loops: 0, slow: false });
 }
 
 function writeAutoplay(autoplay) {
   // 保存できなくても、このページの中では動く
   safely(() => {
-    if (autoplay.on) sessionStorage.setItem(AUTOPLAY_KEY, JSON.stringify(autoplay));
+    if (autoplay.on || autoplay.slow) sessionStorage.setItem(AUTOPLAY_KEY, JSON.stringify(autoplay));
     else sessionStorage.removeItem(AUTOPLAY_KEY);
   });
   showAutoplay();
@@ -888,6 +892,7 @@ function showAutoplay() {
   const a = readAutoplay();
   el("dev-autoplay").innerHTML = a.on ? "■ 停止" : "<strong>▶ 開始</strong>";
   el("dev-autoplay-state").textContent = a.on ? "動いています(" + a.loops + "周)" : "止まっています";
+  el("dev-autoplay-slow").checked = a.slow;
   let badge = el("dev-autoplay-badge");
   if (a.on && !badge) {
     document.body.insertAdjacentHTML("beforeend", '<p id="dev-autoplay-badge" class="dev-autoplay-badge"></p>');
@@ -906,13 +911,17 @@ function runAutoplayStep() {
 
 el("dev-autoplay").addEventListener("click", () => {
   const on = !readAutoplay().on;
-  writeAutoplay({ on, loops: 0 });
+  writeAutoplay({ on, loops: 0, slow: readAutoplay().slow });
   if (on) {
     toggleDev(false);
     runAutoplayStep();
   } else {
     stopTestPlay();
   }
+});
+
+el("dev-autoplay-slow").addEventListener("change", (event) => {
+  writeAutoplay({ ...readAutoplay(), slow: event.target.checked });
 });
 
 // 作ったモンスターで戦う(outputs/ に残っている絵から選ぶ)。メニューを開くたびに読み直す

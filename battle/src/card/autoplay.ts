@@ -4,6 +4,7 @@ import {
   AUTOPLAY_PACK_READY_MS,
   AUTOPLAY_READ_MS,
   AUTOPLAY_ROUND_END_MS,
+  AUTOPLAY_SLOW,
 } from '../timings';
 import type { CardBattleView, PackStep } from './useCardBattle';
 
@@ -32,6 +33,8 @@ export interface AutoSnapshot {
   handKey: string;
   /** 手札えらびに 時間制限があるか(何もしない回は 時間切れで 自動で出す道を通す) */
   timeLimit: boolean;
+  /** ゆっくり(開発者メニューの ✓。AUTOPLAY_SLOW の間かく・時間切れの ターンなし) */
+  slow?: boolean;
 }
 
 /** 自動プレイが 覚えておくこと(1試合のあいだ) */
@@ -64,6 +67,13 @@ export const AUTO_MASH_MAX_MS = 250;
 // 決定の1回目(浮いて 説明が出る)から 2回目までは すこし長く見せる
 const AUTO_CONFIRM_MS = 1000;
 
+// 間かく(ふつう / ゆっくり)
+function pace(slow: boolean | undefined) {
+  return slow
+    ? { key: AUTOPLAY_SLOW.keyMs, confirm: AUTOPLAY_SLOW.confirmMs, read: AUTOPLAY_SLOW.readMs, packReady: AUTOPLAY_SLOW.packReadyMs, roundEnd: AUTOPLAY_SLOW.roundEndMs }
+    : { key: AUTOPLAY_KEY_MS, confirm: AUTO_CONFIRM_MS, read: AUTOPLAY_READ_MS, packReady: AUTOPLAY_PACK_READY_MS, roundEnd: AUTOPLAY_ROUND_END_MS };
+}
+
 function pickTarget(usable: boolean[], random: () => number): number | null {
   const choices = usable.flatMap((ok, index) => (ok ? [index] : []));
   if (choices.length === 0) return null;
@@ -71,20 +81,21 @@ function pickTarget(usable: boolean[], random: () => number): number | null {
 }
 
 /** カーソルを target へ寄せて、決定を2回(1回目で浮く・2回目で出す) */
-function toward(cursor: number, target: number, armed: boolean): AutoKey {
-  if (cursor < target) return { button: 'right', delayMs: AUTOPLAY_KEY_MS };
-  if (cursor > target) return { button: 'left', delayMs: AUTOPLAY_KEY_MS };
-  return { button: 'center', delayMs: armed ? AUTO_CONFIRM_MS : AUTOPLAY_KEY_MS };
+function toward(cursor: number, target: number, armed: boolean, ms: ReturnType<typeof pace>): AutoKey {
+  if (cursor < target) return { button: 'right', delayMs: ms.key };
+  if (cursor > target) return { button: 'left', delayMs: ms.key };
+  return { button: 'center', delayMs: armed ? ms.confirm : ms.key };
 }
 
 /** 次に押すボタン(null は 押さずに待つ:演出のあいだ・エンカウント・何もしないターン) */
 export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => number): AutoKey | null {
   if (snap.view !== 'pack' || snap.packStep !== 'choose') memo.packMoves = null;
   if (snap.view !== 'rendan') memo.mashMs = null;
+  const ms = pace(snap.slow);
 
   switch (snap.view) {
     case 'pack': {
-      if (snap.packStep === 'ready') return { button: 'center', delayMs: AUTOPLAY_PACK_READY_MS };
+      if (snap.packStep === 'ready') return { button: 'center', delayMs: ms.packReady };
       if (snap.packStep !== 'choose') return null;
       if (memo.packMoves === null) {
         // 0〜2回 ←→ で えらんでから 開ける(はしにいたら 内がわへ)
@@ -94,14 +105,14 @@ export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => nu
       const atEdge = memo.packDir === 'left' ? snap.packCursor <= 0 : snap.packCursor >= snap.packChoices - 1;
       if (memo.packMoves > 0 && !atEdge) {
         memo.packMoves -= 1;
-        return { button: memo.packDir, delayMs: AUTOPLAY_KEY_MS };
+        return { button: memo.packDir, delayMs: ms.key };
       }
-      return { button: 'center', delayMs: AUTOPLAY_KEY_MS };
+      return { button: 'center', delayMs: ms.key };
     }
     case 'tutorial-tip':
-      return { button: 'center', delayMs: AUTOPLAY_READ_MS };
+      return { button: 'center', delayMs: ms.read };
     case 'round-end':
-      return { button: 'center', delayMs: AUTOPLAY_ROUND_END_MS };
+      return { button: 'center', delayMs: ms.roundEnd };
     case 'rendan':
       if (memo.mashMs === null) memo.mashMs = Math.round(AUTO_MASH_MIN_MS + random() * (AUTO_MASH_MAX_MS - AUTO_MASH_MIN_MS));
       return { button: 'center', delayMs: memo.mashMs };
@@ -110,17 +121,17 @@ export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => nu
         memo.turnKey = snap.turnKey;
         memo.handKey = null;
         // 指南のターンは かならず 手を出す
-        memo.idle = snap.guideIndex < 0 && snap.timeLimit && random() >= 1 - AUTO_IDLE_RATE;
+        memo.idle = !snap.slow && snap.guideIndex < 0 && snap.timeLimit && random() >= 1 - AUTO_IDLE_RATE;
       }
       if (memo.idle) return null;
       // 指南:光っている カード・がったいの枠 だけ
-      if (snap.guideIndex >= 0) return toward(snap.cursor, snap.guideIndex, snap.armed);
+      if (snap.guideIndex >= 0) return toward(snap.cursor, snap.guideIndex, snap.armed, ms);
       if (snap.handKey !== memo.handKey || memo.target === null || !snap.usable[memo.target]) {
         memo.handKey = snap.handKey;
         memo.target = pickTarget(snap.usable, random);
       }
       if (memo.target === null) return null;
-      return toward(snap.cursor, memo.target, snap.armed);
+      return toward(snap.cursor, memo.target, snap.armed, ms);
     }
     default:
       // エンカウント・相手のターン・じゃんけん・攻撃・合体やスキルの演出 などは 押さずに待つ

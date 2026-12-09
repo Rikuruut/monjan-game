@@ -3,11 +3,19 @@ import { AUTOPLAY_KEY, battleUrlFor, readAutoplay, writeAutoplay } from './devTo
 
 describe('開発者メニューの決まりごと', () => {
   it('自動プレイの状態を sessionStorage に残し、止めたら消す', () => {
-    writeAutoplay({ on: true, loops: 3 }, window.sessionStorage);
-    expect(readAutoplay(window.sessionStorage)).toEqual({ on: true, loops: 3 });
-    writeAutoplay({ on: false, loops: 0 }, window.sessionStorage);
+    writeAutoplay({ on: true, loops: 3, slow: false }, window.sessionStorage);
+    expect(readAutoplay(window.sessionStorage)).toEqual({ on: true, loops: 3, slow: false });
+    writeAutoplay({ on: false, loops: 0, slow: false }, window.sessionStorage);
     expect(window.sessionStorage.getItem(AUTOPLAY_KEY)).toBeNull();
-    expect(readAutoplay(window.sessionStorage)).toEqual({ on: false, loops: 0 });
+    expect(readAutoplay(window.sessionStorage)).toEqual({ on: false, loops: 0, slow: false });
+  });
+
+  it('ゆっくり は 止めても 覚えておく', () => {
+    writeAutoplay({ on: false, loops: 0, slow: true }, window.sessionStorage);
+    expect(readAutoplay(window.sessionStorage)).toEqual({ on: false, loops: 0, slow: true });
+    writeAutoplay({ on: true, loops: 0, slow: true }, window.sessionStorage);
+    expect(readAutoplay(window.sessionStorage)).toEqual({ on: true, loops: 0, slow: true });
+    window.sessionStorage.clear();
   });
 
   it('こわれた値や保存できないときは止まっている扱い', () => {

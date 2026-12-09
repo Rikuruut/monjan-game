@@ -27,6 +27,7 @@ import { AUTOPLAY_RETRY_MS } from '../timings';
 import type { PadButton } from '../integration';
 import type { Hand } from '../types';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
+import { readAutoplay } from '../devTools';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
 import {
   CARD_ATTACK_MS,
@@ -1079,6 +1080,7 @@ export function useCardBattle({
       turnKey: `${state.round}-${state.turn}`,
       handKey,
       timeLimit: handLimitMs > 0,
+      slow: readAutoplay().slow,
     }, autoMemoRef.current, Math.random);
     if (!next) return;
     let retry = 0;
