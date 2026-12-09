@@ -182,10 +182,10 @@ export function startMatch(config: BattleConfig, playerAttack: number, random: R
 }
 
 // CPU の手札を cpuHandSize 枚にする。
-// グー・チョキ・パー を1枚ずつに固定し、この順に並べる(2026年11月16日。依頼者と決めた。
-// それまでは1枚ずつ ランダムな手を引いていて、同じ手が2枚そろうなど 手札ごとに中身が変わっていた)。
-// 出した手の分だけ 同じ手を足すので、いつも3種類になる。★は これまでどおり1枚ごとに抽選。
-// 指南のあいだは 全部 その指南の手(★1。ターンごとに 配り直す)。指南が終わった次のターンに グー・チョキ・パー へ配り直す
+// 足りない分を 1枚ずつ ランダムな手で引く(2026年12月9日。依頼者と決めた。チョキ2枚・グー1枚 のように 同じ手が そろうこともある。
+// 画面の「あいての てふだ」は この手札を そのまま並べる。2026年11月16日〜12月9日は グー・チョキ・パー を1枚ずつに固定していた)。
+// 並びは グー・チョキ・パー の順。★は 1枚ごとに抽選。
+// 指南のあいだは 全部 その指南の手(★1。ターンごとに 配り直す)。指南が終わった次のターンに ランダムな手で 配り直す
 function fillCpuHand(state: BattleState, random: RandomSource): BattleState {
   const step = tutorialStep(state);
   if (step) {
@@ -196,14 +196,7 @@ function fillCpuHand(state: BattleState, random: RandomSource): BattleState {
   const afterTutorial = roundConfig(state).tutorial && tutorialStep({ ...state, turn: state.turn - 1 }) !== null;
   const kept = afterTutorial ? [] : state.cpu.hand;
   const missing = Math.max(0, state.config.cpuHandSize - kept.length);
-  const held = new Set(kept.map((card) => card.hand));
-  const lacking = HANDS.filter((hand) => !held.has(hand));
-  // 足りない手から順に足す(cpuHandSize が 4 以上で 足りない手が尽きたら、その分は ランダムな手)
-  // 手を決めて足すときも、乱数の並びを変えないように 手の分を1回引いて捨てる(シード付きのテスト・シミュレーションを そろえる)
-  const faces = Array.from({ length: missing }, (_, index) => {
-    const rolled = HANDS[pickIndex(random, HANDS.length)];
-    return rollJanken(state.config, random, lacking[index] ?? rolled);
-  });
+  const faces = Array.from({ length: missing }, () => rollJanken(state.config, random, HANDS[pickIndex(random, HANDS.length)]));
   const { cards, cardSeq } = withIds(state, faces);
   const hand = [...kept, ...(cards as JankenCard[])];
   hand.sort((a, b) => HANDS.indexOf(a.hand) - HANDS.indexOf(b.hand));

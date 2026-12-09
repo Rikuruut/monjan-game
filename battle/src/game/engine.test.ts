@@ -118,14 +118,22 @@ it('ゴッドパック(仮):グー・チョキ・パーの★3 と 回復・封�
 describe('相手の手札(指南のほか)', () => {
   const handsOf = (state: BattleState) => state.cpu.hand.map((card) => card.hand);
 
-  it('パックを開けると、相手は グー・チョキ・パー を1枚ずつ この順に持つ(シードを変えても同じ)', () => {
-    for (const seed of [1, 2, 3, 4, 5]) {
+  const ORDER = ['rock', 'scissors', 'paper'];
+  const sorted = (hands: string[]) => hands.every((hand, i) => i === 0 || ORDER.indexOf(hands[i - 1]) <= ORDER.indexOf(hand));
+
+  it('パックを開けると、相手は ランダムな手を3枚 持つ(同じ手が そろうこともある)。並びは グー・チョキ・パー の順', () => {
+    let duplicated = false;
+    for (let seed = 1; seed <= 30; seed += 1) {
       const { state } = openPack({ ...startMatch(config, ATTACK, seededRandom(1)), round: 2 }, seededRandom(seed));
-      expect(handsOf(state)).toEqual(['rock', 'scissors', 'paper']);
+      const hands = handsOf(state);
+      expect(hands).toHaveLength(3);
+      expect(sorted(hands)).toBe(true);
+      if (new Set(hands).size < 3) duplicated = true;
     }
+    expect(duplicated).toBe(true);
   });
 
-  it('ふせたカードを出したあと、次のターンも グー・チョキ・パー にもどる', () => {
+  it('ふせたカードを出したあと、次のターンに 1枚 引き足す。残っていたカードは 入れかえない', () => {
     const start = playerTurn({
       hand: [janken('p', 'paper', 1), janken('q', 'rock', 1)],
       cpuHand: [janken('x', 'scissors', 2), janken('y', 'rock', 1), janken('z', 'paper', 3)],
@@ -133,7 +141,8 @@ describe('相手の手札(指南のほか)', () => {
     const played = playCard(start, 'p').state;
     expect(handsOf(played)).toEqual(['rock', 'paper']);
     const next = beginNextTurn(played, seededRandom(7)).state;
-    expect(handsOf(next)).toEqual(['rock', 'scissors', 'paper']);
+    expect(next.cpu.hand).toHaveLength(3);
+    expect(sorted(handsOf(next))).toBe(true);
     // 残っていたカード(★もそのまま)は 入れかえない
     expect(next.cpu.hand.filter((card) => card.id === 'y' || card.id === 'z')).toHaveLength(2);
   });
@@ -613,7 +622,7 @@ describe('指南(1体目の はじめの2ターン)', () => {
     return playCard(merged, card.id);
   };
 
-  it('ターン1は相手がチョキ → グーで勝つ → パー★1 を引いて ターン2は相手がグー → 合体した パー★2 で勝つ → ターン3から グー・チョキ・パー', () => {
+  it('ターン1は相手がチョキ → グーで勝つ → パー★1 を引いて ターン2は相手がグー → 合体した パー★2 で勝つ → ターン3から ランダムな手', () => {
     const first = openPack(startMatch(realConfig, ATTACK, seededRandom(1)), seededRandom(2)).state;
     expect(tutorialStep(first)).toEqual({ cpu: 'scissors', play: 'rock', merge: false });
     // パックの中では 合体できない(ターン1から合体させない)
@@ -635,7 +644,9 @@ describe('指南(1体目の はじめの2ターン)', () => {
 
     const third = beginNextTurn(hit2.state, seededRandom(4)).state;
     expect(tutorialStep(third)).toBeNull();
-    expect(third.cpu.hand.map((card) => card.hand)).toEqual(['rock', 'scissors', 'paper']);
+    // 指南の手(グーだけ)は 残さず 3枚とも 配り直す
+    expect(third.cpu.hand).toHaveLength(3);
+    expect(third.cpu.hand.some((card) => second.state.cpu.hand.some((old) => old.id === card.id))).toBe(false);
   });
 
   it('指南が終わったら 自分の HP は 0 まで下がる', () => {
