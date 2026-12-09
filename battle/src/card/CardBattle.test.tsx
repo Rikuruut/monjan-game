@@ -905,6 +905,8 @@ describe('カードバトル:パック選び・開封', () => {
         packIntro
       />,
     );
+    // はじめは エンカウント → パック選び
+    wait(CARD_ENCOUNTER_MS);
     return { playSound };
   }
 
@@ -945,8 +947,8 @@ describe('カードバトル:パック選び・開封', () => {
     expect(screen.getAllByLabelText('がったい できる')).toHaveLength(2);
     press('Enter');
     expect(screen.queryByTestId('pack-guide')).not.toBeInTheDocument();
-    // エンカウント → 相手のターン → 自分のターン。手札は パックの5枚
-    wait(CARD_ENCOUNTER_MS + CARD_CPU_TURN_MS);
+    // 相手のターン → 自分のターン。手札は パックの5枚
+    wait(CARD_CPU_TURN_MS);
     expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThanOrEqual(5);
     expect(guide()).not.toBe('');
   });
@@ -972,7 +974,7 @@ describe('カードバトル:パック選び・開封', () => {
     expect(packGuide()).toBe('');
     wait(TO_READY - CARD_PACK_OPEN_MS);
     press('Enter');
-    wait(CARD_ENCOUNTER_MS + CARD_CPU_TURN_MS);
+    wait(CARD_CPU_TURN_MS);
     // 相手の HP 1:どのカードでも 勝てば終わり。決定2回で出して、勝つまで くりかえす
     for (let turn = 0; turn < 8 && !screen.queryByText('かった！') && !screen.queryByText('まけちゃった…'); turn += 1) {
       press('Enter');
@@ -982,6 +984,9 @@ describe('カードバトル:パック選び・開封', () => {
     const end = screen.queryByText('かった！') ?? screen.queryByText('まけちゃった…');
     expect(end).not.toBeNull();
     press('Enter');
+    // もういちど も エンカウント → パック選び
+    expect(screen.getByTestId('encounter')).toBeInTheDocument();
+    wait(CARD_ENCOUNTER_MS);
     expect(packs()).toHaveLength(5);
   });
 });
@@ -1009,12 +1014,10 @@ describe('カードバトル:エンカウント', () => {
     return { playSound };
   }
 
-  it('パックを開けて バトル スタート → 光る → あらわれた! → いけっ! → VS → 相手のターン(手札は そのあと)', () => {
+  it('ラウンドのはじめ:光る → あらわれた! → いけっ! → VS → パック選び → バトル スタートで 相手のターン(手札は そのあと)', () => {
     const { playSound } = renderBattle({ packIntro: true });
-    press('Enter');
-    wait(TO_READY);
-    press('Enter');
     expect(screen.getByTestId('encounter')).toBeInTheDocument();
+    expect(screen.queryAllByTestId(/^pack-[0-9]$/)).toHaveLength(0);
     expect(playSound).toHaveBeenCalledWith('start');
     expect(screen.queryByTestId(/^hand-item-/)).not.toBeInTheDocument();
     expect(copy()).toBe('');
@@ -1026,6 +1029,13 @@ describe('カードバトル:エンカウント', () => {
     wait(CARD_ENCOUNTER_VS_MS - CARD_ENCOUNTER_PLAYER_MS);
     expect(copy()).toBe('バトル スタート！');
     wait(CARD_ENCOUNTER_MS - CARD_ENCOUNTER_VS_MS);
+    expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+    // エンカウントのあとに パック選び
+    expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
+    expect(screen.queryByTestId(/^hand-item-/)).not.toBeInTheDocument();
+    press('Enter');
+    wait(TO_READY);
+    press('Enter');
     expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
     expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
     wait(CARD_CPU_TURN_MS);
@@ -1043,6 +1053,19 @@ describe('カードバトル:エンカウント', () => {
     // エンカウントの残りの時間が過ぎても 自分のターンのまま
     wait(CARD_ENCOUNTER_MS);
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+  });
+
+  it('パック選びのある エンカウントを 飛ばすと すぐ パック選び(残りの予約で 二重に進まない)', () => {
+    renderBattle({ packIntro: true });
+    wait(CARD_ENCOUNTER_CPU_MS);
+    press('Enter');
+    expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
+    // 飛ばした ● で パックは 開かない
+    expect(screen.queryByText('あけるよ…！')).not.toBeInTheDocument();
+    wait(CARD_ENCOUNTER_MS);
+    expect(screen.queryByText('あけるよ…！')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
   });
 
   it.each([
@@ -1085,6 +1108,7 @@ describe('カードバトル:ゴッドパック(仮)', () => {
         godPack={options.godPack}
       />,
     );
+    wait(CARD_ENCOUNTER_MS);
     return { playSound };
   }
 
@@ -1139,6 +1163,7 @@ describe('カードバトル:ゴッドパック(仮)', () => {
           godPack="rainbow"
         />,
       );
+      wait(CARD_ENCOUNTER_MS);
       seen.add(godIndex());
       cleanup();
     }

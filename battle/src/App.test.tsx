@@ -14,6 +14,7 @@ import {
   CARD_CLASH_IN_MS,
   CARD_CPU_TURN_MS,
   CARD_DEV_DEMO_LEAD_MS,
+  CARD_ENCOUNTER_MS,
   CARD_JANKEN_TOTAL_MS,
   CARD_PLAYER_PLACE_MS,
   CARD_REVEAL_MS,
@@ -153,6 +154,12 @@ const howtoPage = () => {
   const page = screen.queryByTestId('howto')?.getAttribute('data-page');
   return page == null ? null : Number(page);
 };
+/** ラウンドのはじめの エンカウント(相手と出会う)を 見終えて パック選びへ */
+async function passEncounter() {
+  expect(screen.getByTestId('encounter')).toBeInTheDocument();
+  await advance(CARD_ENCOUNTER_MS);
+  await flush();
+}
 /** あそびかた を ● 3回で 終えて パック選びへ */
 async function skipHowTo() {
   for (let i = 0; i < 3; i += 1) press('Enter');
@@ -169,6 +176,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(howtoPage()).toBe(0);
     expect(startGameBgm).toHaveBeenLastCalledWith('tutorial');
     await skipHowTo();
+    await passEncounter();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
   });
 
@@ -191,6 +199,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     press('Enter');
     await flush();
     expect(howtoPage()).toBeNull();
+    await passEncounter();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
   });
 
@@ -205,6 +214,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     await advance(CARD_HOWTO_AUTO_MS);
     await flush();
     expect(howtoPage()).toBeNull();
+    await passEncounter();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
   });
 
@@ -299,6 +309,9 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(await screen.findByTestId('howto')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /スタート！/ })).not.toBeInTheDocument();
     await skipHowTo();
+    // エンカウント(どのボタンでも 飛ばせる)→ パック選び
+    expect(screen.getByTestId('encounter')).toBeInTheDocument();
+    press('ArrowLeft');
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
   });
 
@@ -460,6 +473,7 @@ describe('開発者メニュー(D キー)', () => {
     expect(howtoPage()).toBe(2);
     await advance(AUTOPLAY_HOWTO_MS);
     await flush();
+    await passEncounter();
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
     // Math.random が 0 なので ←→ は 押さずに 決定(Enter)→ パックが開く
     await advance(AUTOPLAY_KEY_MS);

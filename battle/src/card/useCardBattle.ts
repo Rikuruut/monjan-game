@@ -77,12 +77,12 @@ import {
 // 勝ち負けの計算は game/engine.ts。ここは「いつ・何を見せるか」と、3つのボタン(← ・決定・→)の受け方を持つ。
 //
 // 見せる段階(view):
-//   pack(パック選び・開封)→ encounter(相手と出会う。バトル スタートのあと 1回)→
+//   encounter(相手と出会う。ラウンドのはじめに 1回)→ pack(パック選び・開封)→
 //   cpu-turn(相手のターン:カードを えらんで 裏向きで置く)→ player(手札をえらぶ。合成・スキルは ここで使い、notice で結果を少し見せて player にもどる)
 //   → place(出したカードが 裏向きで 場へ飛ぶ)→ janken(じゃん・けん・ぽん)→ reveal(めくる)→(rendan → rendan-result)→ attack(勝った側が前へ出て 飛び道具)→ damage(命中)
 //   → draw →(相手のスキルは notice)→ cpu-turn → player …
 //   必殺技は player → finisher(カットイン)→ attack → damage。攻撃と命中の見せ方は main のバトル(BattleScreen.tsx)と同じ
-//   どちらかの HP が 0 になったら round-end。次のラウンドがあれば「つぎへ」で pack(パック選びなしなら cpu-turn)から
+//   どちらかの HP が 0 になったら round-end。次のラウンドがあれば「つぎへ」で encounter → pack(パック選びなしなら cpu-turn)から
 //   1体目の はじめの2ターンは 指南(game/tutorial.ts):決定は 指南の カード・がったいの枠 にしか効かない。終わると「ここからは じぶんで!」
 
 export type CardBattleView =
@@ -281,8 +281,8 @@ export function useCardBattle({
   stateRef.current = state;
   // 前のラウンドまでの ターン数の合計(リザルトに 全ラウンドの合計を出す)
   const pastTurnsRef = useRef(0);
-  // ラウンドのはじめは パック選び(packIntro)か 相手のターンから(はじめの予約は 下の useEffect)
-  const [view, setView] = useState<CardBattleView>(demo ? 'player' : packIntro ? 'pack' : encounter ? 'encounter' : 'cpu-turn');
+  // ラウンドのはじめは エンカウント → パック選び(packIntro)か 相手のターンから(はじめの予約は 下の useEffect)
+  const [view, setView] = useState<CardBattleView>(demo ? 'player' : packIntro || encounter ? 'encounter' : 'cpu-turn');
   const [encounterStep, setEncounterStep] = useState<EncounterStep>('flash');
   // エンカウントの最中か(飛ばしたあとに 予約の残りで 二重に進まないように)
   const encounteringRef = useRef(false);
@@ -423,13 +423,13 @@ export function useCardBattle({
     setPackStep(step);
   };
 
-  // パック選びを はじめる(ラウンドのはじめ。base は phase 'pack' の状態)。packAutoOpenMs で 今えらんでいるパックが自動で開く
+  // ラウンドのはじめ(base は phase 'pack' の状態):エンカウントで 相手と出会ってから パック選びへ
+  // (2026年12月9日 依頼者と決めた。それまでは パックを開けたあとに エンカウント)
   const beginPack = (base: BattleState) => {
     packBaseRef.current = base;
     openedRef.current = null;
     packCursorRef.current = middlePack;
     setState(base);
-    setView('pack');
     setPackCursor(middlePack);
     setPackCards([]);
     setFlipped(0);
@@ -437,6 +437,13 @@ export function useCardBattle({
     godPackIndexRef.current = god;
     setGodPackIndex(god);
     setGodOpened(false);
+    toPackStep('choose');
+    beginEncounter();
+  };
+
+  // パック選びを見せる(エンカウントのあと)。packAutoOpenMs で 今えらんでいるパックが自動で開く
+  const showPack = () => {
+    setView('pack');
     toPackStep('choose');
     schedule(() => openChosenPack(), config.packAutoOpenMs);
   };
@@ -483,7 +490,7 @@ export function useCardBattle({
     packBaseRef.current = null;
     setState(opened);
     placeCursor(opened);
-    beginEncounter();
+    enterFirstTurn();
   };
 
   // エンカウント:白く2回光る → 斜めの帯で 画面が割れる → 相手が あらわれる → 自分が出る → VS → 相手のターン。
@@ -510,11 +517,20 @@ export function useCardBattle({
     schedule(() => endEncounter(), CARD_ENCOUNTER_MS);
   };
 
-  // エンカウントを終えて 最初の相手のターンへ(どのボタンでも 飛ばせる)
+  // エンカウントを終えて パック選びへ(パックなしなら 最初の相手のターンへ)。どのボタンでも 飛ばせる
   const endEncounter = () => {
     if (!encounteringRef.current) return;
     encounteringRef.current = false;
     clearTimers();
+    if (packBaseRef.current && !openedRef.current) {
+      showPack();
+      return;
+    }
+    enterFirstTurn();
+  };
+
+  // ラウンドの 最初の相手のターンへ(エンカウント・パック選びのあと)
+  const enterFirstTurn = () => {
     // 本番の道(エンカウント → 指南のラウンドの ターン1)だけ、その時の説明(TUTORIAL_TIPS)を出す。
     // ルール・カードの種類・画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx)で 説明ずみ
     if (tutorialStep(stateRef.current) && stateRef.current.turn === 1) tipsOnRef.current = true;
@@ -548,12 +564,11 @@ export function useCardBattle({
     next();
   };
 
-  // はじめ:パック選び(packIntro)・エンカウント(encounter)か 相手のターンから(StrictMode で2回呼ばれても、片づけで予約は消える)
+  // はじめ:エンカウント(→ packIntro なら パック選び)か 相手のターンから(StrictMode で2回呼ばれても、片づけで予約は消える)
   // 演出を見る(demo)ときは 自分のターンから、少し置いて その演出を流す
   useEffect(() => {
     if (demo) schedule(() => runDemo(demo), CARD_DEV_DEMO_LEAD_MS);
-    else if (packIntro) schedule(() => openChosenPack(), config.packAutoOpenMs);
-    else if (encounter) beginEncounter();
+    else if (packIntro || encounter) beginEncounter();
     else startCpuTurn();
   }, []);
 
