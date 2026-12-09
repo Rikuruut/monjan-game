@@ -598,6 +598,32 @@ BODY_TYPE_AVOIDED_POSES: dict[str, tuple[str, ...]] = {
     "arachnid": ("後ろ足で立ち上がる", "空中で体をひねる"),
 }
 
+# 虫・クモのポーズ(陸の候補ではなく、ここから選ぶ。2026年12月9日)
+# ※ 「6本の脚」と書いても、カマキリ・ハチ・バッタ・カブトムシで 脚が 約8本に増えた。
+#   どれも「胸を張って吠える」「高い岩の上から見下ろす」など 獣向けのポーズで、獣の4本足の立ち方に 虫の脚が重なったと見て、
+#   脚を地面につけて 広げる(数えやすい)ポーズにした。変更前は archive/20261209_before_insect_legs/
+INSECT_POSES: list[str] = [
+    "すべての脚で 地面を しっかり つかみ、低く身構えて 相手を狙う",
+    "羽を広げて 空中から 飛びかかる",
+    "脚を 左右に ふんばり、頭を上げて 相手をにらむ",
+    "前に跳びかかる",
+]
+ARACHNID_POSES: list[str] = [
+    "すべての脚で 地面を しっかり つかみ、低く身構えて 相手を狙う",
+    "脚を 左右に ふんばり、体を高く上げて 相手をにらむ",
+    "前に跳びかかる",
+]
+BUG_POSES: dict[str, list[str]] = {"insect": INSECT_POSES, "arachnid": ARACHNID_POSES}
+
+# 虫・クモの視点(2026年12月9日)。「真横から」は 手前と奥の脚が重なり、手前に4本 描かれた(ハチ)。
+# 左右の脚が 両方見える「斜め前から」にする
+BUG_VIEWS: list[str] = ["正面から", "斜め前から", "少し上から見下ろす"]
+
+
+def view_candidates(animal: str) -> list[str] | None:
+    """その動物で選ぶ視点の候補。虫・クモだけ専用(ほかは None = STAGING_OPTIONS["view"] のまま)。"""
+    return list(BUG_VIEWS) if body_type(animal) in BUG_POSES else None
+
 # 動物ごとに選ばないポーズ(首の長い大きな動物は、体をひねる・立ち上がると 全身が入らず崩れやすい)
 ANIMAL_AVOIDED_POSES: dict[str, tuple[str, ...]] = {
     "キリン": ("後ろ足で立ち上がる", "空中で体をひねる"),
@@ -612,6 +638,8 @@ def pose_candidates(animal: str, main_part: str) -> list[str]:
         return list(MOLLUSK_POSES)
     if kind in AQUATIC_BODY_TYPES:
         return list(AQUATIC_POSES)
+    if kind in BUG_POSES:
+        return list(BUG_POSES[kind])
     avoided = set(BODY_TYPE_AVOIDED_POSES.get(kind, ())) | set(ANIMAL_AVOIDED_POSES.get((animal or "").strip(), ()))
     if main_part == "arm":
         avoided |= set(POSES_AVOIDED_WITH_ARM)
@@ -625,9 +653,24 @@ BODY_TYPE_LINES: dict[str, str] = {
     "bird": "{animal}は、2本の足と2枚の翼の生き物(腕や前足を足さない)",
     "swim": "{animal}は、ひれで泳ぐ 足のない生き物(足や腕を生やさない)",
     "shore": "{animal}は、4枚のひれ足で泳ぐ生き物(ひれ足を 陸の足や腕に変えない)",
-    "insect": "{animal}は、6本の脚の昆虫(脚を足さない・減らさない)",
-    "arachnid": "{animal}は、8本の脚の生き物(脚を足さない・減らさない)",
+    # 虫・クモは 数だけでなく「どこから 左右に何本ずつ」と形で書く(2026年12月9日。数だけでは 約8本に増えた)
+    "insect": "{animal}は、6本の脚の昆虫。脚は 胸の下から 左右に3本ずつ 生え、合わせて6本だけ"
+              "(頭・おなか・羽・よろいからは 脚を生やさない。獣の4本足を 足さない)",
+    "arachnid": "{animal}は、8本の脚の生き物。脚は 体の前の部分から 左右に4本ずつ 生え、合わせて8本だけ"
+                "(ほかの所から 脚を生やさない)",
 }
+
+# 画像プロンプトの1行目で 動物名に添える 体のつくり(2026年12月9日)。「守ること」の最後の1行だけでは 効かなかったため
+BODY_TYPE_HEAD_NOTES: dict[str, str] = {
+    "insect": "6本脚の昆虫",
+    "arachnid": "8本脚の生き物",
+}
+
+
+def animal_with_body_note(animal: str) -> str:
+    """1行目に入れる動物名(虫・クモは「カブトムシ(6本脚の昆虫)」)。"""
+    note = BODY_TYPE_HEAD_NOTES.get(body_type(animal))
+    return f"{animal}({note})" if note else animal
 
 # 動物ごとの体のつくりの1行(型の1行より優先)
 ANIMAL_BODY_LINES: dict[str, str] = {
@@ -643,12 +686,17 @@ ANIMAL_BODY_LINES: dict[str, str] = {
     "イカ": "イカは、三角のひれのついた胴と10本の足の生き物(足を足さない・減らさない。陸の足や腕を生やさない)",
     "タコ": "タコは、まるい頭と8本の足の生き物(足を足さない・減らさない。陸の足や腕を生やさない)",
     "クラゲ": "クラゲは、まるいかさと たくさんの細い触手の生き物(足や腕を生やさない)",
-    "アゲハチョウ": "アゲハチョウは、6本の脚と4枚の羽の昆虫(脚・羽を足さない・減らさない)",
-    "トンボ": "トンボは、6本の脚と4枚の羽の昆虫(脚・羽を足さない・減らさない)",
+    "アゲハチョウ": "アゲハチョウは、6本の脚と4枚の羽の昆虫。脚は 胸の下から 左右に3本ずつ(脚・羽を足さない・減らさない)",
+    "トンボ": "トンボは、6本の脚と4枚の羽の昆虫。脚は 胸の下から 左右に3本ずつ(脚・羽を足さない・減らさない)",
     # スマホの絵は成虫(カイコガ)。「カイコ」だけだとイモムシで描かれやすいので書く
-    "カイコ": "カイコは、白い6本の脚と4枚の羽のガ(成虫。イモムシにしない。脚・羽を足さない・減らさない)",
-    "カマキリ": "カマキリは、鎌の前足2本をふくめて6本の脚の昆虫(脚を足さない・減らさない)",
-    "サソリ": "サソリは、8本の脚と2本の大きなはさみ、針のついたしっぽの生き物(脚を足さない・減らさない)",
+    "カイコ": "カイコは、白い6本の脚と4枚の羽のガ(成虫。イモムシにしない)。脚は 胸の下から 左右に3本ずつ(脚・羽を足さない・減らさない)",
+    # ※ 2026年12月9日:「鎌の前足2本をふくめて6本」では 鎌2本 + 歩く脚 約6本 になった。鎌と 歩く脚を 分けて数える
+    "カマキリ": "カマキリは、6本の脚の昆虫。前の2本は 鎌で、そのうしろの 左右2本ずつ(4本)の脚で 立つ。"
+                "鎌と脚で 合わせて6本だけ(歩く脚を 6本にしない)",
+    "トノサマバッタ": "トノサマバッタは、6本の脚の昆虫。前と中の 左右2本ずつ(4本)は 細い脚、うしろの2本は 太い跳ぶ脚。"
+                      "合わせて6本だけ(頭・おなか・よろいからは 脚を生やさない)",
+    "サソリ": "サソリは、8本の脚と2本の大きなはさみ、針のついたしっぽの生き物。歩く脚は 左右に4本ずつで、"
+              "はさみは それとは別(脚を足さない・減らさない)",
 }
 
 
@@ -1764,7 +1812,7 @@ def build_image_prompt(
         template = (SIMPLE_IMAGE_PROMPT_TEMPLATE if use_photo
                     else SIMPLE_CARRIER_PROMPT_TEMPLATE if carrier else SIMPLE_TEXT_ONLY_PROMPT_TEMPLATE)
         return template.format(
-            animal=animal,
+            animal=animal_with_body_note(animal),   # 1行目だけに出る(虫・クモは 体のつくりを添える)
             object_name=carrier or object_name,
             generic_look=colors,
             no_character_line=no_character_lines(animal, use_photo, character, logo_shape),

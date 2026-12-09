@@ -42,6 +42,7 @@ from .prompts import (
     fusion_part_candidates,
     fusion_part_place,
     pose_candidates,
+    view_candidates,
     scene_candidates,
     scene_tone,
     sub_part_candidates,
@@ -179,7 +180,8 @@ def _draw_from_bag(
     return pick
 
 
-def choose_staging(poses: list[str] | None = None, scenes: list[str] | None = None) -> dict[str, str]:
+def choose_staging(poses: list[str] | None = None, scenes: list[str] | None = None,
+                   views: list[str] | None = None) -> dict[str, str]:
     """演出(ポーズ・視点・表情・時間帯と天気)を、項目ごとにランダムに1つずつ選ぶ。
 
     大きな方向だけを決め、中身は判定と画像モデルにまかせる(prompts.STAGING_OPTIONS のコメント参照)。
@@ -190,6 +192,9 @@ def choose_staging(poses: list[str] | None = None, scenes: list[str] | None = No
     staging = {key: random.choice(options) for key, options in STAGING_OPTIONS.items()}
     # ポーズは、取り込む場所や動物に合う候補から選ぶ(前足の回・水の中の動物:prompts.pose_candidates)
     staging["pose"] = random.choice(poses or STAGING_OPTIONS["pose"])
+    # 視点も、虫・クモは専用の候補から(prompts.view_candidates。真横からは 脚が重なって増えた)
+    if views:
+        staging["view"] = random.choice(views)
     pool = STAGING_OPTIONS["scene"] if scenes is None else scenes
     staging["scene"] = _draw_from_bag(pool, scene_tone, _last_scene_tone) if pool else ""
     if staging["scene"]:
@@ -264,7 +269,7 @@ def choose_plan(animal: str, simple: bool) -> Plan:
     return Plan(
         fusion_type="",
         fusion_part=main,
-        staging=choose_staging(pose_candidates(animal, main), scene_candidates(place)),
+        staging=choose_staging(pose_candidates(animal, main), scene_candidates(place), view_candidates(animal)),
         background_place=place,
         fusion_style=style,
         sub_fusion_part=random.choice(subs) if subs else "",
@@ -281,7 +286,7 @@ def variant_plan(base: Plan, animal: str, used_poses: set[str] | None = None) ->
     place = choose_background_place(animal)
     poses = pose_candidates(animal, base.fusion_part)
     fresh = [p for p in poses if p not in (used_poses or set())]
-    staging = choose_staging(fresh or poses, scene_candidates(place))
+    staging = choose_staging(fresh or poses, scene_candidates(place), view_candidates(animal))
     return dataclasses.replace(base, staging=staging, background_place=place)
 
 

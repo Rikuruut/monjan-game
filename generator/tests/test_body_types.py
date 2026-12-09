@@ -11,6 +11,8 @@ from app.prompts import (
     BACKGROUND_PLACE_INFO,
     BACKGROUND_PLACES,
     BODY_TYPES,
+    BUG_POSES,
+    BUG_VIEWS,
     MOLLUSK_POSES,
     PLACES_WITHOUT_SCENE,
     body_line,
@@ -97,6 +99,33 @@ def test_no_body_line_for_four_legged_and_arms(animal, monkeypatch):
     # 四本足・腕の型は、いままでの絵でうまくいっているので 1行を足さない
     _, _, prompt = plan_and_prompt(animal, "body", monkeypatch)
     assert f"- {animal}は、" not in prompt
+
+
+@pytest.mark.parametrize("animal", [a for a, t in BODY_TYPES.items() if t in ("insect", "arachnid")])
+def test_bug_pose_view_and_head_note(animal, monkeypatch):
+    # 虫・クモは 専用のポーズ・視点(真横からは 脚が重なって増えた)と、1行目の体のつくり(2026年12月9日)
+    kind = body_type(animal)
+    note = "(6本脚の昆虫)" if kind == "insect" else "(8本脚の生き物)"
+    for style in ("weapon", "body"):
+        for _ in range(10):
+            plan, _, prompt = plan_and_prompt(animal, style, monkeypatch)
+            assert plan.staging["pose"] in BUG_POSES[kind]
+            assert plan.staging["view"] in BUG_VIEWS
+            first = prompt.splitlines()[0]
+            assert f"{animal}{note}" in first
+            # 守ることの行は 動物名だけ(添え書きは 1行目だけ)
+            assert f"- {animal}は、" in prompt.split("守ること:")[1]
+
+
+def test_mammal_first_line_has_no_note(monkeypatch):
+    _, _, prompt = plan_and_prompt("ライオン", "body", monkeypatch)
+    assert "と ライオン(" not in prompt and "ライオン(" not in prompt.splitlines()[0]
+
+
+def test_mantis_counts_scythes_and_legs_apart(monkeypatch):
+    # 「鎌の前足2本をふくめて6本」では 鎌 + 6本 になった。鎌2本と 歩く脚4本を 分けて書く
+    rules = body_line("カマキリ")
+    assert "鎌" in rules and "4本" in rules and "合わせて6本" in rules
 
 
 def test_detailed_prompt_still_builds_for_every_animal():
