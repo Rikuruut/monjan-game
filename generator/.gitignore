@@ -14,3 +14,6 @@ __pycache__/
 .venv/
 venv/
 outputs/api_usage_log.jsonl
+
+# wrangler(Cloudflare Pages へ上げる道具)の作業用フォルダ。アカウントの情報が入りうる(2026年12月10日)
+.wrangler/

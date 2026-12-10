@@ -21,7 +21,8 @@ from . import config  # 先に読み込む(.env の読み込みとログの設�
 from .kiosk import kiosk_enabled, open_kiosk_in_background
 from .net_utils import port_in_use
 from .printing import print_queue
-from .routes import gallery, generate, link, monsters, name_test, pages
+from .publish import publisher
+from .routes import gallery, generate, link, monsters, name_test, pages, publish
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,10 @@ async def lifespan(app: FastAPI):
         print_queue.recover_interrupted()
     except Exception as e:   # 印刷の記録が読めなくても 展示は止めない
         logger.warning("印刷の記録を 確かめられませんでした: %s", e)
+    # 公開版の みんなのカード(app/publish.py。.env の PUBLISH_MODE が off なら 何もしない)。止まっていたあいだの分も 追いつく
+    publisher.start()
+    if publisher.status()["url"] and publisher.status()["mode"] == "cloudflare":
+        print(f"  公開の みんなのカード: {publisher.status()['url']}", flush=True)
     yield
 
 
@@ -94,7 +99,7 @@ if (config.BATTLE_DIR / "index.html").is_file():
 else:
     logger.warning("static/battle/ がありません。battle/ で npm.cmd run build してください")
 
-for module in (pages, link, generate, monsters, name_test, gallery):
+for module in (pages, link, generate, monsters, name_test, gallery, publish):
     app.include_router(module.router)
 
 

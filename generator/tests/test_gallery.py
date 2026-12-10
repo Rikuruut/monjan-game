@@ -43,7 +43,8 @@ def test_gallery_lists_children_monsters_newest_first_with_numbers(client):
     data = client.get("/api/gallery").json()
     assert data["total"] == 4
     got = [(m["name"], m["no"], m["day"]) for m in data["monsters"]]
-    assert got == [("のこった番号", 7, "12/3"), ("けさ2", 2, "12/3"), ("けさ1", 1, "12/3"), ("きのう", 1, "12/2")]
+    # No. は 通し番号(2026年12月10日から。日をまたいでも つづく)
+    assert got == [("のこった番号", 7, "12/3"), ("けさ2", 3, "12/3"), ("けさ1", 2, "12/3"), ("きのう", 1, "12/2")]
     first = data["monsters"][-1]
     assert first["element"] == "風" and first["animal"] == "ゴリラ" and first["object"] == "はさみ"
     assert first["attack"] == 3 and first["hp"] == 5

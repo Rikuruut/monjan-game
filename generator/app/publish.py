@@ -1,0 +1,403 @@
+"""公開版の「みんなの カード」(2026年12月10日。文化祭 2026年12月11日 用。依頼者と決めた)。API(OpenAI)は使わない。
+
+プリンターが まだ届かないので、刷って手渡す代わりに、作ったカードを インターネット上の一覧で見られるようにする。
+来場者のスマホは モバイル回線(会場の Wi-Fi には つながない)ので、会場の /gallery では 届かない。
+
+- 置き場所は Cloudflare Pages(Direct Upload。無料・URL が変わらない)。展示 PC は 外から見えず、静的なサイトのフォルダを
+  作って 変わったときだけ wrangler で上げる(変わった画像だけ 送られる)。PC を止めても サイトは残る
+- 載せるのは「たたかう!」を押したモンスターの カードの表だけ(印は outputs/<フォルダ>/publish.json。routes/monsters.py の
+  api_card_print が書く)。撮った写真・プロンプト・判定は 載せない。見本・通しの自動プレイ・撮り直し・CPU 用・古い outputs/ は 載せない
+- カードの絵は いまの GET /api/card-image/<id>(Edge で撮る card.png。フォルダごとの鍵・作り直しの判定つき)を
+  このサーバーへ頼んで作り、WebP に縮めて outputs/public-site/ に置く
+- 1枚 隠すときは outputs/public-hidden.txt に フォルダ名か No. を1行(# から後ろは メモ)
+- .env:
+    PUBLISH_MODE   … off(既定)/ local(フォルダを作るだけ。/public-preview/ で見る)/ cloudflare(上げる)
+    PUBLISH_PROJECT… Cloudflare Pages の プロジェクト名(英小文字・数字・-)
+    PUBLISH_URL    … 公開の URL(QR に使う。空なら https://<PUBLISH_PROJECT>.pages.dev/)
+    CLOUDFLARE_API_TOKEN・CLOUDFLARE_ACCOUNT_ID … wrangler が読む(コードに書かない)
+※ generator/CLAUDE.md の「みんなのカード」は「クラウドには上げない」と決めていた。文化祭のために 依頼者が変えた
+  (学校の許可・いつ消すかは 依頼者が決める。取り下げは tools/unpublish_all)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import urllib.request
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+
+from . import config
+from .card import CARD_PNG_NAME, card_png_is_fresh
+from .env import env_str
+from .gallery import gallery_entries
+from .storage import RESULT_NAME
+
+logger = logging.getLogger(__name__)
+
+PUBLISH_MODES = ("off", "local", "cloudflare")
+MARK_NAME = "publish.json"          # 「たたかう!」を押した印(この印のあるものだけ 載せる)
+SITE_DIR_NAME = "public-site"       # outputs/ の下に作る 公開するフォルダ(中身は ぜんぶ 外に出てよいもの)
+HIDDEN_NAME = "public-hidden.txt"   # 隠すカード(フォルダ名か No. を1行ずつ)
+SITE_SOURCE = config.STATIC_DIR / "public-gallery"   # ページの元(index.html・app.js・style.css・robots.txt・_headers)
+# ページで使う絵(スマホと同じ ロゴ・アイコン)。公開するフォルダへ 写す
+SITE_ASSETS = {
+    "logo.webp": config.STATIC_DIR / "phone" / "logo.webp",
+    "favicon-32.png": config.STATIC_DIR / "phone" / "favicon-32.png",
+    "apple-touch-icon.png": config.STATIC_DIR / "phone" / "apple-touch-icon.png",
+}
+
+CARD_WIDTH = 900        # 大きく見せるカード(元の card.png は 1496px・約3MB)
+THUMB_WIDTH = 360       # 一覧のカード
+WEBP_QUALITY = 82
+THUMB_QUALITY = 78
+
+SCAN_SECONDS = 10           # 印の付いたフォルダを 見に行く間かく
+DEPLOY_GAP_SECONDS = 30     # 上げる間かく(Cloudflare Pages の無料は 月500回まで)
+DEPLOY_TIMEOUT_SECONDS = 300   # はじめの1回は wrangler の取りこみ(npx)で 長くかかる
+RENDER_TIMEOUT_SECONDS = 90    # カードの PNG(Edge で撮る。はじめの1回 約7秒)
+PROJECT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,56}[a-z0-9]$")
+WRANGLER = "wrangler@4"     # 版の大きい数を 固定する(npx が その中の 新しい版を使う)
+
+
+def publish_mode() -> str:
+    mode = env_str("PUBLISH_MODE", lower=True) or "off"
+    return mode if mode in PUBLISH_MODES else "off"
+
+
+def publish_project() -> str:
+    return env_str("PUBLISH_PROJECT", lower=True)
+
+
+def publish_url() -> str:
+    url = env_str("PUBLISH_URL")
+    if url:
+        return url if url.endswith("/") else url + "/"
+    project = publish_project()
+    return f"https://{project}.pages.dev/" if project else ""
+
+
+def site_dir() -> Path:
+    return config.OUTPUTS_DIR / SITE_DIR_NAME
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+# ---- 印 ----
+
+def mark_for_publish(out_name: str) -> bool:
+    """「たたかう!」を押したモンスターに 印を付ける(載せてよい合図)。付けたら True(前から あれば False)。"""
+    out_dir = config.OUTPUTS_DIR / out_name
+    path = out_dir / MARK_NAME
+    if path.is_file() or not out_dir.is_dir():
+        return False
+    try:
+        path.write_text(json.dumps({"requested_at": _now()}, ensure_ascii=False), encoding="utf-8")
+    except OSError as e:
+        logger.warning("公開の印を 付けられませんでした(%s): %s", out_name, e)
+        return False
+    return True
+
+
+def read_hidden() -> set[str]:
+    """隠すカード(フォルダ名か No.。No. は 0 を取った数字で そろえる)。"""
+    path = config.OUTPUTS_DIR / HIDDEN_NAME
+    if not path.is_file():
+        return set()
+    hidden = set()
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        word = line.split("#", 1)[0].strip()
+        if not word:
+            continue
+        word = word.removeprefix("No.").removeprefix("no.").strip()
+        hidden.add(str(int(word)) if word.isdigit() else word)
+    return hidden
+
+
+def card_slug(entry: dict[str, Any]) -> str:
+    """公開の絵の名前・ページの # の名前(日付-No.。例 20261211-0007)。"""
+    return f"{entry['id'][:8]}-{int(entry['no']):04d}"
+
+
+def public_entries(outputs_dir: Path | None = None) -> list[dict[str, Any]]:
+    """載せるモンスター(新しい順)。印のあるもの・隠していないものだけ。"""
+    outputs_dir = outputs_dir or config.OUTPUTS_DIR
+    hidden = read_hidden()
+    entries = []
+    for e in gallery_entries(outputs_dir):
+        if not (outputs_dir / e["id"] / MARK_NAME).is_file():
+            continue
+        if e["id"] in hidden or str(e["no"]) in hidden:
+            continue
+        entries.append(e)
+    return entries
+
+
+# ---- カードの絵 ----
+
+def render_card_png(out_name: str) -> None:
+    """このサーバーの /api/card-image に頼んで card.png を作る(鍵・作り直しの判定を 同じにするため)。"""
+    url = f"http://127.0.0.1:{config.PORT}/api/card-image/{out_name}"
+    with urllib.request.urlopen(url, timeout=RENDER_TIMEOUT_SECONDS) as res:
+        res.read()
+
+
+def _save_webp(src: Path, dest: Path, width: int, quality: int) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as im:
+        im = im.convert("RGBA")
+        if im.width > width:
+            im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+        tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+        im.save(tmp, format="WEBP", quality=quality, method=4)
+    os.replace(tmp, dest)
+
+
+def _copy_if_changed(src: Path, dest: Path) -> None:
+    if dest.is_file() and dest.read_bytes() == src.read_bytes():
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest)
+
+
+def _write_if_changed(dest: Path, text: str) -> None:
+    if dest.is_file() and dest.read_text(encoding="utf-8") == text:
+        return
+    dest.write_text(text, encoding="utf-8")
+
+
+def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[str, Any]:
+    """公開するフォルダを作る(card.png は もうある前提)。中身の目印(signature)と まい数を返す。
+
+    出すのは カードの絵(WebP)と 名前・タイプ・No.・日付だけ。写真・プロンプト・判定は 出さない。
+    """
+    dest = dest or site_dir()
+    dest.mkdir(parents=True, exist_ok=True)
+    for path in SITE_SOURCE.iterdir():
+        if path.is_file():
+            _copy_if_changed(path, dest / path.name)
+    for name, src in SITE_ASSETS.items():
+        if src.is_file():
+            _copy_if_changed(src, dest / name)
+
+    cards = []
+    keep: set[str] = set()
+    for e in entries:
+        png = config.OUTPUTS_DIR / e["id"] / CARD_PNG_NAME
+        if not png.is_file():
+            continue
+        slug = card_slug(e)
+        full = dest / "cards" / f"{slug}.webp"
+        thumb = dest / "thumbs" / f"{slug}.webp"
+        for out, width, quality in ((full, CARD_WIDTH, WEBP_QUALITY), (thumb, THUMB_WIDTH, THUMB_QUALITY)):
+            if not out.is_file() or out.stat().st_mtime < png.stat().st_mtime:
+                _save_webp(png, out, width, quality)
+        # 絵が作り直されたら URL を変える(スマホに 前の絵が 残らないように)
+        version = int(png.stat().st_mtime)
+        keep.add(slug)
+        cards.append({
+            "id": slug,
+            "no": int(e["no"]),
+            "day": e["day"],
+            "name": e["name"],
+            "element": e["element"],
+            "card": f"cards/{slug}.webp?v={version}",
+            "thumb": f"thumbs/{slug}.webp?v={version}",
+        })
+    # 隠した・消したカードの絵は 消す(次に上げると サイトからも消える)
+    for folder in ("cards", "thumbs"):
+        for path in (dest / folder).glob("*.webp") if (dest / folder).is_dir() else []:
+            if path.stem not in keep:
+                path.unlink(missing_ok=True)
+
+    body = json.dumps(cards, ensure_ascii=False, sort_keys=True)
+    signature = hashlib.sha256(body.encode("utf-8"))
+    for path in sorted(SITE_SOURCE.iterdir()):
+        if path.is_file():
+            signature.update(path.read_bytes())
+    signature = signature.hexdigest()[:16]
+    data = {"count": len(cards), "updated_at": _now(), "cards": cards}
+    # updated_at だけ 変わっても 書きかえない(上げる回数を ふやさない)
+    old = dest / "cards.json"
+    try:
+        previous = json.loads(old.read_text(encoding="utf-8")) if old.is_file() else None
+    except ValueError:
+        previous = None
+    if not previous or previous.get("cards") != cards:
+        _write_if_changed(old, json.dumps(data, ensure_ascii=False, indent=1))
+    return {"signature": signature, "count": len(cards)}
+
+
+# ---- Cloudflare Pages ----
+
+def _npx() -> str:
+    return "npx.cmd" if os.name == "nt" else "npx"
+
+
+def deploy_command(folder: Path, project: str) -> list[str]:
+    return [_npx(), "--yes", WRANGLER, "pages", "deploy", str(folder),
+            f"--project-name={project}", "--branch=main", "--commit-dirty=true"]
+
+
+def create_project_command(project: str) -> list[str]:
+    # --force:wrangler 4.172 からは Pages の作成が Workers へ 回され、静的なフォルダを 見つけられずに 失敗した(2026年12月10日)。
+    #   --force で これまでの Pages のまま 作る(トークンの権限も Pages の編集だけ)
+    return [_npx(), "--yes", WRANGLER, "pages", "project", "create", project, "--production-branch=main", "--force"]
+
+
+def _run(command: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=DEPLOY_TIMEOUT_SECONDS, cwd=str(config.BASE_DIR),
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
+def deploy_to_cloudflare(folder: Path) -> str:
+    """フォルダを Cloudflare Pages へ上げる。プロジェクトが まだなければ 作ってから。うまくいかなければ RuntimeError。"""
+    project = publish_project()
+    if not PROJECT_PATTERN.match(project):
+        raise RuntimeError("PUBLISH_PROJECT を 英小文字・数字・- で 書いてください")
+    for name in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):
+        if not env_str(name):
+            raise RuntimeError(f".env に {name} が ありません")
+    if shutil.which(_npx()) is None:
+        raise RuntimeError("Node(npx)が 見つかりません")
+    result = _run(deploy_command(folder, project))
+    output = (result.stdout or "") + (result.stderr or "")
+    if result.returncode != 0 and re.search(r"not found|does not exist|8000007", output, re.I):
+        created = _run(create_project_command(project))
+        if created.returncode != 0:
+            raise RuntimeError("プロジェクトを 作れませんでした: " + _tail(created.stdout + created.stderr))
+        logger.info("Cloudflare Pages の プロジェクトを 作りました: %s", project)
+        result = _run(deploy_command(folder, project))
+        output = (result.stdout or "") + (result.stderr or "")
+    if result.returncode != 0:
+        raise RuntimeError("上げられませんでした: " + _tail(output))
+    return _tail(output, 300)
+
+
+def _tail(text: str, limit: int = 500) -> str:
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text or "").strip()
+    return text[-limit:]
+
+
+# ---- 作業スレッド ----
+
+class Publisher:
+    """印の付いたカードを 公開するフォルダへ集め、変わったら 上げる。1本の作業スレッドで 順に。
+
+    テストでは start() を呼ばずに sync(force=True) を その場で呼ぶ。render・deploy は 差しかえられる。
+    """
+
+    def __init__(
+        self,
+        render: Callable[[str], None] = render_card_png,
+        deploy: Callable[[Path], str] = deploy_to_cloudflare,
+    ) -> None:
+        self._render = render
+        self._deploy = deploy
+        self._wake = threading.Event()
+        self._lock = threading.Lock()
+        self._sync_lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._deployed_signature = ""
+        self._last_deploy_at = 0.0
+        self._failed_renders: dict[str, float] = {}
+        self._status: dict[str, Any] = {
+            "count": 0, "pending": 0, "last_build": "", "last_deploy": "", "last_error": "", "deploying": False,
+            "deploy_log": "",
+        }
+
+    def start(self) -> None:
+        if publish_mode() == "off":
+            return
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return
+            self._thread = threading.Thread(target=self._loop, name="card-publish", daemon=True)
+            self._thread.start()
+        logger.info("カードの公開を はじめました(PUBLISH_MODE=%s・%s)", publish_mode(), publish_url() or "URL なし")
+
+    def wake(self) -> None:
+        """すぐ 見に行く(「たたかう!」・開発者メニューの「いま上げる」)。"""
+        self._wake.set()
+
+    def status(self) -> dict[str, Any]:
+        with self._lock:
+            return {**self._status, "mode": publish_mode(), "project": publish_project(), "url": publish_url(),
+                    "running": bool(self._thread and self._thread.is_alive())}
+
+    def _set(self, **changes: Any) -> None:
+        with self._lock:
+            self._status.update(changes)
+
+    def _loop(self) -> None:
+        time.sleep(3)   # サーバーが 受け付けを はじめるのを待つ(card.png は このサーバーへ 頼むため)
+        while True:
+            try:
+                self.sync()
+            except Exception as e:   # 作業スレッドを止めない(展示は つづける)
+                logger.warning("カードの公開で 失敗しました: %s", e)
+                self._set(last_error=f"{_now()[11:]} {e}")
+            self._wake.wait(SCAN_SECONDS)
+            self._wake.clear()
+
+    def sync(self, force: bool = False) -> dict[str, Any]:
+        """1回 見に行く:絵を作る → フォルダを作る → (cloudflare なら)変わっていれば 上げる。"""
+        mode = publish_mode()
+        if mode == "off":
+            return self.status()
+        with self._sync_lock:
+            entries = public_entries()
+            pending = 0
+            for e in entries:
+                out_dir = config.OUTPUTS_DIR / e["id"]
+                if card_png_is_fresh(out_dir / CARD_PNG_NAME, out_dir / RESULT_NAME):
+                    continue
+                # 失敗した絵は 1分 あけて やり直す(Edge が 動かないときに 毎回 待たない)
+                if time.monotonic() - self._failed_renders.get(e["id"], -1e9) < 60:
+                    pending += 1
+                    continue
+                try:
+                    self._render(e["id"])
+                    self._failed_renders.pop(e["id"], None)
+                except Exception as err:
+                    self._failed_renders[e["id"]] = time.monotonic()
+                    pending += 1
+                    logger.warning("公開する カードの絵を 作れませんでした(%s): %s", e["id"], err)
+                    self._set(last_error=f"{_now()[11:]} 絵を作れませんでした({e['id']}): {err}")
+            built = build_site(entries)
+            self._set(count=built["count"], pending=pending, last_build=_now())
+            if mode != "cloudflare" or built["signature"] == self._deployed_signature:
+                return self.status()
+            if not force and time.monotonic() - self._last_deploy_at < DEPLOY_GAP_SECONDS:
+                return self.status()   # 次の見回り(SCAN_SECONDS あと)で もう一度
+            self._set(deploying=True)
+            self._last_deploy_at = time.monotonic()
+            try:
+                log = self._deploy(site_dir())
+            except Exception as e:
+                logger.warning("カードを 上げられませんでした: %s", e)
+                self._set(deploying=False, last_error=f"{_now()[11:]} {e}")
+                return self.status()
+            self._deployed_signature = built["signature"]
+            self._set(deploying=False, last_deploy=_now(), last_error="", deploy_log=log)
+            logger.info("カードを 上げました(%d まい): %s", built["count"], publish_url())
+            return self.status()
+
+
+publisher = Publisher()

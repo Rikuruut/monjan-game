@@ -12,6 +12,7 @@ PNG(スマホで カメラロールに ほぞんする画像。2026年12月2日)
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import time
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from .storage import OUTPUT_NAME_PATTERN, iter_finished_outputs
+
+logger = logging.getLogger(__name__)
 
 CARD_PDF_NAME = "card.pdf"
 CARD_PNG_NAME = "card.png"
@@ -53,33 +56,33 @@ def is_numbered(result: dict[str, Any]) -> bool:
     return not result.get("needs_retake") and result.get("purpose") != CPU_PURPOSE
 
 
-def _numbered_folders(outputs_dir: Path, day: str) -> list[tuple[str, dict[str, Any]]]:
-    """その日(YYYYMMDD)に作った、番号を付けるモンスターのフォルダ(作った順)。"""
-    return [(name, result) for name, result in iter_finished_outputs(outputs_dir, day=day) if is_numbered(result)]
+def _numbered_folders(outputs_dir: Path) -> list[tuple[str, dict[str, Any]]]:
+    """番号を付けるモンスターのフォルダ(作った順。すべての日)。"""
+    return [(name, result) for name, result in iter_finished_outputs(outputs_dir) if is_numbered(result)]
 
 
-def next_card_number(outputs_dir: Path, day: str) -> int:
-    """これから作るモンスターの No.(その日の何体目か)。
+def next_card_number(outputs_dir: Path, day: str | None = None) -> int:
+    """これから作るモンスターの No.(通し番号。2026年12月10日に「その日の何体目か」から変えた。依頼者と決めた)。
 
     残っている No. のいちばん大きいものと、数えた数の大きいほう + 1(古い記録には No. がないため)。
+    day は 前の呼び方の名残で 使わない。
     """
-    folders = _numbered_folders(outputs_dir, day)
-    saved = [r.get("card", {}).get("no") for _, r in folders]
+    folders = _numbered_folders(outputs_dir)
+    saved = [(r.get("card") or {}).get("no") for _, r in folders]
     saved_max = max((n for n in saved if isinstance(n, int)), default=0)
     return max(saved_max, len(folders)) + 1
 
 
 def card_number(outputs_dir: Path, out_name: str, result: dict[str, Any]) -> int | None:
-    """そのモンスターの No.。残っていればそれ、なければ その日の何番目かを数える。番号なしは None。"""
+    """そのモンスターの No.。残っていればそれ、なければ 全体で 何番目かを数える。番号なしは None。"""
     if not is_numbered(result):
         return None
     saved = (result.get("card") or {}).get("no")
     if isinstance(saved, int):
         return saved
-    m = OUTPUT_NAME_PATTERN.match(out_name or "")
-    if not m:
+    if not OUTPUT_NAME_PATTERN.match(out_name or ""):
         return None
-    names = [name for name, _ in _numbered_folders(outputs_dir, m.group(1))]
+    names = [name for name, _ in _numbered_folders(outputs_dir)]
     return names.index(out_name) + 1 if out_name in names else None
 
 
@@ -135,29 +138,69 @@ def png_command(browser: Path, url: str, out_path: Path) -> list[str]:
     ]
 
 
+# PNG が書き出されるのを待つ秒数(ふだんは 約2秒。早く失敗に気づいて やり直す)
+PNG_WRITE_WAIT_SECONDS = 15
+# 前のブラウザ(同じプロフィール)が 終わるのを待つ秒数
+PROFILE_FREE_WAIT_SECONDS = 15
+# 書き出されなかったときに やり直す回数
+BROWSER_RETRIES = 1
+
+
 def make_card_pdf(browser: Path, url: str, out_path: Path) -> None:
     """カードの PDF を作る。できなかったら RuntimeError。"""
-    _run_browser(pdf_command(browser, url, out_path), out_path, "PDF")
+    _run_browser(pdf_command(browser, url, out_path), out_path, "PDF", PDF_PROFILE_DIR, PDF_WRITE_WAIT_SECONDS)
 
 
 def make_card_png(browser: Path, url: str, out_path: Path) -> None:
     """カードの PNG を撮る。できなかったら RuntimeError。"""
-    _run_browser(png_command(browser, url, out_path), out_path, "PNG")
+    _run_browser(png_command(browser, url, out_path), out_path, "PNG", PNG_PROFILE_DIR, PNG_WRITE_WAIT_SECONDS)
 
 
-def _run_browser(command: list[str], out_path: Path, kind: str) -> None:
-    """ブラウザを画面に出さずに動かし、out_path が書き出されるまで待つ。"""
-    out_path.unlink(missing_ok=True)   # 前のものが残っていると、できたかどうか分からないので消しておく
+def profile_in_use(profile_dir: Path) -> bool:
+    """そのプロフィールの ブラウザが まだ動いているか(Edge・Chrome は 動いているあいだ lockfile を 開いたままにする)。"""
+    lock = profile_dir / "lockfile"
+    if not lock.exists():
+        return False
     try:
-        subprocess.run(
-            command,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=PDF_TIMEOUT_SECONDS, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise RuntimeError(f"ブラウザで {kind} を作れませんでした({e})") from e
-    if not _wait_for_file(out_path, PDF_WRITE_WAIT_SECONDS):
-        raise RuntimeError(f"{kind} ができませんでした(ブラウザが {kind} を書き出さなかった)")
+        with open(lock, "a"):
+            return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _wait_profile_free(profile_dir: Path, timeout: float = PROFILE_FREE_WAIT_SECONDS) -> None:
+    deadline = time.monotonic() + timeout
+    while profile_in_use(profile_dir) and time.monotonic() < deadline:
+        time.sleep(0.1)
+
+
+def _run_browser(command: list[str], out_path: Path, kind: str, profile_dir: Path | None = None,
+                 write_wait: float = PDF_WRITE_WAIT_SECONDS) -> None:
+    """ブラウザを画面に出さずに動かし、out_path が書き出されるまで待つ。
+
+    ※ 2026年12月10日:続けて撮ると、前のブラウザ(同じプロフィール)が 終わりきる前に 次を起動したとき、
+      次のブラウザが 前のブラウザに 仕事を渡して すぐ終わり、PNG が書き出されなかった(1枚おきに 40秒 待って 失敗した)。
+      起動の前に 前のブラウザが 終わるのを待ち(lockfile)、それでも 書き出されなければ 1回 やり直す
+    """
+    for attempt in range(BROWSER_RETRIES + 1):
+        if profile_dir is not None:
+            _wait_profile_free(profile_dir)
+        out_path.unlink(missing_ok=True)   # 前のものが残っていると、できたかどうか分からないので消しておく
+        try:
+            subprocess.run(
+                command,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=PDF_TIMEOUT_SECONDS, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"ブラウザで {kind} を作れませんでした({e})") from e
+        if _wait_for_file(out_path, write_wait):
+            return
+        if attempt < BROWSER_RETRIES:
+            logger.info("ブラウザが %s を書き出さなかったので やり直します: %s", kind, out_path)
+    raise RuntimeError(f"{kind} ができませんでした(ブラウザが {kind} を書き出さなかった)")
 
 
 def card_png_is_fresh(png_path: Path, result_path: Path) -> bool:

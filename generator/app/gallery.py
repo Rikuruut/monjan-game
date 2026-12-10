@@ -2,6 +2,7 @@
 
 サーバーは 会場のノートPC のまま(費用0円)。同じ Wi-Fi の PC・スマホから 見られる。API は呼ばない。
 クラウドへは上げない(子供の作品をネットに置くには 保護者の同意などが要るため。依頼者と決めた)。
+※ 文化祭(2026年12月11日)のために、カードの表だけを公開する版を足した(app/publish.py)。
 一覧に出すのは 名前・タイプ・動物 × 物・⚔♡・No. と 絵だけ。写真(photo.jpg)は出さない。
 画像のプロンプトなどは 開発者向け(?dev=1)の欄だけで読む(gallery_detail)。
 """
@@ -36,22 +37,21 @@ def _day_label(out_name: str) -> str:
 def gallery_entries(outputs_dir: Path) -> list[dict[str, Any]]:
     """一覧に出すモンスター(新しい順)。撮り直し・CPU用は出さない。
 
-    No. は card.card_number と同じ決め方(残っていればそれ、なければ その日の何番目か)。
-    1体ずつ card_number を呼ぶと 日ごとに数え直して遅いので、ここで古い順に1回だけ数える。
+    No. は card.card_number と同じ決め方(残っていればそれ、なければ 全体の何番目か。通し番号)。
+    1体ずつ card_number を呼ぶと 毎回 数え直して遅いので、ここで古い順に1回だけ数える。
     """
     entries: list[dict[str, Any]] = []
-    counts: dict[str, int] = {}
+    count = 0
     for out_name, result in iter_finished_outputs(outputs_dir):
         if not is_numbered(result):
             continue
-        day = OUTPUT_NAME_PATTERN.match(out_name).group(1)
-        counts[day] = counts.get(day, 0) + 1
+        count += 1   # 通し番号(2026年12月10日。card.card_number と同じ)
         saved = (result.get("card") or {}).get("no")
         monster = result.get("monster") or {}
         battle = result.get("battle") or {}
         entries.append({
             "id": out_name,
-            "no": saved if isinstance(saved, int) else counts[day],
+            "no": saved if isinstance(saved, int) else count,
             "day": _day_label(out_name),
             "name": monster.get("monster_name") or DEFAULT_MONSTER_NAME,
             "element": monster.get("element") or "",

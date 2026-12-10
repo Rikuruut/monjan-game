@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- 検索に のせない(URL を知っている人だけ。robots.txt・_headers も) -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1F4D3A">
+  <title>みんなの カード - モンじゃん!</title>
+  <link rel="icon" href="favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 公開版の みんなのカード(2026年12月10日。generator/app/publish.py が outputs/public-site/ に写して Cloudflare Pages へ上げる)。
+       中身は cards.json(app.js が 30秒ごとに 読み直す)。写真・プロンプトは 置かない -->
+  <header class="p-head">
+    <img class="p-logo" src="logo.webp" alt="モンじゃん!">
+    <div class="p-title">
+      <h1>みんなの カード</h1>
+      <p id="p-count" class="p-count">よみこみちゅう…</p>
+    </div>
+  </header>
+
+  <form id="p-search" class="p-search" autocomplete="off">
+    <label for="p-no">No.</label>
+    <input id="p-no" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0007">
+    <button type="submit">さがす</button>
+    <p id="p-search-msg" class="p-search-msg" aria-live="polite"></p>
+  </form>
+
+  <nav id="p-filters" class="p-filters" aria-label="タイプで しぼる"></nav>
+
+  <main>
+    <ul id="p-grid" class="p-grid"></ul>
+    <p id="p-empty" class="p-empty" hidden>まだ カードが ないよ。あそんだら ここに ならぶよ!</p>
+    <p id="p-error" class="p-empty" hidden>よみこめませんでした。すこし まってから ひらきなおしてね</p>
+  </main>
+
+  <button id="p-toast" class="p-toast" type="button" hidden></button>
+
+  <!-- カード1枚を 大きく(長押しで ほぞん) -->
+  <div id="p-viewer" class="p-viewer" hidden role="dialog" aria-modal="true" aria-label="カード">
+    <button id="p-close" class="p-close" type="button" aria-label="とじる">×</button>
+    <div class="p-viewer-body">
+      <button id="p-prev" class="p-nav" type="button" aria-label="まえの カード">◀</button>
+      <img id="p-card" class="p-card" alt="">
+      <button id="p-next" class="p-nav" type="button" aria-label="つぎの カード">▶</button>
+    </div>
+    <p class="p-viewer-hint">カードを <b>ながおし</b> すると ほぞん できるよ</p>
+  </div>
+
+  <footer class="p-foot">
+    <p>モンじゃん! … どうぶつ と みのまわりの もの が がったいした モンスター</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

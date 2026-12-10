@@ -32,6 +32,8 @@ def safe_env(monkeypatch, tmp_path):
     monkeypatch.setenv("IMAGE_PARTIAL_IMAGES", "2")
     # カードを 本当に刷らない(.env が printer でも。印刷を試すテストは その中で変える)
     monkeypatch.setenv("PRINT_MODE", "off")
+    # カードを 本当に 公開しない(公開を試すテストは その中で変える。上げる処理は 差しかえる)
+    monkeypatch.setenv("PUBLISH_MODE", "off")
     monkeypatch.setenv("PRINT_ENGINE", "gdi")
     monkeypatch.setenv("PRINTER_NAME", "")
     monkeypatch.setenv("PRINT_OFFSET_X_MM", "")

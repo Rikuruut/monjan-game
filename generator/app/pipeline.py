@@ -477,8 +477,8 @@ async def _save_success(
     """できた絵と結果を保存し、PC とスマホに知らせる。"""
     report = await run.report(monster, notes, generator_notes=generation.notes)
     now = datetime.now()
-    # カードの No.(その日に作った順。app/card.py)。生成は generate_lock で1つずつなので、番号はかぶらない
-    card_no = await run_in_threadpool(next_card_number, config.OUTPUTS_DIR, now.strftime("%Y%m%d"))
+    # カードの No.(通し番号。2026年12月10日から。app/card.py)。生成は generate_lock で1つずつなので、番号はかぶらない
+    card_no = await run_in_threadpool(next_card_number, config.OUTPUTS_DIR)
 
     # 画像を作っているあいだに、子供がスマホで名前を選んでいたら、その名前にする
     # (report の monster は同じ辞書なので、ここで変えれば返事と result.json の両方に入る)

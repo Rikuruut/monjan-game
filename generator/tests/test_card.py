@@ -183,6 +183,7 @@ def test_card_image_api_bad_ids_and_failure(client, monkeypatch):
     monkeypatch.setattr(monsters, "find_browser", lambda: Path("C:/edge/msedge.exe"))
     monkeypatch.setattr(card.subprocess, "run", lambda args, **kwargs: None)   # PNG を書き出さない
     monkeypatch.setattr(card, "PDF_WRITE_WAIT_SECONDS", 0.3)
+    monkeypatch.setattr(card, "PNG_WRITE_WAIT_SECONDS", 0.3)
     monkeypatch.setattr(card, "PDF_POLL_SECONDS", 0.05)
     assert client.get("/api/card-image/20261102_090000").status_code == 500
     monkeypatch.setattr(monsters, "find_browser", lambda: None)
@@ -197,8 +198,8 @@ def test_kiosk_printing_flag(monkeypatch):
     assert "--kiosk-printing" in kiosk.kiosk_args(browser, "http://x/")
 
 
-# ---- No.(その日に作った順) ----
-def test_card_number_counts_only_that_day():
+# ---- No.(通し番号。2026年12月10日に その日に作った順から変えた) ----
+def test_card_number_counts_all_days():
     make_output("20261101_230000")                 # 前の日
     make_output("20261102_090000")
     make_output("20261102_093000", retake=True)    # 撮り直し
@@ -209,11 +210,11 @@ def test_card_number_counts_only_that_day():
     out = config.OUTPUTS_DIR
     read = lambda n: json.loads((out / n / "result.json").read_text(encoding="utf-8"))
     assert card_number(out, "20261101_230000", read("20261101_230000")) == 1
-    assert card_number(out, "20261102_090000", read("20261102_090000")) == 1
-    assert card_number(out, "20261102_095000", read("20261102_095000")) == 2
+    assert card_number(out, "20261102_090000", read("20261102_090000")) == 2
+    assert card_number(out, "20261102_095000", read("20261102_095000")) == 3
     assert card_number(out, "20261102_100000", read("20261102_100000")) is None   # CPU 用は番号なし
-    assert next_card_number(out, "20261102") == 3
-    assert next_card_number(out, "20261103") == 1                                  # 次の日は 1 から
+    assert next_card_number(out) == 4
+    assert next_card_number(out, "20261103") == 4                                  # 次の日も つづき
 
 
 def test_saved_card_number_wins():
@@ -244,3 +245,34 @@ def test_card_data_numbers_old_records(client):
     assert client.get("/api/card-data/20261102_100000").json()["no"] == 2
     edit_result("20261102_100000", purpose="CPU用")
     assert client.get("/api/card-data/20261102_100000").json()["no"] is None
+
+
+# ---- 続けて撮っても 失敗しない(2026年12月10日)----
+def test_browser_retries_once_when_nothing_written(monkeypatch, tmp_path):
+    """前のブラウザに 仕事を渡して すぐ終わった(書き出さなかった)ときは 1回 やり直す。"""
+    out = tmp_path / "card.png"
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        if len(calls) == 2:   # 2回目で 書き出す
+            out.write_bytes(b"png")
+
+    monkeypatch.setattr(card.subprocess, "run", fake_run)
+    monkeypatch.setattr(card, "PNG_WRITE_WAIT_SECONDS", 0.3)
+    monkeypatch.setattr(card, "PDF_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(card, "PNG_PROFILE_DIR", tmp_path / "profile")
+    card.make_card_png(Path("C:/edge/msedge.exe"), "http://x/", out)
+    assert len(calls) == 2 and out.read_bytes() == b"png"
+
+
+def test_waits_until_previous_browser_releases_profile(monkeypatch, tmp_path):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "lockfile").write_text("")
+    assert card.profile_in_use(profile) is False      # 開けるなら 使われていない
+    busy = iter([True, True, False])
+    monkeypatch.setattr(card, "profile_in_use", lambda d: next(busy))
+    monkeypatch.setattr(card.time, "sleep", lambda s: None)
+    card._wait_profile_free(profile, timeout=5)
+    assert next(busy, "空") == "空"                   # 空くまで 3回 見た

@@ -17,6 +17,7 @@ document.body.insertAdjacentHTML("beforeend", `
       <button role="tab" data-dev-tab="result" id="dev-tab-result">前回の結果</button>
       <button role="tab" data-dev-tab="phone">スマホ</button>
       <button role="tab" data-dev-tab="print">印刷</button>
+      <button role="tab" data-dev-tab="publish">公開</button>
       <button role="tab" data-dev-tab="names">名前のテスト</button>
     </nav>
   </div>
@@ -245,6 +246,26 @@ document.body.insertAdjacentHTML("beforeend", `
     </section>
   </div>
 
+  <div class="dev-panel" role="tabpanel" data-dev-panel="publish" hidden>
+    <section>
+      <h4>みんなのカードを インターネットに 公開 <span class="dev-badge dev-free">無料</span></h4>
+      <p class="dev-desc">「たたかう!」を押したモンスターの カードの表だけを、Cloudflare Pages の ページ(URL を知っている人だけ・検索に出ない)へ 自動で上げます(約1分で 反映)。写真・プロンプトは 上げません。.env の PUBLISH_MODE(off / local = 手元で作るだけ / cloudflare)・PUBLISH_PROJECT。1枚 隠すときは outputs/public-hidden.txt に No. を1行 書くと、次に上げたときに 消えます。</p>
+      <ul id="dev-publish-info" class="dev-print-info"></ul>
+      <p class="dev-row">
+        <button id="dev-publish-now" class="dev-primary" title="いま 見に行って、変わっていれば すぐ上げる(10〜20秒)">いま 上げる</button>
+        <button id="dev-publish-preview" title="上げる中身を 手元で見る(/public-preview/)">手元で見る</button>
+        <button id="dev-publish-reload">読み直す</button>
+      </p>
+      <p id="dev-publish-msg" class="dev-muted"></p>
+    </section>
+    <section>
+      <h4>会場に貼る QR</h4>
+      <p class="dev-desc">スマホのカメラで読むと 公開のページが開きます(モバイル回線で 見られます)。この画面を写すか、右クリックで 画像を保存して 刷ってください。</p>
+      <p><code id="dev-publish-url"></code></p>
+      <img id="dev-publish-qr" alt="公開ページの QR コード" width="240" height="240" hidden>
+    </section>
+  </div>
+
   <div class="dev-panel" role="tabpanel" data-dev-panel="names" hidden>
     <section>
       <h4>名前のテスト <span class="dev-badge dev-paid">API 有料・1回 0.1円以下</span></h4>
@@ -278,6 +299,7 @@ function showDevTab(name) {
   document.querySelectorAll("[data-dev-panel]").forEach((p) => { p.hidden = p.dataset.devPanel !== name; });
   if (name === "result") el("dev-tab-result").classList.remove("dev-tab-alert");
   if (name === "print") loadPrintJobs();
+  if (name === "publish") loadPublishStatus();
   safely(() => localStorage.setItem(DEV_TAB_KEY, name));   // 覚えられなくても動く
 }
 document.querySelectorAll("[data-dev-tab]").forEach((t) => t.addEventListener("click", () => showDevTab(t.dataset.devTab)));
@@ -1149,4 +1171,52 @@ el("dev-print-test").addEventListener("click", async () => {
   } catch (e) {
     msgBox.textContent = "一覧を読めませんでした。";
   }
+});
+
+
+// ---- 公開版の みんなのカード(2026年12月10日。サーバーの app/publish.py)----
+const PUBLISH_MODE_LABELS = { off: "off(公開しない)", local: "local(手元に作るだけ)", cloudflare: "cloudflare(上げる)" };
+const PUBLISH_POLL_MS = 3000;
+let publishPollTimer = 0;
+
+async function loadPublishStatus() {
+  clearTimeout(publishPollTimer);
+  const panel = document.querySelector('[data-dev-panel="publish"]');
+  if (!panel || panel.hidden || el("dev").hidden) return;
+  try {
+    const s = await fetchJson("/api/publish-status");
+    const lines = [
+      "PUBLISH_MODE:" + (PUBLISH_MODE_LABELS[s.mode] || s.mode) + (s.running ? "" : "(作業は 止まっています。.env を変えたら サーバーを 起動し直す)"),
+      "プロジェクト:" + (s.project || "(PUBLISH_PROJECT が ありません)"),
+      "載せている カード:" + s.count + " まい" + (s.pending ? "(絵を まだ 作れていない:" + s.pending + " まい)" : ""),
+      "最後に作った:" + (s.last_build ? printTime(s.last_build) : "まだ") + "・最後に上げた:" + (s.deploying ? "いま 上げています…" : (s.last_deploy ? printTime(s.last_deploy) : "まだ")),
+    ];
+    if (s.last_error) lines.push("⚠ " + s.last_error);
+    const info = el("dev-publish-info");
+    info.textContent = "";
+    lines.forEach((t) => { const li = document.createElement("li"); li.textContent = t; info.append(li); });
+    el("dev-publish-url").textContent = s.url || "(PUBLISH_PROJECT か PUBLISH_URL を .env に)";
+    const qr = el("dev-publish-qr");
+    if (s.url && qr.dataset.url !== s.url) { qr.src = "/api/publish-qr?u=" + encodeURIComponent(s.url); qr.dataset.url = s.url; }
+    qr.hidden = !s.url;
+  } catch (e) {
+    el("dev-publish-msg").textContent = "公開の状態を 読めませんでした。";
+  }
+  publishPollTimer = setTimeout(loadPublishStatus, PUBLISH_POLL_MS);
+}
+
+el("dev-publish-reload").addEventListener("click", loadPublishStatus);
+el("dev-publish-preview").addEventListener("click", () => window.open("/public-preview/", "_blank"));
+el("dev-publish-now").addEventListener("click", async () => {
+  const msgBox = el("dev-publish-msg");
+  msgBox.textContent = "見に行っています…(上げると 10〜20秒。はじめの1回は wrangler の取りこみで 1分ほど)";
+  try {
+    const res = await fetch("/api/publish-now", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.status);
+    msgBox.textContent = data.last_error ? "⚠ " + data.last_error : "できました(" + data.count + " まい)";
+  } catch (e) {
+    msgBox.textContent = "⚠ " + e.message;
+  }
+  loadPublishStatus();
 });

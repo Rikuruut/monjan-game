@@ -16,6 +16,7 @@ from ..card import (
 )
 from ..kiosk import find_browser
 from .. import winprint
+from ..publish import mark_for_publish, publisher
 from ..printing import SHEET_PDF_NAME, make_back_pdf, make_sheet_pdf, print_queue, printer_info, printer_name
 from ..session import find_monster
 from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs
@@ -93,6 +94,9 @@ async def api_card_print(monster_id: str, force: bool = False) -> JSONResponse:
     if monster_id == DEMO_ID:
         return JSONResponse({"ok": False, "error": "見本のモンスターは 刷りません"}, status_code=400)
     card = await run_in_threadpool(_card_data, monster_id)
+    # 公開版の みんなのカード(2026年12月10日。app/publish.py):印刷の設定に よらず「載せてよい」の印を付け、すぐ見に行かせる
+    if await run_in_threadpool(mark_for_publish, card["output_dir"]):
+        publisher.wake()
     res = await run_in_threadpool(print_queue.submit, card["output_dir"], card.get("no"), card.get("name") or "", force)
     return JSONResponse(res)
 
@@ -160,6 +164,9 @@ async def api_card_back_print(copies: int = 10) -> JSONResponse:
 # はじめの1回は ブラウザで撮って outputs/<フォルダ>/card.png に残し(約6秒)、つぎからは それを返す。
 # 同じフォルダを 同時に撮らないよう、フォルダごとに 鍵をかける(スマホが 先に頼んだのと ほぞんを押したのが 重なっても1回)
 _png_locks: dict[str, asyncio.Lock] = {}
+# 撮るブラウザは 1つずつ(2026年12月10日):PNG のプロフィールは 1つなので、ちがうフォルダでも 同時に撮ると
+# 2つ目の Edge が 1つ目に 引き継いで すぐ終わり、PNG が書き出されずに 500 になった(公開の作業と 重なったとき)
+_png_browser_lock = asyncio.Lock()
 
 
 @router.get("/api/card-image/{monster_id}")
@@ -179,7 +186,8 @@ async def api_card_image(monster_id: str) -> FileResponse:
             url = f"http://localhost:{config.PORT}/card?id={out_name}&embed=1"
             try:
                 # ブラウザがこのサーバーからカードのページを読むので、待つあいだもサーバーが止まらないよう別のスレッドで
-                await run_in_threadpool(make_card_png, browser, url, png_path)
+                async with _png_browser_lock:
+                    await run_in_threadpool(make_card_png, browser, url, png_path)
             except RuntimeError as e:
                 logger.warning("カードの PNG を作れませんでした(%s): %s", out_name, e)
                 raise HTTPException(status_code=500, detail=str(e)) from e

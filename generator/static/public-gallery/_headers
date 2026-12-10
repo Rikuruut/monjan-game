@@ -1,0 +1,9 @@
+/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+/cards.json
+  Cache-Control: no-cache
+/cards/*
+  Cache-Control: public, max-age=86400
+/thumbs/*
+  Cache-Control: public, max-age=86400
