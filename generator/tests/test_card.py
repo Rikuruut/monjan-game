@@ -276,3 +276,22 @@ def test_waits_until_previous_browser_releases_profile(monkeypatch, tmp_path):
     monkeypatch.setattr(card.time, "sleep", lambda s: None)
     card._wait_profile_free(profile, timeout=5)
     assert next(busy, "空") == "空"                   # 空くまで 3回 見た
+
+
+def test_card_png_is_retaken_when_card_design_changes(tmp_path):
+    """カードの 見た目の元(ロゴ など)が PNG より 新しければ 撮り直す(2026年12月10日。ロゴの清書)。"""
+    design = tmp_path / "card"
+    design.mkdir()
+    (design / "logo.png").write_bytes(b"old")
+    result = tmp_path / "result.json"
+    result.write_text("{}", encoding="utf-8")
+    png = tmp_path / "card.png"
+    png.write_bytes(b"png")
+    os.utime(design / "logo.png", (1000, 1000))
+    os.utime(result, (1000, 1000))
+    os.utime(png, (2000, 2000))
+    assert card.card_png_is_fresh(png, result, design) is True
+    os.utime(design / "logo.png", (3000, 3000))   # ロゴを 差しかえた
+    assert card.card_png_is_fresh(png, result, design) is False
+    os.utime(png, (4000, 4000))                    # 撮り直した
+    assert card.card_png_is_fresh(png, result, design) is True

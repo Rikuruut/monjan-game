@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { Hearts, MonsterCard, Swords, statCount } from '../components/MonsterCard';
 import { Backdrop } from '../components/Scenery';
@@ -13,18 +13,23 @@ import type { Monster } from '../types';
 // (2026年11月9日。画面と手元のカードをそろえ、スタッフが No. を見て渡せるように)。
 // バトルの見本・単体の開発用は、刷ったカードがないので、これまでのカード
 // lead:見出しの「ゲット！」の前の ことば。カードバトルからは「この カードを」(カードゲットの画面。2026年11月16日)
+// homeLinkUrl:「おうちで みる」QR の もと(integration.ts の publicLinkUrl)。読めたら ことばの下に QR を出す
+// (2026年12月11日。来場者が 自分の スマホで 読むと、公開版の みんなのカードで その子の カードが 開く。読めなければ 何も出さない)
 export function ThanksScreen({
   monster,
   cardUrl,
+  homeLinkUrl = null,
   onTitle,
   lead = 'きみだけのモンスターを',
 }: {
   monster: Monster;
   cardUrl: string | null;
+  homeLinkUrl?: string | null;
   onTitle: () => void;
   lead?: string;
 }) {
   const theme = getAttributeTheme(monster.attribute);
+  const homeQr = useHomeQr(homeLinkUrl);
   const rootRef = useRef<HTMLElement>(null);
   // もらえるカードが 上から落ちて はずみ、「ゲット!」が1文字ずつ たたきつけられ、ことばが ポンと出る
   useGSAP(() => {
@@ -56,13 +61,39 @@ export function ThanksScreen({
             </div>
           )}
         </div>
-        <div className="thanks-card__side">
+        <div className={cx('thanks-card__side', homeQr && 'thanks-card__side--home')}>
           <p className="acquisition-kicker">✦ SPECIAL MONSTER CARD ✦</p>
           <h1>{lead}<br /><span>ゲット！</span></h1>
           <p className="thanks-message">あそんでくれて ありがとう！<br />スタッフから カードを うけとってね！</p>
+          {homeQr && (
+            <div className="thanks-home">
+              <img className="thanks-home__qr" src={homeQr} alt="" />
+              <p className="thanks-home__text">
+                <strong>おうちでも みられるよ！</strong>
+                <span>おうちの ひとの スマホで よみとってね</span>
+              </p>
+            </div>
+          )}
         </div>
       </section>
       <Deck knobs={{ center: { label: 'タイトルへ もどる', onClick: onTitle, call: true } }} />
     </main>
   );
+}
+
+/** 「おうちで みる」QR の 絵の パス。読めない・公開していない ときは null(サーバーが 404)。 */
+function useHomeQr(linkUrl: string | null): string | null {
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!linkUrl || typeof fetch !== 'function') return;
+    let alive = true;
+    fetch(linkUrl)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { qr?: unknown } | null) => {
+        if (alive && body && typeof body.qr === 'string') setQr(body.qr);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [linkUrl]);
+  return qr;
 }

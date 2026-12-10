@@ -107,6 +107,20 @@ def test_cache_header_only_on_pages(client):
     assert "cache-control" not in client.get("/api/animals").headers
 
 
+def test_phone_is_camera_app(client):
+    """スマホは 撮る専用の「モンじゃんカメラ」(2026年12月11日):専用の アイコンと manifest・みんなのカードの 入口は ない。"""
+    html = client.get("/phone").text
+    assert "<title>モンじゃんカメラ</title>" in html
+    assert "/static/phone/camera-apple-touch-icon.png" in html
+    assert "data-gallery-open" not in html and "gallery-sheet" not in html
+    manifest = client.get("/static/phone/camera.webmanifest")
+    assert manifest.status_code == 200
+    data = json.loads(manifest.content)
+    assert data["short_name"] == "モンじゃんカメラ" and data["start_url"] == "/phone"
+    for icon in data["icons"]:
+        assert client.get(icon["src"]).status_code == 200
+
+
 def test_info_and_qr(client):
     info = client.get("/api/info").json()
     assert info["phone_url"].endswith(f":{config.PORT}/phone")

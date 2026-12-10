@@ -39,6 +39,19 @@ async def page_card() -> FileResponse:
     return FileResponse(config.STATIC_DIR / "card" / "card.html")
 
 
+# フライヤーの 案(2026年12月11日):a = 夜空(はじめの 案)・b = 森・c = 白地の ポスター・d = パックの 絵。all = 4案の 見くらべ
+FLYER_DESIGNS = {"a": "index.html", "b": "b.html", "c": "c.html", "d": "d.html", "all": "all.html"}
+
+
+@router.get("/flyer")
+async def page_flyer(design: str | None = None) -> FileResponse:
+    """文化祭(2026年12月11日)に 机・ホワイトボードに 置く A4 の紙(static/flyer/)。
+    公開版の みんなのカードの QR(/api/publish-qr.svg)と 看板モンスター3体の カード(/card?id=boss-…)。ブラウザで 印刷する。
+    ?design= で 案を えらぶ(知らない 値は a)。"""
+    name = FLYER_DESIGNS.get((design or "a").lower(), FLYER_DESIGNS["a"])
+    return FileResponse(config.STATIC_DIR / "flyer" / name)
+
+
 @router.get("/sound-test")
 async def page_sound_test() -> FileResponse:
     """誕生のジングルの聴きくらべ(開発用。2026年11月26日。static/sound-test/)。Web Audio で合成し、WAV に書き出せる。"""

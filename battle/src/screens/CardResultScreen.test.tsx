@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Monster } from '../types';
 import { CardResultScreen } from './CardResultScreen';
@@ -50,5 +50,25 @@ describe('カードバトルのリザルト → カードゲット', () => {
     render(<ThanksScreen monster={monster('ゴリザミ')} cardUrl="/card?id=abc&embed=1" onTitle={vi.fn()} lead="この カードを" />);
     expect(screen.getByRole('heading').textContent).toBe('この カードをゲット！');
     expect(screen.getByTitle('もらえるカード')).toHaveAttribute('src', '/card?id=abc&embed=1');
+  });
+
+  it('カードゲット:公開していれば「おうちでも みられるよ」の QR を出す・なければ 出さない', async () => {
+    const fetchMock = vi.fn(async (url: string) => (url.endsWith('/abc')
+      ? new Response(JSON.stringify({ url: 'https://x/#c=1', qr: '/api/public-link-qr/abc' }))
+      : new Response('', { status: 404 })));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { container, unmount } = render(
+        <ThanksScreen monster={monster('ゴリザミ')} cardUrl={null} homeLinkUrl="/api/public-link/abc" onTitle={vi.fn()} />,
+      );
+      await waitFor(() => expect(screen.getByText('おうちでも みられるよ！')).toBeInTheDocument());
+      expect(container.querySelector('.thanks-home__qr')).toHaveAttribute('src', '/api/public-link-qr/abc');
+      unmount();
+      render(<ThanksScreen monster={monster('ゴリザミ')} cardUrl={null} homeLinkUrl="/api/public-link/zzz" onTitle={vi.fn()} />);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText('おうちでも みられるよ！')).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

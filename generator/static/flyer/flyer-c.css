@@ -1,0 +1,88 @@
+/* 案C 白地のポスター(2026年12月11日)。flyer.css(案A)を 土台に 上書きする。
+   地は 白(インクが少ない)・上下の 帯だけ 紺(タイトルの札と 同じ)+ 金の 細い線 */
+
+.page--c {
+  padding: 0;
+  background: #fff;
+  color: var(--night);
+}
+
+/* ---- 上下の 紺の帯 ---- */
+.c-band {
+  width: 100%;
+  flex: none;
+  background: linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%);
+  color: var(--cream);
+  text-align: center;
+}
+.c-band--top {
+  padding: 7mm 0 5mm;
+  border-bottom: 1.4mm solid var(--gold);
+  box-shadow: inset 0 -2.6mm 0 var(--navy-deep);
+}
+.c-band--bottom {
+  margin-top: auto;
+  padding: 6mm 10mm 8mm;
+  border-top: 1.4mm solid var(--gold);
+}
+.c-band--bottom p {
+  margin: 0;
+  font-size: 5.4mm;
+  font-weight: 800;
+  line-height: 1.5;
+  color: var(--sun);
+}
+
+.page--c .flyer-logo {
+  margin: 0 auto;
+  width: 100mm;
+}
+
+.page--c .flyer-intro {
+  margin-top: 5mm;
+  color: var(--night);
+}
+
+/* ---- カード3枚を 横一列(0.78倍 = 51.5×71.8mm) ---- */
+.c-cards {
+  display: flex;
+  justify-content: center;
+  gap: 7mm;
+  margin-top: 5mm;
+}
+.c-card-slot {
+  position: relative;
+  width: 51.5mm;
+  height: 71.8mm;
+}
+.page--c .flyer-card {
+  left: 0;
+  top: 0;
+  margin: 0;
+  transform: scale(0.78);
+  transform-origin: top left;
+  box-shadow: 0 1.5mm 3mm rgb(10 24 58 / 0.35), 0 0 0 0.8mm var(--gold);
+}
+
+/* ---- QR(まんなかに 大きく) ---- */
+.c-qr {
+  margin-top: 5mm;
+  text-align: center;
+}
+.c-qr__title {
+  margin: 0 0 2mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 9.5mm;
+  line-height: 1.2;
+  color: var(--navy);
+}
+.page--c .flyer-qr__img {
+  width: 72mm;
+  height: 72mm;
+  margin: 0 auto 1.5mm;
+  border: 0.8mm solid var(--gold);
+  border-radius: 3mm;
+}
+.page--c .flyer-qr__scan { margin-bottom: 1mm; }
+.page--c .flyer-qr__url { font-size: 4.4mm; }

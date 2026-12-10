@@ -11,6 +11,8 @@ PCのブラウザとスマホのブラウザの両方からアクセスして使
 from __future__ import annotations
 
 import logging
+import os
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -123,6 +125,15 @@ def main() -> None:
         open_kiosk_in_background(port, on_close=lambda: setattr(server, "should_exit", True))
 
     server.run()
+    # ※ 2026年12月11日:キオスクを閉じて uvicorn が止まっても、裏の作業(カードの絵を撮る Edge・wrangler の
+    #   取りこみ などの スレッド)を Python が 待ちつづけ、ポートを閉じた サーバーが いくつも残った。
+    #   残った サーバーは 公開の見回りを続け、届かない 自分へ 絵を頼んでは 警告を 出しつづけた。
+    #   止まったら 残りを待たずに 終わる(刷っている途中の印刷は 次の起動で「失敗」に直り、刷り直せる)
+    logger.info("サーバーを止めました")
+    logging.shutdown()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":

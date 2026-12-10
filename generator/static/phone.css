@@ -569,29 +569,6 @@ body.phone .view.card-view {
   50%      { transform: scale(1.08); }
 }
 
-/* ---- みんなのカード(2026年12月3日)---- */
-.gallery-open.shoot-button.small { margin-top: clamp(28px, 6dvh, 48px); }
-/* カードの画面では カードを小さくしないよう 文字だけの 細いボタン */
-.gallery-link {
-  margin-top: 6px;
-  padding: 6px 14px;
-  border: 0;
-  background: none;
-  color: var(--sun);
-  font: 800 clamp(15px, 4.4vw, 18px) var(--font-main);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-shadow: 0 2px 0 var(--forest-deep);
-  cursor: pointer;
-}
-.gallery-sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: var(--forest-deep);
-}
-.gallery-sheet iframe { width: 100%; height: 100%; border: 0; display: block; }
-
 /* ---- ほぞん(2026年12月2日) ---- */
 .pcard-save.shoot-button.small { margin-top: 0; }
 /* カードの画像を 大きく出す 重ねた画面。長押しで ほぞん */

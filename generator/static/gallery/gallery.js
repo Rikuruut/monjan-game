@@ -5,7 +5,6 @@
 //   ?dev=1:大きく見せたとき 横に 作り方の記録(/api/gallery-detail/<フォルダ>。画像のプロンプトなど)
 //   ?open=<フォルダ名>:そのカードを 大きく見せた状態から
 //   ?from=title:PC のタイトルの → から来た(「もどる」で /battle/ へ。90秒 押されなければ 自動で もどる)
-//   ?from=phone:スマホの重ね窓(phone.js)の中(「もどる」で 親のページに 閉じてと知らせる)
 // 操作は タップ・クリックと、会場の3つのボタン(← / Enter・Space / →)だけで できる
 "use strict";
 
@@ -13,7 +12,7 @@ const params = new URLSearchParams(location.search);
 const DEV = params.get("dev") === "1";
 const PAGE = 60;
 const FROM = params.get("from");
-const HAS_BACK = FROM === "title" || FROM === "phone";
+const HAS_BACK = FROM === "title";
 // PC で 放っておかれたら タイトルへ もどる(キオスクが 一覧のまま止まらないように)
 const IDLE_BACK_MS = 90_000;
 
@@ -210,13 +209,11 @@ function goBack() {
     // 葉のカーテン(common/curtain.js)で 閉じてから タイトルへ。読めていなければ すぐ移る
     if (window.monjanCurtain) window.monjanCurtain.leave("/battle/");
     else location.href = "/battle/";
-  } else if (FROM === "phone") {
-    window.parent.postMessage({ type: "monjan-gallery-close" }, location.origin);
   }
 }
 if (HAS_BACK) {
   backEl.hidden = false;
-  backEl.textContent = FROM === "title" ? "◀ タイトルへ" : "◀ もどる";
+  backEl.textContent = "◀ タイトルへ";
   backEl.addEventListener("click", goBack);
 }
 

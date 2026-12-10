@@ -263,6 +263,7 @@ document.body.insertAdjacentHTML("beforeend", `
       <p class="dev-desc">スマホのカメラで読むと 公開のページが開きます(モバイル回線で 見られます)。この画面を写すか、右クリックで 画像を保存して 刷ってください。</p>
       <p><code id="dev-publish-url"></code></p>
       <img id="dev-publish-qr" alt="公開ページの QR コード" width="240" height="240" hidden>
+      <p><a href="/flyer?design=all" target="_blank" rel="noopener">フライヤー(A4)の 4案を 見くらべる</a>(QR と 看板3体。えらんだ案を 開いて Ctrl + P で 刷る)</p>
     </section>
   </div>
 

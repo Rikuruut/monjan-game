@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- ダブルタップ・2本指のズームをしない(子供が うっかり広げて もどせなくならないように。iPhone は phone.css の touch-action と phone.js の gesturestart で止める) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>モンじゃん!</title>
+  <!-- アイコン(タイトルロゴの 角つきの「モ」を 深緑の地と金の枠に置いたもの。2026年12月1日)。
+       iPhone のホーム画面用は 角を透明にしない四角(iPhone が自分で角を丸める) -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/phone/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/phone/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/phone/apple-touch-icon.png">
+  <!-- フォント(SIL Open Font License)。ネットにつながらないときは、ふつうのフォントで表示される -->
+  <!-- フォントは手元に置いてある(ネットが切れても字体が変わらないように) -->
+  <link rel="stylesheet" href="/static/vendor/fonts/phone.css">
+  <link rel="stylesheet" href="/static/phone.css">
+  <!-- 葉のカーテン(PC・バトルと同じ部品。スマホは 画面の切りかえに swap を使う) -->
+  <script src="/static/common/curtain.js"></script>
+</head>
+<body class="phone">
+  <!-- 待機中 -->
+  <div id="view-wait" class="view">
+    <img class="phone-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
+    <p class="big-text">PCの ボタンを<br>まってね</p>
+    <!-- みんなのカード(2026年12月3日):ページを移らずに 重ね窓で開く(phone.js の openGallery) -->
+    <button type="button" class="shoot-button small gallery-open" data-gallery-open>みんなの カード</button>
+  </div>
+
+  <!-- 撮影待ち:動物をえらんで撮影する(2026年12月1日に プルダウン → カテゴリの折りたたみ + 絵のタイル。依頼者のモックアップ)。
+       カテゴリとタイルは phone.js が /api/animals から作る -->
+  <div id="view-ready" class="view pick hidden">
+    <h1 class="pick-title">いきものを えらんでね!</h1>
+    <div id="pick-list" class="pick-list"></div>
+
+    <div id="pick-footer" class="pick-footer">
+      <!-- えらんだ札:いま選んでいる動物(カテゴリを閉じても いつも見える) -->
+      <div id="pick-chosen" class="pick-chosen">
+        <span id="pick-chosen-art" class="pick-chosen-art"></span>
+        <span id="pick-chosen-name" class="pick-chosen-name"></span>
+        <span class="pick-chosen-check" aria-hidden="true"></span>
+      </div>
+      <!-- 押すと すぐカメラが開く(タップ1回) -->
+      <label for="camera" class="pick-go">これにする!</label>
+    </div>
+  </div>
+
+  <!-- カメラの起動。getUserMedia()は使わない(HTTPSが必要になるため)。「これにする!」と「とりなおす」の両方から開く -->
+  <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+
+  <!-- 撮った写真の確認(2026年12月1日。送る前に ブレ・指だけ などに 気づけるように) -->
+  <div id="view-confirm" class="view confirm hidden">
+    <h1 class="pick-title">この しゃしんで いい?</h1>
+    <div class="confirm-photo"><img id="confirm-img" alt="とった しゃしん"></div>
+    <div class="confirm-pair">
+      <span id="confirm-animal-art" class="pick-chosen-art"></span>
+      <span class="confirm-pair-text"><span id="confirm-animal-name" class="confirm-animal-name"></span><span class="confirm-pair-sub">と がったい!</span></span>
+    </div>
+    <div class="confirm-buttons">
+      <button type="button" id="btn-send" class="pick-go">おくる!</button>
+      <label for="camera" class="confirm-retake">とりなおす</label>
+    </div>
+  </div>
+
+  <!-- 送信中 -->
+  <div id="view-sending" class="view hidden">
+    <p class="big-text">おくっているよ…</p>
+  </div>
+
+  <!-- 送信完了 -->
+  <div id="view-done" class="view hidden">
+    <p class="big-text">おくったよ!</p>
+    <p class="label-text">おおきい がめんを みてね</p>
+  </div>
+
+  <!-- 生成中(ローディングと、できあがりの絵) -->
+  <div id="view-progress" class="view hidden">
+    <img class="phone-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
+
+    <!-- たまご(PC と同じ絵。タイプが分かると その絵に変わる。phone.js の setEgg) -->
+    <div id="ph-egg" class="ph-egg hidden">
+      <p id="ph-egg-pop" class="ph-egg-pop"></p>
+      <div class="ph-egg-hop">
+        <img id="ph-egg-img" src="/static/themes/fusion/eggs/base.webp" alt="">
+        <span class="ph-egg-flash"></span>
+      </div>
+      <span class="ph-egg-shadow"></span>
+    </div>
+
+    <p id="ph-stage" class="big-text ph-stage">なまえを<br>かんがえているよ</p>
+    <div class="loading-bar ph-bar"><div id="ph-bar-fill" class="ph-bar-fill"></div></div>
+
+    <!-- 名前は PC の3つのボタンで選ぶ(2026年11月9日。それまではここで選んでいた。元は archive/20261109_before_pc_naming/)。
+         この欄は、撮り直しの理由を出すのに使う -->
+    <p id="ph-name-decided" class="name-decided hidden"></p>
+  </div>
+
+  <!-- できあがり:カード(2026年12月1日。ポケポケ風。それまでは 名前と絵だけ)。
+       裏向きで出て タップで めくる → 指でなぞると 3D に傾き、光の反射と虹のホロが動く。
+       表・裏は 印刷と同じ /card の iframe(表 = embed=1・裏 = side=back)。指は いちばん上の受け板が受ける(phone.js の setupCard) -->
+  <div id="view-card" class="view card-view hidden">
+    <h1 class="pick-title">カード ゲット!</h1>
+    <div id="pcard" class="pcard is-back">
+      <div class="pcard-tilt">
+        <div class="pcard-flip">
+          <div class="pcard-face pcard-front">
+            <iframe id="pcard-front" title="モンスターカード" tabindex="-1"></iframe>
+            <span class="pcard-holo" aria-hidden="true"></span>
+            <span class="pcard-glare" aria-hidden="true"></span>
+          </div>
+          <div class="pcard-face pcard-back">
+            <iframe id="pcard-back" title="カードの うら" tabindex="-1"></iframe>
+          </div>
+        </div>
+      </div>
+      <span class="pcard-burst" aria-hidden="true"></span>
+      <div id="pcard-hit" class="pcard-hit" role="button" aria-label="カードを めくる"></div>
+    </div>
+    <p id="pcard-hint" class="pcard-hint">タップして めくろう!</p>
+    <!-- ほぞん(2026年12月2日):表に めくったら出す。押すと カードの PNG(/api/card-image)を 大きく出し、長押しで カメラロールへ。
+         サーバーが http なので 共有シート(navigator.share)は使えない。画像の長押しなら http でも ほぞんできる -->
+    <button id="pcard-save" class="shoot-button small pcard-save hidden" type="button">カードを ほぞん</button>
+    <button type="button" class="gallery-link" data-gallery-open>みんなの カードを みる ▶</button>
+    <!-- おうちで みる(2026年12月11日):公開版の みんなのカードで この カードを開く(インターネット上。おうちでも 見られる)。
+         「たたかう!」で 公開の印が付いてから 出す(phone.js の watchHomeLink)。WebSocket を切らないよう 新しいタブで -->
+    <a id="pcard-home" class="gallery-link pcard-home hidden" target="_blank" rel="noopener">おうちでも みられるよ ▶</a>
+    <div id="save-sheet" class="save-sheet hidden" role="dialog" aria-label="カードを ほぞん">
+      <p id="save-title" class="save-title">つくっているよ…</p>
+      <img id="save-img" class="save-img hidden" alt="モンスターカード">
+      <p id="save-guide" class="save-guide"></p>
+      <a id="save-download" class="shoot-button small save-download hidden" download>ダウンロード</a>
+      <button id="save-close" class="shoot-button small" type="button">とじる</button>
+    </div>
+  </div>
+
+  <!-- みんなのカード(2026年12月3日。/gallery?from=phone を 全画面の重ね窓で)。
+       ページを移ると WebSocket が切れて 次の子の「スマホでとる」の合図を受け取れないので、移らずに重ねる。
+       閉じるのは 中の「もどる」(postMessage)と、撮影の合図が来たとき -->
+  <div id="gallery-sheet" class="gallery-sheet hidden" role="dialog" aria-label="みんなの カード">
+    <iframe id="gallery-frame" title="みんなの カード"></iframe>
+  </div>
+
+  <!-- エラー -->
+  <div id="view-error" class="view hidden">
+    <p class="big-text">しっぱいしたよ</p>
+    <p id="phone-error" class="small-text"></p>
+    <button id="btn-retry" class="shoot-button small">もういちど</button>
+  </div>
+
+  <script src="/static/common/shared.js"></script>
+  <script src="/static/phone.js"></script>
+</body>
+</html>

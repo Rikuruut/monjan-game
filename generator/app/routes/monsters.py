@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 
 from fastapi import APIRouter, HTTPException
@@ -58,11 +59,35 @@ def _card_data(monster_id: str) -> dict:
     return {**to_card(monster, result.get("created_at") or "", no), "output_dir": out_name}
 
 
+# 看板モンスター3体(バトルのボス)のカード(2026年12月10日。文化祭の フライヤー /flyer に 載せる)。
+# 中身は ビルド済みの バトルの JSON(static/battle/data/monsters/boss_<key>.json)。名前・数字は バトルと同じ(まだ仮)。
+# key は パスに使うので、決まった3つだけ 受け付ける。刷る・公開する には つながない(見せるだけ)
+BOSS_CARD_PREFIX = "boss-"
+BOSS_CARD_KEYS = ("lion_car", "dolphin_umbrella", "trex_scissors")
+
+
+def _boss_card_data(key: str) -> dict:
+    if key not in BOSS_CARD_KEYS:
+        raise HTTPException(status_code=404, detail="看板モンスターが 見つかりません")
+    path = config.STATIC_DIR / "battle" / "data" / "monsters" / f"boss_{key}.json"
+    try:
+        monster = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise HTTPException(status_code=404, detail="看板モンスターの JSON を 読めません(バトルを ビルドしてください)") from e
+    # 絵の パスは バトルの中の パス(/monsters/…)なので、サーバーの /battle/ を 前に付ける
+    image = monster.get("image") or ""
+    if image.startswith("/") and not image.startswith("/battle/"):
+        image = "/battle" + image
+    return to_card({**monster, "image": image}, no=None)
+
+
 @router.get("/api/card-data/{monster_id}")
 async def api_card_data(monster_id: str, name: str | None = None) -> JSONResponse:
-    """カードに載せる情報。demo は見本のゴリラ × はさみ(?name= で名前)。"""
+    """カードに載せる情報。demo は見本のゴリラ × はさみ(?name= で名前)・boss-<key> は 看板モンスター。"""
     if monster_id == DEMO_ID:
         return JSONResponse(to_card(demo_battle_monster(name), no=0))
+    if monster_id.startswith(BOSS_CARD_PREFIX):
+        return JSONResponse(await run_in_threadpool(_boss_card_data, monster_id[len(BOSS_CARD_PREFIX):]))
     return JSONResponse(await run_in_threadpool(_card_data, monster_id))
 
 

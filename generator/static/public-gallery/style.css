@@ -1,5 +1,5 @@
 /* 公開版の みんなのカード(2026年12月10日)。色は スマホ・会場の /gallery と同じ「たんじょうのもり」。
-   字体は ネットから読まず 端末の字体(カードの字は 絵に 焼きこんである) */
+   見出し・名前は ゲームと同じ Dela Gothic One(fonts.css。publish.py が 写す)、ほかは 端末の字体 */
 :root {
   --forest: #1F4D3A;
   --forest-deep: #0d2219;
@@ -8,22 +8,39 @@
   --cream: #FFF8E6;
   --gold: #ffc93c;
   --font: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Meiryo", system-ui, sans-serif;
+  --title-font: "Dela Gothic One", var(--font);
 }
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+/* ページは たて・よこの スクロールだけ(2本指の 拡大・2回 たたく 拡大は させない。カードを 見ているときは app.js が 拡大する) */
+html { -webkit-text-size-adjust: 100%; touch-action: pan-x pan-y; }
 body {
   margin: 0;
   min-height: 100dvh;
   font-family: var(--font);
   color: var(--cream);
+  background: var(--forest-deep);
+  -webkit-tap-highlight-color: transparent;
+}
+/* 背景は 画面に とめた 別の層に描く(background-attachment: fixed は Android で スクロールのたびに 描き直して 重い) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background:
     radial-gradient(ellipse at 50% -10%, rgba(255, 233, 168, 0.22), transparent 60%),
     linear-gradient(180deg, var(--forest), var(--forest-deep));
-  background-attachment: fixed;
-  -webkit-tap-highlight-color: transparent;
 }
+
+/* キーボードで 動かすときだけ 選ばれている場所に 印(指で 押したときは 出さない) */
+button:focus-visible, input:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.p-viewer:focus { outline: none; }
 body.viewer-open { overflow: hidden; }
 
 /* ---- 見出し ---- */
@@ -31,14 +48,14 @@ body.viewer-open { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: max(14px, env(safe-area-inset-top)) 16px 6px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 2px;
   max-width: 1400px;
   margin: 0 auto;
 }
-.p-logo { width: clamp(110px, 28vw, 200px); height: auto; flex: none; }
+.p-logo { width: clamp(88px, 22vw, 180px); height: auto; flex: none; }
 .p-title h1 {
   margin: 0;
-  font-size: clamp(22px, 6vw, 40px);
+  font: 400 clamp(22px, 6.2vw, 40px)/1.2 var(--title-font);
   color: var(--sun);
   letter-spacing: 0.06em;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4);
@@ -50,24 +67,30 @@ body.viewer-open { overflow: hidden; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   max-width: 1400px;
-  margin: 6px auto 0;
+  margin: 4px auto 0;
   padding: 0 16px;
 }
+.p-search-title { flex-basis: 100%; margin: 0; font: 400 18px/1.3 var(--title-font); color: var(--sun); }
+.p-search-hint { flex-basis: 100%; margin: -2px 0 0; font-size: 13px; opacity: 0.9; }
+.p-search-hint b { color: var(--sun); }
 .p-search label { font-weight: 700; font-size: 18px; color: var(--sun); }
 .p-search input {
-  width: 7.5em;
-  padding: 10px 12px;
+  flex: 1 1 9em;
+  min-width: 0;
+  max-width: 16em;
+  padding: 8px 12px;
   border: 3px solid var(--gold);
   border-radius: 12px;
   background: var(--cream);
   color: #173A2E;
   font: 700 20px var(--font);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
 }
+.p-search input::placeholder { color: #8a8a80; font-weight: 400; letter-spacing: 0; }
 .p-search button, .p-filters button {
-  padding: 10px 18px;
+  padding: 9px 18px;
   border: 3px solid var(--gold);
   border-radius: 999px;
   background: var(--forest-deep);
@@ -75,7 +98,8 @@ body.viewer-open { overflow: hidden; }
   font: 700 17px var(--font);
   cursor: pointer;
 }
-.p-search-msg { flex-basis: 100%; margin: 0; min-height: 1.3em; font-size: 15px; color: var(--sun); }
+.p-search-msg { flex-basis: 100%; margin: 0; font-size: 15px; font-weight: 700; color: var(--sun); }
+.p-search-msg:empty { display: none; }
 
 /* ---- タイプで しぼる ---- */
 .p-filters {
@@ -88,8 +112,43 @@ body.viewer-open { overflow: hidden; }
   scrollbar-width: none;
 }
 .p-filters::-webkit-scrollbar { display: none; }
+/* 続きのある はしを うすく ぼかす(app.js の updateFilterEdges が more-left / more-right を付ける) */
+.p-filters.more-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.p-filters.more-left { -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px); mask-image: linear-gradient(90deg, transparent, #000 40px); }
+.p-filters.more-left.more-right {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 56px), transparent);
+}
 .p-filters button { flex: none; padding: 6px 14px; font-size: 15px; border-width: 2px; opacity: 0.85; }
 .p-filters button[aria-pressed="true"] { background: var(--gold); color: #173A2E; opacity: 1; }
+
+/* ---- 名前で さがした 結果の帯 ---- */
+.p-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 1400px;
+  margin: 2px auto 6px;
+  padding: 8px 12px 8px 16px;
+  border-top: 2px solid rgba(255, 201, 60, 0.5);
+  border-bottom: 2px solid rgba(255, 201, 60, 0.5);
+  background: rgba(13, 34, 25, 0.6);
+  font: 400 16px/1.3 var(--title-font);
+  color: var(--sun);
+  scroll-margin-top: 8px;
+}
+.p-result[hidden] { display: none; }
+.p-result button {
+  flex: none;
+  padding: 7px 14px;
+  border: 2px solid var(--gold);
+  border-radius: 999px;
+  background: var(--forest-deep);
+  color: var(--sun);
+  font: 700 15px var(--font);
+  cursor: pointer;
+}
 
 /* ---- 一覧(スマホ 2列・PC は 広さに合わせて) ---- */
 main { max-width: 1400px; margin: 0 auto; padding: 4px 12px 24px; }
@@ -122,12 +181,56 @@ main { max-width: 1400px; margin: 0 auto; padding: 4px 12px 24px; }
   transition: transform 0.15s ease;
 }
 .p-item button:active img { transform: scale(0.97); }
-.p-item .p-no { display: block; margin-top: 4px; text-align: center; font-size: 14px; opacity: 0.85; }
+.p-item .p-no { display: block; margin-top: 5px; text-align: center; font-size: 13px; opacity: 0.8; }
+.p-item .p-name {
+  display: block;
+  text-align: center;
+  font: 400 15px/1.35 var(--title-font);
+  color: var(--sun);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .p-item.is-new img { animation: p-new 1.2s ease 2; }
 @keyframes p-new {
   50% { transform: scale(1.04); filter: drop-shadow(0 0 16px var(--gold)); }
 }
 .p-empty { text-align: center; font-size: 18px; padding: 40px 12px; }
+
+/* ---- 読みこみ中の うすい枠(カードの形。下に No. と 名前の 2行分) ---- */
+.p-skel {
+  aspect-ratio: 66 / 92;
+  margin-bottom: 44px;
+  border-radius: 6%/4.3%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.06) 30%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.06) 70%) 0 0 / 300% 100%;
+  animation: p-skel 1.4s linear infinite;
+}
+@keyframes p-skel { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* ---- 下へ スクロールしたら「▲ さがす」(知らせの 帯と かさならない 高さ) ---- */
+.p-top {
+  position: fixed;
+  right: 12px;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 64px);
+  z-index: 6;
+  width: 60px;
+  height: 60px;
+  border: 3px solid var(--gold);
+  border-radius: 50%;
+  background: var(--forest-deep);
+  color: var(--sun);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font: 700 12px/1 var(--font);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+.p-top span { font-size: 18px; line-height: 1; }
+.p-top[hidden] { display: none; }
+body.viewer-open .p-top { display: none; }
 
 /* ---- あたらしい カードの知らせ ---- */
 .p-toast {
@@ -158,14 +261,59 @@ main { max-width: 1400px; margin: 0 auto; padding: 4px 12px 24px; }
   justify-content: center;
   gap: 10px;
   padding: max(12px, env(safe-area-inset-top)) 8px max(12px, env(safe-area-inset-bottom));
-  background: rgba(8, 22, 16, 0.94);
+  /* --dim は 下へ はらっているあいだ うすくなる(app.js) */
+  background: rgba(8, 22, 16, var(--dim, 0.94));
+  /* 指の 動きは app.js が ぜんぶ 受ける(うしろの ページが スクロール・拡大しない) */
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 .p-viewer[hidden] { display: none; }
-.p-viewer-body { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+/* カードの幅:上の行(52px)・下の行(56px)・案内(22px)・すきま・ふちの分(約 200px)を 高さから引く。
+   dvh を知らない古い端末のために vh を先に書く */
+.p-viewer {
+  --card-w: min(92vw, calc((100vh - 200px) * 66 / 92), 560px);
+  --card-w: min(92vw, calc((100dvh - 200px) * 66 / 92), 560px);
+  --bar-w: max(var(--card-w), min(92vw, 340px));
+}
+.p-viewer-head, .p-viewer-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: var(--bar-w);
+}
+.p-viewer-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 400 18px/1.3 var(--title-font);
+  color: var(--sun);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.p-viewer-pos { flex: none; font-size: 15px; opacity: 0.85; }
+/* 絵の箱。読み終わるまでは うすい枠(.is-loading)で、前の カードの 絵は 隠す */
+.p-card-box {
+  position: relative;
+  width: var(--card-w);
+  aspect-ratio: 66 / 92;
+  border-radius: 4.5%/3.2%;
+}
+.p-card-box.is-loading {
+  /* 下地は 不透明に(うしろの 一覧が 透けないように) */
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.04) 70%) 0 0 / 300% 100%,
+    #16382a;
+  animation: p-skel 1.2s linear infinite;
+}
+.p-card-box.is-loading .p-card { opacity: 0; }
+/* 拡大しているあいだは カードの 枠の中だけで 見せる */
+.p-card-box.is-zoomed { overflow: hidden; }
+.p-card-box.is-zoomed .p-card { filter: none; }
 /* 長押しで ほぞん できるよう、この絵だけは 押せる・メニューが出る */
 .p-card {
   display: block;
-  width: min(86vw, calc((100dvh - 130px) * 66 / 92), 640px);
+  width: 100%;
   height: auto;
   aspect-ratio: 66 / 92;
   -webkit-touch-callout: default;
@@ -173,20 +321,32 @@ main { max-width: 1400px; margin: 0 auto; padding: 4px 12px 24px; }
 }
 .p-nav {
   flex: none;
-  width: 44px;
-  height: 64px;
-  border: 0;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.12);
+  width: 56px;
+  height: 56px;
+  border: 3px solid var(--gold);
+  border-radius: 14px;
+  background: var(--forest-deep);
   color: var(--sun);
   font-size: 22px;
   cursor: pointer;
 }
-.p-nav:disabled { opacity: 0.2; }
+.p-nav:disabled { opacity: 0.25; }
+.p-save {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  border: 3px solid var(--gold);
+  border-radius: 999px;
+  background: var(--gold);
+  color: #173A2E;
+  font: 700 18px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.p-save:active { transform: scale(0.97); }
 .p-close {
-  position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  right: 12px;
+  flex: none;
   width: 52px;
   height: 52px;
   border: 3px solid var(--gold);
@@ -196,13 +356,91 @@ main { max-width: 1400px; margin: 0 auto; padding: 4px 12px 24px; }
   font: 700 28px/1 var(--font);
   cursor: pointer;
 }
-.p-viewer-hint { margin: 0; font-size: 16px; text-align: center; }
-.p-viewer-hint b { color: var(--gold); }
+.p-viewer-hint { margin: 0; min-height: 1.3em; font-size: 14px; text-align: center; opacity: 0.9; }
 
-/* スマホの縦では ◀ ▶ を 細く(カードを 大きく) */
-@media (max-width: 600px) {
-  .p-nav { width: 32px; font-size: 18px; }
-  .p-card { width: min(78vw, calc((100dvh - 130px) * 66 / 92)); }
+/* 背の低い画面(横向き など)は 案内を出さず カードを 大きく */
+@media (max-height: 560px) {
+  .p-viewer {
+    --card-w: min(92vw, calc((100vh - 150px) * 66 / 92), 560px);
+    --card-w: min(92vw, calc((100dvh - 150px) * 66 / 92), 560px);
+    gap: 6px;
+  }
+  .p-viewer-hint { display: none; }
 }
 
-.p-foot { text-align: center; font-size: 13px; opacity: 0.6; padding: 10px 16px max(24px, env(safe-area-inset-bottom)); }
+/* ---- 足もと(カードの うらと 同じ:金の ふち + 深緑の パネル + 四すみの 金の葉 + 三すくみ) ---- */
+.p-foot {
+  max-width: 720px;
+  margin: 12px auto 0;
+  padding: 0 14px max(28px, calc(env(safe-area-inset-bottom) + 16px));
+}
+.p-foot-panel {
+  position: relative;
+  padding: 22px 18px 20px;
+  border: 3px solid var(--gold);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 233, 168, 0.16), transparent 65%),
+    linear-gradient(180deg, #24573f, #123024);
+  box-shadow:
+    inset 0 0 0 3px #123024,
+    inset 0 0 0 4.5px rgba(255, 201, 60, 0.55),
+    0 8px 22px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+/* 四すみの 金の葉 */
+.p-foot-panel::before, .p-foot-panel::after {
+  content: "🍃";
+  position: absolute;
+  top: 8px;
+  font-size: 18px;
+  filter: sepia(1) saturate(4) hue-rotate(5deg) brightness(1.15);
+  opacity: 0.9;
+}
+.p-foot-panel::before { left: 12px; transform: scaleX(-1); }
+.p-foot-panel::after { right: 12px; }
+.p-foot-logo { display: block; width: min(220px, 60vw); height: auto; margin: 0 auto 8px; }
+.p-foot-catch {
+  margin: 0 0 12px;
+  font: 400 17px/1.5 var(--title-font);
+  color: var(--sun);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+.p-foot-janken {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.p-foot-janken li {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  background: rgba(13, 34, 25, 0.7);
+  font-size: 24px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.p-foot-info {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px dashed rgba(255, 201, 60, 0.45);
+  list-style: none;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--cream);
+}
+.p-foot-info li { display: flex; gap: 8px; }
+.p-foot-info span { flex: none; }
+
+/* 動きを減らす設定では 光る・流れる動きを 止める */
+@media (prefers-reduced-motion: reduce) {
+  .p-skel, .p-item.is-new img, .p-card-box.is-loading { animation: none; }
+}

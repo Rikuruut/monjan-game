@@ -34,7 +34,7 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
 ```
 - キオスクで 文字・画像を押しても 選択・Edge の画像検索・右クリックや長押しのメニュー・ドラッグが起きないように、`generator/static/common/common.css` と `battle/src/styles/base.css` で ページ全体を `user-select: none`・画像は `pointer-events: none`、
   `core.js` と `battle/src/main.tsx` で `contextmenu`・`dragstart`・`selectstart` を止めている(入力欄と開発者メニュー `.dev` の中は ふつうのまま。2026年11月16日)。スマホ(`/phone`)も 2026年12月1日から同じ(`phone.css` の `user-select`・`-webkit-touch-callout`・画像の `pointer-events`、`phone.js` で同じ3つを止める)。カード(`/card`)は対象外
-- 起動すると、スマホの URL をターミナルに出し、`/battle/` を Edge(なければ Chrome)のキオスクモードで開く(`generator/app/kiosk.py`。`.env` の `KIOSK_MODE=false` で開かない。終わるのは Alt + F4 で、**ブラウザを閉じるとサーバーも止まる**。前のキオスクの窓が残っていたときは止まらない)。`--autoplay-policy=no-user-gesture-required` なので、ページを移って BGM がいったん切れても、移った直後から音が出る
+- 起動すると、スマホの URL をターミナルに出し、`/battle/` を Edge(なければ Chrome)のキオスクモードで開く(`generator/app/kiosk.py`。`.env` の `KIOSK_MODE=false` で開かない。終わるのは Alt + F4 で、**ブラウザを閉じるとサーバーも止まる**。止まるときは 裏の作業(カードの絵を撮る Edge・公開の wrangler など)を待たずに プロセスごと終わる(`main.py` の `os._exit`。2026年12月11日に、ポートを閉じたまま 残ったサーバーが3つ見つかったため。刷っている途中の印刷は 次の起動で「失敗」になり 刷り直せる)。前のキオスクの窓が残っていたときは止まらない)。`--autoplay-policy=no-user-gesture-required` なので、ページを移って BGM がいったん切れても、移った直後から音が出る
 - 会場の PC の設定(重さに効く。この PC は 内蔵 GPU の Iris Xe):電源につなぐ・Windows の電源モードは「最適なパフォーマンス」・Edge の「効率モード」と「スリープ中のタブ」は切る・ディスプレイの表示倍率は 100%(舞台は CSS で縮めるので、倍率が高いと 粒の canvas だけ 大きく描く)
 
 ## つなぎ方
@@ -53,6 +53,9 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
   - 測った時間(headless Edge・この PC):キャッシュなし 2.5秒・キャッシュあり 0.9秒(81件。いちばん遅いのは タイトル背景の PNG と タイトル BGM)。開発者メニューの「データ」に 件ごとの時間、「画面へとぶ」→「スプラッシュ」で もう一度 見て 測りなおせる
   - タイトルコール・アニメを足すときは `SplashScreen.tsx` の timeline に足して `SPLASH_MIN_MS` を のばす
 - **タイトルの見た目**(2026年12月7日。依頼者と決めた):下の操作盤(`.deck`)の帯をやめ、ロゴの下・中央に 大きな札「● スタート！」(ロゴの帯と同じ 紺の地に金の字・金のふち。クリーム〜金だと ロゴの黄色・草にとけた。脈打って呼びかける。● は まんなかのボタンの印)、その下に「まんなかの ボタンを おしてね」、右下に「みんなの カード ▶」(→ のボタン)。画面の下は 帯の代わりに うすい暗がり。背景は 風景を ぼかして・少し暗く・色をおさえた `battle/public/backgrounds/fantasy-title-soft.webp`(元の `fantasy-title.png` は ゲームでは使わないので ビルドに入らない `battle/source-art/` へ移した(2026年12月7日)。`generator/tools/make_title_bg.py` で作る。強さは引数 `--blur`・`--bright` など。CSS の blur は 動く背景で重いので使わない)。`screens/TitleScreen.tsx`・`styles/title.css`。ほかの画面の `.deck` は そのまま
+- **タイトルロゴの清書**(2026年12月10日。依頼者と決めた:今の構成のまま):前の `battle/public/assets/monjan-title-logo.png`(友人の作)は 256色に減色され、透明も2段だけで ふちが汚れていた。それを下書きとして `images.edit` に渡し、high・背景透明で描き直した(`generator/tools/make_title_logo.py`。`--dry-run` で0円・候補1枚 約8.5円・`--pick <フォルダ> <番号>` で 1774×887 のフルカラー RGBA に書き出し、スマホの `static/phone/logo.webp`(公開版も これを使う)も作る)。候補は `generator/outputs/titlelogo_20261210_174508/` の3枚で、2を使った(約25円)。前のロゴは `generator/archive/20261210_before_title_logo/`。
+  同じ日に **カードのロゴ**(`generator/static/card/logo.png`)も 清書した:新しいタイトルロゴを手本に 文字だけの版を描かせた(`make_title_logo.py --kind card`。候補 `outputs/cardlogo_20261210_235124/` の1。約25円。前のものは `archive/20261210_before_card_logo/`)。**スマホのアイコン**(`static/phone/` の favicon・icon-192/512・apple-touch-icon。みんなのカード・公開版も)は その絵の「モ」から `generator/tools/make_phone_icons.py` で作り直した(API なし。「モ」の色の部分だけを取り出し こげ茶・クリームのふちを描き直す・背景も描く。前のものは `archive/20261210_before_phone_icons/`)。
+  ロゴを替えても 古い絵が残らないように:カードの PNG は `static/card/` のファイルが 新しければ 撮り直す(`card.card_png_is_fresh`)・公開版は ロゴ・アイコンも 上げ直しの目印に入れる(`publish.build_site`)
 - ページをまたぐときは「葉のカーテン」(2026年11月16日。依頼者が選んだ):葉と花びらが うずを巻いて画面を覆い → 移る → 次のページは 覆われた状態から 葉が風に散って開く。
   部品は `generator/static/common/curtain.js` の1つ(依存なし・Web Animations。CSS も中)で、撮影側の `themes/fusion/index.html` と `battle/index.html` の `<head>` で読む。
   `window.monjanCurtain.leave(url)` で閉じてから移る(撮影側 `core.js` の `goBattle`・バトル側 `integration.ts` の `navigateTo`。読めていなければ すぐ移る)。
@@ -72,8 +75,12 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
   - カードの うら(2026年12月7日。依頼者が選んだ):**金の ふち(カードで 3mm)+ 深緑のパネル + 四すみの金の葉 + 三すくみのマーク**。ゲーム画面の裏向きのカード(`battle/src/styles/cardbattle.css` の `.cb-card--back`。山札・3まい ひく の絵も。相手のカードは パネルだけ ピンク)と 印刷(`generator/static/card/card.css` の `.card--back`)で 同じ。ふちの帯は 塗り足しまで 敷くので、印刷で 表と うらが 少し ずれても 白は出ない。片方を変えたら もう片方も
   - スマホの「カードを ほぞん」(2026年12月2日):`GET /api/card-image/<id>` がカードの表を PNG にして返す(`outputs/<フォルダ>/card.png`)。スマホは それを長押しで カメラロールへ。くわしくは `generator/CLAUDE.md` の 1. と 5.
   - みんなのカード(2026年12月3日):`/gallery` で 作ったモンスターのカードの一覧を 会場の PC・同じ Wi-Fi のスマホから見る(費用0円。クラウドには上げない。`generator/CLAUDE.md` の 1.)。**文化祭(2026年12月11日)用に、「たたかう!」を押したカードの表だけを Cloudflare Pages へ 自動で上げる公開版を足した**(`generator/app/publish.py`・`.env` の `PUBLISH_MODE`。くわしくは `generator/CLAUDE.md` の 1. の「公開版」)。
-    入口は タイトルの → ボタン「みんなの カード」(展示だけ。`integration.ts` の `GALLERY_URL` = `/gallery?from=title`)と スマホの待機中・カードの画面。一覧の「◀ タイトルへ」(先頭のカードで ← → 決定)か 90秒 押されないと タイトルへ もどる
+    入口は タイトルの → ボタン「みんなの カード」(展示だけ。`integration.ts` の `GALLERY_URL` = `/gallery?from=title`)だけ(スマホの撮影アプリからの入口は 2026年12月11日に外した。下の「撮影アプリと みんなのカードの つなぎ」)。一覧の「◀ タイトルへ」(先頭のカードで ← → 決定)か 90秒 押されないと タイトルへ もどる
   - カードゲットの画面は、撮影のモンスター(`?photo=`・テストプレイの見本)なら実際に刷ったカードを iframe で見せる(`/card?id=<id>&embed=1`。`integration.ts` の `cardPreviewUrl`。スタッフが No. を見て渡せる)。バトルの見本・単体の開発用は 画面の中のカード
+  - **撮影アプリと みんなのカードの つなぎ**(2026年12月11日。依頼者と決めた 案A):アプリを1つに まとめる前に 調べた結果、**撮影は 会場の中(http・LAN)のまま、公開版を「おうちで みる」正面玄関にする**。
+    カードゲットの画面に「おうちでも みられるよ!」の QR(来場者の スマホで 読むと 公開版で その子の カードが 開く)。くわしくは `generator/CLAUDE.md` の 1. の「公開版」。
+    撮影も クラウドへ 移す案(Workers + Durable Objects の 中継・1プレイごとの ペアリング。来場者の スマホで モバイル回線のまま 撮れる)は、会場の ネットが 不安定なので **試作して 決める**(会場の1台は ローカルのまま 残す 前提)。会場 PC を トンネルで 外に出す案は 勧めない
+    **スマホ(`/phone`)は 撮る専用**(2026年12月11日。依頼者が決めた):みんなのカードの 重ね窓・「おうちでも みられるよ」の リンクを 外した(待機中・動物えらび・撮影・たまご・カードを めくる・カードを ほぞん は そのまま)。前のファイルは `generator/archive/20261211_before_phone_shoot_only/`。アイコンと ホーム画面の 名前も 撮影用の「モンじゃんカメラ」(角の生えた カメラ・空色の地。`generator/tools/make_shoot_icons.py`)にした。対になる みんなのカードの アプリ名・アイコンは「モンじゃんずかん」(扇に 広げた カード3枚と「モ」の 角・深緑の地。`generator/tools/make_zukan_icons.py`。ページの 見出しなどは「みんなの カード」のまま)
   - **ボス(本番の CPU)は 看板モンスター3体(`battle/public/data/bosses.json` の `bosses`:ライオン×車・イルカ×かさ・ティラノ×はさみ)からランダム**(2026年12月3日。依頼者と決めた。撮影の道も 見本の道も)。
     絵は `battle/public/monsters/boss_lion_car.png`・`boss_dolphin_umbrella.png`・`boss_trex_scissors.png`(ライオン・イルカは `generator/outputs/mascot_20261202_141852/` の 元の 1024×768(`tools/make_mascots.py` で作った)。ティラノは 直下の `もんジャン看板モンスター/` の 922×684)。絵の読めるものだけから選び、1体も読めなければ `fallback`(パックの外装の3体:ドライオン・チョキチョキザウルス・サメラソル)から。
     看板の JSON(`boss_*.json`。MON-0007〜0009)の名前・タイプ・説明・⚔♡ は 仮。`bosses.json` が読めないときは これまでどおり(撮影の道は 見本から ランダム・見本の道は `sampleCpuMonsterId`)。`battle/src/data/loadGameData.ts` の `pickBoss`。

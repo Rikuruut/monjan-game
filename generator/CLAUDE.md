@@ -9,7 +9,8 @@
   - `/card?id=<photo_id・outputs のフォルダ名・demo>` がカード1枚(66×92mm。2026年12月8日に 63×88mm → 66×92mm(→ 69×96mm も試したが 66×92mm に決めた。依頼者)。`static/card/`)。中身は `GET /api/card-data/{id}`(`app/card.py` の `to_card`。載せる項目を変えるときはここだけ)
   - 印刷(開発者メニューの「いんさつ」。誕生(s4)の右「いんさつ」ボタンは 2026年11月30日に外した):見えない iframe で `/card?…&print=1` を開いて印刷し、同時に `POST /api/card-pdf/{id}` で `outputs/<フォルダ>/card.pdf` を残す(Edge をヘッドレスで起動。約8秒。Edge はコマンドが先に終わり、PDF はあとから書き出される)
   - レイアウトは依頼者の案:名前・タイプ(火・水 などの漢字。無は ノーマル)/ 動物 × 物 / 絵 / 攻撃(⚔ の枠3つ)・体力(♥ の枠5つ)。数だけ「満」/ 説明 / 下の段はタイプの色の帯に ロゴ・No.。文字は端から 3mm 内側
-  - ロゴは `static/card/logo.png`。元は依頼者の `../カード用ロゴ.png`(背景のマス目が焼き込まれた RGB)で、`tools/make_card_logo.py` が茶色のふちの外側を透明にして作る(ロゴが変わったら `.venv\Scripts\python.exe -m tools.make_card_logo ..\カード用ロゴ.png`)。文字がつぶれないよう高さ 7.2mm より小さくしない
+  - ロゴは `static/card/logo.png`。2026年12月10日に 清書した(`tools/make_title_logo.py --kind card`。`../CLAUDE.md` の「タイトルロゴの清書」)。その前は 依頼者の `../カード用ロゴ.png` から `tools/make_card_logo.py` で背景を抜いていた。文字がつぶれないよう高さ 7.2mm より小さくしない。
+    `static/card/` のファイル(ロゴ・マーク・CSS・JS・HTML)を変えると、残っている カードの PNG(スマホの ほぞん・公開版)は 次に頼まれたときに 撮り直す(`card_png_is_fresh`)
   - No. は**通し番号**(4けた。2026年12月10日に「その日に作った順」から変えた。公開版で 同じ No. が 何枚も並んだため。依頼者と決めた)。絵ができたときに `result.json` の `card.no` に残す(`card.next_card_number` = 残っている No. の最大 + 1)。撮り直し・CPU用は数えず、CPU用は No.----。記録にない古いものは、読むときに 全体の何番目かで出す。
     いまの outputs/ は `tools/renumber_cards.py` で振り直した(古い順に 0001〜0066。同じ名前の古いほう2体は 0067・0068 にして 載せない。もとの No. は `archive/20261210_before_serial_no/card_numbers.json`)。文化祭の子のカードは No.0069 から。展示中に `outputs/` のフォルダを消しても 番号は ずれない(最大 + 1)
   - `.env` の `KIOSK_PRINTING=true` でキオスクに `--kiosk-printing`(ダイアログなしで既定のプリンター。既定は false)
@@ -48,7 +49,7 @@
   - 一覧の絵は `GET /api/gallery-thumb/<フォルダ>`:はじめて頼まれたときに `outputs/<フォルダ>/thumb.webp`(幅360px・約35KB。元の monster.png は 約1.5MB)を作って残す(`ensure_thumb`。monster.png のほうが新しければ 作り直す)
   - 入口ともどり(2026年12月3日。依頼者の要望):
     - PC:バトルのタイトルの → ボタン「みんなの カード」(`TitleScreen` の `onGallery`。展示だけ)→ `/gallery?from=title`。見出しの左の「◀ タイトルへ」で `/battle/` へ(葉のカーテン。`<head>` で `common/curtain.js` を読む)。3つのボタンでは 先頭のカードで ← を押すと「もどる」に カーソルが移り、決定で もどる(カードを大きく見せているあいだは 移らない)。**90秒 何も押されないと タイトルへ 自動で もどる**(`IDLE_BACK_MS`。キオスクが 一覧のまま止まらないように)
-    - スマホ:待機中(「PCの ボタンを まってね」の下)と カードの画面(「カードを ほぞん」の下の 文字のボタン)の「みんなの カード」→ **ページを移らずに 全画面の重ね窓**(`#gallery-sheet` の iframe `/gallery?from=phone`。ページを移ると WebSocket が切れ、次の子の撮影の合図を 受け取れないため)。中の「◀ もどる」は `postMessage({ type: 'monjan-gallery-close' })` で 親に閉じてもらう。撮影の合図(`capture_request`)が来たら 自動で閉じる(`phone.js` の `openGallery`・`closeGallery`)
+    - スマホ:**入口なし**(2026年12月11日に外した。スマホは 撮る専用。それまでは 待機中・カードの画面の「みんなの カード」で `/gallery?from=phone` を 重ね窓で 開いていた。前のファイルは `archive/20261211_before_phone_shoot_only/`)
     - `from` なし(開発者メニューから)は もどるを出さない
   - `?dev=1`:カードの横に 作り方の記録(画像のプロンプト・説明・`design_plan`・`settings`・料金。`GET /api/gallery-detail/<フォルダ>`)/ `?open=<フォルダ>`:そのカードを開いた状態から(はじめの60件の中だけ)
   - 画面は `static/gallery/`(index.html・gallery.js・gallery.css。色は スマホと同じ「たんじょうのもり」)。幅 700px 以下(スマホの縦)では カードを 画面幅いっぱいにし、下に「◀ とじる ▶」を1列に並べる(2026年12月3日。それまでは ▶ が カードの下に落ちていた)。`/card?embed=1` は 窓が実寸より小さければ 縮む(`card.js` の `fitPreview`。スマホの横向きで 下が切れていた)。開発者メニューの「ページを開く」に「みんなのカード」「カード + 記録」。テストは `tests/test_gallery.py`
@@ -56,10 +57,30 @@
     - 置き場所は **Cloudflare Pages の Direct Upload**(無料・URL 固定・`https://<PUBLISH_PROJECT>.pages.dev/`)。比べた案:Quick Tunnel(起動のたびに URL が変わる・展示 PC を外にさらす)・GitHub Pages(1時間10回のビルド上限)・Netlify(無料の公開回数が 月20回ほど)・Google ドライブ(一覧のページにならない)
     - 載せるのは **「たたかう!」を押したモンスターの カードの表だけ**:`api_card_print` が 印刷の設定に よらず `outputs/<フォルダ>/publish.json` を書く。見本・通しの自動プレイ・撮り直し・CPU 用・古い outputs/ は 載らない。写真・プロンプト・判定は 載せない
     - `app/publish.py` の作業スレッド(`publisher`。`main.py` の lifespan で始める)が 10秒ごとに:`/api/card-image` を このサーバーへ頼んで card.png → WebP(幅900・一覧は360)→ `outputs/public-site/`(ページの元は `static/public-gallery/`)→ 変わっていて 前から30秒たっていれば `npx wrangler@4 pages deploy`(プロジェクトが なければ 作る)。「たたかう!」から 約1分で 反映。バトルは 約3分なので 遊び終わりには 載っている
-    - ページ:新しい順の一覧(スマホ2列)・No. で さがす・タイプで しぼる・押すと 大きく(◀ ▶・はらう・長押しで ほぞん)・30秒ごとに 読み直して「あたらしい カードが N まい!」・`#c=<日付-No.>` で そのカードから。検索よけ(noindex・robots.txt・`_headers`)
+    - ページ:新しい順の一覧(スマホ2列。絵の下に No. と 名前)・「きみの カードを さがそう!」(No. で さがす)・タイプで しぼる・押すと 大きく・30秒ごとに 読み直して「あたらしい カードが N まい!」・`#c=<日付-No.>` で そのカードから。検索よけ(noindex・robots.txt・`_headers`)
+    - 大きく見せる画面(2026年12月10日に 使いやすく直した):上の行に No.・名前・「12 / 66」・×(カードに かぶらない)、下の行に ◀ 「📥 カードを ほぞん」 ▶(56px)。
+      開くと 履歴を1つ積むので **スマホの「もどる」で 一覧へ もどる**(QR の `#c=` から来たときも)。
+      ほぞんは https なので 共有の画面(`navigator.share` の files。iPhone は「画像を保存」)、使えない端末は ダウンロード。絵は 開いたときに 先に読んでおく(押した瞬間に 共有の画面を出すため)。長押しの ほぞんも そのまま
+    - 手ざわり(同じ日):読みこむまでは カードの形の うすい枠・はらうと カードが 指について動き、はなすと となりへ すべる(◀ ▶ も。はしでは 重い。動きを減らす設定では すぐ切りかわる)・
+      新しいカードは 一覧の先頭に 足すだけ(作り直さないので ちらつかない)・タイプの ボタンは 続きのある はしを ぼかす・下へ スクロールすると 右下に「▲ さがす」(上へ もどって No. の欄へ)
+    - さがす欄は No.(全角も)か 名前(ひらがな・カタカナ・一部だけ)。名前で 1枚なら そのまま開き、何まいかなら 一覧を その カードだけにして「「ラ」の カード: 16 まい  ✕ ぜんぶ みる」の帯
+    - ほぞん用の絵は **JPEG**(`save/<slug>.jpg`・幅1200・角の透明は 白・1枚 約370KB。WebP は Android の 写真アプリで 開けない機種があるため)。見る絵は これまでどおり WebP(約130KB)で、同じカードを 0.7秒 見ていたら JPEG を 先に読む。`cards.json` の `save`
+    - 大きく見せる画面は 絵を 読み終わるまで 不透明な枠(前の カードの 絵を 出さない)・開いているあいだは うしろを `inert` にして 画面に フォーカス、閉じたら 最後に 見た カードへ もどす。背景は `body::before` の 固定の層(`background-attachment: fixed` は Android で 重い)
+    - 拡大(2026年12月11日。依頼者と決めた):**ページの 拡大・縮小は させず、カードを 大きく見せているときだけ** できる(viewport の `user-scalable=no`・`html` の `touch-action: pan-x pan-y`・iPhone の `gesturestart` を止める)。
+      カードの上で 2本指で ひろげる(4倍まで)・2回 たたく(2.5倍 ⇄ もどす。指で たたいたあとの dblclick は 無視)・拡大中は 1本指で 動かす。拡大していないときは 横に はらうと となり・**下へ はらうと とじる**(110px)。viewer は `touch-action: none` で 指の動きを ぜんぶ app.js が受ける(うしろの ページが 動かない)
+    - 名前で しぼった 一覧は 履歴を積む(スマホの「もどる」で ぜんぶの 一覧へ。「✕ ぜんぶ みる」も 同じ)・「みつからないよ」は 打ちなおすと 消える・下で 待っていた 新しい カードは いちばん上へ もどると 入る・右下の「▲ うえへ」は 上へ もどるだけ・PC の「ほぞん」は 共有の画面を 出さず ダウンロード
+    - 足もとは カードの うらと 同じ 金の ふち + 深緑の パネル + 四すみの 葉 + 三すくみ(ロゴ・ひとこと・使い方 3行)。`manifest.webmanifest` と `apple-mobile-web-app-capable` で、ホーム画面に 追加して ひらくと ブラウザの 上下の 帯なしで 出る(ふつうに ブラウザで ひらいたときの Safari の 下の 帯は ページからは 消せない)
+    - 見出し・名前の字体は ゲームと同じ Dela Gothic One(`font-display: block` に 書きかえて 写す。読むまで 字を隠し、端末の字体から 切りかわって 見えない):`build_fonts` が `static/vendor/fonts/phone.css` から その字体の分だけ `fonts.css` と `fonts/*.woff2`(123個・約1.8MB。スマホは 使う字の分だけ読む)を 公開フォルダへ写す
     - `.env`:`PUBLISH_MODE`(off 既定 / local = フォルダだけ。`/public-preview/` で見る / cloudflare)・`PUBLISH_PROJECT`・`PUBLISH_URL`・`CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`。Node(npx)が要る
     - 1枚 隠す:`outputs/public-hidden.txt` に フォルダ名か No. を1行(`#` から後ろは メモ)。全部 取り下げる:`PUBLISH_MODE=off` にして サーバーを止め `.venv\Scripts\python.exe -m tools.unpublish_all`(「おわりました」の ページ)。古い公開の記録は Cloudflare の管理画面で消す
     - 開発者メニュー(撮影側)の「公開」タブ:設定・まい数・最後に上げた時刻・失敗・「いま 上げる」・「手元で見る」・会場に貼る QR(`/api/publish-qr`)。テストは `tests/test_publish.py`
+    - **おうちで みる**(2026年12月11日。依頼者と決めた):その子の カードを 公開版で 開く URL(`<公開の URL>#c=<日付-No.>`)を `GET /api/public-link/<id>`(`{slug, url, qr}`)、その モンじゃん風 QR(SVG)を `GET /api/public-link-qr/<id>` が返す(`publish.public_card_link`。id は photo_id・フォルダ名。見本・印のないもの・隠したもの・`PUBLISH_MODE=off` は 404。`local` は 会場の Wi-Fi から `/public-preview/`)。
+      - バトルの カードゲット:`ThanksScreen` の `homeLinkUrl`(`integration.ts` の `publicLinkUrl`)が 読めたら ことばの下に QR と「おうちでも みられるよ!」(QR のときは 右の列を 上へ 寄せる。`.thanks-card__side--home`)
+      - スマホの カードの画面の 同じ リンクは、スマホを 撮る専用に したので 同じ日に 外した
+      - 公開版:`#c=` の カードが まだ 上がっていない(「たたかう!」から 約1分)ときは # を 残して「きみの カードを とどけているよ!」、8秒ごとに 読み直し、届いたら 自動で 開く(`app.js` の `pendingId`・`openPending`)
+    - **フライヤー**(2026年12月10日。依頼者と決めた):`/flyer`(`static/flyer/`)は 机・ホワイトボードに置く A4 縦の紙。紺の夜空 + 金・タイトルロゴ・紹介2行(文言は `index.html` の1か所)・看板3体の カードを 扇形(`/card?id=boss-<key>&embed=1` の iframe。`boss-lion_car`・`boss-dolphin_umbrella`・`boss-trex_scissors` は ビルド済みの バトルの JSON から作る。刷る・公開する には つながない)・QR と URL。QR は モンじゃん風(`/api/publish-qr.svg`・`app/qr_style.py`:紺の 角の丸い点・金のふちの目・まんなかに 三すくみのマーク・誤り訂正 H。読み取り器で 確かめた結果は そのファイルの先頭。スマホで 読みにくければ `/flyer?qr=plain` で ふつうの QR)。Edge で Ctrl + P(A4・余白なし・背景のグラフィック)。読み終えると `<html>` に `ready`。
+      **案は4つ**(2026年12月11日。依頼者が「ほかに3つ」):`?design=a`(既定。夜空 + カード3枚の扇形)・`b`(森 + カード1枚と 大きな QR)・`c`(白地 + 上下に 紺の帯。インクが少ない)・`d`(パックの外装の絵が 上6割)。`?design=all` で 4案を 縮めて 見くらべ(開発者メニューの リンクも ここ)。
+      B〜D は `b.html` などと `flyer-b.css` などで、土台の `flyer.css`・`flyer.js` は A と同じ。どれも PDF で1ページ・ページの画像から QR を zxing で読めた
   - **展示の前に**:今の `outputs/` には ルールを決める前(2026年12月2日より前)の絵(キャラ名の入った物の名前・人の顔)も残っていて、それも並ぶ。会場では 空の `outputs/` から始めるか、見せない古いフォルダを よそへ移す(No. は 日ごとなので ずれない)
 
 ## 2. 守ること(`../CLAUDE.md` の「守ること」に加えて)
@@ -267,7 +288,9 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
   最後の1枚を `localStorage` の `monjan-phone-card` に覚え、読みこみ直しても 表向きで出す(撮影の合図・次の生成で消す)。集めたカードの一覧は 会場の PC の「みんなのカード」(`/gallery`。1. の「みんなのカード」)で見られる(スマホの中に持つのは 最後の1枚だけ)
 - **カードを ほぞん**(2026年12月2日。依頼者と決めた:会場のスマホの カメラロールへ・表だけ・サーバーの Edge で PNG に):表に めくると カードの下に「カードを ほぞん」。押すと 重ねた画面(`#save-sheet`)に `/api/card-image` の PNG を大きく出し、長押しで ほぞん(iPhone は「“写真”に追加」、Android は「がぞうを ダウンロード」。Android には `<a download>` の「ダウンロード」も)。サーバーが http なので 共有シート(`navigator.share`)は使えない。カードを出した時点で 先に PNG を頼んでおく(`phone.js` の `prefetchCardImage`)。ページ全体の長押しの止め(`phone.css` の `user-select`・`-webkit-touch-callout`・画像の `pointer-events`、`phone.js` の `contextmenu`)は `.save-img` だけ外す。カードの幅は ボタンの分 `100dvh - 270px` で決める(前は 190px)
 - スマホで操作するのは撮影と動物えらびだけ(名前は PC で選ぶ。`../CLAUDE.md` の要件)
-- アイコン(2026年12月1日。依頼者が選んだ):タイトルロゴの 角つきの「モ」を切りぬき、深緑の地・木もれ日の光の筋・金の角丸の枠・星に置いたもの。`static/phone/` の `favicon-32.png`・`icon-192.png`・`icon-512.png`(角は透明)と `apple-touch-icon.png`(180。iPhone が角を丸めるので 透明にしない四角)。`phone.html` の `<head>` で読む。API は使わずに作った
+- アイコン(2026年12月1日。依頼者が選んだ。2026年12月10日に 清書したロゴから `tools/make_phone_icons.py` で作り直した):タイトルロゴの 角つきの「モ」を切りぬき、深緑の地・木もれ日の光の筋・金の角丸の枠・星に置いたもの。`static/phone/` の `favicon-32.png`・`icon-192.png`・`icon-512.png`(角は透明)と `apple-touch-icon.png`(180。iPhone が角を丸めるので 透明にしない四角)。`phone.html` の `<head>` で読む。API は使わずに作った
+- **撮影アプリの アイコン「モンじゃんカメラ」**(2026年12月11日。依頼者が 3案から 選んだ):スマホを 撮る専用に したので、みんなのカードの「モ」の アイコンと 見分ける 別の アイコン。「モ」の 本物の 角が 生えた 黄色の カメラ・レンズは 三すくみの マーク・空色の地(`static/phone/camera-*.png`・`tools/make_shoot_icons.py`。API なし)。ホーム画面の 名前は「モンじゃんカメラ」(`<title>`・`apple-mobile-web-app-title`・`static/phone/camera.webmanifest`。manifest は `display: standalone`)。みんなのカード(会場・公開版)は これまでの `icon-*.png` のまま
+- **みんなのカードの アプリ名・アイコン「モンじゃんずかん」**(2026年12月11日。依頼者が 3案から 選んだ。変えたのは アプリ名だけ):「モンじゃんカメラ」と 対。扇に 広げた カード3枚(両わきは ゲームと 同じ うら面・まんなかは「モ」の 表)と うしろから のぞく「モ」の 角・深緑の地(はじめの 角の生えた アルバムは 四角に 丸い マークで カメラに 見えたので 同じ日に 替えた)(`static/phone/zukan-*.png`・`tools/make_zukan_icons.py`。API なし)。会場の `/gallery` と 公開版の タブ・ホーム画面の 名前(`<title>`・`apple-mobile-web-app-title`・公開版の `manifest.webmanifest`)。公開版は ファイル名を そのままに 中身を ずかんの アイコンにする(`publish.SITE_ASSETS`)。**ページの 見出し・チラシ・タイトルの ボタンは「みんなの カード」のまま**。前の 緑の「モ」の アイコン(`icon-*.png` など)は どこからも 使っていない
 - 見た目は `phone.css` に分けてある(大画面の変更の影響を受けないように)
 - **見た目は PC の fusion「たんじょうのもり」に寄せてある**(2026年12月1日。依頼者が選んだ):色は fusion と同じ(深緑の地・若葉・木もれ日の金・花びらの桃・ふちは `--ink`)・待機中と生成中に タイトルロゴ(`static/phone/logo.webp`。バトルの `monjan-title-logo.png` を 幅720px に)・
   ボタンは PC の操作盤の「若葉の円盤に花のしるし」を横長にした形(押せるときは 金のふちと光が明滅)・画面の切りかえ(待機中 → 動物えらび → 確認 → 送信中 → おくったよ)は 葉のカーテン(`common/curtain.js` の `swap`。`phone.js` の `showView(id, { curtain: true })`)・

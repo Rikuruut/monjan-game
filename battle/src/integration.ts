@@ -41,6 +41,16 @@ export function cardPreviewUrl(launch: Launch): string | null {
 }
 
 /**
+ * カードゲットの画面の「おうちで みる」QR の もと(2026年12月11日。generator の /api/public-link)。
+ * 返すのは {url, qr}:公開版の みんなのカードで その子の カードを開く URL と、その QR(SVG)の パス。
+ * 撮影のモンスター(`?photo=`)だけ。見本・単体の開発用は null(サーバーは 公開 off・印なしでも 404 を返す)。
+ */
+export function publicLinkUrl(launch: Launch): string | null {
+  if (!launch.toGenerator || !launch.photoId || launch.photoId === DEMO_PHOTO_ID) return null;
+  return `/api/public-link/${encodeURIComponent(launch.photoId)}`;
+}
+
+/**
  * 別のページ(撮影・合体の画面)へ移る。
  * 撮影側の「葉のカーテン」(`generator/static/common/curtain.js`。`index.html` で読む)があれば、閉じてから移る。
  * 読めていないとき(テスト・サーバーなしの開発)は すぐ移る。

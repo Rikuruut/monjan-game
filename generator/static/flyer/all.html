@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>モンじゃん! フライヤーの 見くらべ</title>
+  <!-- フライヤー(A4)の 4案を 縮めて 並べる(2026年12月11日。/flyer?design=all)。押すと その案を 開く(そこで Ctrl + P) -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #1d2330;
+      color: #eef1f7;
+      font-family: "M PLUS Rounded 1c", sans-serif;
+    }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    p { margin: 0 0 16px; color: #c4cada; }
+    .grid { display: flex; flex-wrap: wrap; gap: 20px; }
+    /* 紙の 実寸(210mm ≒ 794px)を 0.42倍に */
+    .item { width: 334px; color: inherit; text-decoration: none; }
+    .item b { display: block; margin-bottom: 6px; font-size: 17px; }
+    .frame { width: 334px; height: 472px; overflow: hidden; border-radius: 4px; background: #000; }
+    .frame iframe {
+      width: 794px;
+      height: 1123px;
+      border: 0;
+      transform: scale(0.42);
+      transform-origin: top left;
+      pointer-events: none;
+    }
+    .item:hover b { color: #ffe9a8; }
+  </style>
+</head>
+<body>
+  <h1>フライヤーの 見くらべ</h1>
+  <p>押すと その案を 開きます。そこで Ctrl + P(用紙 A4・縦・余白 なし・「背景のグラフィック」に チェック)。</p>
+  <div class="grid">
+    <a class="item" href="/flyer?design=a" target="_blank"><b>A 夜空(カード3枚を 扇形)</b><div class="frame"><iframe src="/flyer?design=a&amp;bare=1" title="案A" tabindex="-1"></iframe></div></a>
+    <a class="item" href="/flyer?design=b" target="_blank"><b>B 森(カード1枚 + 大きな QR)</b><div class="frame"><iframe src="/flyer?design=b&amp;bare=1" title="案B" tabindex="-1"></iframe></div></a>
+    <a class="item" href="/flyer?design=c" target="_blank"><b>C 白地の ポスター</b><div class="frame"><iframe src="/flyer?design=c&amp;bare=1" title="案C" tabindex="-1"></iframe></div></a>
+    <a class="item" href="/flyer?design=d" target="_blank"><b>D パックの 絵が 主役</b><div class="frame"><iframe src="/flyer?design=d&amp;bare=1" title="案D" tabindex="-1"></iframe></div></a>
+  </div>
+</body>
+</html>

@@ -238,6 +238,35 @@
   line-height: 1.5;
 }
 
+/* 「おうちで みる」QR(ThanksScreen の homeLinkUrl。公開版の みんなのカードで その子の カードが 開く) */
+/* QR を出すときは 下の操作盤に かからないよう、列を上へ寄せ 見出しを少し詰める */
+.thanks-card__side--home { top: 70px; }
+.thanks-card__side--home h1 { margin: 16px 0 18px; }
+.thanks-card__side--home h1 span { font-size: 120px; }
+.thanks-card__side--home .thanks-message { padding: 16px 30px; font-size: 30px; }
+.thanks-home {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-top: 20px;
+  padding: 14px 30px 14px 14px;
+  background: var(--panel);
+  border: 3px solid var(--sun);
+  border-radius: 20px;
+  box-shadow: 0 6px 0 var(--forest-deep);
+}
+.thanks-home__qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  padding: 8px;
+  background: #fff;
+  border-radius: 12px;
+}
+.thanks-home__text { display: flex; flex-direction: column; gap: 10px; margin: 0; text-align: left; }
+.thanks-home__text strong { font-family: var(--font-title); font-size: 38px; font-weight: 400; color: var(--sun); }
+.thanks-home__text span { font-size: 26px; font-weight: 800; line-height: 1.4; }
+
 /* ------------------------------------------------------------------ */
 /* カードバトルのリザルト(CardResultScreen.tsx):左に自分のモンスター、右に結果の札 */
 /* ------------------------------------------------------------------ */

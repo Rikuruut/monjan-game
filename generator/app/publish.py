@@ -51,16 +51,31 @@ MARK_NAME = "publish.json"          # 「たたかう!」を押した印(この�
 SITE_DIR_NAME = "public-site"       # outputs/ の下に作る 公開するフォルダ(中身は ぜんぶ 外に出てよいもの)
 HIDDEN_NAME = "public-hidden.txt"   # 隠すカード(フォルダ名か No. を1行ずつ)
 SITE_SOURCE = config.STATIC_DIR / "public-gallery"   # ページの元(index.html・app.js・style.css・robots.txt・_headers)
-# ページで使う絵(スマホと同じ ロゴ・アイコン)。公開するフォルダへ 写す
+# ページで使う絵(スマホと同じ ロゴ・アプリ「モンじゃんずかん」の アイコン。tools/make_zukan_icons.py)。公開するフォルダへ 写す
 SITE_ASSETS = {
     "logo.webp": config.STATIC_DIR / "phone" / "logo.webp",
-    "favicon-32.png": config.STATIC_DIR / "phone" / "favicon-32.png",
-    "apple-touch-icon.png": config.STATIC_DIR / "phone" / "apple-touch-icon.png",
+    "favicon-32.png": config.STATIC_DIR / "phone" / "zukan-favicon-32.png",
+    "apple-touch-icon.png": config.STATIC_DIR / "phone" / "zukan-apple-touch-icon.png",
+    # ホーム画面に 追加したときの アイコン(manifest.webmanifest)
+    "icon-192.png": config.STATIC_DIR / "phone" / "zukan-icon-192.png",
+    "icon-512.png": config.STATIC_DIR / "phone" / "zukan-icon-512.png",
 }
 
-CARD_WIDTH = 900        # 大きく見せるカード(元の card.png は 1496px・約3MB)
+# 見出し・名前の字体(ゲームと同じ Dela Gothic One)。unicode-range の 小分けファイルなので、
+# スマホは 使う字の分だけ 読む(全部で 約1.8MB・1回に 数十KB)。読めなければ 端末の字体のまま
+FONT_SOURCE_CSS = config.STATIC_DIR / "vendor" / "fonts" / "phone.css"
+FONT_FAMILY = "Dela Gothic One"
+FONT_CSS_NAME = "fonts.css"
+FONT_DIR_NAME = "fonts"
+
+CARD_WIDTH = 900       # 大きく見せるカード(元の card.png は 1496px・約3MB)
 THUMB_WIDTH = 360       # 一覧のカード
 WEBP_QUALITY = 82
+# ほぞん用(「カードを ほぞん」)。WebP は Android の 写真アプリで 開けない機種があるので JPEG(角の透明は 白)。
+# 1枚 約370KB なので 見るときは 読まず、ほぞんの ボタンの前に 読む
+SAVE_WIDTH = 1200
+SAVE_QUALITY = 88
+SAVE_BACKGROUND = (255, 255, 255)
 THUMB_QUALITY = 78
 
 SCAN_SECONDS = 10           # 印の付いたフォルダを 見に行く間かく
@@ -86,6 +101,30 @@ def publish_url() -> str:
         return url if url.endswith("/") else url + "/"
     project = publish_project()
     return f"https://{project}.pages.dev/" if project else ""
+
+
+def site_base_url() -> str:
+    """来場者が開く 一覧の URL。local は 会場の Wi-Fi から 手元の見本(/public-preview/)、cloudflare は 公開の URL。"""
+    mode = publish_mode()
+    if mode == "local":
+        return f"http://{config.get_lan_ip()}:{config.PORT}/public-preview/"
+    return publish_url() if mode == "cloudflare" else ""
+
+
+def public_card_link(out_name: str) -> dict[str, str] | None:
+    """その子の カードを 公開版で 開く URL(…#c=<日付-No.>)。カードゲットの「おうちで みる」QR・スマホの カードの画面に使う。
+
+    載せる印が あり・隠していない ときだけ(「たたかう!」の直後は まだ 上がっていないが、URL は先に 決まる。
+    ページは 届くまで 待って 自動で 開く)。公開が off・URL が ないときは None。
+    """
+    base = site_base_url()
+    if not base:
+        return None
+    entry = next((e for e in public_entries() if e["id"] == out_name), None)
+    if entry is None:
+        return None
+    slug = card_slug(entry)
+    return {"slug": slug, "url": f"{base}#c={slug}"}
 
 
 def site_dir() -> Path:
@@ -166,6 +205,19 @@ def _save_webp(src: Path, dest: Path, width: int, quality: int) -> None:
     os.replace(tmp, dest)
 
 
+def _save_jpeg(src: Path, dest: Path, width: int, quality: int) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as im:
+        im = im.convert("RGBA")
+        if im.width > width:
+            im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+        flat = Image.new("RGB", im.size, SAVE_BACKGROUND)
+        flat.paste(im, mask=im.getchannel("A"))
+        tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+        flat.save(tmp, format="JPEG", quality=quality, optimize=True)
+    os.replace(tmp, dest)
+
+
 def _copy_if_changed(src: Path, dest: Path) -> None:
     if dest.is_file() and dest.read_bytes() == src.read_bytes():
         return
@@ -179,10 +231,44 @@ def _write_if_changed(dest: Path, text: str) -> None:
     dest.write_text(text, encoding="utf-8")
 
 
+_FONT_FACE = re.compile(r"@font-face\s*\{[^}]*\}")
+_FONT_URL = re.compile(r"url\(/static/vendor/fonts/files/([\w.-]+\.woff2)\)")
+
+
+def build_fonts(dest: Path, source_css: Path = FONT_SOURCE_CSS) -> str:
+    """見出しの字体を 公開するフォルダへ 写す(fonts.css と fonts/*.woff2)。書いた CSS を返す(ないときは 空)。
+
+    10秒ごとに 呼ばれるので、字体のファイルは ないか 大きさが ちがうときだけ 写す。
+    """
+    if not source_css.is_file():
+        return ""
+    faces = [f for f in _FONT_FACE.findall(source_css.read_text(encoding="utf-8")) if FONT_FAMILY in f]
+    files_dir = source_css.parent / "files"
+    out_dir = dest / FONT_DIR_NAME
+    kept: list[str] = []
+    for face in faces:
+        m = _FONT_URL.search(face)
+        if not m or not (files_dir / m.group(1)).is_file():
+            continue
+        src = files_dir / m.group(1)
+        target = out_dir / src.name
+        if not target.is_file() or target.stat().st_size != src.stat().st_size:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, target)
+        face = _FONT_URL.sub(lambda mm: f"url({FONT_DIR_NAME}/{mm.group(1)})", face)
+        # 読みこむあいだ 端末の字体で 出してから 切りかえる(swap)と、見出しが 一瞬 ちがう字で 出る。
+        # block は 読みこむまで(最大 約3秒)字を 隠し、読めたら この字体で 出す
+        kept.append(re.sub(r"font-display:\s*\w+", "font-display: block", face))
+    css = "\n".join(kept) + ("\n" if kept else "")
+    if css:
+        _write_if_changed(dest / FONT_CSS_NAME, css)
+    return css
+
+
 def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[str, Any]:
     """公開するフォルダを作る(card.png は もうある前提)。中身の目印(signature)と まい数を返す。
 
-    出すのは カードの絵(WebP)と 名前・タイプ・No.・日付だけ。写真・プロンプト・判定は 出さない。
+    出すのは カードの絵(見る用・一覧用の WebP と ほぞん用の JPEG)と 名前・タイプ・No.・日付だけ。写真・プロンプト・判定は 出さない。
     """
     dest = dest or site_dir()
     dest.mkdir(parents=True, exist_ok=True)
@@ -192,6 +278,7 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
     for name, src in SITE_ASSETS.items():
         if src.is_file():
             _copy_if_changed(src, dest / name)
+    font_css = build_fonts(dest)
 
     cards = []
     keep: set[str] = set()
@@ -202,9 +289,10 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
         slug = card_slug(e)
         full = dest / "cards" / f"{slug}.webp"
         thumb = dest / "thumbs" / f"{slug}.webp"
-        for out, width, quality in ((full, CARD_WIDTH, WEBP_QUALITY), (thumb, THUMB_WIDTH, THUMB_QUALITY)):
+        save = dest / "save" / f"{slug}.jpg"
+        for out, width, quality in ((full, CARD_WIDTH, WEBP_QUALITY), (thumb, THUMB_WIDTH, THUMB_QUALITY), (save, SAVE_WIDTH, SAVE_QUALITY)):
             if not out.is_file() or out.stat().st_mtime < png.stat().st_mtime:
-                _save_webp(png, out, width, quality)
+                (_save_jpeg if out.suffix == ".jpg" else _save_webp)(png, out, width, quality)
         # 絵が作り直されたら URL を変える(スマホに 前の絵が 残らないように)
         version = int(png.stat().st_mtime)
         keep.add(slug)
@@ -216,10 +304,11 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
             "element": e["element"],
             "card": f"cards/{slug}.webp?v={version}",
             "thumb": f"thumbs/{slug}.webp?v={version}",
+            "save": f"save/{slug}.jpg?v={version}",
         })
     # 隠した・消したカードの絵は 消す(次に上げると サイトからも消える)
-    for folder in ("cards", "thumbs"):
-        for path in (dest / folder).glob("*.webp") if (dest / folder).is_dir() else []:
+    for folder, pattern in (("cards", "*.webp"), ("thumbs", "*.webp"), ("save", "*.jpg")):
+        for path in (dest / folder).glob(pattern) if (dest / folder).is_dir() else []:
             if path.stem not in keep:
                 path.unlink(missing_ok=True)
 
@@ -228,6 +317,11 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
     for path in sorted(SITE_SOURCE.iterdir()):
         if path.is_file():
             signature.update(path.read_bytes())
+    # ロゴ・アイコンも 目印に入れる(ロゴだけ 差しかえたときも 上げ直すように。2026年12月10日)
+    for name, src in sorted(SITE_ASSETS.items()):
+        if src.is_file():
+            signature.update(name.encode("utf-8") + src.read_bytes())
+    signature.update(font_css.encode("utf-8"))
     signature = signature.hexdigest()[:16]
     data = {"count": len(cards), "updated_at": _now(), "cards": cards}
     # updated_at だけ 変わっても 書きかえない(上げる回数を ふやさない)
@@ -290,9 +384,21 @@ def deploy_to_cloudflare(folder: Path) -> str:
     return _tail(output, 300)
 
 
+# 端末の制御文字(色・カーソル移動 などの CSI、リンク などの OSC、そのほかの ESC の1文字)。
+# wrangler は 色だけでなく カーソルを動かす 制御文字も出し、警告・開発者メニューに そのまま出ていた
+_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def clean_output(text: str) -> str:
+    """wrangler の出力から 制御文字を取りのぞく(改行は残す。\\r だけの行の上書きは 改行にする)。"""
+    text = _ANSI.sub("", text or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = _CONTROL.sub("", text)
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
 def _tail(text: str, limit: int = 500) -> str:
-    text = re.sub(r"\x1b\[[0-9;]*m", "", text or "").strip()
-    return text[-limit:]
+    return clean_output(text).strip()[-limit:]
 
 
 # ---- 作業スレッド ----
@@ -374,11 +480,14 @@ class Publisher:
                     continue
                 try:
                     self._render(e["id"])
-                    self._failed_renders.pop(e["id"], None)
+                    if self._failed_renders.pop(e["id"], None) is not None:
+                        logger.info("公開する カードの絵を 作れました(%s)", e["id"])
                 except Exception as err:
+                    # 警告は カードごとに はじめの1回だけ(1分ごとの やり直しで 同じ警告を くり返さない)
+                    if e["id"] not in self._failed_renders:
+                        logger.warning("公開する カードの絵を 作れませんでした(%s。1分ごとに やり直します): %s", e["id"], err)
                     self._failed_renders[e["id"]] = time.monotonic()
                     pending += 1
-                    logger.warning("公開する カードの絵を 作れませんでした(%s): %s", e["id"], err)
                     self._set(last_error=f"{_now()[11:]} 絵を作れませんでした({e['id']}): {err}")
             built = build_site(entries)
             self._set(count=built["count"], pending=pending, last_build=_now())

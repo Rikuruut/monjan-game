@@ -6,7 +6,11 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
-from ..publish import publish_mode, publish_url, publisher, site_dir
+from .. import config
+from ..battle import DEMO_ID
+from ..publish import public_card_link, publish_mode, publish_url, publisher, site_dir
+from ..qr_style import styled_qr_svg
+from ..session import find_monster
 from .link import _qr_png
 
 router = APIRouter()
@@ -34,6 +38,42 @@ async def api_publish_qr() -> Response:
         raise HTTPException(status_code=404, detail="PUBLISH_PROJECT か PUBLISH_URL を .env に 書いてください")
     png = await run_in_threadpool(_qr_png, url)
     return Response(content=png, media_type="image/png")
+
+
+@router.get("/api/publish-qr.svg")
+async def api_publish_qr_svg() -> Response:
+    """公開ページの URL の モンじゃん風 QR(SVG。フライヤー /flyer に 刷る。app/qr_style.py)。"""
+    url = publish_url()
+    if not url:
+        raise HTTPException(status_code=404, detail="PUBLISH_PROJECT か PUBLISH_URL を .env に 書いてください")
+    svg = await run_in_threadpool(styled_qr_svg, url, config.STATIC_DIR / "card" / "mark.png")
+    return Response(content=svg, media_type="image/svg+xml")
+
+
+# その子の カードを 公開版で 開く(2026年12月11日。撮影アプリと みんなのカードを つなぐ 案A。
+# カードゲットの画面の「おうちで みる」QR・スマホの カードの画面。見本・印のないもの・公開 off は 404)
+def _card_link(monster_id: str) -> dict[str, str]:
+    if monster_id == DEMO_ID:
+        raise HTTPException(status_code=404, detail="見本は 公開しません")
+    out_name, _, _ = find_monster(monster_id)
+    link = public_card_link(out_name)
+    if link is None:
+        raise HTTPException(status_code=404, detail="公開していない カードです")
+    return link
+
+
+@router.get("/api/public-link/{monster_id}")
+async def api_public_link(monster_id: str) -> dict:
+    """{slug, url, qr}。qr は その URL の モンじゃん風 QR(SVG)の パス。"""
+    link = await run_in_threadpool(_card_link, monster_id)
+    return {**link, "qr": f"/api/public-link-qr/{monster_id}"}
+
+
+@router.get("/api/public-link-qr/{monster_id}")
+async def api_public_link_qr(monster_id: str) -> Response:
+    link = await run_in_threadpool(_card_link, monster_id)
+    svg = await run_in_threadpool(styled_qr_svg, link["url"], config.STATIC_DIR / "card" / "mark.png")
+    return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
 
 
 # 手元で 公開するフォルダを見る(PUBLISH_MODE=local の 確かめ。中身は ぜんぶ 外に出てよいものだけ)

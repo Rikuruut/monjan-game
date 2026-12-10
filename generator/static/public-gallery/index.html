@@ -2,13 +2,23 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- ページの 拡大・縮小は させない(カードを 大きく見せているときだけ、app.js が 自分で 拡大する) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <!-- 検索に のせない(URL を知っている人だけ。robots.txt・_headers も) -->
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#1F4D3A">
-  <title>みんなの カード - モンじゃん!</title>
+  <title>モンじゃんずかん</title>
   <link rel="icon" href="favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- ホーム画面に 追加して ひらくと、ブラウザの 上下の 帯なしで 画面いっぱいに 出る
+       (ふつうに ブラウザで ひらいたときの 帯は ページからは 消せない。下へ スクロールすると 小さくなる) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="モンじゃんずかん">
+  <!-- 見出しの字体(ゲームと同じ。publish.py が vendor から 写す。読めなければ 端末の字体) -->
+  <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,36 +32,73 @@
     </div>
   </header>
 
+  <!-- 来る理由は「じぶんの カード」なので、さがす欄を いちばん上に 見出しつきで -->
   <form id="p-search" class="p-search" autocomplete="off">
-    <label for="p-no">No.</label>
-    <input id="p-no" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0007">
+    <p class="p-search-title">きみの カードを さがそう!</p>
+    <!-- No.(すうじ)でも 名前(ひらがな・カタカナ)でも さがせる -->
+    <input id="p-no" type="search" enterkeyhint="search" maxlength="12" placeholder="0069 / なまえ"
+      aria-label="カードの No. か なまえ" aria-describedby="p-search-hint">
     <button type="submit">さがす</button>
+    <p id="p-search-hint" class="p-search-hint">カードの いちばん下の <b>No.</b> か、<b>なまえ</b> で さがせるよ</p>
     <p id="p-search-msg" class="p-search-msg" aria-live="polite"></p>
   </form>
 
   <nav id="p-filters" class="p-filters" aria-label="タイプで しぼる"></nav>
 
+  <!-- 名前で さがして 何まいか 見つかったとき(一覧を その カードだけに する) -->
+  <div id="p-result" class="p-result" hidden>
+    <span id="p-result-text" aria-live="polite"></span>
+    <button id="p-result-clear" type="button">✕ ぜんぶ みる</button>
+  </div>
+
   <main>
-    <ul id="p-grid" class="p-grid"></ul>
+    <!-- 読みこむまでは カードの形の うすい枠(app.js が 一覧で 置きかえる) -->
+    <ul id="p-grid" class="p-grid" aria-busy="true">
+      <li class="p-skel"></li><li class="p-skel"></li><li class="p-skel"></li>
+      <li class="p-skel"></li><li class="p-skel"></li><li class="p-skel"></li>
+    </ul>
     <p id="p-empty" class="p-empty" hidden>まだ カードが ないよ。あそんだら ここに ならぶよ!</p>
     <p id="p-error" class="p-empty" hidden>よみこめませんでした。すこし まってから ひらきなおしてね</p>
   </main>
 
   <button id="p-toast" class="p-toast" type="button" hidden></button>
+  <!-- 下へ スクロールしたら 出る(上の さがす欄へ もどる) -->
+  <button id="p-top" class="p-top" type="button" hidden aria-label="いちばん うえへ もどる"><span aria-hidden="true">▲</span>うえへ</button>
 
-  <!-- カード1枚を 大きく(長押しで ほぞん) -->
-  <div id="p-viewer" class="p-viewer" hidden role="dialog" aria-modal="true" aria-label="カード">
-    <button id="p-close" class="p-close" type="button" aria-label="とじる">×</button>
-    <div class="p-viewer-body">
-      <button id="p-prev" class="p-nav" type="button" aria-label="まえの カード">◀</button>
+  <!-- カード1枚を 大きく。上の行 = No.・名前・何枚目か・とじる(× が カードに かぶらないよう 行に入れる)、
+       下の行 = ◀ ほぞん ▶(指で押しやすい 56px) -->
+  <div id="p-viewer" class="p-viewer" hidden role="dialog" aria-modal="true" aria-labelledby="p-viewer-title" tabindex="-1">
+    <div class="p-viewer-head">
+      <p id="p-viewer-title" class="p-viewer-title"></p>
+      <span id="p-viewer-pos" class="p-viewer-pos"></span>
+      <button id="p-close" class="p-close" type="button" aria-label="とじる">×</button>
+    </div>
+    <!-- 絵を 読み終わるまでは うすい枠(前の カードの 絵を 出さない)。すべる動きは この箱に -->
+    <div id="p-card-box" class="p-card-box">
       <img id="p-card" class="p-card" alt="">
+    </div>
+    <div class="p-viewer-foot">
+      <button id="p-prev" class="p-nav" type="button" aria-label="まえの カード">◀</button>
+      <button id="p-save" class="p-save" type="button">📥 カードを ほぞん</button>
       <button id="p-next" class="p-nav" type="button" aria-label="つぎの カード">▶</button>
     </div>
-    <p class="p-viewer-hint">カードを <b>ながおし</b> すると ほぞん できるよ</p>
+    <p id="p-save-msg" class="p-viewer-hint" aria-live="polite"></p>
   </div>
 
+  <!-- 足もと:カードの うら と 同じ 金の ふち + 深緑の パネル + 三すくみ の しるし -->
   <footer class="p-foot">
-    <p>モンじゃん! … どうぶつ と みのまわりの もの が がったいした モンスター</p>
+    <div class="p-foot-panel">
+      <img class="p-foot-logo" src="logo.webp" alt="モンじゃん!" loading="lazy" decoding="async">
+      <p class="p-foot-catch">どうぶつ × みのまわりの ものが<br>がったいした モンスター!</p>
+      <ul class="p-foot-janken" aria-hidden="true">
+        <li>✊</li><li>✌️</li><li>✋</li>
+      </ul>
+      <ul class="p-foot-info">
+        <li><span aria-hidden="true">⚔️</span>「たたかう!」を おした カードが、1ぷんくらいで ここに のるよ</li>
+        <li><span aria-hidden="true">📥</span>カードを ひらいて「ほぞん」を おすと、しゃしんに のこせるよ</li>
+        <li><span aria-hidden="true">📱</span>「ホーム画面に 追加」して ひらくと、がめん いっぱいで みられるよ</li>
+      </ul>
+    </div>
   </footer>
 
   <script src="app.js"></script>

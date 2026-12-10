@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetUrl, BASE_URL, battleMonsterUrl, cardPreviewUrl, padButtonOf, readLaunch } from './integration';
+import { assetUrl, BASE_URL, battleMonsterUrl, cardPreviewUrl, padButtonOf, publicLinkUrl, readLaunch } from './integration';
 
 describe('撮影・合体の画面とのつなぎ', () => {
   it('?photo= があれば、そのモンスターですぐバトルから始める', () => {
@@ -34,6 +34,14 @@ describe('撮影・合体の画面とのつなぎ', () => {
     expect(cardPreviewUrl(readLaunch('?play=sample', true))).toBeNull();
     expect(cardPreviewUrl(readLaunch('?photo=abc', false))).toBeNull();          // 単体の開発用(サーバーなし)
     expect(cardPreviewUrl(readLaunch('?photo=abc&standalone=1', true))).toBeNull();
+  });
+
+  it('「おうちで みる」QR の もとは 撮影のモンスターだけ(見本・単体は なし)', () => {
+    expect(publicLinkUrl(readLaunch('?photo=abc', true))).toBe('/api/public-link/abc');
+    expect(publicLinkUrl(readLaunch('?photo=20261109_103949', true))).toBe('/api/public-link/20261109_103949');
+    expect(publicLinkUrl(readLaunch('?play=demo&name=%E3%82%B4%E3%83%AA', true))).toBeNull();
+    expect(publicLinkUrl(readLaunch('?play=sample', true))).toBeNull();
+    expect(publicLinkUrl(readLaunch('?photo=abc', false))).toBeNull();
   });
 
   it('public/ のファイルには公開する場所を付け、サーバーの API はそのまま', () => {

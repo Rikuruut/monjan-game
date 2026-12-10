@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>モンじゃん! フライヤー(A4・案C 白地のポスター)</title>
+  <!-- 案C 白地のポスター(2026年12月11日。文化祭の フライヤーの 候補):白地 + 上下に 紺の帯。インクが少ない。
+       カード3枚を 横一列・QR を まんなかに 大きく。土台の CSS は flyer.css(案A)で、flyer-c.css で 上書きする -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <link rel="stylesheet" href="/static/flyer/flyer.css">
+  <link rel="stylesheet" href="/static/flyer/flyer-c.css">
+</head>
+<body>
+  <p class="flyer-howto">案C 白地のポスター ― Ctrl + P で 印刷(用紙 A4・縦・余白 なし・「背景のグラフィック」に チェック)。この行は 刷られません。</p>
+  <main class="page page--c">
+    <header class="c-band c-band--top">
+      <img class="flyer-logo" src="/battle/assets/monjan-title-logo.png" alt="モンじゃん!">
+    </header>
+
+    <p class="flyer-intro">
+      身のまわりの物をスマホで撮ると、えらんだ動物と AI が合体させて<br>
+      オリジナルのモンスターに。そのモンスターで カードバトル!
+    </p>
+
+    <div class="c-cards">
+      <div class="c-card-slot"><div class="flyer-card"><iframe src="/card?id=boss-dolphin_umbrella&amp;embed=1" title="カード アンブレルカ" tabindex="-1" scrolling="no"></iframe></div></div>
+      <div class="c-card-slot"><div class="flyer-card"><iframe src="/card?id=boss-lion_car&amp;embed=1" title="カード ブロロオン" tabindex="-1" scrolling="no"></iframe></div></div>
+      <div class="c-card-slot"><div class="flyer-card"><iframe src="/card?id=boss-trex_scissors&amp;embed=1" title="カード ジョキザウルス" tabindex="-1" scrolling="no"></iframe></div></div>
+    </div>
+
+    <section class="c-qr">
+      <h1 class="c-qr__title">みんなのカード 公開中!</h1>
+      <img id="flyer-qr-img" class="flyer-qr__img" alt="みんなのカードの QR コード">
+      <p class="flyer-qr__scan">スマホのカメラで 読みとってください</p>
+      <p id="flyer-url" class="flyer-qr__url"></p>
+    </section>
+
+    <footer class="c-band c-band--bottom">
+      <p>ここで生まれたモンスターのカードを、スマホで 見られます。</p>
+    </footer>
+  </main>
+  <script src="/static/flyer/flyer.js"></script>
+</body>
+</html>

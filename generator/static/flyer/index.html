@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>モンじゃん! フライヤー(A4)</title>
+  <!-- 文化祭(2026年12月11日)に 机・ホワイトボードに 置く A4 縦の紙。依頼者と決めた(2026年12月10日):
+       目的は 公開版の みんなのカードを 見てもらうこと(QR が主役)・紺の夜空 + 金・文は 来場者(大人)向け・
+       タイトルロゴ + 看板モンスター3体の カードを 扇形に。ブラウザで 印刷する(用紙 A4・余白なし・背景のグラフィック オン) -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <link rel="stylesheet" href="/static/flyer/flyer.css">
+</head>
+<body>
+  <p class="flyer-howto">Ctrl + P で 印刷(用紙 A4・縦・余白 なし・「背景のグラフィック」に チェック)。この行は 刷られません。</p>
+  <main class="page">
+    <div class="page-frame" aria-hidden="true"></div>
+
+    <img class="flyer-logo" src="/battle/assets/monjan-title-logo.png" alt="モンじゃん!">
+
+    <!-- ゲームの紹介(文言を変えるときは ここだけ) -->
+    <p class="flyer-intro">
+      身のまわりの物をスマホで撮ると、えらんだ動物と AI が合体させて<br>
+      オリジナルのモンスターに。そのモンスターで カードバトル!
+    </p>
+
+    <!-- 看板モンスター3体の カード(実際に刷るカードと同じ /card のページ。左・まんなか・右) -->
+    <div class="flyer-cards">
+      <div class="flyer-card flyer-card--left"><iframe src="/card?id=boss-dolphin_umbrella&amp;embed=1" title="カード アンブレルカ" tabindex="-1" scrolling="no"></iframe></div>
+      <div class="flyer-card flyer-card--right"><iframe src="/card?id=boss-trex_scissors&amp;embed=1" title="カード ジョキザウルス" tabindex="-1" scrolling="no"></iframe></div>
+      <div class="flyer-card flyer-card--center"><iframe src="/card?id=boss-lion_car&amp;embed=1" title="カード ブロロオン" tabindex="-1" scrolling="no"></iframe></div>
+    </div>
+
+    <section class="flyer-qr">
+      <h1 class="flyer-qr__title">みんなのカード 公開中!</h1>
+      <div class="flyer-qr__row">
+        <img id="flyer-qr-img" class="flyer-qr__img" alt="みんなのカードの QR コード">
+        <div class="flyer-qr__text">
+          <p class="flyer-qr__lead">ここで生まれたモンスターのカードを、<br>スマホで 見られます。</p>
+          <p class="flyer-qr__scan">スマホのカメラで 読みとってください</p>
+          <p id="flyer-url" class="flyer-qr__url"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/static/flyer/flyer.js"></script>
+</body>
+</html>

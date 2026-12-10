@@ -1,0 +1,58 @@
+/* 案D パックの絵が主役(2026年12月11日)。flyer.css(案A)を 土台に 上書きする。
+   上 約6割は パックの 外装の 絵(780×1170。幅いっぱいに 切りぬく)、下は 紺の地 */
+
+.page--d {
+  padding: 0 14mm 12mm;
+  background: var(--night);   /* 絵の ぼかしと 同じ 1色(ちがうと 境目が 線に見える) */
+}
+
+/* 絵は 紙の上の はしから(余白なし)。下は 紺へ ぼかして つなぐ */
+.d-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 210mm;
+  height: 200mm;
+  overflow: hidden;
+}
+.d-art__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.d-art::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 75mm;
+  background: linear-gradient(180deg, transparent, rgb(10 24 58 / 0.85) 60%, var(--night));
+}
+
+/* ロゴは 絵の 下のほうに 重ねる */
+.page--d .flyer-logo {
+  position: relative;
+  z-index: 1;
+  width: 122mm;
+  margin-top: 132mm;
+  filter: drop-shadow(0 1.2mm 0 rgb(10 24 58 / 0.8)) drop-shadow(0 0 4mm rgb(10 24 58 / 0.9));
+}
+.page--d .page-frame { z-index: 2; }
+
+.page--d .flyer-intro {
+  position: relative;
+  z-index: 1;
+  margin-top: 1mm;
+}
+
+.d-qr__title {
+  margin: 0 0 2.5mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 7.4mm;
+  line-height: 1.2;
+  color: var(--navy);
+}
+.page--d .flyer-qr__img { width: 56mm; height: 56mm; }
+.page--d .flyer-qr__lead { margin-bottom: 3mm; font-size: 4.6mm; }

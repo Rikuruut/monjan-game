@@ -203,11 +203,28 @@ def _run_browser(command: list[str], out_path: Path, kind: str, profile_dir: Pat
     raise RuntimeError(f"{kind} ができませんでした(ブラウザが {kind} を書き出さなかった)")
 
 
-def card_png_is_fresh(png_path: Path, result_path: Path) -> bool:
-    """残っている PNG が 使えるか(result.json より あとに撮ったか。名前を選び直すと result.json が新しくなる)。"""
+# カードの 見た目の元(ロゴ・マーク・CSS・JS・HTML)。これより前に 撮った PNG は 撮り直す
+CARD_STATIC_DIR = Path(__file__).resolve().parent.parent / "static" / "card"
+
+
+def card_design_mtime(card_dir: Path = CARD_STATIC_DIR) -> float:
+    """カードの 見た目の元の いちばん新しい 更新時刻(ないときは 0)。"""
+    times = [f.stat().st_mtime for f in card_dir.iterdir() if f.is_file()] if card_dir.is_dir() else []
+    return max(times, default=0.0)
+
+
+def card_png_is_fresh(png_path: Path, result_path: Path, card_dir: Path = CARD_STATIC_DIR) -> bool:
+    """残っている PNG が 使えるか。
+
+    result.json(名前を選び直すと 新しくなる)と カードの 見た目の元(2026年12月10日に足した。
+    ロゴを 清書したとき、前のロゴの PNG が そのまま 使われ続けた)の どちらよりも あとに 撮ったか。
+    """
     if not png_path.is_file() or png_path.stat().st_size == 0:
         return False
-    return not result_path.is_file() or png_path.stat().st_mtime >= result_path.stat().st_mtime
+    shot = png_path.stat().st_mtime
+    if shot < card_design_mtime(card_dir):
+        return False
+    return not result_path.is_file() or shot >= result_path.stat().st_mtime
 
 
 def card_png_filename(no: int | None) -> str:
