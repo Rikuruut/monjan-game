@@ -148,6 +148,11 @@ export function impactField(theme: AttributeTheme): string | null {
   return fxArt(theme, 'impact') && styleArtLoaded.has(field) ? field : null;
 }
 
+/** 待機中の背景は読み込み後にブラウザが表示する。命中の予約とは独立。 */
+export function auraField(theme: AttributeTheme): string | null {
+  return fxArt(theme, 'impact') ? fieldUrl(theme) : null;
+}
+
 export function impactArt(style: AttackStyle | null, theme: AttributeTheme) {
   if (!style || !fxArt(theme, 'impact')) return null;
   const sheet = impactSheetUrl(style, theme);

@@ -8,6 +8,7 @@ import { assetUrl } from '../integration';
 import { CARD_HP_COUNT_MS } from '../timings';
 import type { AttackStyle, Monster } from '../types';
 import type { DamageShown } from './useCardBattle';
+import { CardAura } from './CardAura';
 
 /**
  * HP バーと数字。減った分は 少しのあいだ うすい色で残る(cardbattle.css の .cb-hp__ghost が おくれて縮む)。
@@ -100,6 +101,7 @@ export function FighterPanel({
   attackStyle = null,
   attackMs,
   striking = false,
+  special = false,
   healed = null,
   defeated,
 }: {
@@ -121,6 +123,7 @@ export function FighterPanel({
   attackMs?: number;
   /** 攻撃して命中するまで:カードのまわりに タイプの色の光 */
   striking?: boolean;
+  special?: boolean;
   /** 回復したところ:もどった量(足もとから光の輪・✚・粒、「+○○」、HP が数え上がる)。回復していないときは null */
   healed?: number | null;
   defeated: boolean;
@@ -138,6 +141,7 @@ export function FighterPanel({
         `monster-panel--${side}`,
         `monster-panel--element-${theme}`,
         'cb-fighter',
+        hp > 0 && hp <= maxHp * 0.3 && 'cb-fighter--low',
         `cb-type-${theme}`,
         striking && 'cb-fighter--striking',
         attacking && 'monster-panel--attacking',
@@ -152,6 +156,7 @@ export function FighterPanel({
         <span className="side-label">{side === 'player' ? 'あなた' : 'あいて'}</span>
       </div>
       <div className="monster-card-motion">
+        {!defeated && <CardAura theme={theme} special={special} />}
         {/* 回復:足もとから光の輪が広がり、緑の ✚ が立ちのぼる(cardbattle.css の .cb-heal-fx) */}
         {healed !== null && (
           <div className="cb-heal-fx" aria-hidden="true">

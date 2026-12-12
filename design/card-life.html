@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>モンじゃん！｜カードの生命感</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a1919;color:#fff8e6;font:700 15px/1.4 "Yu Gothic UI",sans-serif}
+main{max-width:1650px;margin:auto;padding:0 3vw 20px}
+header,section,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:14px 0;justify-content:space-between}
+h1{font-size:20px;margin:0}
+button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid #47605b;background:#18302e;padding:8px 14px;border-radius:10px}
+button:hover,select:hover{border-color:#fff5b5}
+button[aria-pressed=true]{color:#132c26;background:#ffda81;border-color:#ffe5a9}
+button:focus-visible,select:focus-visible{outline:3px solid #74d9ff;outline-offset:3px}
+section{padding:6px 0 14px}
+section>span,footer span{color:#b2c9c2;font-size:14px}
+nav button{display:flex;align-items:center;gap:7px}
+nav i{height:11px;width:11px;border-radius:50%;background:var(--dot);box-shadow:0 0 8px var(--dot)}
+#board{display:flex;justify-content:space-evenly;align-items:center;position:relative;isolation:isolate;overflow:hidden;border-radius:18px;
+  background:linear-gradient(#00151877,#00151811 60%,#001518aa),url(../battle/public/backgrounds/card-table-battle.png) center/cover;
+  height:clamp(380px,calc(100svh - 234px),850px)}
+.sample{position:relative;width:min(27%,calc(100svh - 350px),610px);min-width:min(25%,260px);aspect-ratio:1;container-type:inline-size;
+  background:none;border:0;padding:0;display:block;transform:translateY(-3%)}
+.sample[hidden],#all[hidden]{display:none}
+.solo .sample{width:min(75%,max(310px,calc(100svh - 288px)),660px)}
+.sample>strong{position:absolute;top:104%;left:50%;translate:-50%;padding:5px 18px;white-space:nowrap;border-radius:40px;background:#0b211fe8;color:#ffebba;font-size:16px}
+.sample:hover>strong{background:#ffe396;color:#16312a}
+.card,.field,.rim,canvas{position:absolute;pointer-events:none}
+.field{width:156%;height:156%;inset:-28%;object-fit:contain;opacity:var(--strength)}
+.card{inset:0;display:grid;grid-template-rows:13fr 70fr 17fr;gap:1.3cqw;border:1.3cqw solid transparent;border-radius:4cqw;padding:1.9cqw;
+  background:linear-gradient(155deg,#fff9df,#efe6bd) padding-box,conic-gradient(from 20deg,#71bc59,#f2a39b,#ffde5a,#2e7655,#71bc59) border-box;
+  box-shadow:0 0 0 .65cqw #142820,0 3cqw 4cqw #0008}
+.rim{inset:-1.5cqw;border-radius:4.1cqw;box-shadow:0 0 5cqw 1cqw var(--tint),inset 0 0 1.5cqw var(--tint);opacity:var(--strength)}
+.name,.stats{display:flex;align-items:center;justify-content:space-between;padding:0 2.5cqw;background:linear-gradient(90deg,#122f26,#286047);border-radius:1.8cqw;white-space:nowrap}
+.name b{font-size:5.3cqw;letter-spacing:-.2cqw;font-weight:1000}
+.name small{font-size:3cqw;color:#d4ebcb}
+.name em{padding:.5cqw 1.4cqw;border-radius:4cqw;background:var(--tint);font:900 3.1cqw "Yu Gothic UI";color:#082128}
+.art{position:relative;overflow:hidden;border-radius:1.5cqw;background:#21302d}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.foil{position:absolute;inset:0;background:linear-gradient(113deg,transparent 25%,#69eeff4a 33%,#ffabe999 40%,white 46%,#fff8a7ad 50%,#86ffde70 58%,transparent 69%);mix-blend-mode:screen}
+.stats{flex-wrap:wrap;gap:0 2cqw;font:900 4cqw Arial}
+.stats b{background:#e9f9cc;color:#17402c;padding:.5cqw 1.5cqw;border-radius:1cqw}
+.meter{flex:1;height:3.6cqw;background:#0c1e1e;border-radius:2cqw;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(#cbfa73,#54bc42)}
+.stats small{font-size:3.3cqw;color:#d7eaca}
+.stats img{width:5.8cqw}
+.stats span:last-child{display:flex;align-items:center;justify-content:center;width:100%;gap:1cqw}
+.low .meter i{background:#ff4e55;width:18%}
+.low .stats b{background:#db2043;color:white}
+canvas{width:160%;height:160%;left:-30%;top:-30%}
+footer{margin-top:12px;justify-content:space-between}
+@media(max-width:960px){button,select{padding:6px 10px;font-size:14px}#board{height:max(260px,42vw)}#board.solo{height:95vw}.solo .sample{width:68%}.sample{width:27%}.sample>strong{font-size:13px;padding:4px 8px}}
+</style>
+<main>
+  <header><h1>カードの生命感</h1>
+    <nav><select id="monster" aria-label="カードの絵"></select><button id="pause">一時停止</button><button id="all" hidden>3枚を比較</button></nav>
+  </header>
+  <section><span>属性</span><nav id="elements"></nav></section>
+  <div id="board"></div>
+  <footer><nav id="actions"></nav><span id="tip">カードを押すと拡大</span></footer>
+</main>
+<script src="card-life.js"></script>
+</html>

@@ -631,12 +631,14 @@ describe('カードバトル:必殺技', () => {
     const hpBefore = hpOf(1);
     press('ArrowRight');
     expect(info()).toContain('どんな 手にも 勝って');
+    expect(document.querySelectorAll('.monster-panel--player .card-aura--wind i')).toHaveLength(28);
     press('Enter');
     press('Enter');
     expect(screen.queryByText('じゃん')).not.toBeInTheDocument();
     expect(screen.getByText('ひっさつわざ！')).toBeInTheDocument();
     // 枠から飛び出す絵を重ねる。読み上げには技名を使う。
     expect(document.querySelector('.special-cutin__pop')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(document.querySelectorAll('.special-cutin .card-aura--special i')).toHaveLength(54);
     wait(SPECIAL_READY_MS - 1);
     press('Enter');
     expect(screen.queryByRole('button', { name: '● おしてね！' })).not.toBeInTheDocument();
@@ -650,6 +652,8 @@ describe('カードバトル:必殺技', () => {
     else fireEvent.keyDown(window, { key: method === 'Space' ? ' ' : 'Enter' });
     press('Enter');
     expect(fire).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.monster-panel--player .card-aura--special i')).toHaveLength(54);
+    expect(document.querySelectorAll('.monster-panel--cpu .card-aura i')).toHaveLength(28);
     expect(document.querySelector('.cb-screen')?.className).toContain('battle-screen--special');
     expect(document.querySelector('.projectile')).not.toBeNull();
     wait(CARD_FINISHER_ATTACK_MS - 1);
@@ -661,6 +665,8 @@ describe('カードバトル:必殺技', () => {
     wait(SPECIAL_DECISION_MS);
     expect(screen.getByText('けっちゃく！')).toBeInTheDocument();
     wait(CARD_DAMAGE_MS - SPECIAL_DECISION_MS);
+    expect(document.querySelector('.card-aura--special')).toBeNull();
+    expect(document.querySelector('.monster-panel--cpu .card-aura')).toBeNull();
     expect(screen.getByText('かった！')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Enter', repeat: true });
     expect(screen.getByText('かった！')).toBeInTheDocument();

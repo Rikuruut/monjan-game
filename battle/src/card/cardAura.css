@@ -1,0 +1,141 @@
+/* カードの絵と文字はそのまま。周囲の光と粒はカードの後ろに置く。 */
+.card-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 23px;
+  color: var(--aura);
+}
+.card-aura--fire { --aura: #ff9040; }
+.card-aura--water { --aura: #68daff; }
+.card-aura--nature { --aura: #a1ef66; }
+.card-aura--thunder { --aura: #ffef46; }
+.card-aura--light { --aura: #fff2a3; }
+.card-aura--dark { --aura: #cb99ff; }
+.card-aura--wind { --aura: #70ffcf; }
+.card-aura--earth { --aura: #e9ae75; }
+.card-aura--neutral { --aura: #efdbff; }
+.card-aura::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+  box-shadow: 0 0 34px 8px currentColor;
+  animation: auraPulse 1.2s ease-in-out infinite alternate;
+}
+.card-aura__field {
+  position: absolute;
+  inset: -28%;
+  background: center / contain no-repeat;
+  animation: auraField 1.2s ease-in-out infinite alternate;
+}
+@keyframes auraPulse { from { opacity: .29; } to { opacity: .49; } }
+@keyframes auraField {
+  from { opacity: .19; transform: scale(.94); }
+  to { opacity: .35; transform: scale(.992); }
+}
+.card-aura i {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  opacity: 0;
+  animation: auraDrift linear infinite;
+}
+.card-aura i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 10px currentColor;
+  transform: rotate(var(--angle));
+}
+@keyframes auraDrift {
+  0% { opacity: 0; transform: translate(0, 0); }
+  50% { opacity: .8; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+}
+.card-aura--fire i::before { transform: rotate(18deg) scale(.65, 1.5); }
+.card-aura--water i::before {
+  background: radial-gradient(circle at 30% 32%, white 12%, transparent 20%);
+  border: 2px solid currentColor;
+  scale: 1.6;
+}
+.card-aura--nature i::before { border-radius: 100% 0; scale: 1.7 1; }
+.card-aura--thunder i::before {
+  inset: -70%;
+  clip-path: polygon(68% 0, 14% 56%, 47% 55%, 27% 100%, 90% 40%, 55% 42%);
+}
+.card-aura--dark i::before {
+  inset: -200%;
+  background: radial-gradient(#cf9affbd, #8245ef00 70%);
+  box-shadow: none;
+}
+.card-aura--earth i::before { border-radius: 2px; border-top: 3px solid #fff2ca; }
+.card-aura--wind i::before {
+  inset: -55% -220%;
+  border-top: 3px solid currentColor;
+  background: none;
+  box-shadow: none;
+}
+.card-aura--neutral i { color: var(--rainbow); }
+.card-aura--neutral i::before, .card-aura--light i::before, .card-aura--special i::before {
+  inset: -55%;
+  background: currentColor;
+  border: none;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+
+/* 光沢は絵の窓だけを通し、名前とHPには重ねない。 */
+.cb-fighter:not(.cb-fighter--defeated) .monster-frame::after,
+.special-cutin__pop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(113deg, transparent 25%, #69eeff4a 33%, #ffabe999 40%, white 46%, #fff8a7ad 50%, #86ffde70 58%, transparent 69%);
+  mix-blend-mode: screen;
+  opacity: .45;
+  animation: auraFoil 4.6s linear infinite;
+}
+@keyframes auraFoil {
+  0% { transform: translateX(-110%); }
+  33%, 100% { transform: translateX(110%); }
+}
+.monster-panel--cpu .monster-frame::after { animation-delay: -2.3s; }
+.cb-screen--player .monster-panel--player .monster-card-motion,
+.cb-screen--cpu-turn .monster-panel--cpu .monster-card-motion {
+  animation: auraLift 1.2s ease-in-out infinite alternate;
+}
+@keyframes auraLift { from { translate: 0 -7px; } to { translate: 0 -17px; } }
+.cb-fighter--low .card-aura:not(.card-aura--special)::before {
+  color: #ff4054;
+  animation: auraHeartbeat 1.3s ease-in-out infinite;
+}
+@keyframes auraHeartbeat { 0%, 56%, 100% { opacity: .18; } 25% { opacity: .75; } }
+
+/* 必殺技中は自分のカードとカットインだけに金の縁と星を重ねる。 */
+.card-aura--special, .card-aura--special i { color: #ffdc48; }
+.card-aura--special::before {
+  box-shadow: 0 0 0 6px #ffe699, 0 0 50px 15px currentColor;
+  animation: none;
+  opacity: .95;
+}
+.card-aura--special .card-aura__field { animation: none; opacity: .62; }
+.special-cutin__portrait .card-aura { transform: rotate(-5deg); }
+.special-cutin__portrait .special-cutin__pop::after {
+  opacity: .8;
+  animation-delay: calc(var(--card-ms) + 400ms);
+  animation-fill-mode: backwards;
+}
+.cb-screen:is(.cb-screen--encounter, .cb-screen--pack, .cb-screen--finisher, .cb-screen--finisher-ready) .cb-fighter .card-aura {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-aura i, .cb-fighter .monster-frame::after, .special-cutin__pop::after { display: none; }
+  .card-aura::before, .card-aura__field, .cb-fighter--low .card-aura:not(.card-aura--special)::before,
+  .cb-screen--player .monster-panel--player .monster-card-motion,
+  .cb-screen--cpu-turn .monster-panel--cpu .monster-card-motion { animation: none; }
+  .card-aura::before { opacity: .4; }
+  .card-aura__field { opacity: .23; }
+}

@@ -786,6 +786,7 @@ export function CardBattle({
           attackStyle={styles.player}
           attackMs={firstHitMs}
           striking={striking && attacker === 'player'}
+          special={finisherActive}
           healed={notice?.type === 'heal' ? notice.amount : null}
           defeated={state.player.hp <= 0}
         />

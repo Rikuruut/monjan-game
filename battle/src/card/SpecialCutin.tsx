@@ -6,6 +6,7 @@ import { gsap, prefersReducedMotion, SplitText, useGSAP } from '../fx/gsap';
 import { SPECIAL_CARD_MS, SPECIAL_CHARGE_MS, SPECIAL_INPUT_MS } from '../timings';
 import type { Monster } from '../types';
 import './specialCutin.css';
+import { CardAura } from './CardAura';
 
 // 必殺技のカットインの名前。撮った物とタイプの言葉を2行に分け、長いほど字を小さくして枠に収める
 function SpecialMoveTitle({ monster }: { monster: Monster }) {
@@ -56,6 +57,7 @@ export function SpecialCutin({ monster, theme, field, ready, onFire }: {
         <MonsterImage monster={monster} />
       </div>
       <div className="special-cutin__portrait" aria-hidden="true">
+        <CardAura theme={theme} special portrait />
         <div className="special-cutin__charge" />
         <div className="special-cutin__monster"><MonsterImage monster={monster} /></div>
         <div className="special-cutin__pop"><MonsterImage monster={monster} /></div>
