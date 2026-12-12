@@ -809,8 +809,8 @@ export function CardBattle({
           view === 'finisher' && 'battlefield--shake-special',
         )}
       >
-        {art && damage && attackStyle && (
-          <ImpactSequence art={art} target={damage.target} style={attackStyle} power={damage.power}
+        {art && damage && attackStyle && attacker && (
+          <ImpactSequence art={art} theme={themes[attacker]} target={damage.target} style={attackStyle} power={damage.power}
             duration={attackMs} hit={view === 'damage'} />
         )}
         <FighterPanel

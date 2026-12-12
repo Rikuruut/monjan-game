@@ -113,8 +113,8 @@ function styleArtUrls(style: AttackStyle, theme: AttributeTheme): string[] {
 }
 
 /**
- * 型の絵を 先に読む。戦いのはじめに 自分と相手の分だけ(1〜2枚ずつ)。
- * assetManifest に入れないのは、72枚のうち 1回の遊びで使うのは 4枚までのため
+ * 戦いのはじめに自分と相手の分だけ読む。通常用の4コマと背景、必殺技・代替用の型の絵。
+ * 全組を起動時に読む必要はないので assetManifest には含めない。
  */
 export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme): void {
   if (!style) return;
@@ -124,15 +124,19 @@ export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme
     styleArtRequested.add(url);
     const img = new Image();
     img.onload = () => styleArtLoaded.add(url);
+    img.onerror = () => styleArtRequested.delete(url);
     img.src = url;
   }
 }
 
-// 素材Aはこの3組だけ。型と属性が違う組では既存の絵を使う。
-function impactUrls(style: AttackStyle, theme: AttributeTheme): string[] {
-  if (!((style === 'slash' && theme === 'fire') || (style === 'punch' && theme === 'thunder')
-    || (style === 'dive' && theme === 'water'))) return [];
-  return ['1', 'field'].map(part => assetUrl(`/assets/fx/impact-a/${theme}-${part}.webp`));
+// 試作で選んだ素材Aの3組は元の色を使う。背景は型を問わず属性ごとに共有する。
+const ORIGINAL_THEMES: Partial<Record<AttackStyle, AttributeTheme>> = {
+  slash: 'fire', punch: 'thunder', dive: 'water',
+};
+
+function impactUrls(style: AttackStyle, theme: AttributeTheme): [string, string] {
+  const sheet = ORIGINAL_THEMES[style] === theme ? `${theme}-1` : `${style}-${theme}`;
+  return [assetUrl(`/assets/fx/impact-a/${sheet}.webp`), assetUrl(`/assets/fx/impact-a/${theme}-field.webp`)];
 }
 
 export function impactArt(style: AttackStyle | null, theme: AttributeTheme) {

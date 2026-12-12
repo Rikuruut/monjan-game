@@ -1,4 +1,4 @@
-"""攻撃演出の初回試作専用。引数なしは見積もりだけ。"""
+"""攻撃演出素材の事前生成。引数なしは見積もりだけ。--generate は初回試作用。"""
 import base64
 import json
 import os
@@ -28,8 +28,12 @@ with 10% clear black padding on all sides. Strictly separate, no crossing cells.
 
 
 def main():
-    print("9 images, estimated JPY", 9 * YEN_PER_IMAGE["medium"], flush=True)
-    if sys.argv[1:] != ["--generate"] or is_dry_run():
+    run_batch("attack-impact-trial-01", list(jobs()), sys.argv[1:] == ["--generate"])
+
+
+def run_batch(folder_name, plans, generate=False):
+    print(f"{len(plans)} images, estimated JPY {len(plans) * YEN_PER_IMAGE['medium']:.1f}", flush=True)
+    if not generate or is_dry_run():
         return
     client = get_client(timeout=180)
     if client.base_url.host != "api.openai.com":
@@ -38,10 +42,10 @@ def main():
     import socket
     with socket.create_connection(("api.openai.com", 443), timeout=8):
         pass
-    folder = OUTPUTS / "attack-impact-trial-01"
+    folder = OUTPUTS / folder_name
     folder.mkdir(exist_ok=False, parents=True)
     model = os.environ["IMAGE_MODEL"]
-    for key, desc in jobs():
+    for key, desc in plans:
         prompt = desc + " Japanese children's arcade card game, cel shaded, vivid luminous strokes on pure flat black #000000. Effects ONLY. No characters, scenery, hands, typography, labels, grid, borders or UI."
         meta = dict(model=model, prompt=prompt)
         record = folder / (key + ".json")
@@ -52,7 +56,7 @@ def main():
             record.write_text(json.dumps(meta), encoding="utf8")
             cost = meta["usage"].get("estimated_cost_usd")
             if cost:
-                append_usage_log(OUTPUTS, dict(at=datetime.now().isoformat(timespec="seconds"), cost_usd=cost, note="attack-impact " + key))
+                append_usage_log(OUTPUTS, dict(at=datetime.now().isoformat(timespec="seconds"), cost_usd=cost, note=folder_name + " " + key))
             (folder / (key + ".png")).write_bytes(base64.b64decode(result.data[0].b64_json))
             print(key, "JPY", to_yen(cost) if cost else "unknown", flush=True)
         except Exception as exc:

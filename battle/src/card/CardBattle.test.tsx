@@ -1283,17 +1283,28 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     for (const kind of ['attack-win', 'attack-lose'] as const) {
       it.each([1, 2, 3] as const)(style + ' ' + kind + ' ★%iの予備打撃と最後の命中', star => {
         // 画像の初回読み込みを調べるテストとは別のタイプを使う。
-        renderStyled(kind, style, style, '草', star, '土');
+        vi.stubGlobal('Image', class {
+          onload?: () => void;
+          set src(_value: string) { this.onload?.(); }
+        });
+        try {
+          renderStyled(kind, style, style, '草', star, '土');
+        } finally {
+          vi.unstubAllGlobals();
+        }
         wait(CARD_DEV_DEMO_LEAD_MS);
         const target = kind === 'attack-win' ? 'cpu' : 'player';
         const combo = style === 'bite' || style === 'thrust';
         const selector = '.style-strike--at-' + target;
-        expect(document.querySelectorAll(selector + '.style-strike--tap')).toHaveLength(combo ? star - 1 : 0);
+        expect(document.querySelectorAll(selector + ' .impact-a__tap')).toHaveLength(combo ? star - 1 : 0);
         wait(attackDurationMs(style, false, star) - 1);
         expect(screen.queryByLabelText(/^[0-9]+ダメージ$/)).toBeNull();
         wait(1);
-        expect(document.querySelectorAll('.style-strike--tap')).toHaveLength(0);
-        expect(document.querySelector(selector + '.style-strike--power-' + star)).not.toBeNull();
+        expect(document.querySelectorAll('.impact-a__tap')).toHaveLength(0);
+        const theme = kind === 'attack-win' ? 'earth' : 'nature';
+        const fx = document.querySelector<HTMLElement>(selector + ' .impact-a__hit')?.parentElement;
+        expect(fx?.style.getPropertyValue('--sheet')).toContain(style + '-' + theme + '.webp');
+        expect(document.querySelector('.impact-a--field img')?.getAttribute('src')).toContain(theme + '-field.webp');
         expect(document.querySelectorAll('.ss-trail')).toHaveLength(!combo && star > 1 ? 1 : 0);
         expect(screen.getAllByLabelText(/^[0-9]+ダメージ$/)).toHaveLength(1);
       });
@@ -1324,19 +1335,24 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     }
   });
 
-  it('型の AI の絵:戦いのはじめに読み、読めたら 仮の形の代わりに出す(開発者メニューで 消せる)', () => {
+  it('4コマが未読なら従来の型の絵、開発者メニューで絵を消したらCSSを使う', () => {
     // jsdom の Image は 読みこまないので、src を入れたら すぐ 読めたことにする
     const requested: string[] = [];
     vi.stubGlobal('Image', class {
       onload: (() => void) | null = null;
-      set src(value: string) { requested.push(value); this.onload?.(); }
+      set src(value: string) {
+        requested.push(value);
+        if (!value.includes('/impact-a/')) this.onload?.();
+      }
     });
     try {
       renderStyled('attack-win', 'thrust', 'tackle');
       // 自分(風)と 相手(火)の型の絵だけを読む
       expect(requested.some((url) => url.endsWith('/assets/fx/style/thrust-wind.webp'))).toBe(true);
       expect(requested.some((url) => url.endsWith('/assets/fx/style/tackle-fire.webp'))).toBe(true);
-      expect(requested).toHaveLength(2);
+      expect(requested.some(url => url.endsWith('/impact-a/thrust-wind.webp'))).toBe(true);
+      expect(requested.some(url => url.endsWith('/impact-a/tackle-fire.webp'))).toBe(true);
+      expect(requested.every(url => /(?:wind|fire)(?:-field)?\.webp$/.test(url))).toBe(true);
       wait(CARD_DEV_DEMO_LEAD_MS + attackDurationMs('thrust', false, 2));
       const strike = document.querySelector('.style-strike--thrust.style-strike--hit')!;
       expect(strike.className).toContain('style-strike--art');

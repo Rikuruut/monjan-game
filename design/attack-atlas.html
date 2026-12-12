@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>モンじゃん！｜攻撃素材の一覧</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0f1629;color:#f7f9ff;font:600 14px "Yu Gothic UI",sans-serif}
+main{width:min(1210px,97%);margin:16px auto}header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+h1{font-size:20px;margin:0 auto 0 0}button{font:inherit;border:1px solid #53678a;color:inherit;background:#24314a;border-radius:8px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{background:#ffd572;color:#14243f}section{overflow:auto}
+#grid{min-width:830px;display:grid;grid-template-columns:118px repeat(9,1fr);gap:4px}
+b{display:grid;place-items:center;padding:5px;text-align:center}b:first-child,footer{color:#a8bbdc;font-size:13px}
+.cell{position:relative;aspect-ratio:1.25;border-radius:9px;background:#1b2841;overflow:hidden}
+img,i{position:absolute;width:82%;aspect-ratio:1;left:9%;top:50%;transform:translateY(-50%)}
+i{width:72%;left:14%;background:no-repeat var(--frame,0 100%)/200% 200%;clip-path:inset(.7%)}
+img{opacity:.75}.hide img{display:none}footer{margin:12px 0}output{font-size:13px}
+</style>
+<main><header><h1>モンじゃん！　攻撃素材の一覧</h1><span id="frames"></span>
+<label><input type="checkbox" checked id="field"> 背景</label><output id="status">読込中</output></header>
+<section><div id="grid"><b>型 ／ タイプ</b></div></section>
+<footer>同じ瞬間を並べた比較用です。実際の速さや連撃は本編の「演出を見る」で確認できます。</footer></main>
+<script>
+const themes = {fire:'火',water:'水',nature:'草',light:'光',thunder:'雷',dark:'闇',wind:'風',earth:'土',neutral:'無'};
+const styles = {bite:'かみつき',slash:'きりさき',punch:'なぐり',thrust:'つき',sweep:'なぎはらい',headbutt:'ずつき',dive:'きゅうこうか',tackle:'たいあたり'};
+const originals = {slash:'fire',punch:'thunder',dive:'water'};
+const base = '../battle/public/assets/fx/impact-a/';
+const grid = document.querySelector('#grid'), files = new Set();
+const buttons = ['構え','発動','命中','余韻'].map((name,index)=>{
+  const button=document.createElement('button');
+  button.textContent=name;
+  button.onclick=()=>{
+    grid.style.setProperty('--frame', (index%2)*100+'% '+Math.floor(index/2)*100+'%');
+    buttons.forEach(b=>b.setAttribute('aria-pressed',b===button));
+  };
+  document.querySelector('#frames').append(button);
+  return button;
+});
+buttons[2].click();
+document.querySelector('#field').onchange=e=>grid.classList.toggle('hide',!e.target.checked);
+function label(value){const el=document.createElement('b');el.textContent=value;grid.append(el);}
+Object.values(themes).forEach(label);
+for (const [style,name] of Object.entries(styles)) {
+  label(name);
+  for (const [theme,type] of Object.entries(themes)) {
+    const sheet = base+(originals[style]===theme?theme+'-1':style+'-'+theme)+'.webp';
+    const field = base+theme+'-field.webp';
+    files.add(sheet);files.add(field);
+    const div=document.createElement('div'), img=new Image(), art=document.createElement('i');
+    div.className='cell';div.title=type+'の'+name;img.src=field;img.alt='';
+    art.style.backgroundImage='url('+sheet+')';div.append(img,art);grid.append(div);
+  }
+}
+Promise.all([...files].map(async url=>{
+  const img=new Image();img.src=url;await img.decode();
+  if(img.width!==img.height || (!url.endsWith('-field.webp') && img.width!==1024)) throw Error(url);
+})).then(()=>document.querySelector('#status').textContent=files.size+' 枚読込済み')
+.catch(e=>document.querySelector('#status').textContent='読込失敗 '+e.message);
+</script></html>
