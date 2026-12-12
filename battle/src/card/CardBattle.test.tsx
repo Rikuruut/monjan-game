@@ -1578,11 +1578,11 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     press('Enter');
     expect(document.querySelector('.cb-hand__slot--armed')).toBeNull();
     expect(document.querySelector('.cb-monmon__speech--nudge')).not.toBeNull();
-    // グーにもどして 1回目:浮いて 真上に「もういちど ● で だす!」(▼ は 消える)
+    // グーにもどして 1回目:カードが浮いて モンモンが 次の操作を案内する
     press('ArrowLeft');
     press('Enter');
     expect(line()).toContain('もう一度 ● で 出すよ');
-    expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もう一度 ● で 出す！');
+    expect(within(handItems()[1]).queryByTestId('armed-tag')).toBeNull();
     expect(pointerAt(1)).toBe(false);
     press('Enter');
     expect(document.querySelector('.cb-screen--place')).not.toBeNull();
@@ -1647,14 +1647,18 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     press('Enter');
     press('Enter');
-    // めくったあと すぐ 攻撃(止まらない)
-    wait(TO_REVEAL);
+    wait(TO_FLIP);
+    expect(document.querySelector('.cb-clash--guided-result')).not.toBeNull();
+    expect(line()).toContain('グー は チョキ に 勝つよ！');
+    expect(document.querySelector('.damage-burst')).toBeNull();
+    // 決定を待たずに 攻撃へ進む
+    wait(CARD_REVEAL_MS);
     expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
-    expect(line()).toContain('勝った！');
-    // 攻撃 → 命中は 同じ セリフの まま。命中は ふだんより 長く 見せる
+    expect(line()).toContain('グー は チョキ に 勝つよ！');
+    // 命中で 相手の HP の説明へ切り替わる
     wait(CARD_ATTACK_MS);
-    expect(document.querySelector('.cb-screen--damage')).not.toBeNull();
-    expect(line()).toContain('相手の HP を 0 で 勝ち！');
+    expect(document.querySelector('.cb-screen--guide-hp .monster-panel--cpu .damage-burst')).not.toBeNull();
+    expect(line()).toContain('相手の HP を 0 にしたら 勝ち！');
     wait(CARD_DAMAGE_MS);
     expect(document.querySelector('.cb-screen--damage')).not.toBeNull();
     wait(HOLD);
@@ -1727,12 +1731,12 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(screen.getAllByTestId('tutorial-pointer')).toHaveLength(1);
     press('Enter');
     press('Enter');
-    // じゃんけんの 見せ場の あいだは 話さない(モンモンは いる)
+    // かけ声の あいだは 話さず、めくった 手を 見ながら 勝った理由を 聞ける
     wait(TO_PON);
     expect(screen.queryByTestId('tutorial-line')).toBeNull();
     expect(screen.getByTestId('tutorial-guide-mascot')).toBeInTheDocument();
-    wait(TO_REVEAL - TO_PON);
-    expect(line()).toContain('勝った！');
+    wait(TO_FLIP - TO_PON);
+    expect(line()).toContain('グー は チョキ に 勝つよ！');
   });
 
   it('1体目に勝つと「ボスへ すすむ」→ ボス(相手が かわる)→ 勝つと 結果(倒した数・合計ターン)', () => {

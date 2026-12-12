@@ -32,10 +32,11 @@ export function tutorialLine(battle: CardBattleApi): string | null {
     }
     case 'notice':
       return notice?.type === 'merge' ? '同じ カードが 2枚！\n[合体] して ★が 増えた！' : null;
-    // 攻撃 → 命中は 同じ セリフの まま(場面ごとに 字が 変わると 読みきれない。2026年12月12日)
+    case 'reveal':
     case 'attack':
+      return clash?.winner === 'player' ? `[${play}] は [${cpu}] に 勝つよ！` : null;
     case 'damage':
-      return clash?.winner === 'player' ? '勝った！ 攻撃！\n相手の HP を 0 で 勝ち！' : null;
+      return clash?.winner === 'player' ? '勝つと こうげき！\n相手の HP を 0 にしたら 勝ち！' : null;
     case 'draw':
       return '毎ターン 山札から\nカードを 1枚 引くよ';
     default:
@@ -49,7 +50,7 @@ export function tutorialCpuFocus(battle: CardBattleApi): boolean {
   return battle.tutorial !== null && ['cpu-turn', 'player'].includes(battle.view);
 }
 
-/** 押させる カードの真上の 水色の ▼(決定の1回目のあとは「● もういちど!」の札に かわるので 出さない) */
+/** 押させる カードの 水色の ▼(決定の1回目のあとは モンモンが 次の操作を案内する) */
 export function TutorialPointer({ battle }: { battle: CardBattleApi }) {
   const { guideIndex, cursor, armed, view } = battle;
   if (view !== 'player' || guideIndex < 0 || (armed && cursor === guideIndex)) return null;

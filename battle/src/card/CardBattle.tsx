@@ -417,10 +417,10 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
           aria-current={selected ? 'true' : undefined}
         >
           <CardView card={card} />
-          {/* 指南:押させる カードの真上の 水色の ▼(カーソルの光の ::before / ::after と 取り合わないよう 別の要素) */}
+          {/* 指南:押させる カードの 水色の ▼ */}
           {index === battle.guideIndex && <TutorialPointer battle={battle} />}
-          {/* 決定の1回目:浮いた カードの真上に「● もういちど!」(2026年12月12日。決定2回が 伝わらなかったので) */}
-          {selected && armed && <ArmedTag skill={card.kind === 'skill'} />}
+          {/* 指南では モンモンが 2回目の決定を 案内する。 */}
+          {selected && armed && !battle.tutorial && <ArmedTag skill={card.kind === 'skill'} />}
           {/* ペアが そろった カード:合体するまで 小さな札(どれと どれが がったいするかが わかる) */}
           {mergeable.has(card.id) && <span className="cb-pair-tag" aria-label="がったい できる">✨</span>}
         </div>
@@ -543,6 +543,7 @@ function useCardParticles(
   damage: DamageShown | null,
   themes: Record<Side, AttributeTheme>,
   notice: Notice | null,
+  guidedAttack: boolean,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fireRef = useRef<ParticleFire | null>(null);
@@ -555,7 +556,7 @@ function useCardParticles(
   }, []);
   useEffect(() => {
     const fire = fireRef.current;
-    if (!fire || !damage || (damage.finisher && prefersReducedMotion())) return;
+    if (!fire || !damage || guidedAttack || (damage.finisher && prefersReducedMotion())) return;
     const attacker: Side = damage.target === 'cpu' ? 'player' : 'cpu';
     const theme = themes[attacker];
     if (view === 'attack') {
@@ -568,7 +569,7 @@ function useCardParticles(
       // 必殺技は 当たった相手の上で もう1回(画面の真ん中は 場なので 出さない)
       if (damage.finisher) burstAt(fire, damage.target, theme, { dir, power: 3, final: true });
     }
-  }, [view, damage]);
+  }, [view, damage, guidedAttack]);
   // 回復:回復した側の足もとから 粒が立ちのぼる
   useEffect(() => {
     if (notice?.type === 'heal') healAt(fireRef.current, 'player');
@@ -657,7 +658,11 @@ export function CardBattle({
   const boss = roundCount > 1 && isLastRound(state);
 
   const themes: Record<Side, AttributeTheme> = { player: getAttributeTheme(player.attribute), cpu: getAttributeTheme(opponent.attribute) };
-  const { canvasRef, fireRef } = useCardParticles(view, damage, themes, notice);
+  const guideLine = tutorialLine(battle);
+  const guideResult = view === 'reveal' && guideLine !== null;
+  const guideAttack = view === 'attack' && guideLine !== null;
+  const guideHp = view === 'damage' && guideLine !== null;
+  const { canvasRef, fireRef } = useCardParticles(view, damage, themes, notice, guideAttack || guideHp);
   const striking = view === 'attack' || view === 'damage';
   const cutin = view === 'finisher' || view === 'finisher-ready';
   const finisherActive = cutin || (striking && finisherHit);
@@ -691,8 +696,6 @@ export function CardBattle({
     ? clash.winner
     : ['rendan-result', 'attack', 'damage'].includes(view) && rendanWinner !== 'none' ? rendanWinner : null;
   const copy = fieldCopy(battle);
-  // 指南の モンモンの セリフ(話しているあいだは 場の ひとこと を出さない)
-  const guideLine = tutorialLine(battle);
   // 手札を出すか(パック選び・エンカウント・はじめの説明 のあいだは出さない。終わったら 配る)
   const handShown = view !== 'pack' && view !== 'encounter';
   // 立て札の横の ターンの札(相手のターン:考えている・相手のスキル / 自分のターン:えらぶ・自分のスキル)
@@ -718,6 +721,9 @@ export function CardBattle({
         'battle-screen',
         'cb-screen',
         `cb-screen--${view}`,
+        guideLine && 'cb-screen--guided',
+        guideResult && 'cb-screen--guide-result',
+        guideHp && 'cb-screen--guide-hp',
         view === 'cpu-turn' && `cb-screen--cpu-${battle.cpuStep}`,
         notice && `cb-screen--notice-${notice.type}`,
         // main と同じ:攻撃のあいだは 画面のふちが 攻撃した側のタイプの色(effects.css)
@@ -896,7 +902,7 @@ export function CardBattle({
       {/* スキルが はじめて手札に来た瞬間:1つだけ 照らして モンモンが 説明(● で つづき)。ルールは バトルの前の あそびかた で */}
       {view === 'tutorial-tip' && battle.tipId && <TutorialSpotlight step={TUTORIAL_TIPS[battle.tipId]} stepKey={battle.tipId} nextLabel="● OK" />}
 
-      {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} />}
+      {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} guidedResult={guideResult} />}
 
       {(view === 'rendan' || view === 'rendan-result') && (
         <MashDuel
@@ -920,7 +926,7 @@ export function CardBattle({
         </>
       )}
       {/* 白い光は 当たった側から広がる(cardbattle.css の .hit-flash--player / --cpu) */}
-      {view === 'damage' && !finisherHit && <div className={cx('hit-flash', damage && `hit-flash--${damage.target}`)} aria-hidden="true" />}
+      {view === 'damage' && !finisherHit && !guideHp && <div className={cx('hit-flash', damage && `hit-flash--${damage.target}`)} aria-hidden="true" />}
       <ParticleLayer ref={canvasRef} />
 
       {view === 'round-end' && (

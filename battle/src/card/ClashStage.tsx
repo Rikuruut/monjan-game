@@ -26,15 +26,17 @@ export function ClashStage({
   view,
   beat,
   themes,
+  guidedResult = false,
 }: {
   clash: Clash;
   view: CardBattleView;
   beat: number;
   themes: Record<Side, AttributeTheme>;
+  guidedResult?: boolean;
 }) {
   const revealed = view === 'reveal';
   const decided: Side | null = revealed && clash.winner !== 'rendan' ? clash.winner : null;
-  const copy = revealed ? resultCopy(clash) : { shout: BEAT_COPY[beat] ?? '' };
+  const copy = revealed ? (guidedResult ? { shout: '' } : resultCopy(clash)) : { shout: BEAT_COPY[beat] ?? '' };
   const rootRef = useRef<HTMLDivElement>(null);
 
   // ---- 動き(GSAP。進む時間は useCardBattle のタイマーが決める。ここは見た目だけ) ----
@@ -111,7 +113,7 @@ export function ClashStage({
   };
 
   return (
-    <div ref={rootRef} className={cx('cb-clash', `cb-clash--${view}`, `cb-clash--beat${beat}`)} role="status" aria-live="assertive">
+    <div ref={rootRef} className={cx('cb-clash', `cb-clash--${view}`, `cb-clash--beat${beat}`, guidedResult && 'cb-clash--guided-result')} role="status" aria-live="assertive">
       <span className="cb-clash__veil" aria-hidden="true" />
       {/* key で出しなおして、かけ声ごとに はねて出る */}
       <strong key={copy.shout} className={cx('cb-clash__shout', revealed && 'cb-clash__shout--result')}>{copy.shout}</strong>

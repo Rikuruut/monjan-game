@@ -853,6 +853,9 @@
   /* 出かたは ClashStage.tsx(GSAP) */
 }
 .cb-clash__shout:empty { visibility: hidden; }
+.cb-clash--guided-result { top: 306px; height: 384px; }
+.cb-clash--guided-result .cb-clash__shout { display: none; }
+.cb-clash--guided-result .cb-clash__slot--lost { filter: brightness(0.85) saturate(0.8); }
 .cb-clash__shout--result { font-size: 88px; line-height: 1.45; }
 .cb-clash__row { display: flex; align-items: center; gap: 60px; }
 .cb-clash__slot {
@@ -1782,31 +1785,28 @@
      指南の色は 水色(--guide。base.css):吹き出しの ふち・押させるカードの光・▼・相手の手札の ふち・スポットライトの穴。
      カーソルの 金とは 分ける(「水色 = モンモンが さしている」)。字は M PLUS Rounded の太字(読みやすさ。Dela Gothic は 見出しだけ)
    ================================================================== */
-/* モンモン(場の円の 左下)と、その右に くっつけた 吹き出し(場の下 〜 手札の ゾーンの上のふち)。
-   2026年12月12日:はじめは モンモンを 手札の ゾーンの 左はしに 置いたら、吹き出しと はなれて「だれが 話しているのか」が 合わなかった(依頼者)。
-   いまは 会話の窓のように、モンモンが 吹き出しの 左はしに 立って 話す(吹き出しの しっぽは モンモンの口へ) */
+/* 手札トレイ上端の帯に 吹き出しを置く。モンモンは 左に並べ、場のカードを隠さない。 */
 .cb-monmon { position: absolute; z-index: 12; inset: 0; pointer-events: none; }
 .cb-monmon__mascot.intro__guide {
-  left: 580px;
-  /* 足もとを 吹き出しの下のふち(y 約 730)に そろえる */
-  bottom: 346px;
+  left: 594px;
+  bottom: 275px;
   width: 360px;
   height: 360px;
-  /* 導入(360px)を 縮めて使う。仮の すがたも 同じ倍率で 縮む */
-  scale: 0.6;
+  scale: 0.36;
   transform-origin: 0 100%;
 }
 .cb-monmon__speech {
   position: absolute;
-  left: 802px;
-  right: 590px;
-  /* 場の円の下の はし 〜 手札の ゾーンの上(押させる カードの ▼ に かからない高さ) */
-  top: 592px;
+  left: 728px;
+  right: 585px;
+  top: 722px;
   box-sizing: border-box;
-  min-height: 132px;
-  padding: 22px 24px 9px 28px;
-  border: 6px solid var(--guide);
-  border-radius: 30px;
+  min-height: 79px;
+  display: flex;
+  align-items: center;
+  padding: 10px 18px 5px 24px;
+  border: 5px solid var(--guide);
+  border-radius: 22px;
   background: #f3fcff;
   box-shadow: 0 7px 0 var(--guide-deep), 0 0 0 4px var(--ink), 0 16px 34px #0009;
   animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both;
@@ -1815,19 +1815,19 @@
 .cb-monmon__speech::before,
 .cb-monmon__speech::after {
   position: absolute;
-  left: -40px;
-  top: 38px;
+  left: -30px;
+  top: 22px;
   width: 0;
   height: 0;
-  border-top: 20px solid transparent;
-  border-bottom: 20px solid transparent;
-  border-right: 40px solid var(--guide);
+  border-top: 15px solid transparent;
+  border-bottom: 15px solid transparent;
+  border-right: 30px solid var(--guide);
   content: '';
 }
-.cb-monmon__speech::after { left: -28px; top: 45px; border-top-width: 13px; border-bottom-width: 13px; border-right: 30px solid #f3fcff; }
+.cb-monmon__speech::after { left: -19px; top: 27px; border-top-width: 10px; border-bottom-width: 10px; border-right: 21px solid #f3fcff; }
 .cb-monmon__name {
   position: absolute;
-  top: -22px;
+  top: -28px;
   left: 28px;
   display: flex;
   align-items: center;
@@ -1837,7 +1837,7 @@
   border-radius: 999px;
   background: var(--guide);
   font-family: var(--font-title);
-  font-size: 22px;
+  font-size: 18px;
   line-height: 1.3;
   color: var(--ink);
   white-space: nowrap;
@@ -1847,13 +1847,41 @@
   margin: 0;
   font-family: var(--font-body);
   font-weight: 800;
-  font-size: 33px;
-  line-height: 1.32;
+  font-size: 28px;
+  line-height: 1.16;
   color: var(--ink);
   white-space: pre-line;
 }
 /* [ ] の語(手の名前・がったい):導入と同じ 橙(.intro__mark) */
 .cb-monmon__text .pad-mark { vertical-align: -0.12em; }
+
+/* めくったときは 手の比較、命中したときは 相手の HP に 視線を移す。 */
+.cb-screen--guided .drift-layer { visibility: hidden; }
+.cb-screen--guide-result .cb-fighter,
+.cb-screen--guide-result .cb-cpu-hand,
+.cb-screen--guide-hp .cb-field,
+.cb-screen--guide-hp .cb-cpu-hand,
+.cb-screen--guide-hp .monster-panel--player,
+.cb-screen--guide-hp .monster-panel--cpu :is(.monster-card__head, .monster-image-container, .cb-power) {
+  opacity: 0.55;
+}
+.cb-screen--guide-hp .monster-panel--cpu .cb-hp {
+  border-radius: 6px;
+  outline: 3px solid var(--guide-hi);
+  outline-offset: 4px;
+  box-shadow: 0 0 15px 5px var(--guide);
+}
+.cb-screen--guide-hp .monster-panel--hit .monster-card { animation: none; }
+.cb-screen--guide-hp .damage-burst {
+  left: 75%;
+  top: 557px;
+  padding: 4px 12px;
+  border: 3px solid #ff8fa3;
+  border-radius: 14px;
+  background: #66152b;
+  font-size: 55px;
+  text-shadow: 0 3px 0 var(--ink);
+}
 /* 違うところで 決定を押した:左右に ゆれる */
 .cb-monmon__speech--nudge { animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both, cbTutorialNudge 0.45s ease-out both; }
 @keyframes cbTutorialNudge {
@@ -1875,14 +1903,13 @@
   from { box-shadow: 0 0 0 4px var(--ink), 0 0 0 9px var(--guide), 0 0 18px 6px #38c6f488; }
   to { box-shadow: 0 0 0 4px var(--ink), 0 0 0 11px var(--guide-hi), 0 0 44px 18px #38c6f4cc; }
 }
-/* 押させる カードの真上の 水色の ▼(ゆっくり 上下に はねる) */
+/* 押させる カードの左上。星と 吹き出しを避ける。 */
 .cb-monmon-pointer {
   position: absolute;
   z-index: 4;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  translate: -50% 0;
-  font-size: 58px;
+  left: 12px;
+  top: 20px;
+  font-size: 36px;
   line-height: 1;
   color: var(--guide);
   -webkit-text-stroke: 4px var(--ink);
@@ -1891,14 +1918,13 @@
   pointer-events: none;
   animation: cbPointerHop 0.9s ease-in-out infinite;
 }
-@keyframes cbPointerHop { 50% { translate: -50% -14px; } }
+@keyframes cbPointerHop { 50% { translate: 0 6px; } }
 
 /* 決定の1回目(ふだんも 指南も):浮いた カードの真上に「もういちど ● で だす!」。橙(浮いた カードの ふちと同じ) */
 .cb-armed-tag {
   position: absolute;
   z-index: 4;
   left: 50%;
-  /* 指南の 吹き出し(下のはし y 725 くらい)に かからない高さ */
   bottom: calc(100% + 12px);
   translate: -50% 0;
   padding: 4px 16px 6px;
