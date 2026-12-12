@@ -129,14 +129,16 @@ function withHand(state: BattleState, hand: Card[], hp = state.player.hp): Battl
 }
 
 /** その演出が起きる手札・相手のカードにする(パックを開けたあとの状態に当てる) */
-export function demoSetup(kind: CardDemoKind): (state: BattleState) => BattleState {
+export function demoSetup(kind: CardDemoKind, attackStar: JankenCard['star'] = 2): (state: BattleState) => BattleState {
   return (opened) => {
     // 1体目の 指南のあいだは 決定が 指南のカードにしか効かず、相手の手も 決まっているので、指南を終えたところ(ターン3)から 見せる
     const state = tutorialStep(opened) ? skipTutorial(opened) : opened;
     const filler = [jk('dev-f1', 'scissors', 1), jk('dev-f2', 'paper', 2)];
     // 出すカード(勝ち負けの演出)。スキルの演出では スキルが DEMO_CARD_ID なので、そばに置くカードは べつの id(keep)にする。
     // 同じ id が2枚あると React の key が重なり、使ったカードの枠が 手札に残ってしまう(2026年11月18日 依頼者が いれかえ で見つけた)
-    const play = jk(DEMO_CARD_ID, 'rock', 2);
+    // 攻撃の見くらべだけ両側の★をそろえる。通常のじゃんけんデモは従来の★2。
+    const star = isDirectAttackDemo(kind) ? attackStar : 2;
+    const play = jk(DEMO_CARD_ID, 'rock', star);
     const keep = jk('dev-keep', 'rock', 2);
     switch (kind) {
       case 'merge':
@@ -161,10 +163,10 @@ export function demoSetup(kind: CardDemoKind): (state: BattleState) => BattleSta
         return withHand(state, [{ id: DEMO_CARD_ID, kind: 'skill', skill: 'draw3' }, keep, ...filler]);
       case 'win':
       case 'attack-win':
-        return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'scissors', 2));
+        return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'scissors', star));
       case 'lose':
       case 'attack-lose':
-        return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'paper', 2));
+        return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'paper', star));
       case 'rendan':
         return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'rock', 2));
     }

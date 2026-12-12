@@ -5,6 +5,7 @@ import { ELEMENTS } from './attributes';
 import { FX_ART_KEY } from './BattleEffects';
 import { ATTACK_STYLE_DEV_KEY, ATTACK_STYLE_LABELS } from './card/attackStyle';
 import { ATTACK_STYLES } from './types';
+import type { Star } from './game/cards';
 import type { CardDemoKind, CardDevCommand, ForcedResult } from './card/cardDev';
 import type { GodPackLook } from './card/useCardBattle';
 import type { GameData } from './data/loadGameData';
@@ -213,7 +214,7 @@ export function DevMenu({
   onClose: () => void;
   onToggle: () => void;
   onJump: (target: DevJump, round: number) => void;
-  onDemo: (kind: CardDemoKind, round: number, attribute?: string | null) => void;
+  onDemo: (kind: CardDemoKind, round: number, attribute?: string | null, star?: Star) => void;
   /** ゴッドパック(仮)を かならず出して パック選びから(外装は 虹 / 金) */
   onGodPack: (look: GodPackLook, round: number) => void;
   /** エンカウント(パックを飛ばして 相手と出会うところから) */
@@ -227,6 +228,7 @@ export function DevMenu({
 }) {
   const [tab, setTab] = useState<DevTab>(readTab);
   const [round, setRound] = useState(currentRound);
+  const [fxStar, setFxStar] = useState<Star>(2);
   const [fxFrom, setFxFrom] = useState<'win' | 'lose'>('win');
   // 攻撃の AI の絵の あり / なし。見くらべ用(BattleEffects.tsx の FX_ART_KEY)
   const [fxArt, setFxArtState] = useState(() => window.localStorage.getItem(FX_ART_KEY) !== 'off');
@@ -247,8 +249,8 @@ export function DevMenu({
     setTab(next);
     writeTab(next);
   };
-  const demo = (label: string, kind: CardDemoKind, attribute: string | null = null) => {
-    const replay = () => onDemo(kind, round, attribute);
+  const demo = (label: string, kind: CardDemoKind, attribute: string | null = null, star?: Star) => {
+    const replay = () => onDemo(kind, round, attribute, star);
     setLastDemo({ label, replay });
     replay();
   };
@@ -367,6 +369,14 @@ export function DevMenu({
                     <button type="button" role="radio" aria-checked={fxFrom === 'win'} onClick={() => setFxFrom('win')}>自分 → 相手</button>
                     <button type="button" role="radio" aria-checked={fxFrom === 'lose'} onClick={() => setFxFrom('lose')}>相手 → 自分</button>
                   </p>
+                  <p className="dev-segment" role="radiogroup" aria-label="攻撃カードの★">
+                    <span className="dev-segment__label">カード</span>
+                    {([1, 2, 3] as const).map(star => (
+                      <button key={star} type="button" role="radio" aria-checked={fxStar === star} onClick={() => setFxStar(star)}>
+                        ★{star}
+                      </button>
+                    ))}
+                  </p>
                   <p className="dev-segment" role="radiogroup" aria-label="AI の絵">
                     <span className="dev-segment__label">AI の絵</span>
                     <button type="button" role="radio" aria-checked={fxArt} onClick={() => setFxArt(true)}>あり</button>
@@ -389,7 +399,7 @@ export function DevMenu({
                         key={element.attribute}
                         className={`dev-fx el-${element.theme}`}
                         title={`${element.attribute}タイプの攻撃`}
-                        onClick={() => demo(`${element.attribute}タイプの攻撃`, fxFrom === 'win' ? 'attack-win' : 'attack-lose', element.attribute)}
+                        onClick={() => demo(`${element.attribute}タイプの攻撃 ★${fxStar}`, fxFrom === 'win' ? 'attack-win' : 'attack-lose', element.attribute, fxStar)}
                       >
                         {element.attribute}
                       </button>

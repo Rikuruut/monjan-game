@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { bootOnce } from './boot/bootLoader';
 import { CardBattleEntry, type CardBattleOutcome } from './card/CardBattle';
 import type { GodPackLook } from './card/useCardBattle';
+import type { Star } from './game/cards';
 import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './card/cardDev';
 import { SoundControls } from './components/SoundControls';
 import { loadGameData, type GameData } from './data/loadGameData';
@@ -56,6 +57,7 @@ interface BattleRun {
   packIntro: boolean;
   /** 開発者メニューの「演出を見る」 */
   demo: CardDemoKind | null;
+  demoStar?: Star;
   /** 演出を見るときに 両方のモンスターのタイプを置きかえる(攻撃の色・音) */
   attribute: string | null;
   /** 開発者メニューの「ゴッドパック」:パック選びで かならず出す(外装) */
@@ -144,6 +146,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       round: options.round ?? current.round,
       packIntro: options.packIntro ?? !launch.cardSkipPack,
       demo: options.demo ?? null,
+      demoStar: options.demoStar,
       attribute: options.attribute ?? null,
       godPack: options.godPack ?? null,
       encounter: options.encounter ?? false,
@@ -249,9 +252,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       setScreen('result');
     } else showCardGet();
   };
-  const showDemo = (kind: CardDemoKind, round: number, attribute: string | null = null) => {
+  const showDemo = (kind: CardDemoKind, round: number, attribute: string | null = null, demoStar?: Star) => {
     setDevOpen(false);
-    startBattle({ round, packIntro: false, demo: kind, attribute });
+    startBattle({ round, packIntro: false, demo: kind, attribute, demoStar });
   };
   // ゴッドパックは 指南のある1体目には出ないので、相手が 1体目のときも ボスの パック選びで見せる
   const showGodPack = (look: GodPackLook, round: number) => {
@@ -345,7 +348,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         playSound={playSound}
         onFinish={finishBattle}
         demo={run.demo}
-        setup={run.demo ? demoSetup(run.demo) : undefined}
+        setup={run.demo ? demoSetup(run.demo, run.demoStar) : undefined}
         forced={forced}
         godPack={run.godPack}
         encounter={run.encounter}
