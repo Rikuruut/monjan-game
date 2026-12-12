@@ -4,7 +4,7 @@ import { getAttributeTheme, specialWord, type AttributeTheme } from '../attribut
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import { SpecialCutin } from './SpecialCutin';
 import { MashDuel } from './MashDuel';
-import { AttackProjectile, ImpactBurst, ParticleLayer, StyleStrike } from '../BattleEffects';
+import { AttackProjectile, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
 import { attackDurationMs, attackStyleOf } from './attackStyle';
 import { HAND_META } from '../components/HandIcon';
 import { Backdrop, Logo } from '../components/Scenery';
@@ -718,6 +718,11 @@ export function CardBattle({
   // 攻撃の型(なければ これまでの突進と飛び道具)と 攻撃の段の長さ
   const styles: Record<Side, AttackStyle | null> = { player: attackStyleOf(player), cpu: attackStyleOf(opponent) };
   const attackStyle = attacker ? styles[attacker] : null;
+  // 型の絵は 戦いのはじめ(相手が かわったときも)に 自分と相手の分だけ 先に読む
+  useEffect(() => {
+    preloadStyleArt(styles.player, themes.player);
+    preloadStyleArt(styles.cpu, themes.cpu);
+  }, [styles.player, styles.cpu, themes.player, themes.cpu]);
   const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false);
   // 相手のカードが おもてになっている(ぽん!のあと)
   const revealed = clash !== null && view !== 'place' && view !== 'janken';

@@ -1391,6 +1391,88 @@
 }
 .ss-ring--rebound { left: -260px; top: -90px; width: 180px; height: 180px; }
 
+/* ---- AI の絵(2026年12月12日。BattleEffects.tsx の STYLE_ART。読めたときだけ 上の仮の形の代わりに出る) ----
+   絵は 512px の正方形で、形は 絵の まんなかに ある。動かすのは transform と opacity と clip-path だけ。
+   重ねる層(.style-strike)が 1.7倍なので、ここの 340px は 画面で 約580px */
+.ss-art {
+  position: absolute;
+  left: -170px;
+  top: -170px;
+  width: 340px;
+  height: 340px;
+  opacity: 0;
+  pointer-events: none;
+  animation: ssArtPop 0.75s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+/* なぐり・たいあたり:ポンと はじけて 少し回る */
+@keyframes ssArtPop {
+  0%   { opacity: 1; transform: scale(0.25) rotate(-15deg); }
+  25%  { opacity: 1; transform: scale(1.08) rotate(0deg); }
+  70%  { opacity: 1; transform: scale(1.03) rotate(3deg); }
+  100% { opacity: 0; transform: scale(1.2) rotate(6deg); }
+}
+/* かみつき:上の牙・下の牙が 上下から 閉じる */
+.ss-art--bite-top { animation: ssArtFangTop 0.8s cubic-bezier(.6, 0, .4, 1) both; }
+.ss-art--bite-bottom { animation: ssArtFangBottom 0.8s cubic-bezier(.6, 0, .4, 1) both; }
+@keyframes ssArtFangTop {
+  0%   { opacity: 0; transform: translateY(-110px); }
+  12%  { opacity: 1; }
+  25%  { opacity: 1; transform: translateY(0); }
+  32%  { transform: translateY(-8px); }
+  70%  { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes ssArtFangBottom {
+  0%   { opacity: 0; transform: translateY(110px); }
+  12%  { opacity: 1; }
+  25%  { opacity: 1; transform: translateY(0); }
+  32%  { transform: translateY(8px); }
+  70%  { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(6px); }
+}
+/* きりさき:右上から 左下へ 爪あとが 走る */
+.ss-art--slash { animation: ssArtSlash 0.75s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes ssArtSlash {
+  0%   { opacity: 1; clip-path: inset(0 0 100% 100%); }
+  25%  { opacity: 1; clip-path: inset(0 0 0 0); }
+  70%  { opacity: 1; clip-path: inset(0 0 0 0); transform: translateY(4px); }
+  100% { opacity: 0; clip-path: inset(0 0 0 0); transform: translateY(10px); }
+}
+/* つき:攻撃した側から まっすぐ のびる(絵は 左から右へ) */
+.ss-art--thrust { left: -250px; transform-origin: 0 50%; animation: ssArtThrust 0.75s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes ssArtThrust {
+  0%   { opacity: 1; transform: translateX(-120px) scaleX(0.3); }
+  20%  { opacity: 1; transform: translateX(0) scaleX(1); }
+  70%  { opacity: 1; transform: translateX(10px) scaleX(1); }
+  100% { opacity: 0; transform: translateX(26px) scaleX(1); }
+}
+/* なぎはらい:弧が 回りながら 振りぬく */
+.ss-art--sweep { animation: ssArtSweep 0.8s cubic-bezier(.3, .8, .4, 1) both; }
+@keyframes ssArtSweep {
+  0%   { opacity: 1; transform: rotate(-80deg) scale(0.8); }
+  35%  { opacity: 1; transform: rotate(0deg) scale(1); }
+  75%  { opacity: 1; transform: rotate(8deg) scale(1.02); }
+  100% { opacity: 0; transform: rotate(16deg) scale(1.06); }
+}
+/* ずつき:下から 突き上げる */
+.ss-art--headbutt { transform-origin: 50% 100%; animation: ssArtRise 0.75s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes ssArtRise {
+  0%   { opacity: 1; transform: translateY(60px) scaleY(0.3); }
+  25%  { opacity: 1; transform: translateY(0) scaleY(1.08); }
+  70%  { opacity: 1; transform: translateY(-10px) scaleY(1); }
+  100% { opacity: 0; transform: translateY(-40px) scaleY(1); }
+}
+/* きゅうこうか:足もとで 着地の衝撃が はね上がる(絵の下が 地面) */
+.ss-art--dive { top: -60px; transform-origin: 50% 85%; animation: ssArtLand 0.8s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes ssArtLand {
+  0%   { opacity: 1; transform: scale(1.3, 0.2); }
+  25%  { opacity: 1; transform: scale(1, 1.08); }
+  70%  { opacity: 1; transform: scale(1.02, 1); }
+  100% { opacity: 0; transform: scale(1.08, 1.04); }
+}
+/* たいあたり:ぶつかった所で 大きく はじける */
+.ss-art--tackle { left: -230px; }
+
 @media (prefers-reduced-motion: reduce) {
   /* 型の攻撃は カードを動かさず、形だけを出す */
   .monster-panel--attacking[class*='monster-panel--style-'] .monster-card-motion,

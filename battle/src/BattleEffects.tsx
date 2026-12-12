@@ -78,7 +78,7 @@ export function ImpactBurst({ at, theme }: { at: Side | 'center'; theme: Attribu
   );
 }
 
-// 攻撃の型ごとの 重ねる形の部品(2026年12月12日。design/attack-style.md)。いまは CSS の仮の形で、あとで AI の絵に差しかえる。
+// 攻撃の型ごとの 重ねる形の部品(2026年12月12日。design/attack-style.md)。CSS の仮の形で、AI の絵(下の STYLE_ART)が 読めないときに使う。
 // 色は タイプ(.impact-effect--<タイプ> の --fx-a・--fx-b)。向きは 攻撃した側から(相手が右なら そのまま、左なら 左右反転)
 const STRIKE_PARTS: Record<AttackStyle, { wind?: string[]; hit: string[] }> = {
   bite: { hit: ['ss-fang ss-fang--top', 'ss-fang ss-fang--bottom', 'ss-flash'] },
@@ -90,6 +90,51 @@ const STRIKE_PARTS: Record<AttackStyle, { wind?: string[]; hit: string[] }> = {
   dive: { wind: ['ss-shadow'], hit: ['ss-land', 'ss-land ss-land--wide'] },
   tackle: { hit: ['ss-flare', 'ss-ring ss-ring--rebound'] },
 };
+
+// 型の AI の絵(2026年12月12日。作り方は generator/tools/make_attack_style_fx.py:形を 白黒で描き、9タイプの色に染めた)。
+// 絵は battle/public/assets/fx/style/<file>-<タイプ>.webp。かみつきは 上の牙・下の牙の 2枚。
+// 絵があるときは 仮の CSS の形の代わりに 絵を出し、keep の部品(輪・光)だけ CSS のまま重ねる
+const STYLE_ART: Record<AttackStyle, { files: string[]; keep: string[] }> = {
+  bite: { files: ['bite-top', 'bite-bottom'], keep: ['ss-flash'] },
+  slash: { files: ['slash'], keep: [] },
+  punch: { files: ['punch'], keep: ['ss-ring'] },
+  thrust: { files: ['thrust'], keep: [] },
+  sweep: { files: ['sweep'], keep: [] },
+  headbutt: { files: ['headbutt'], keep: [] },
+  dive: { files: ['dive'], keep: ['ss-land ss-land--wide'] },
+  tackle: { files: ['tackle'], keep: [] },
+};
+/** 読み終わった 型の絵の URL(読めた絵だけ使う。読めない・まだのときは CSS の仮の形) */
+const styleArtLoaded = new Set<string>();
+const styleArtRequested = new Set<string>();
+
+function styleArtUrls(style: AttackStyle, theme: AttributeTheme): string[] {
+  return STYLE_ART[style].files.map((file) => assetUrl(`/assets/fx/style/${file}-${theme}.webp`));
+}
+
+/**
+ * 型の絵を 先に読む。戦いのはじめに 自分と相手の分だけ(1〜2枚ずつ)。
+ * assetManifest に入れないのは、72枚のうち 1回の遊びで使うのは 4枚までのため
+ */
+export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme): void {
+  if (!style) return;
+  for (const url of styleArtUrls(style, theme)) {
+    if (styleArtRequested.has(url)) continue;
+    styleArtRequested.add(url);
+    const img = new Image();
+    img.onload = () => styleArtLoaded.add(url);
+    img.src = url;
+  }
+}
+
+/** 出せる型の絵(ぜんぶ読めていて、開発者メニューで 絵を消していないときだけ) */
+function styleArt(style: AttackStyle, theme: AttributeTheme): string[] | null {
+  try {
+    if (window.localStorage.getItem(FX_ART_KEY) === 'off') return null;
+  } catch { /* 読めなければ 出す */ }
+  const urls = styleArtUrls(style, theme);
+  return urls.every((url) => styleArtLoaded.has(url)) ? urls : null;
+}
 
 /**
  * 攻撃の型の形。at は 当たったカードの側。phase は wind(攻撃のあいだ。きゅうこうか の影だけ)/ hit(命中)。
@@ -104,8 +149,9 @@ export function StyleStrike({ style, at, theme, phase, big = false, durationMs }
   /** wind の長さ(影が 大きくなる時間) */
   durationMs?: number;
 }) {
-  const parts = phase === 'wind' ? STRIKE_PARTS[style].wind : STRIKE_PARTS[style].hit;
-  if (!parts || parts.length === 0) return null;
+  const art = phase === 'hit' ? styleArt(style, theme) : null;
+  const parts = art ? STYLE_ART[style].keep : phase === 'wind' ? STRIKE_PARTS[style].wind : STRIKE_PARTS[style].hit;
+  if (!art && (!parts || parts.length === 0)) return null;
   return (
     <div
       className={cx(
@@ -115,11 +161,21 @@ export function StyleStrike({ style, at, theme, phase, big = false, durationMs }
         `style-strike--at-${at}`,
         `impact-effect--${theme}`,
         big && 'style-strike--big',
+        art && 'style-strike--art',
       )}
       style={durationMs ? ({ '--wind-ms': `${durationMs}ms` } as CSSProperties) : undefined}
       aria-hidden="true"
     >
-      {parts.map((part, index) => (
+      {art?.map((src, index) => (
+        <img
+          key={src}
+          className={cx('ss-art', `ss-art--${STYLE_ART[style].files[index]}`)}
+          src={src}
+          alt=""
+          draggable={false}
+        />
+      ))}
+      {parts?.map((part, index) => (
         <i key={index} className={part} style={{ '--i': index } as CSSProperties} />
       ))}
     </div>

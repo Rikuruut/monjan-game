@@ -1266,6 +1266,36 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     wait(CARD_DEV_DEMO_LEAD_MS);
     expect(document.querySelector('.projectile--from-player')).not.toBeNull();
   });
+
+  it('型の AI の絵:戦いのはじめに読み、読めたら 仮の形の代わりに出す(開発者メニューで 消せる)', () => {
+    // jsdom の Image は 読みこまないので、src を入れたら すぐ 読めたことにする
+    const requested: string[] = [];
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null;
+      set src(value: string) { requested.push(value); this.onload?.(); }
+    });
+    try {
+      renderStyled('attack-win', 'thrust', 'tackle');
+      // 自分(風)と 相手(火)の型の絵だけを読む
+      expect(requested.some((url) => url.endsWith('/assets/fx/style/thrust-wind.webp'))).toBe(true);
+      expect(requested.some((url) => url.endsWith('/assets/fx/style/tackle-fire.webp'))).toBe(true);
+      expect(requested).toHaveLength(2);
+      wait(CARD_DEV_DEMO_LEAD_MS + CARD_ATTACK_STYLE_MS.thrust);
+      const strike = document.querySelector('.style-strike--thrust.style-strike--hit')!;
+      expect(strike.className).toContain('style-strike--art');
+      expect(strike.querySelector('img.ss-art--thrust')!.getAttribute('src')).toMatch(/thrust-wind\.webp$/);
+      expect(strike.querySelector('.ss-spear')).toBeNull();
+      cleanup();
+      // 開発者メニューの「AI の絵 なし」では 仮の CSS の形
+      window.localStorage.setItem('monjan-fx-art', 'off');
+      renderStyled('attack-win', 'thrust');
+      wait(CARD_DEV_DEMO_LEAD_MS + CARD_ATTACK_STYLE_MS.thrust);
+      expect(document.querySelector('.style-strike--thrust .ss-spear')).not.toBeNull();
+      expect(document.querySelector('.ss-art')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('開発者メニュー:攻撃のタイプを見る', () => {
