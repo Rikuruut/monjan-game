@@ -114,6 +114,9 @@
 .intro__guide-art--talk { opacity: 0; }
 .intro__guide--talk .intro__guide-art--talk { animation: introTalkSwap 0.24s steps(1) infinite; }
 .intro__guide--talk .intro__guide-art--idle { animation: introTalkSwap 0.24s steps(1) infinite reverse; }
+/* 口を開けた絵が ないときは、ふつうの絵を 小さく つぶして 弾ませる */
+.intro__guide--solo.intro__guide--talk .intro__guide-art--idle { transform-origin: 50% 100%; animation: introTalkSquash 0.24s ease-in-out infinite alternate; }
+@keyframes introTalkSquash { to { scale: 1.04 0.95; } }
 
 /* 仮の すがた:丸い からだに「モ」の角 */
 .intro__mascot {
@@ -226,6 +229,8 @@
   white-space: pre-line;
 }
 .intro__rest { visibility: hidden; }
+/* [ ] で かこんだ語(どうぶつ・モノ):色を変えて 目立たせる */
+.intro__mark { color: #d35400; }
 .intro__next {
   position: absolute;
   right: 40px;

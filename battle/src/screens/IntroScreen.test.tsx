@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FONT_SAMPLE } from '../boot/assetManifest';
 import { AUTOPLAY_INTRO_MS, AUTOPLAY_SLOW, INTRO_CHAR_MS } from '../timings';
-import { INTRO_LINES, IntroScreen } from './IntroScreen';
+import { INTRO_LINES, IntroScreen, plainText } from './IntroScreen';
 
 // 導入(スタートのあと、撮影の画面へ移る前に マスコットが話す 4枚。2026年12月12日)
 
@@ -16,7 +16,7 @@ const press = (key: 'ArrowLeft' | 'ArrowRight' | 'Enter') => {
 };
 const page = () => Number(screen.getByTestId('intro').getAttribute('data-page'));
 /** まだ出ていない字(場所だけ取ってある) */
-const rest = () => screen.getByTestId('intro-text').querySelector('.intro__rest')?.textContent ?? '';
+const rest = () => [...screen.getByTestId('intro-text').querySelectorAll('.intro__rest')].map((el) => el.textContent).join('');
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
 function setup() {
@@ -31,9 +31,9 @@ describe('導入', () => {
   it('字を 1文字ずつ出し、出きったら ● で 次のページへ', () => {
     setup();
     expect(page()).toBe(0);
-    expect(rest()).toBe(INTRO_LINES[0].text);
+    expect(rest()).toBe(plainText(INTRO_LINES[0].text));
     advance(INTRO_CHAR_MS * 3);
-    expect(rest()).toBe(INTRO_LINES[0].text.slice(3));
+    expect(rest()).toBe(plainText(INTRO_LINES[0].text).slice(3));
     // 話しているあいだは 口が動く
     expect(screen.getByTestId('intro-guide')).toHaveClass('intro__guide--talk');
     advance(INTRO_CHAR_MS * INTRO_LINES[0].text.length);
@@ -82,12 +82,12 @@ describe('導入', () => {
 
   it('セリフの字は 先に読む字体の見本に ぜんぶ入っている(遅れて 字体が切りかわらない)', () => {
     for (const line of INTRO_LINES) {
-      for (const ch of line.text.replace(/\s/g, '')) expect(FONT_SAMPLE).toContain(ch);
+      for (const ch of plainText(line.text).replace(/\s/g, '')) expect(FONT_SAMPLE).toContain(ch);
     }
   });
 
   it('自動プレイの間かくのうちに 字が出きる(● 1回で 1枚)', () => {
-    const longest = Math.max(...INTRO_LINES.map((line) => line.text.length));
+    const longest = Math.max(...INTRO_LINES.map((line) => plainText(line.text).length));
     expect(longest * INTRO_CHAR_MS).toBeLessThan(AUTOPLAY_INTRO_MS);
     expect(longest * INTRO_CHAR_MS).toBeLessThan(AUTOPLAY_SLOW.introMs);
   });
