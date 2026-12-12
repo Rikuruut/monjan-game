@@ -1,0 +1,14 @@
+{
+  "id": "MON-0013",
+  "name": "ガルルモフガ",
+  "source": {
+    "animal": "オオカミ",
+    "object": "人形"
+  },
+  "attribute": "闇",
+  "attack": 3000,
+  "hp": 4000,
+  "description": "ガシン！頭のだいざでこうげきを受け止め、相手の力をはね返す。まもりから一気におし返す！",
+  "special_move": "スタンド・ノクス",
+  "image": "/monsters/boss_wolf_doll.png"
+}

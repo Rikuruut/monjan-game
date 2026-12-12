@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
-import { canSeal, hit, isJanken, mergeablePairs, pickIndex, sortHand, type Card, type CardFace, type JankenCard, type PackKind } from '../game/cards';
+import { canSeal, hit, isJanken, mergeablePairs, pickIndex, sortHand, type Card, type CardFace, type JankenCard, type JankenFace, type PackKind } from '../game/cards';
 import type { BattleConfig } from '../game/config';
 import {
   beginNextTurn,
@@ -28,7 +28,7 @@ import type { PadButton } from '../integration';
 import type { Hand } from '../types';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
 import { readAutoplay } from '../devTools';
-import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
+import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
 import {
   CARD_ATTACK_MS,
   CARD_DAMAGE_MS,
@@ -51,20 +51,24 @@ import {
   CARD_MERGE_HINT_MS,
   CARD_MERGE_MS,
   CARD_PACK_FLIP_MS,
+  CARD_PACK_RARE_EXTRA_MS,
   CARD_PACK_OPEN_MS,
   CARD_PACK_READY_AUTO_MS,
   CARD_PACK_SPREAD_MS,
   CARD_PACK_TEAR_MS,
   CARD_PLAYER_PLACE_MS,
   CARD_PLAYER_TURN_BANNER_MS,
+  CARD_RARE_DRAW_EXTRA_MS,
+  CARD_RARE_DRAW_PEAK_MS,
   JANKEN_VOICE_LEAD_MS,
   CARD_REVEAL_MS,
   CARD_SKILL_MS,
   CARD_SKILL_DRAW_MS,
   CARD_SKILL_DRAW_STAGGER_S,
   CARD_RESET_MS,
+  CARD_RESET_DISCARD_S,
+  CARD_RESET_STAGGER_S,
   CARD_TUTORIAL_END_MS,
-  CARD_TUTORIAL_TOUR_AUTO_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   MASH_TIE_RESULT_MS,
@@ -162,8 +166,8 @@ function cpuNotices(events: BattleEvent[]): Notice[] {
 export function noticeMs(notice: Notice): number {
   if (notice.type === 'heal' || notice.type === 'cpu-heal') return CARD_HEAL_MS;
   if (notice.type === 'merge') return CARD_MERGE_MS;
-  if (notice.type === 'skill-draw') return CARD_SKILL_DRAW_MS;
-  if (notice.type === 'reset') return CARD_RESET_MS;
+  if (notice.type === 'skill-draw') return CARD_SKILL_DRAW_MS + rareDrawExtra(notice.cards);
+  if (notice.type === 'reset') return CARD_RESET_MS + rareDrawExtra(notice.cards);
   if (notice.type === 'tutorial-end') return CARD_TUTORIAL_END_MS;
   return CARD_SKILL_MS;
 }
@@ -171,7 +175,28 @@ export function noticeMs(notice: Notice): number {
 /** ターンのはじめの ドローを見せる長さ:1枚は これまでどおり、何枚か引くときは 1枚ごとに CARD_SKILL_DRAW_STAGGER_S ずつ のばす(山札から時間差で引く) */
 export function drawDuration(cards: Card[]): number {
   const base = cards.some((card) => card.kind === 'finisher') ? CARD_FINISHER_DRAW_MS : CARD_DRAW_MS;
-  return base + Math.max(0, cards.length - 1) * Math.round(CARD_SKILL_DRAW_STAGGER_S * 1000);
+  return base + Math.max(0, cards.length - 1) * Math.round(CARD_SKILL_DRAW_STAGGER_S * 1000) + rareDrawExtra(cards);
+}
+
+/** ★3 のじゃんけんカード(引いたときに はじけて「★3 だ!」。2026年12月11日) */
+export function isStar3(card: CardFace): card is JankenFace {
+  return card.kind === 'janken' && card.star === 3;
+}
+
+/** 引いたカードに ★3 があれば、せり上がった所で はじける分 長く見せる */
+export function rareDrawExtra(cards: Card[]): number {
+  return cards.some(isStar3) ? CARD_RARE_DRAW_EXTRA_MS : 0;
+}
+
+/** ドローの説明パネルに出す1枚:必殺技 → ★3 → 1枚目 */
+export function shownDrawCard(cards: Card[]): Card | null {
+  return cards.find((one) => one.kind === 'finisher') ?? cards.find(isStar3) ?? cards[0] ?? null;
+}
+
+/** パックの i 枚目を めくる時刻(広がってから。★3 を めくったあとは 少し のばす) */
+export function packFlipAt(cards: CardFace[], index: number): number {
+  const rareBefore = cards.slice(0, index).filter(isStar3).length;
+  return CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * index + CARD_PACK_RARE_EXTRA_MS * rareBefore;
 }
 
 /** 指南で いま えらばせる 手札の位置(合体するときは「がったい」の枠、ほかは 指南の手の カード)。指南でない・見つからないときは -1 */
@@ -470,14 +495,15 @@ export function useCardBattle({
       cards.forEach((card, index) => {
         schedule(() => {
           setFlipped(index + 1);
-          // めくるたびに 音程が上がる(レアは キラッと高く)
+          // めくるたびに 音程が上がる(レアは キラッと高く。★3 は キラキラの和音も重ねる)
           playSound('card-flip', { step: index, rare: isRareCard(card) });
-        }, CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * index);
+          if (isStar3(card)) playSound('rare-draw');
+        }, packFlipAt(cards, index));
       });
       schedule(() => {
         toPackStep('ready');
         schedule(() => startBattle(), CARD_PACK_READY_AUTO_MS);
-      }, CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * cards.length);
+      }, packFlipAt(cards, cards.length));
     }, CARD_PACK_OPEN_MS);
   };
 
@@ -538,7 +564,7 @@ export function useCardBattle({
   };
 
   // その時の説明(game/tutorial.ts の TUTORIAL_TIPS):指南のターンで、その物が はじめて動いた瞬間に 試合を止めて 1回だけ 見せる。
-  // ● で つづき(next)へ。押さなくても CARD_TUTORIAL_TOUR_AUTO_MS で つづく。出さないときは すぐ next
+  // ● で つづき(next)へ。押すまで 待つ(自動送りは 2026年12月11日に なくした)。出さないときは すぐ next
   const [tipId, setTipId] = useState<TutorialTipId | null>(null);
   const tipsOnRef = useRef(false);
   const seenTipsRef = useRef<Set<TutorialTipId>>(new Set());
@@ -553,7 +579,6 @@ export function useCardBattle({
     setTipId(id);
     setView('tutorial-tip');
     playSound('select');
-    schedule(() => resumeTip(), CARD_TUTORIAL_TOUR_AUTO_MS);
   };
   const resumeTip = () => {
     const next = tipNextRef.current;
@@ -670,8 +695,8 @@ export function useCardBattle({
         const step = beginNextTurn(after, random);
         const next = step.state;
         const cards = step.events.flatMap((event) => (event.type === 'draw' ? [event.card] : []));
-        // 説明パネルに出す1枚:必殺技が来たら それ、なければ 1枚目
-        const card = cards.find((one) => one.kind === 'finisher') ?? cards[0] ?? null;
+        // 説明パネルに出す1枚:必殺技が来たら それ、★3 が来たら それ、なければ 1枚目
+        const card = shownDrawCard(cards);
         setState(next);
         placeCursor(next);
         setDrawn(card);
@@ -679,6 +704,7 @@ export function useCardBattle({
         setView('draw');
         // 必殺技のカードは 金色に光って来る(専用の音)
         playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
+        playRareDraws(cards, 0, CARD_SKILL_DRAW_STAGGER_S * 1000);
         // 指南が このターンで終わったら、相手のターンの前に「ここからは じぶんで!」
         const notices = cpuNotices(step.events);
         if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
@@ -781,6 +807,13 @@ export function useCardBattle({
   // 合成・スキルの結果を少し見せて、手札えらびにもどる(focusId のカードにカーソルを置く)
   // 回復は 粒・✚・「+○○」・HP の数え上がりを見せるので 長め(CARD_HEAL_MS)
   // after:見せ終わったときの続き(ないときは 手札えらびへ)
+  // ★3 を引いたら、そのカードが せり上がって はじける時刻に キラキラの音(CardBattle.tsx の drawFromDeck と同じ 時間差)
+  const playRareDraws = (cards: Card[], startMs: number, staggerMs: number) => {
+    cards.forEach((card, index) => {
+      if (isStar3(card)) schedule(() => playSound('rare-draw'), Math.round(startMs + index * staggerMs) + CARD_RARE_DRAW_PEAK_MS);
+    });
+  };
+
   const showNotice = (next: BattleState, shown: Notice, focusId?: string, after?: () => void) => {
     setState(next);
     setArmed(false);
@@ -811,8 +844,9 @@ export function useCardBattle({
 
   // スキルを使う(回復:HP が満タンに / 封じ手:相手の手を1つ封じ、相手は出し直す /
   // ドロー:山札から 何枚か引く / リセット:手札を全部すてて 引きなおす)
-  const castSkill = (card: Card) => {
-    const step = useSkill(state, card.id, random);
+  // rng:演出を見る の ★3 を ひく だけ 決まった乱数(cardDev.ts の STAR3_RANDOM)
+  const castSkill = (card: Card, rng: RandomSource = random) => {
+    const step = useSkill(state, card.id, rng);
     const event = step.events[0];
     if (event?.type === 'heal') {
       playSound('heal');
@@ -822,10 +856,12 @@ export function useCardBattle({
       showNotice(step.state, { type: 'seal', hand: event.hand });
     } else if (event?.type === 'skill-draw') {
       playSound('shuffle');
+      playRareDraws(event.cards, 0, CARD_SKILL_DRAW_STAGGER_S * 1000);
       // カーソルは 引いた じゃんけんカードの1枚目に(スキルは このターン もう使えないので。なければ いつもの位置)
       showNotice(step.state, { type: 'skill-draw', cards: event.cards }, event.cards.find(isJanken)?.id);
     } else if (event?.type === 'reset') {
       playSound('shuffle');
+      playRareDraws(event.cards, CARD_RESET_DISCARD_S * 1000, CARD_RESET_STAGGER_S * 1000);
       showNotice(step.state, { type: 'reset', discarded: event.discarded, cards: event.cards });
     }
   };
@@ -1027,7 +1063,7 @@ export function useCardBattle({
       return;
     }
     if (!card) return;
-    if (card.kind === 'skill') castSkill(card);
+    if (card.kind === 'skill') castSkill(card, isStar3Demo(kind) ? STAR3_RANDOM : random);
     else if (isDirectAttackDemo(kind)) attackNow(card);
     else play(card);
   };

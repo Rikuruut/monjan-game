@@ -16,10 +16,12 @@
     <!-- はがきに面付けして刷るとき(?sheet=hagaki。2026年12月7日)だけ出す:塗り足し・トンボ・No.。card.css の .sheet-hagaki -->
     <div class="sheet-bleed" aria-hidden="true"></div>
     <!-- トンボ(切り取りの印)。はがき(100×148mm)の mm の座標。カードは (17, 38)〜(83, 130)(宛名面の 切手の枠を よけて 真ん中より 12mm 下)。
-         印は 塗り足し(3mm)の さらに 1mm 外から 5mm -->
+         印は 塗り足し(3mm)の さらに 1mm 外から 紙のふちまで(2026年12月12日。依頼者:ふちまで のびているほうが 切りやすい。
+         それまでは 5mm だけ)。--dx/--dy で ずらしても ふちまで とどくよう 紙の外まで 引き、はがきの外は .sheet が 切る。
+         刷れないふち(3〜5mm)には インクが のらないので、紙の上では ふちの 少し手前で 止まる -->
     <svg class="sheet-crop" viewBox="0 0 100 148" aria-hidden="true">
-      <path d="M17 34V29M83 34V29M17 134V139M83 134V139
-               M13 38H8M87 38H92M13 130H8M87 130H92" />
+      <path d="M17 34V-10M83 34V-10M17 134V158M83 134V158
+               M13 38H-10M87 38H110M13 130H-10M87 130H110" />
     </svg>
     <p id="sheet-no" class="sheet-no" aria-hidden="true"></p>
     <!-- うらの はがき(?sheet=hagaki&side=back)の 下の余白の 注意書き(切ると 捨てるところ) -->

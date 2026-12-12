@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { burstAt, chargeAt, createParticleFire, healAt, stopParticleFire, type ParticleFire } from '../attackParticles';
 import { getAttributeTheme, specialWord, type AttributeTheme } from '../attributes';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
@@ -26,7 +26,9 @@ import { TUTORIAL_TIPS } from '../game/tutorial';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
 import { Flip, gsap, useGSAP } from '../fx/gsap';
-import { CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S } from '../timings';
+import { CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S } from '../timings';
+import { star3Burst } from './star3Fx';
+import { PadText } from '../components/PadMark';
 import {
   shownPair,
   skillBlockedReason,
@@ -196,7 +198,10 @@ function MergePanel({ battle, index }: { battle: CardBattleApi; index: number })
   );
 }
 
-function HandRow({ battle }: { battle: CardBattleApi }) {
+/** ★3 を引いたときの粒の発射台(舞台の canvas)。CardBattle の useCardParticles から渡す */
+type Sparkle = { fire: RefObject<ParticleFire | null>; canvas: RefObject<HTMLCanvasElement | null> };
+
+function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle }) {
   const { state, view, items, cursor, armed, pairs, clash, notice, mergeHint, mergedFrom, drawnCards } = battle;
   const choosing = view === 'player';
   // 場に出したカードは、手札からは消して見せる(状態は 命中のところで入れかわる)
@@ -279,7 +284,12 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
   // 山札から引く(CARD_DRAW_MS の中で 約 1.1 秒):いちばん上の裏向きのカードが 浮いて 横につぶれる(めくる)→
   // 引いたカードが 山札の位置から 表向きに ひらきながら トレイの上へ 大きく せり上がる → 少し見せる → 手札の自分の位置へ
   // delay:スキルの ドロー・リセットで 何枚か引くときの 時間差(秒)。待つあいだは 見せない
+  // ★3 は 山札で 赤金に光ってから めくれ、せり上がった所で もう一段 大きく はじけて(star3Fx.ts)、CARD_RARE_DRAW_EXTRA_MS 長く見せる
+  // (2026年12月11日 依頼者と決めた「中」。音は useCardBattle.ts の playRareDraws が 同じ時刻に鳴らす)
   const drawFromDeck = (cell: HTMLElement, deck: HTMLElement, delay = 0) => {
+    const star3 = cell.querySelector('.cb-card--star3') !== null;
+    const hold = star3 ? CARD_RARE_DRAW_EXTRA_MS / 1000 : 0;
+    const peak = CARD_RARE_DRAW_PEAK_MS / 1000;
     const scale = stageScale(cell);
     const box = cell.getBoundingClientRect();
     const pile = deck.getBoundingClientRect();
@@ -292,6 +302,8 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
     gsap.set(cell, { opacity: 0 });
     const tl = gsap.timeline({ delay });
     if (top) {
+      // ★3 は めくる前に 裏のカードが 赤金に光る(予告)
+      if (star3) tl.call(() => top.classList.add('cb-deck__card--star3'), undefined, 0).call(() => top.classList.remove('cb-deck__card--star3'), undefined, 0.3);
       tl.to(top, { y: -22, scaleX: 0, duration: 0.15, ease: 'power1.in' }, 0)
         .set(top, { clearProps: 'transform' }, 0.16);
     }
@@ -299,8 +311,14 @@ function HandRow({ battle }: { battle: CardBattleApi }) {
     tl.call(() => cell.classList.add('cb-hand__cell--drawing'), undefined, 0)
       .set(cell, { zIndex: 10 }, 0)
       .fromTo(cell, { x: dx, y: dy - 22, scaleX: 0, scaleY: small, rotation: 0, opacity: 1 }, { scaleX: small, duration: 0.12, ease: 'power1.out', immediateRender: false }, 0.15)
-      .to(cell, { x: dx * 0.45, y: -210, scale: 1.3, duration: 0.3, ease: 'back.out(1.4)' }, 0.27)
-      .to(cell, { x: 0, y: 0, scale: 1, duration: 0.3, ease: 'power2.inOut' }, 0.92)
+      .to(cell, { x: dx * 0.45, y: -210, scale: 1.3, duration: 0.3, ease: 'back.out(1.4)' }, 0.27);
+    if (star3) {
+      // 頂点で つぶれて もう一段 大きく はずむ + 光の輪・放射・「★3 だ！」・粒
+      tl.call(() => star3Burst(cell, { fire: sparkle?.fire.current, canvas: sparkle?.canvas.current }), undefined, peak)
+        .to(cell, { scaleX: 1.52, scaleY: 1.36, duration: 0.07, ease: 'power1.out' }, peak)
+        .to(cell, { scaleX: 1.45, scaleY: 1.45, duration: 0.5, ease: 'elastic.out(1, 0.4)' }, peak + 0.07);
+    }
+    tl.to(cell, { x: 0, y: 0, scale: 1, duration: 0.3, ease: 'power2.inOut' }, 0.92 + hold)
       .set(cell, { clearProps: 'zIndex' })
       .call(() => cell.classList.remove('cb-hand__cell--drawing'));
   };
@@ -610,7 +628,7 @@ function useCardParticles(
     if (notice?.type === 'heal') healAt(fireRef.current, 'player');
     else if (notice?.type === 'cpu-heal') healAt(fireRef.current, 'cpu');
   }, [notice]);
-  return canvasRef;
+  return { canvasRef, fireRef };
 }
 
 /**
@@ -690,7 +708,7 @@ export function CardBattle({
   const boss = roundCount > 1 && isLastRound(state);
 
   const themes: Record<Side, AttributeTheme> = { player: getAttributeTheme(player.attribute), cpu: getAttributeTheme(opponent.attribute) };
-  const canvasRef = useCardParticles(view, damage, themes, notice);
+  const { canvasRef, fireRef } = useCardParticles(view, damage, themes, notice);
   const striking = view === 'attack' || view === 'damage';
   const attacker: Side | null = damage ? (damage.target === 'cpu' ? 'player' : 'cpu') : null;
   // 相手のカードが おもてになっている(ぽん!のあと)
@@ -865,7 +883,7 @@ export function CardBattle({
       {/* 手札のゾーン(うすい線の囲み)と、その上の1行(説明・案内)。手札は その上に重ねる */}
       {/* パック選び・エンカウントのあいだは出さない(終わったら 1枚ずつ配られる) */}
       {handShown && <HandZone battle={battle} />}
-      {handShown && <HandRow battle={battle} />}
+      {handShown && <HandRow battle={battle} sparkle={{ fire: fireRef, canvas: canvasRef }} />}
       {/* ラウンドのはじめ:パック選び・開封(手札は バトル スタートで 配られる) */}
       {view === 'pack' && <PackOpening battle={battle} />}
       {/* バトル スタートのあと:相手と出会う(ワイプ + 登場) */}
@@ -897,7 +915,7 @@ export function CardBattle({
       {view === 'round-end' && (
         <div className={`cb-round-end cb-round-end--${state.roundResult}`} role="status" aria-live="assertive">
           <strong>{state.roundResult === 'win' ? 'かった！' : 'まけちゃった…'}</strong>
-          <button type="button" className="cb-round-end__again" onClick={battle.finish}>{roundEndButton(battle.destination, state.round + 1 >= roundCount, Boolean(onFinish))}</button>
+          <button type="button" className="cb-round-end__again" onClick={battle.finish}><PadText text={roundEndButton(battle.destination, state.round + 1 >= roundCount, Boolean(onFinish))} /></button>
         </div>
       )}
     </main>

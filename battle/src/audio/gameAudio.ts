@@ -26,6 +26,7 @@ export type GameSound =
   // パック開封:袋が ビリッと破れる / カードを1枚めくる(step で音程が上がる。rare は 高い音を重ねる)
   | 'pack-tear'
   | 'card-flip'
+  | 'rare-draw'    // ★3 を引いた(キラキラと上がる和音)
   | 'toggle'
   | 'mash'         // 連打勝負の1回(回数で 音程が上がる)
   // 2026年11月18日に足した場面(効果音ラボの音。読めないときは SYNTH_FALLBACK の合成音)
@@ -482,6 +483,14 @@ function scheduleGameSound(context: AudioContext, kind: GameSound, options: Game
       }
       break;
     }
+    case 'rare-draw':
+      // ★3 を引いた:下から 光が上がる(スライド)→ キラキラと上がる和音 → 高い鈴の余韻
+      scheduleTone(context, now, 523.25, 0.22, 0.05, 'triangle', 1046.5);
+      [1046.5, 1318.51, 1567.98, 2093].forEach((frequency, index) =>
+        scheduleTone(context, now + 0.12 + index * 0.06, frequency, index === 3 ? 0.5 : 0.24, 0.045, 'sine'));
+      scheduleTone(context, now + 0.38, 2637.02, 0.42, 0.025, 'sine');
+      scheduleTone(context, now + 0.44, 3135.96, 0.4, 0.02, 'sine');
+      break;
     case 'mash': {
       // 連打勝負の1回:短い はじく音。回数(step)ごとに 半音ずつ上がって、MAX へ近づくほど 高く・明るく
       const step = Math.max(0, options.step ?? 0);

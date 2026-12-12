@@ -291,7 +291,7 @@ html, body {
 /* ---- はがきに面付け(?sheet=hagaki。2026年12月7日。サーバーが刷る PDF。app/printing.py) ----
    両面に刷れる インクジェット用の はがき(100×148mm)。うらを 前の日に まとめて刷り、当日 表を刷って、スタッフが トンボで 切る。
    表:(17mm, 38mm)に カードを実寸で置き、まわりに 塗り足し 3mm(枠と同じ森の色。切りずれで 白が出ない)、
-       四隅に トンボ、上の余白に No.・名前・カードの大きさ(スタッフの 取り違え防止。切ると捨てる)。
+       四隅に トンボ(紙のふちまで。2026年12月12日)、上の余白に No.・名前・カードの大きさ(スタッフの 取り違え防止。切ると捨てる)。
        カードは 紙の真ん中より 12mm 下(2026年12月8日。はじめは 真ん中の 26mm):郵便はがきの 宛名面の 左上に 切手を貼る枠が 刷ってあり
        (上のふちから 31〜35mm まで)、真ん中だと 切ったカードの うらに 枠の線が 入った。下は トンボで 139mm まで(TS3730 の 下の余白 5mm の内側)。
    うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm(72×98mm)まで 敷き、表と同じ トンボを付ける(どこが カードか 見てわかる)。
@@ -334,6 +334,7 @@ html, body {
   top: var(--dy, 0mm);
   width: 100mm;
   height: 148mm;
+  overflow: visible;   /* トンボは 紙の外まで 引いてある(はがきの外は .sheet が 切る) */
   fill: none;
   stroke: #000;
   stroke-width: 0.15;
@@ -343,8 +344,12 @@ html, body {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(23mm + var(--dy, 0mm));   /* カードの上(上の トンボは 29〜34mm) */
-  margin: 0;
+  top: calc(23mm + var(--dy, 0mm));   /* カードの上(上の トンボは 紙のふちから 34mm まで) */
+  width: fit-content;
+  margin: 0 auto;
+  /* 上の トンボの 縦線が 通るので、字の まわりだけ 白い地で 線を かくす */
+  padding: 0 1.5mm;
+  background: #fff;
   text-align: center;
   font-size: 2.6mm;
   font-weight: 700;
@@ -373,11 +378,14 @@ html, body {
 .sheet-hagaki.side-back .sheet-back-note {
   display: block;
   position: absolute;
-  /* 宛名面の 左上の 切手の枠・右上の 郵便番号の枠を よけて、郵便番号の枠の下に 右寄せで 1行(上の トンボは 29mm から) */
+  /* 宛名面の 左上の 切手の枠・右上の 郵便番号の枠を よけて、郵便番号の枠の下に 右寄せで 1行。
+     右の トンボの 縦線(x = 83mm)が 字を 通るので、白い地で 字の ところだけ 線を かくす */
   left: auto;
   right: calc(8mm - var(--dx, 0mm));
   top: calc(23mm + var(--dy, 0mm));
   margin: 0;
+  padding: 0 1mm;
+  background: #fff;
   text-align: right;
   font-size: 2.2mm;
   font-weight: 700;

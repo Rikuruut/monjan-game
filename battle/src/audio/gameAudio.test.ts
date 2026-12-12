@@ -50,6 +50,7 @@ const ALL_SOUNDS: GameSound[] = [
   'heal',
   'pack-tear',
   'card-flip',
+  'rare-draw',
   'toggle',
   'mash',
   'merge',

@@ -48,6 +48,8 @@ const CARD_DEMOS: { kind: CardDemoKind; icon: string; label: string; note: strin
   { kind: 'draw3', icon: '🃏', label: '3まい ひく', note: '山札から 3枚 つづけて' },
   { kind: 'reset', icon: '🔄', label: 'いれかえ', note: '手札を すてて 5枚 引きなおす' },
   { kind: 'finisher', icon: '⚡', label: '必殺技', note: 'カットイン → とどめ' },
+  { kind: 'star3', icon: '🌟', label: '★3 を ひく', note: '山札から ★3 が 1枚' },
+  { kind: 'star3-many', icon: '🌟', label: '★3 を 3まい', note: 'つづけて ★3 が 3枚' },
 ];
 
 const CLASH_DEMOS: { kind: CardDemoKind; icon: string; label: string; note: string }[] = [

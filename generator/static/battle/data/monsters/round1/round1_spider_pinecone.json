@@ -1,0 +1,14 @@
+{
+  "id": "MON-0014",
+  "name": "スパイダイク",
+  "source": {
+    "animal": "クモ",
+    "object": "まつぼっくり"
+  },
+  "attribute": "草",
+  "attack": 1000,
+  "hp": 5000,
+  "description": "足の先が大きくパカッと開き、草のたねをあいてにまきちらす。たねの雨がせまる!",
+  "special_move": "シード・スパイダ",
+  "image": "/monsters/round1/round1_spider_pinecone.png"
+}

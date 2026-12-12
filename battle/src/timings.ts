@@ -81,6 +81,12 @@ export const CARD_DAMAGE_MS = 1400;
 // ドロー:引いたカードを見せる
 // ※ 2026年11月16日:山札から引いて 大きく見せてから 手札へ入れる動き(約 1.1 秒)にしたので 800 → 1300ms
 export const CARD_DRAW_MS = 1300;
+// ★3 を引いたとき(ドロー・補充・3まい ひく・いれかえ):せり上がった所で はじけて「★3 だ!」を見せる分 長く見せる(2026年12月11日 依頼者と決めた「中」)
+export const CARD_RARE_DRAW_EXTRA_MS = 400;
+// ★3 が せり上がりきって はじけるまで(CardBattle.tsx の drawFromDeck の頂点。音を ここで鳴らす)
+export const CARD_RARE_DRAW_PEAK_MS = 520;
+// パック開封で ★3 を めくったあと、次の1枚を めくるまで のばす時間
+export const CARD_PACK_RARE_EXTRA_MS = 300;
 // 合成・スキル(回復・封じ手)を使ったあと、結果を見せる
 export const CARD_SKILL_MS = 1200;
 // スキルの ドロー(3まい ひく):山札から 1枚ずつ 時間差で引く(CardBattle.tsx の drawFromDeck を CARD_SKILL_DRAW_STAGGER_S ずらして)
@@ -100,10 +106,6 @@ export const CARD_MERGE_MS = 1500;
 export const CARD_MERGE_HINT_MS = 2200;
 // 指南(1体目の はじめの2ターン)が終わったあと、相手のターンの前に「ここからは じぶんで!」を出す時間
 export const CARD_TUTORIAL_END_MS = 2200;
-// あそびかた の スライド(パック選びの前。screens/HowToScreen.tsx):1枚ずつ。押さなくても この時間で 次へ進む(人がいなくても 止まらない)
-export const CARD_HOWTO_AUTO_MS = 10000;
-// 指南の その時の説明(TUTORIAL_TIPS):押さなくても この時間で つづきへ進む
-export const CARD_TUTORIAL_TOUR_AUTO_MS = 8000;
 // パック開封:あける(えらばなかったパックが消える → ため → 袋が破れる → カードが せり上がる)・
 // 破れる瞬間(音と粒)・5枚が横に広がる・1枚めくる間隔・めくり終わって 押さなくても バトルへ進むまで
 // (設計書8章は「選ぶ時間 + 約4秒」。2026年11月16日に 依頼者が「テンポが速い」と言ったので、約1.8倍の 約7秒にした。

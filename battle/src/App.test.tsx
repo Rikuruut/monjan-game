@@ -10,7 +10,6 @@ import {
   AUTOPLAY_HOWTO_MS,
   AUTOPLAY_KEY_MS,
   AUTOPLAY_TITLE_MS,
-  CARD_HOWTO_AUTO_MS,
   CARD_CLASH_IN_MS,
   CARD_CPU_TURN_MS,
   CARD_DEV_DEMO_LEAD_MS,
@@ -203,19 +202,13 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
   });
 
-  it('あそびかた は 押さなくても 1枚ずつ 進み、終わると パック選び', async () => {
+  it('あそびかた は 押さないと 進まない(自動送りは なし)', async () => {
     await renderTitle();
     press('Enter');
     await flush();
-    await advance(CARD_HOWTO_AUTO_MS);
-    expect(howtoPage()).toBe(1);
-    await advance(CARD_HOWTO_AUTO_MS);
-    expect(howtoPage()).toBe(2);
-    await advance(CARD_HOWTO_AUTO_MS);
-    await flush();
-    expect(howtoPage()).toBeNull();
-    await passEncounter();
-    expect(screen.getByText('パックを えらぼう！')).toBeInTheDocument();
+    expect(howtoPage()).toBe(0);
+    await advance(60000);
+    expect(howtoPage()).toBe(0);
   });
 
   it('ボスから(?round=2)・パックなし(?pack=0)では あそびかた を出さない', async () => {

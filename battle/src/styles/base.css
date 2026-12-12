@@ -9,6 +9,10 @@
 
 :root {
   --scale: 1;
+  /* 会場の3つのボタンの色(左から 黄・緑・赤。2026年12月11日。操作盤の写真から)。fusion の style.css・common.css も同じ */
+  --pad-left: #F7C600;   --pad-left-hi: #FFE46A;   --pad-left-lo: #B98F00;
+  --pad-center: #3FCB32; --pad-center-hi: #9CF08C; --pad-center-lo: #1F8A1A;
+  --pad-right: #E0201C;  --pad-right-hi: #FF7A6E;  --pad-right-lo: #9E0F0C;
   /* 色は fusion の style.css と同じ */
   --forest: #1F4D3A;      /* 森の深緑 */
   --leaf:   #6CC04A;      /* 若葉(自分の側・ふち) */
@@ -186,6 +190,27 @@ button { font: inherit; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 名前の横の「動物 × 物」(カードバトルだけ)。名前を先に取り、入りきらないときは こちらを … で切る */
+.monster-card__source {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-body);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: rgb(255 255 255 / 0.92);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.monster-card__source--stack {
+  display: flex;
+  flex-direction: column;
+  font-size: 22px;
+  line-height: 1.05;
+}
+.monster-card__source--stack > span { overflow: hidden; text-overflow: ellipsis; }
+.monster-card__head:has(.monster-card__source) h2 { flex: none; max-width: 60%; }
 .attribute-badge {
   flex: none;
   padding: 3px 14px;
@@ -283,6 +308,10 @@ button { font: inherit; }
   content: '';
   transform: translate(-50%, -50%);
 }
+/* 会場の ボタンの色(左から 黄・緑・赤。2026年12月11日):円盤も その色に。花のしるしは そのまま */
+.knob[data-pos="left"] .knob-face   { background: radial-gradient(circle at 40% 34%, var(--pad-left-hi), var(--pad-left) 50%, var(--pad-left-lo)); }
+.knob[data-pos="center"] .knob-face { background: radial-gradient(circle at 40% 34%, var(--pad-center-hi), var(--pad-center) 50%, var(--pad-center-lo)); }
+.knob[data-pos="right"] .knob-face  { background: radial-gradient(circle at 40% 34%, var(--pad-right-hi), var(--pad-right) 50%, var(--pad-right-lo)); }
 .knob-side .knob-face { width: 76px; height: 76px; }
 .knob-main .knob-face { width: 92px; height: 92px; }
 .knob-label {
@@ -316,6 +345,37 @@ button { font: inherit; }
   0%, 100% { opacity: 0; }
   50%      { opacity: 1; }
 }
+
+/* 文の中の ボタンの しるし(components/PadMark.tsx):その色の丸 + 白い矢印。まんなかは 緑の丸だけ。
+   大きさは em なので 案内の1行・吹き出し・帯の どれでも 字に合う。撮影側・みんなのカードは common.css に 同じもの */
+.pad-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  margin: 0 0.08em;
+  border-radius: 50%;
+  vertical-align: -0.16em;
+  box-shadow: inset 0 -0.08em 0 rgb(0 0 0 / 0.25), 0 0 0 0.07em var(--ink);
+  font-family: var(--font-body);
+  font-size: 1em;
+  font-style: normal;
+  line-height: 1;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+.pad-mark--left   { background: radial-gradient(circle at 40% 34%, var(--pad-left-hi), var(--pad-left) 55%, var(--pad-left-lo)); }
+.pad-mark--center { background: radial-gradient(circle at 40% 34%, var(--pad-center-hi), var(--pad-center) 55%, var(--pad-center-lo)); }
+.pad-mark--right  { background: radial-gradient(circle at 40% 34%, var(--pad-right-hi), var(--pad-right) 55%, var(--pad-right-lo)); }
+.pad-mark__glyph {
+  font-size: 0.62em;
+  font-weight: 900;
+  color: #fff;
+  filter: drop-shadow(0 0.06em 0 rgb(0 0 0 / 0.45));
+}
+.pad-mark--left .pad-mark__glyph  { margin-right: 0.12em; }   /* ◀ は 字の左に寄るので 見た目の まんなかへ */
+.pad-mark--right .pad-mark__glyph { margin-left: 0.12em; }
+.pad-mark--center .pad-mark__glyph { color: transparent; filter: none; }   /* まんなかは 丸だけ(字は 読み上げ用に残す) */
 
 /* ------------------------------------------------------------------ */
 /* 画面の真ん中に大きく出す お知らせの帯(召喚・レア度抽選・次のラウンド)      */

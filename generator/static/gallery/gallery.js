@@ -213,7 +213,8 @@ function goBack() {
 }
 if (HAS_BACK) {
   backEl.hidden = false;
-  backEl.textContent = "◀ タイトルへ";
+  // ◀ は 会場の 左の 黄色い ボタンの しるし(gallery.css の .pad-mark)
+  backEl.innerHTML = '<span class="pad-mark pad-mark--left"><span class="pad-mark__glyph">◀</span></span> タイトルへ';
   backEl.addEventListener("click", goBack);
 }
 

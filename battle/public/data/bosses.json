@@ -2,7 +2,8 @@
   "bosses": [
     "/data/monsters/boss_lion_car.json",
     "/data/monsters/boss_dolphin_umbrella.json",
-    "/data/monsters/boss_trex_scissors.json"
+    "/data/monsters/boss_trex_scissors.json",
+    "/data/monsters/boss_wolf_doll.json"
   ],
   "fallback": [
     "/data/monsters/cpu_lion_dryer.json",

@@ -151,6 +151,7 @@ export function FighterPanel({
         <MonsterCard
           monster={monster}
           imageClassName="monster-image-container--battle"
+          showSource
           // カードの下は2段:HP / こうげき(自分も相手も 同じ並び)
           footer={
             <div className="cb-stats">

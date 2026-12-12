@@ -39,8 +39,9 @@ async def page_card() -> FileResponse:
     return FileResponse(config.STATIC_DIR / "card" / "card.html")
 
 
-# フライヤーの 案(2026年12月11日):a = 夜空(はじめの 案)・b = 森・c = 白地の ポスター・d = パックの 絵。all = 4案の 見くらべ
-FLYER_DESIGNS = {"a": "index.html", "b": "b.html", "c": "c.html", "d": "d.html", "all": "all.html"}
+# フライヤーの 案(2026年12月11日):a = 夜空(はじめの 案)・b = 森・c = 白地の ポスター・d = パックの 絵。all = 4案の 見くらべ。
+# guide = あそびかたの紙(保護者向けに 遊びの流れ。QR なし)
+FLYER_DESIGNS = {"a": "index.html", "b": "b.html", "c": "c.html", "d": "d.html", "all": "all.html", "guide": "guide.html"}
 
 
 @router.get("/flyer")

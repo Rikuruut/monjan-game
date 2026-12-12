@@ -2,13 +2,13 @@ import { cx } from '../cx';
 import { mergedFace, type CardFace, type JankenCard, type JankenFace } from '../game/cards';
 import { cardDamage, healAmount, skillDrawCount } from '../game/engine';
 import { cardLabel, CardView } from './CardView';
-import { shownPair, skillBlockedReason, type CardBattleApi } from './useCardBattle';
+import { isStar3, shownPair, skillBlockedReason, type CardBattleApi } from './useCardBattle';
 
 // 説明(手札のゾーンの上のふちの1行の左。箱で囲まない。見た目は cardbattle.css の .cb-info)。
 // カーソルのあるものの 名前(見出しの字)・効果(説明の字)を いつも出す。決定の1回目は色を変える。
 // どのボタンを押せばいいか(action)は 手札の上の 案内の1行(HandGuide.tsx)が出すので、ここには出さない
 
-type Tone = 'normal' | 'armed' | 'blocked' | 'special';
+type Tone = 'normal' | 'armed' | 'blocked' | 'special' | 'rare';
 
 export interface CardInfo {
   /** 左に出す見本のカード(「がったい!」の枠は 'merge') */
@@ -40,6 +40,13 @@ export function cardInfo(battle: CardBattleApi): CardInfo | null {
     }
     // 何枚か引いた(手札が少ないときの 補充)ときは 枚数を出す
     const count = battle.drawnCards.length;
+    // ★3 が来た(赤金の調子。2026年12月11日)
+    if (drawn && isStar3(drawn)) {
+      const lines = count > 1
+        ? [`カードを ${count}まい ひいたよ`, 'いちばん つよい ★3 も！']
+        : ['いちばん つよい カード！', `勝つと ${cardDamage(state.config, drawn, state.player.attack)} ダメージ！`];
+      return { card: drawn, title: '★3 が きた！', lines, action: '', tone: 'rare' };
+    }
     if (drawn && count > 1) {
       return { card: drawn, title: `カードを ${count}まい ひいた！`, lines: ['てふだが すくないので', `${battle.state.config.handRefillTo}まい まで ほじゅう！`], action: '', tone: 'normal' };
     }

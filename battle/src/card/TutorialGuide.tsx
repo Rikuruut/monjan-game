@@ -2,6 +2,7 @@ import { HAND_META } from '../components/HandIcon';
 import { isJanken } from '../game/cards';
 import { TUTORIAL_TURNS } from '../game/tutorial';
 import type { CardBattleApi } from './useCardBattle';
+import { PadText } from '../components/PadMark';
 
 // 指南(1体目の はじめの2ターン。game/tutorial.ts)の 実況の札と 案内の1行。
 // 実況の札:場の下の ひとこと の欄(高さ 66px)に収まる 1行。左に「れんしゅう 1/2」、右に いま何をしているか。
@@ -74,7 +75,7 @@ export function TutorialPressTip({ battle }: { battle: CardBattleApi }) {
       aria-live="polite"
       data-testid="tutorial-press-tip"
     >
-      {text}
+      <PadText text={text} />
     </span>
   );
 }

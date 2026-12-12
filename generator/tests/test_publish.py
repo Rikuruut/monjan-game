@@ -321,6 +321,14 @@ def test_flyer_designs(client, design, marker):
     assert 'id="flyer-qr-img"' in res.text and "/static/flyer/flyer.js" in res.text
 
 
+def test_flyer_guide(client):
+    # あそびかたの紙(2026年12月11日):QR は 載せず、流れの 5段と flyer.js を持つ
+    res = client.get("/flyer?design=guide")
+    assert res.status_code == 200
+    assert "page--guide" in res.text and res.text.count('class="g-step"') == 5
+    assert 'id="flyer-qr-img"' not in res.text and "/static/flyer/flyer.js" in res.text
+
+
 def test_flyer_design_unknown_and_all(client):
     assert "flyer-cards" in client.get("/flyer?design=zzz").text   # 知らない 値は 案A
     res = client.get("/flyer?design=all")

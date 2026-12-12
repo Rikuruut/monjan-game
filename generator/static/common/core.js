@@ -222,9 +222,9 @@ function renderNaming() {
     li.classList.toggle("armed", i === naming.cursor && naming.armed);
   });
   // 案内の帯(段ごとの色は テーマの CSS が data-name-step で決める)
-  el("name-help").textContent = locked ? "✋ ボタンから てを はなしてね"
+  setPadText(el("name-help"), locked ? "✋ ボタンから てを はなしてね"
     : naming.armed ? "「" + state.nameChoices[naming.cursor] + "」で いい? もういちど ● で けってい!"
-    : "◀ ▶ で えらんで ● を おしてね";
+    : "◀ ▶ で えらんで ● を おしてね");
   // カードの名前の欄に カーソルの名前を うすく出す
   const card = el("card-name");
   card.textContent = state.nameChoices[naming.cursor] || "???";
@@ -388,7 +388,7 @@ function renderAsk() {
       const i = Number(c.dataset.i);
       c.classList.toggle("cursor", i === naming.cursor);
       const hint = c.querySelector(".ask-hint");
-      if (hint) hint.textContent = locked ? "✋ てを はなしてね" : i === 0 ? "● で けってい" : "● で みる";
+      if (hint) setPadText(hint, locked ? "✋ てを はなしてね" : i === 0 ? "● で けってい" : "● で みる");
     });
   }
   if (state.scene === "s4") renderControls();
@@ -433,11 +433,11 @@ function renderLooks() {
       li.classList.toggle("chosen", naming.done && look.index === state.chosenLook);
     });
   }
-  el("name-help").textContent = naming.done ? "この すがたに けってい!"
+  setPadText(el("name-help"), naming.done ? "この すがたに けってい!"
     : locked ? "✋ ボタンから てを はなしてね"
     : !lookReady(cur) ? "まだ かいているよ… ◀ ▶ で ほかを みてね"
     : naming.armed ? "この すがたで いい? もういちど ● で けってい!"
-    : "◀ ▶ で えらんで ● を おしてね";
+    : "◀ ▶ で えらんで ● を おしてね");
   if (state.scene === "s4") renderControls();
 }
 
@@ -759,6 +759,26 @@ function renderScene(scene) {
   renderControls();
 }
 
+// 会場の3つのボタン(左から 黄・緑・赤。2026年12月11日。依頼者と決めた)の しるし:
+// 文の中の ◀ ● ▶ を「その色の丸 + 白い矢印」で描く(まんなかは 緑の丸だけ)。字は ◀ ● ▶ のまま 中に残す。
+// 見た目は common.css の .pad-mark(バトルの components/PadMark.tsx・base.css と同じ)
+const PAD_MARKS = { "◀": "left", "●": "center", "▶": "right" };
+function setPadText(node, text) {
+  node.textContent = "";
+  String(text).split(/([◀●▶])/).forEach((part) => {
+    if (!part) return;
+    const pos = PAD_MARKS[part];
+    if (!pos) { node.appendChild(document.createTextNode(part)); return; }
+    const mark = document.createElement("span");
+    mark.className = "pad-mark pad-mark--" + pos;
+    const glyph = document.createElement("span");
+    glyph.className = "pad-mark__glyph";
+    glyph.textContent = part;
+    mark.appendChild(glyph);
+    node.appendChild(mark);
+  });
+}
+
 // 見出しと操作盤だけを、いまの場面・状態に合わせて描き直す(場面はそのまま。名前の候補が届いた・決まったときにも使う)
 function renderControls() {
   const scene = state.scene;
@@ -769,7 +789,7 @@ function renderControls() {
     const conf = currentButtons[pos];
     btn.classList.toggle("empty", !conf);
     btn.disabled = !conf || !!conf.disabled;
-    btn.querySelector(".knob-label").textContent = conf ? conf.label : "";
+    setPadText(btn.querySelector(".knob-label"), conf ? conf.label : "");
   });
 }
 

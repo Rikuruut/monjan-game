@@ -1064,9 +1064,14 @@
   box-shadow: 0 6px 0 var(--ink);
   font-size: 34px;
   font-style: normal;
-  color: var(--ink);
+  color: #fff;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.4);
   animation: mashButtonPress 0.2s ease-out both;
 }
+/* 会場の ボタンの色(左から 黄・緑・赤。2026年12月11日)。まんなかは 丸だけ */
+.mash-duel__buttons .mash-duel__key--left   { background: radial-gradient(circle at 40% 34%, var(--pad-left-hi), var(--pad-left) 55%, var(--pad-left-lo)); }
+.mash-duel__buttons .mash-duel__key--center { background: radial-gradient(circle at 40% 34%, var(--pad-center-hi), var(--pad-center) 55%, var(--pad-center-lo)); color: transparent; text-shadow: none; }
+.mash-duel__buttons .mash-duel__key--right  { background: radial-gradient(circle at 40% 34%, var(--pad-right-hi), var(--pad-right) 55%, var(--pad-right-lo)); }
 @keyframes mashButtonPress {
   from { transform: translateY(6px); box-shadow: 0 0 0 var(--ink), 0 0 30px 10px #fff; background: #fff; }
 }

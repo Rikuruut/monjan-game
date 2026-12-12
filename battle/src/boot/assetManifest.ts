@@ -26,9 +26,9 @@ export const BATTLE_IMAGES = [
   ...['cpu_lion_dryer', 'cpu_penguin_kettle', 'cpu_shark_umbrella', 'monster_mitsuki', 'monster_saurus']
     .map((name) => assetUrl(`/monsters/${name}.png`)),
   // ボスの看板モンスター(data/bosses.json。絵は 依頼者が あとで置く。ないあいだは 読みこみ失敗で終わるだけ)
-  ...['boss_lion_car', 'boss_dolphin_umbrella', 'boss_trex_scissors'].map((name) => assetUrl(`/monsters/${name}.png`)),
+  ...['boss_lion_car', 'boss_dolphin_umbrella', 'boss_trex_scissors', 'boss_wolf_doll'].map((name) => assetUrl(`/monsters/${name}.png`)),
   // 1体目の相手(data/round1.json。足したら ここにも)
-  ...['round1_bee_battery', 'round1_orca_speaker', 'round1_triceratops_bicycle']
+  ...['round1_bee_battery', 'round1_orca_speaker', 'round1_triceratops_bicycle', 'round1_spider_pinecone', 'round1_mantis_bust']
     .map((name) => assetUrl(`/monsters/round1/${name}.png`)),
 ];
 

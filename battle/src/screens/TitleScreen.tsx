@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Backdrop, Logo } from '../components/Scenery';
 import { landFromAbove, popIn } from '../fx/entrance';
 import { useGSAP } from '../fx/gsap';
+import { PadMark } from '../components/PadMark';
 
 // タイトル:ロゴの下に 大きな金の札「● スタート！」、右下に「みんなの カード ▶」。
 // 2026年12月7日:下の操作盤(Deck)の帯をやめた(依頼者と決めた。ゲームらしく・遠くから見やすく)。
@@ -39,12 +40,12 @@ export function TitleScreen({ onStart, onGallery }: { onStart: () => void; onGal
             </span>
           </button>
         </div>
-        <p className="title-hint">まんなかの ボタンを おしてね</p>
+        <p className="title-hint">みどりの ボタンを おしてね</p>
       </section>
       {onGallery ? (
         <div className="title-gallery-wrap">
           <button type="button" className="title-gallery" onClick={onGallery}>
-            みんなの カード <span className="title-gallery__arrow" aria-hidden="true">▶</span>
+            みんなの カード <span className="title-gallery__arrow" aria-hidden="true"><PadMark pos="right" /></span>
           </button>
         </div>
       ) : null}

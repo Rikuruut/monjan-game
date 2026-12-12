@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { specialWord } from '../attributes';
 import type { GameSound } from '../audio/gameAudio';
 import { CardView, FinisherArtContext } from '../card/CardView';
@@ -9,16 +9,15 @@ import { Deck } from '../Deck';
 import { popIn } from '../fx/entrance';
 import { useGSAP } from '../fx/gsap';
 import type { CardFace, SkillName } from '../game/cards';
-import { useTimers } from '../hooks/useTimers';
 import { usePadButtons, type PadButton } from '../integration';
-import { CARD_HOWTO_AUTO_MS } from '../timings';
 import type { Hand, Monster } from '../types';
+import { PadText } from '../components/PadMark';
 
 // あそびかた(2026年11月30日 依頼者と決めた):「たたかう!」のあと、1体目の パック選びの前に、スライド3枚で 説明する。
 //   1 ルール(三すくみ・かつと こうげき・HP を 0 で かち)
 //   2 カードの しゅるい(じゃんけん★・がったい・スキル・ひっさつ。スキルの くわしい中身は 初めて手札に来たときに TUTORIAL_TIPS で)
 //   3 画面の みかた(バトル画面を 縮めた見本に 札)
-// ← → でページ、● で次へ、最後の ● で パック選びへ。押さなくても CARD_HOWTO_AUTO_MS で 次へ進む。
+// ← → でページ、● で次へ、最後の ● で パック選びへ。押すまで 待つ(自動送りは 2026年12月11日に なくした。依頼者と決めた)。
 // カードは 本物の CardView で描く(カードの見た目を変えても スライドが 古くならない)。見た目は styles/howto.css
 
 // 矢印は「かつ」の向き:グー → チョキ → パー → グー
@@ -132,7 +131,7 @@ function ScreenSlide({ player, cpu }: { player: Monster; cpu: Monster }) {
           <span className="howto__tag howto__tag--timer howto__pop">じかん</span>
         </div>
       </div>
-      <p className="howto__note">◀ ▶ で えらんで、● を 2かい おすと カードを だすよ！</p>
+      <p className="howto__note"><PadText text="◀ ▶ で えらんで、● を 2かい おすと カードを だすよ！" /></p>
     </>
   );
 }
@@ -153,13 +152,11 @@ export function HowToScreen({
   const [page, setPage] = useState(0);
   const pageRef = useRef(0);
   const doneRef = useRef(false);
-  const { schedule, clearTimers } = useTimers();
   const rootRef = useRef<HTMLElement>(null);
 
   const finish = () => {
     if (doneRef.current) return;
     doneRef.current = true;
-    clearTimers();
     playSound('start');
     onDone();
   };
@@ -175,12 +172,6 @@ export function HowToScreen({
     pageRef.current = next;
     setPage(next);
   };
-
-  // ページが変わるたびに 自動送りを 数えなおす
-  useEffect(() => {
-    clearTimers();
-    schedule(() => move(1), CARD_HOWTO_AUTO_MS);
-  }, [page]);
 
   usePadButtons((button: PadButton) => move(button === 'left' ? -1 : 1));
 

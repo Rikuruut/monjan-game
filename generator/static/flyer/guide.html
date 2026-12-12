@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>モンじゃん! あそびかたの紙(A4)</title>
+  <!-- 文化祭(2026年12月11日)に 机に置く「あそびかた」の紙。依頼者と決めた:読むのは 保護者(大人)・中身は 遊びの流れだけ
+       (バトルのルールは ゲームの中の「あそびかた」に任せる)・見た目は フライヤー案C と同じ 白地 + 紺の帯(インクが少ない)。
+       土台の CSS は flyer.css、帯は flyer-c.css、この紙だけの分は flyer-guide.css。文言を変えるときは このファイルだけ -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <link rel="stylesheet" href="/static/flyer/flyer.css">
+  <link rel="stylesheet" href="/static/flyer/flyer-c.css">
+  <link rel="stylesheet" href="/static/flyer/flyer-guide.css">
+</head>
+<body>
+  <p class="flyer-howto">あそびかたの紙 ― Ctrl + P で 印刷(用紙 A4・縦・余白 なし・「背景のグラフィック」に チェック)。この行は 刷られません。</p>
+  <main class="page page--c page--guide">
+    <header class="c-band c-band--top g-top">
+      <img class="flyer-logo" src="/battle/assets/monjan-title-logo.png" alt="モンじゃん!">
+      <h1 class="g-title">あそびかた</h1>
+      <p class="g-lead">スマホで撮った物と えらんだ動物を、<br>AI が合体させて オリジナルのモンスターに。<br>そのモンスターで カードバトル!</p>
+    </header>
+
+    <!-- 3つの要点 -->
+    <ul class="g-facts">
+      <li class="g-fact"><span class="g-fact__label">あそぶ時間</span><span class="g-fact__value">1人 約5〜6分</span></li>
+      <li class="g-fact"><span class="g-fact__label">対象</span><span class="g-fact__value">小学生</span></li>
+      <li class="g-fact g-fact--buttons">
+        <span class="g-fact__label">そうさ</span>
+        <span class="g-fact__value">
+          <!-- 会場の 実物の ボタンと 同じ色(左から 黄・緑・赤。字は 入っていない) -->
+          <span class="g-btn g-btn--yellow"></span><span class="g-btn g-btn--green"></span><span class="g-btn g-btn--red"></span>
+          <span class="g-fact__note">ボタン3つだけ</span>
+        </span>
+      </li>
+    </ul>
+
+    <!-- 流れ 5段 -->
+    <ol class="g-steps">
+      <li class="g-step">
+        <span class="g-step__no">1</span>
+        <div class="g-step__art g-step__art--animals">
+          <img src="/static/phone/animals/lion.webp" alt="">
+          <img src="/static/phone/animals/shark.webp" alt="">
+          <img src="/static/phone/animals/tyrannosaurus.webp" alt="">
+        </div>
+        <div class="g-step__text">
+          <h2>動物をえらぶ</h2>
+          <p>会場のスマホで、47種類の動物から 1つえらびます。<br>迷ったら「おまかせ」で ランダムに決まります。</p>
+        </div>
+      </li>
+
+      <li class="g-step">
+        <span class="g-step__no">2</span>
+        <div class="g-step__art"><img class="g-step__icon" src="/static/phone/camera-icon-192.png" alt=""></div>
+        <div class="g-step__text">
+          <h2>身のまわりの物を 撮る</h2>
+          <p>持ち物・おもちゃ・文房具など、なんでも OK。<br><strong>人の顔は 写さないでください</strong>(物を持つ手は 写っても大丈夫です)。</p>
+        </div>
+      </li>
+
+      <li class="g-step">
+        <span class="g-step__no">3</span>
+        <div class="g-step__art"><img class="g-step__egg" src="/static/themes/fusion/eggs/fire.webp" alt=""></div>
+        <div class="g-step__text">
+          <h2>がったい! モンスター誕生</h2>
+          <p>大きな画面で たまごが育ち、約20〜30秒で 生まれます。<br>待つあいだは ボタンの連打で 応援できます。<br>生まれたら すがたと 名前を ボタンで えらびます。</p>
+        </div>
+      </li>
+
+      <li class="g-step">
+        <span class="g-step__no">4</span>
+        <div class="g-step__art"><div class="g-step__card"><iframe src="/card?id=boss-lion_car&amp;embed=1" title="カード ブロロオン" tabindex="-1" scrolling="no"></iframe></div></div>
+        <div class="g-step__text">
+          <h2>カードバトル</h2>
+          <p>じゃんけんのカードで、相手のモンスター2体と対戦します。<br>遊び方は 画面で 説明が出るので、そのまま始められます。</p>
+        </div>
+      </li>
+
+      <li class="g-step">
+        <span class="g-step__no">5</span>
+        <div class="g-step__art"><img class="g-step__icon" src="/static/phone/zukan-icon-192.png" alt=""></div>
+        <div class="g-step__text">
+          <h2>おうちでも 見られる</h2>
+          <p>最後の画面の QR コードを 保護者のスマホで読むと、<br>その子のカードを おうちでも 見られます。<br><small>のせるのは カードの絵だけで、撮った写真は のせません。</small></p>
+        </div>
+      </li>
+    </ol>
+
+    <footer class="c-band c-band--bottom">
+      <p>わからないときは、近くの スタッフに 声をかけてください</p>
+    </footer>
+  </main>
+  <script src="/static/flyer/flyer.js"></script>
+</body>
+</html>

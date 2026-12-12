@@ -92,7 +92,7 @@
   width: 74px;
   height: 74px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 34%, #8fd86c, var(--leaf) 50%, var(--moss));
+  background: radial-gradient(circle at 40% 34%, var(--pad-center-hi), var(--pad-center) 50%, var(--pad-center-lo));   /* 会場の まんなかの 緑の ボタン */
   box-shadow: 0 0 0 5px var(--forest-deep), 0 5px 0 5px #061510;
 }
 .title-start__label {
@@ -139,7 +139,7 @@
 }
 .title-gallery:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--forest-deep); }
 .title-gallery:focus-visible { outline: 4px dashed var(--white); outline-offset: 8px; }
-.title-gallery__arrow { color: var(--leaf); font-size: 0.85em; }
+.title-gallery__arrow { font-size: 1.05em; }   /* 赤い丸の ▶(会場の 右の ボタン。PadMark) */
 
 /* 「動きを減らす」の設定では 脈打たない */
 @media (prefers-reduced-motion: reduce) {

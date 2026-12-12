@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
 import { HandInfo } from './HandInfo';
 import { tutorialGuideLine } from './TutorialGuide';
-import { skillBlockedReason, type CardBattleApi } from './useCardBattle';
+import { isStar3, skillBlockedReason, type CardBattleApi } from './useCardBattle';
+import { PadText } from '../components/PadMark';
 
 // 案内の1行:手札のゾーンの上のふちに、いま やることを大きく1行で出す(見た目は cardbattle.css の .cb-guide)。
 // くわしい効果は 説明パネル(HandInfo.tsx)、ここは「どのボタンを押せばいいか」だけ
@@ -13,6 +14,7 @@ export function handGuide(battle: CardBattleApi): string | null {
     case 'cpu-turn':
       return 'あいての ばん… まってね';
     case 'draw':
+      if (battle.drawnCards.some(isStar3)) return '★3 を ひいたよ！';
       return `カードを ${Math.max(1, battle.drawnCards.length)}まい ひいたよ！`;
     case 'rendan':
     case 'rendan-result':
@@ -80,7 +82,7 @@ export function HandZone({ battle }: { battle: CardBattleApi }) {
       <div className="cb-hand-zone__bar">
         {!tutorial && <HandInfo battle={battle} />}
         {/* key で出しなおして、文言が変わるたびに はねて出る */}
-        {guide && <p key={guide} className="cb-guide" role="status" aria-live="polite" data-testid="hand-guide">{guide}</p>}
+        {guide && <p key={guide} className="cb-guide" role="status" aria-live="polite" data-testid="hand-guide"><PadText text={guide} /></p>}
         <HandTimer battle={battle} />
       </div>
       {/* 山札:裏向きのカードを3枚 少しずらして重ねる。ターンのはじめは ここから1枚 引く(動きは CardBattle.tsx の HandRow)。

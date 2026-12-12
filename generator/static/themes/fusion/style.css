@@ -1050,6 +1050,10 @@ body {
     radial-gradient(circle, var(--sun) 0 16%, transparent 18%);
   transform: translate(-50%, -50%);
 }
+/* 会場の ボタンの色(左から 黄・緑・赤。2026年12月11日。色は common.css の --pad-*):円盤も その色に。花のしるしは そのまま */
+.knob[data-pos="left"] .knob-face   { background: radial-gradient(circle at 40% 34%, var(--pad-left-hi), var(--pad-left) 50%, var(--pad-left-lo)); }
+.knob[data-pos="center"] .knob-face { background: radial-gradient(circle at 40% 34%, var(--pad-center-hi), var(--pad-center) 50%, var(--pad-center-lo)); }
+.knob[data-pos="right"] .knob-face  { background: radial-gradient(circle at 40% 34%, var(--pad-right-hi), var(--pad-right) 50%, var(--pad-right-lo)); }
 .knob-side .knob-face { width: 76px; height: 76px; }
 .knob-main .knob-face { width: 92px; height: 92px; }
 .knob-label {

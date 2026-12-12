@@ -29,7 +29,17 @@ export type CardDevCommand =
 // attack-win / attack-lose:攻撃のタイプを見る(じゃんけんの見せ場を飛ばして、すぐ 攻撃 → 命中。2026年11月18日)
 export type CardDemoKind =
   | 'merge' | 'heal' | 'seal' | 'draw3' | 'reset' | 'finisher' | 'win' | 'lose' | 'rendan'
-  | 'attack-win' | 'attack-lose';
+  | 'attack-win' | 'attack-lose'
+  // ★3 を ひく(2026年12月11日):3まい ひく を かならず ★3 が出る乱数(STAR3_RANDOM)で使う。star3 は 1枚・star3-many は 3枚
+  | 'star3' | 'star3-many';
+
+/** ★3 を ひく の演出で使う乱数:必殺技・スキルは出ず、パーの ★3 になる(cards.ts の rollDraw) */
+export const STAR3_RANDOM = () => 0.999;
+
+/** ★3 を ひく の演出か */
+export function isStar3Demo(kind: CardDemoKind): boolean {
+  return kind === 'star3' || kind === 'star3-many';
+}
 
 /** じゃんけんを飛ばして すぐ攻撃する演出か */
 export function isDirectAttackDemo(kind: CardDemoKind): boolean {
@@ -144,6 +154,11 @@ export function demoSetup(kind: CardDemoKind): (state: BattleState) => BattleSta
         return withHand(state, [{ id: DEMO_CARD_ID, kind: 'skill', skill: 'reset' }, keep, ...filler, jk('dev-f3', 'rock', 1)]);
       case 'finisher':
         return withHand(state, [{ id: DEMO_CARD_ID, kind: 'finisher' }, ...filler]);
+      case 'star3':
+        // 7枚(上限)→ 使って6枚 → 1枚だけ 引ける
+        return withHand(state, [{ id: DEMO_CARD_ID, kind: 'skill', skill: 'draw3' }, keep, ...filler, jk('dev-f3', 'rock', 1), jk('dev-f4', 'scissors', 2), jk('dev-f5', 'paper', 1)]);
+      case 'star3-many':
+        return withHand(state, [{ id: DEMO_CARD_ID, kind: 'skill', skill: 'draw3' }, keep, ...filler]);
       case 'win':
       case 'attack-win':
         return placeCpu(withHand(state, [play, ...filler]), jk('dev-cpu', 'scissors', 2));

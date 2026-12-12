@@ -264,6 +264,8 @@ document.body.insertAdjacentHTML("beforeend", `
       <p><code id="dev-publish-url"></code></p>
       <img id="dev-publish-qr" alt="公開ページの QR コード" width="240" height="240" hidden>
       <p><a href="/flyer?design=all" target="_blank" rel="noopener">フライヤー(A4)の 4案を 見くらべる</a>(QR と 看板3体。えらんだ案を 開いて Ctrl + P で 刷る)</p>
+      <p><a href="/flyer?design=guide" target="_blank" rel="noopener">あそびかたの紙(A4)</a>・<a href="/flyer?design=guide&amp;size=a3" target="_blank" rel="noopener">A3</a>(保護者向けに 遊びの流れ 5段。机に置いて 説明の代わりに)</p>
+      <p><a href="/flyer?size=a3" target="_blank" rel="noopener">フライヤー 案A を A3 で</a>(どの案も URL に &amp;size=a3 を付けると A3。A4 を そのまま 1.41倍)</p>
     </section>
   </div>
 

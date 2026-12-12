@@ -211,7 +211,7 @@ export function MashDuel({
           <>
             {/* 会場の3つのボタンをかたどる。押すたびに3つとも沈む(key で やり直す)。押す前は 呼ぶように はずむ */}
             <span className="mash-duel__buttons" key={playerCount} aria-hidden="true">
-              <i>◀</i><i>●</i><i>▶</i>
+              <i className="mash-duel__key--left">◀</i><i className="mash-duel__key--center">●</i><i className="mash-duel__key--right">▶</i>
             </span>
             <span className="mash-duel__keys-text" aria-hidden="true">どれでも れんだ！</span>
           </>

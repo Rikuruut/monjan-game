@@ -1,0 +1,14 @@
+{
+  "id": "MON-0015",
+  "name": "マンティファー",
+  "source": {
+    "animal": "カマキリ",
+    "object": "人の胸像"
+  },
+  "attribute": "草",
+  "attack": 1000,
+  "hp": 5000,
+  "description": "グイッとだいざで相手をすくい上げ、くるりと高くかかげる。相手は空中で目を回すぞ！",
+  "special_move": "ペデスタル・ヴァイン",
+  "image": "/monsters/round1/round1_mantis_bust.png"
+}

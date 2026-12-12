@@ -199,3 +199,30 @@ export function healAt(fire: ParticleFire | null, at: BurstAt) {
   HEAL.forEach((shot) => fireShot(fire, shot, at, 0, 1, HEAL_FOOT_Y));
   later(fire, () => HEAL.forEach((shot) => fireShot(fire, shot, at, 0, 0.6, HEAL_FOOT_Y)), 380);
 }
+
+// ★3 を引いた:赤と金の星・光の粒が はじけて 少し舞う(重さに配慮して 少なめ)
+const STAR3: Shot[] = [
+  { count: 34, colors: ['#ffd23f', '#ff4d5a', '#fff3a0', '#ffffff'], shapes: ['star', 'circle'], velocity: 48, gravity: 0.35, decay: 0.9, ticks: 90, scalar: 1.9 },
+  { count: 6, emoji: ['✨'], velocity: 36, gravity: 0.2, decay: 0.9, ticks: 80, scalar: 3.4, flat: true },
+];
+
+/** ★3 を引いた:舞台(1920×1080)の x, y の位置で 赤金の粒を はじけさせる */
+export function sparkleAt(fire: ParticleFire | null, x: number, y: number) {
+  if (!fire) return;
+  STAR3.forEach((shot) => {
+    void fire({
+      particleCount: shot.count,
+      origin: { x: x / STAGE.width, y: y / STAGE.height },
+      spread: 360,
+      angle: 90,
+      startVelocity: shot.velocity * SPEED,
+      gravity: shot.gravity,
+      decay: shot.decay ?? 0.91,
+      ticks: shot.ticks ?? 100,
+      scalar: shot.scalar * SIZE,
+      flat: shot.flat ?? false,
+      colors: shot.colors,
+      shapes: shot.emoji ? shot.emoji.map((text) => emojiShape(text, shot.scalar * SIZE)) : shot.shapes,
+    });
+  });
+}
