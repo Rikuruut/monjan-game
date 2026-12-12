@@ -25,12 +25,12 @@ import { MASH_MAX, pickCpuMash, type RandomSource } from '../game/logic';
 import { useTimers } from '../hooks/useTimers';
 import { AUTOPLAY_RETRY_MS } from '../timings';
 import type { PadButton } from '../integration';
-import type { Hand } from '../types';
+import type { AttackStyle, Hand } from '../types';
+import { attackDurationMs } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
 import { readAutoplay } from '../devTools';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
 import {
-  CARD_ATTACK_MS,
   CARD_DAMAGE_MS,
   CARD_CLASH_IN_MS,
   CARD_CPU_PLACE_MS,
@@ -43,7 +43,6 @@ import {
   CARD_ENCOUNTER_PLAYER_MS,
   CARD_ENCOUNTER_VS_MS,
   CARD_ENCOUNTER_WIPE_MS,
-  CARD_FINISHER_ATTACK_MS,
   CARD_FINISHER_DRAW_MS,
   CARD_HEAL_MS,
   CARD_JANKEN_BEATS_MS,
@@ -251,6 +250,8 @@ export function useCardBattle({
   playSound,
   attributes = { player: '', cpu: '' },
   opponentAttributes,
+  attackStyles = { player: null, cpu: null },
+  opponentAttackStyles,
   startRound = 1,
   setup,
   packIntro = false,
@@ -271,6 +272,10 @@ export function useCardBattle({
   attributes?: Record<Side, string>;
   /** ラウンドごとの相手のタイプ(1体目・ボス。ないときは attributes.cpu) */
   opponentAttributes?: string[];
+  /** 自分と相手の 攻撃の型(攻撃の段の長さが変わる。card/attackStyle.ts。null は これまでの突進) */
+  attackStyles?: Record<Side, AttackStyle | null>;
+  /** ラウンドごとの相手の 攻撃の型(ないときは attackStyles.cpu) */
+  opponentAttackStyles?: (AttackStyle | null)[];
   /** はじめるラウンド(1から。開発者メニューの 相手の切りかえ・`?round=`) */
   startRound?: number;
   /** パックを開けたあとの状態を差しかえる(テスト・開発者メニュー用) */
@@ -614,6 +619,9 @@ export function useCardBattle({
   // 攻撃する側の タイプ(相手は ラウンドごとに かわる)
   const attributeOf = (side: Side, round: number) =>
     side === 'cpu' ? opponentAttributes?.[round - 1] ?? attributes.cpu : attributes.player;
+  // 攻撃する側の 攻撃の型(相手は ラウンドごとに かわる)
+  const attackStyleFor = (side: Side, round: number) =>
+    side === 'cpu' ? (opponentAttackStyles?.[round - 1] ?? attackStyles.cpu) : attackStyles.player;
 
   // 勝負がついたあと:攻撃(勝った側が前へ出て 飛び道具)→ 命中(showImpact)。
   // いたみわけ(連打が同じ数。damage が2つ)は 2回に分けて見せる:自分の一撃(自分の HP は まだ減っていない state)→ 相手の一撃。
@@ -658,8 +666,10 @@ export function useCardBattle({
     const target = shown.target;
     const attack = () => {
       setView('attack');
-      playSound('attack', { attribute: attributeOf(target === 'cpu' ? 'player' : 'cpu', after.round) });
-      schedule(() => showImpact(after, finisher, then), finisher ? CARD_FINISHER_ATTACK_MS : CARD_ATTACK_MS);
+      const attacker: Side = target === 'cpu' ? 'player' : 'cpu';
+      playSound('attack', { attribute: attributeOf(attacker, after.round) });
+      // 攻撃の段の長さ = 命中まで(型ごと。必殺技は どの型でも同じ)
+      schedule(() => showImpact(after, finisher, then), attackDurationMs(attackStyleFor(attacker, after.round), finisher));
     };
     // 指南で 自分が はじめて攻撃する:その前に「こうげき」の説明(1回だけ)
     if (tutorialStep(stateRef.current) && target === 'cpu') pauseForTip('power', attack);

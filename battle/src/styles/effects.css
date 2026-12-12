@@ -1141,3 +1141,251 @@
   .mash-duel--waiting .mash-duel__buttons i,
   .mash-duel:not(.mash-duel--done) .mash-duel__title { animation: none; }
 }
+
+/* ------------------------------------------------------------------ */
+/* 攻撃の型(2026年12月12日。design/attack-style.md)                   */
+/* カードの動き:攻撃の段(--attack-ms)は 命中までで、当たった形で止まる → 命中の段で もどる(--atk-end から)。 */
+/* 向きは --atk-dir(自分 1・相手 -1)。重ねる形は 下の .style-strike(いまは CSS の仮の形。あとで AI の絵) */
+/* ------------------------------------------------------------------ */
+.monster-panel--player { --atk-dir: 1; }
+.monster-panel--cpu { --atk-dir: -1; }
+.monster-panel--attacking[class*='monster-panel--style-'],
+.monster-panel--recovering { z-index: 11; }
+.monster-panel--attacking[class*='monster-panel--style-'] .monster-card-motion {
+  animation-duration: var(--attack-ms, 0.7s);
+  animation-timing-function: ease-in;
+  animation-fill-mode: both;
+}
+.monster-panel--recovering .monster-card-motion { animation: atkRecover 0.3s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes atkRecover {
+  from { transform: var(--atk-end); }
+  to   { transform: none; }
+}
+
+/* かみつき:ぐっと引く → 前へ跳ぶ */
+.monster-panel--style-bite { --atk-end: translateX(calc(var(--atk-dir) * 230px)) rotate(calc(var(--atk-dir) * 5deg)) scale(1.06); }
+.monster-panel--attacking.monster-panel--style-bite .monster-card-motion { animation-name: atkBite; }
+@keyframes atkBite {
+  0%   { transform: none; }
+  45%  { transform: translateX(calc(var(--atk-dir) * -50px)) rotate(calc(var(--atk-dir) * -5deg)) scale(0.95); }
+  100% { transform: var(--atk-end); }
+}
+/* きりさき:前へ すべる */
+.monster-panel--style-slash { --atk-end: translateX(calc(var(--atk-dir) * 190px)) rotate(calc(var(--atk-dir) * 9deg)); }
+.monster-panel--attacking.monster-panel--style-slash .monster-card-motion { animation-name: atkSlash; }
+@keyframes atkSlash {
+  0%   { transform: none; }
+  35%  { transform: translateX(calc(var(--atk-dir) * -25px)) rotate(calc(var(--atk-dir) * -8deg)); }
+  100% { transform: var(--atk-end); }
+}
+/* なぐり:引いて まっすぐ 突き出す */
+.monster-panel--style-punch { --atk-end: translateX(calc(var(--atk-dir) * 210px)) scale(1.05); }
+.monster-panel--attacking.monster-panel--style-punch .monster-card-motion { animation-name: atkPunch; }
+@keyframes atkPunch {
+  0%   { transform: none; }
+  55%  { transform: translateX(calc(var(--atk-dir) * -60px)) scale(0.93); }
+  100% { transform: var(--atk-end); }
+}
+/* つき:低く かまえて まっすぐ 刺す */
+.monster-panel--style-thrust { --atk-end: translateX(calc(var(--atk-dir) * 260px)) translateY(12px); }
+.monster-panel--attacking.monster-panel--style-thrust .monster-card-motion { animation-name: atkThrust; }
+@keyframes atkThrust {
+  0%   { transform: none; }
+  55%  { transform: translateX(calc(var(--atk-dir) * -35px)) translateY(26px) scaleY(0.93); }
+  100% { transform: var(--atk-end); }
+}
+/* なぎはらい:くるっと回る(左右反転で 背を向けてから 振る) */
+.monster-panel--style-sweep { --atk-end: translateX(calc(var(--atk-dir) * 190px)) rotate(calc(var(--atk-dir) * 8deg)); }
+.monster-panel--attacking.monster-panel--style-sweep .monster-card-motion { animation-name: atkSweep; }
+@keyframes atkSweep {
+  0%   { transform: none; }
+  30%  { transform: translateX(calc(var(--atk-dir) * 30px)) scaleX(0.1); }
+  55%  { transform: translateX(calc(var(--atk-dir) * 80px)) rotate(calc(var(--atk-dir) * -10deg)) scaleX(-1); }
+  80%  { transform: translateX(calc(var(--atk-dir) * 150px)) scaleX(0.1); }
+  100% { transform: var(--atk-end); }
+}
+/* ずつき:ぐっと沈む → 前へ 突き上げる */
+.monster-panel--style-headbutt { --atk-end: translateX(calc(var(--atk-dir) * 210px)) translateY(-40px) rotate(calc(var(--atk-dir) * -7deg)); }
+.monster-panel--attacking.monster-panel--style-headbutt .monster-card-motion { animation-name: atkHeadbutt; transform-origin: 50% 100%; }
+@keyframes atkHeadbutt {
+  0%   { transform: none; }
+  55%  { transform: translateY(50px) scaleY(0.86) scaleX(1.07); }
+  100% { transform: var(--atk-end); }
+}
+/* きゅうこうか:上へ 抜ける → 相手の上から 落ちる */
+.monster-panel--style-dive { --atk-end: translateX(calc(var(--atk-dir) * 780px)) translateY(-30px) scale(0.86); }
+.monster-panel--attacking.monster-panel--style-dive .monster-card-motion { animation-name: atkDive; }
+@keyframes atkDive {
+  0%   { transform: none; animation-timing-function: ease-out; }
+  35%  { transform: translateX(calc(var(--atk-dir) * 120px)) translateY(-760px) scale(0.8); animation-timing-function: linear; }
+  70%  { transform: translateX(calc(var(--atk-dir) * 780px)) translateY(-760px) scale(0.8); animation-timing-function: ease-in; }
+  100% { transform: var(--atk-end); }
+}
+/* たいあたり:体ごと ぶつかる(もどるときに はね返る) */
+.monster-panel--style-tackle { --atk-end: translateX(calc(var(--atk-dir) * 290px)) scale(1.03); }
+.monster-panel--attacking.monster-panel--style-tackle .monster-card-motion { animation-name: atkTackle; }
+@keyframes atkTackle {
+  0%   { transform: none; }
+  40%  { transform: translateX(calc(var(--atk-dir) * -40px)) scaleX(0.95); }
+  100% { transform: var(--atk-end); }
+}
+
+/* ---- 重ねる形(当たったカードの上。色は タイプの --fx-a・--fx-b) ---- */
+.style-strike { position: absolute; z-index: 14; top: 490px; width: 0; height: 0; pointer-events: none; }
+.style-strike--at-cpu { left: 1410px; }
+/* 自分が当たった = 相手から:左右反転(個別の scale なので 中の transform と重なる) */
+.style-strike--at-player { left: 510px; scale: -1 1; }
+.style-strike--big { scale: 1.5; filter: drop-shadow(0 0 5px #ffd84a) drop-shadow(0 0 2px #fff6c0); }
+.style-strike--big.style-strike--at-player { scale: -1.5 1.5; }
+.style-strike i { position: absolute; display: block; opacity: 0; }
+
+/* かみつき:上下から 牙の列が 閉じる */
+.ss-fang {
+  left: -170px;
+  width: 340px;
+  height: 110px;
+  background: linear-gradient(var(--fx-a), #fff 55%, var(--fx-b));
+  animation: ssFangTop 0.42s cubic-bezier(.6, 0, .4, 1) both;
+}
+.ss-fang--top { top: -150px; clip-path: polygon(0 0, 100% 0, 100% 30%, 92% 100%, 84% 30%, 75% 100%, 67% 30%, 58% 100%, 50% 30%, 42% 100%, 33% 30%, 25% 100%, 17% 30%, 8% 100%, 0 30%); }
+.ss-fang--bottom { top: 40px; animation-name: ssFangBottom; clip-path: polygon(0 100%, 100% 100%, 100% 70%, 96% 0, 88% 70%, 79% 0, 71% 70%, 62% 0, 54% 70%, 46% 0, 38% 70%, 29% 0, 21% 70%, 12% 0, 4% 70%); }
+@keyframes ssFangTop {
+  0%   { opacity: 0; transform: translateY(-70px); }
+  20%  { opacity: 1; }
+  45%  { opacity: 1; transform: translateY(56px); }
+  100% { opacity: 0; transform: translateY(52px); }
+}
+@keyframes ssFangBottom {
+  0%   { opacity: 0; transform: translateY(70px); }
+  20%  { opacity: 1; }
+  45%  { opacity: 1; transform: translateY(-56px); }
+  100% { opacity: 0; transform: translateY(-52px); }
+}
+.ss-flash {
+  left: -150px; top: -12px; width: 300px; height: 24px; border-radius: 12px;
+  background: radial-gradient(#fff, var(--fx-a) 60%, transparent 70%);
+  animation: ssFlash 0.4s 0.17s ease-out both;
+}
+@keyframes ssFlash {
+  0%   { opacity: 0; transform: scaleX(0.2); }
+  30%  { opacity: 1; transform: scaleX(1.1); }
+  100% { opacity: 0; transform: scaleX(1.3); }
+}
+/* きりさき:斜めの 爪の3本線 */
+.ss-claw {
+  left: -200px;
+  top: calc(-90px + var(--i) * 60px);
+  width: 400px;
+  height: 18px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, transparent, var(--fx-b) 20%, var(--fx-a) 55%, #fff 80%, transparent);
+  transform-origin: 0 50%;
+  rotate: -32deg;
+  animation: ssClaw 0.42s calc(var(--i) * 0.05s) cubic-bezier(.2, .9, .3, 1) both;
+}
+@keyframes ssClaw {
+  0%   { opacity: 1; transform: scaleX(0); }
+  45%  { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1) translateY(6px); }
+}
+/* なぐり:こぶしの衝撃の 星形 + 輪 */
+.ss-star {
+  left: -120px; top: -120px; width: 240px; height: 240px;
+  background: radial-gradient(#fff 20%, var(--fx-a) 45%, var(--fx-b) 75%);
+  clip-path: polygon(50% 0, 61% 33%, 98% 35%, 68% 56%, 79% 91%, 50% 70%, 21% 91%, 32% 56%, 2% 35%, 39% 33%);
+  animation: ssStar 0.4s cubic-bezier(.2, 1.5, .4, 1) both;
+}
+.ss-star--small { left: 140px; top: -60px; width: 120px; height: 120px; animation-delay: 0.08s; }
+@keyframes ssStar {
+  0%   { opacity: 1; transform: scale(0.2) rotate(-20deg); }
+  50%  { opacity: 1; transform: scale(1.1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.25) rotate(8deg); }
+}
+.ss-ring {
+  left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%;
+  border: 12px solid var(--fx-a);
+  box-shadow: 0 0 24px 4px var(--fx-b);
+  animation: ssRing 0.45s 0.05s ease-out both;
+}
+@keyframes ssRing {
+  0%   { opacity: 1; transform: scale(0.3); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+/* つき:先の とがった 1本の光線(攻撃した側から のびる) */
+.ss-spear {
+  left: -360px; top: -14px; width: 520px; height: 28px;
+  background: linear-gradient(90deg, transparent, var(--fx-b) 30%, var(--fx-a) 70%, #fff);
+  clip-path: polygon(0 35%, 88% 20%, 100% 50%, 88% 80%, 0 65%);
+  transform-origin: 0 50%;
+  animation: ssSpear 0.38s cubic-bezier(.2, .9, .3, 1) both;
+}
+@keyframes ssSpear {
+  0%   { opacity: 1; transform: translateX(-80px) scaleX(0.2); }
+  40%  { opacity: 1; transform: translateX(0) scaleX(1); }
+  100% { opacity: 0; transform: translateX(20px) scaleX(1); }
+}
+/* なぎはらい:横に 大きな弧の線 */
+.ss-arc {
+  left: -230px; top: -230px; width: 460px; height: 460px; border-radius: 50%;
+  border: 26px solid transparent;
+  border-top-color: var(--fx-a);
+  border-right-color: var(--fx-b);
+  animation: ssArc 0.45s cubic-bezier(.3, .8, .4, 1) both;
+}
+.ss-arc--inner { left: -170px; top: -170px; width: 340px; height: 340px; border-width: 14px; border-top-color: #fff; border-right-color: var(--fx-a); animation-delay: 0.04s; }
+@keyframes ssArc {
+  0%   { opacity: 1; transform: rotate(-110deg) scaleY(0.55); }
+  55%  { opacity: 1; transform: rotate(20deg) scaleY(0.55); }
+  100% { opacity: 0; transform: rotate(45deg) scaleY(0.55); }
+}
+/* ずつき:下から上への 衝撃の輪 */
+.ss-rise {
+  left: -120px; top: -40px; width: 240px; height: 80px; border-radius: 50%;
+  border: 10px solid var(--fx-a);
+  box-shadow: 0 0 18px 3px var(--fx-b);
+  animation: ssRise 0.45s calc(var(--i) * 0.07s) ease-out both;
+}
+@keyframes ssRise {
+  0%   { opacity: 1; transform: translateY(120px) scale(0.5); }
+  100% { opacity: 0; transform: translateY(-110px) scale(1.4); }
+}
+/* きゅうこうか:攻撃のあいだ 相手の足もとの影が 大きくなる → 落ちた所に 輪 */
+.ss-shadow {
+  left: -150px; top: 200px; width: 300px; height: 64px; border-radius: 50%;
+  background: radial-gradient(#000a, #0000 70%);
+  animation: ssShadow var(--wind-ms, 1s) ease-in both;
+}
+@keyframes ssShadow {
+  0%, 30% { opacity: 0; transform: scale(0.2); }
+  100%    { opacity: 1; transform: scale(1.15); }
+}
+.ss-land {
+  left: -170px; top: 180px; width: 340px; height: 90px; border-radius: 50%;
+  border: 12px solid var(--fx-a);
+  box-shadow: 0 0 22px 4px var(--fx-b);
+  animation: ssLand 0.5s ease-out both;
+}
+.ss-land--wide { border-width: 6px; border-color: #fff; animation-delay: 0.08s; }
+@keyframes ssLand {
+  0%   { opacity: 1; transform: scale(0.3); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+/* たいあたり:ぶつかった所(攻撃した側のふち)から はね返りの光 */
+.ss-flare {
+  left: -230px; top: -160px; width: 160px; height: 320px; border-radius: 50%;
+  background: radial-gradient(ellipse at 100% 50%, #fff, var(--fx-a) 35%, var(--fx-b) 60%, transparent 72%);
+  transform-origin: 100% 50%;
+  animation: ssFlare 0.42s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+@keyframes ssFlare {
+  0%   { opacity: 1; transform: scaleX(0.2); }
+  45%  { opacity: 1; transform: scaleX(1.2); }
+  100% { opacity: 0; transform: scaleX(1.5) translateX(-40px); }
+}
+.ss-ring--rebound { left: -260px; top: -90px; width: 180px; height: 180px; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* 型の攻撃は カードを動かさず、形だけを出す */
+  .monster-panel--attacking[class*='monster-panel--style-'] .monster-card-motion,
+  .monster-panel--recovering .monster-card-motion { animation: none; }
+}

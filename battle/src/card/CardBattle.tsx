@@ -4,7 +4,8 @@ import { getAttributeTheme, specialWord, type AttributeTheme } from '../attribut
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import { SpecialCutin } from './SpecialCutin';
 import { MashDuel } from './MashDuel';
-import { AttackProjectile, ImpactBurst, ParticleLayer } from '../BattleEffects';
+import { AttackProjectile, ImpactBurst, ParticleLayer, StyleStrike } from '../BattleEffects';
+import { attackDurationMs, attackStyleOf } from './attackStyle';
 import { HAND_META } from '../components/HandIcon';
 import { Backdrop, Logo } from '../components/Scenery';
 import { cx } from '../cx';
@@ -13,7 +14,7 @@ import { attackFromLegacy, attackIcons, hpFromLegacy, loadBattleConfig, type Bat
 import { isLastRound, type BattleState, type Side } from '../game/engine';
 import type { RandomSource } from '../game/logic';
 import { assetUrl, usePadButtons } from '../integration';
-import type { Hand, Monster } from '../types';
+import type { AttackStyle, Hand, Monster } from '../types';
 import { cardLabel, CardView, FinisherArtContext } from './CardView';
 import { ClashStage } from './ClashStage';
 import { FighterPanel } from './FighterPanel';
@@ -689,6 +690,9 @@ export function CardBattle({
     playSound,
     attributes: { player: player.attribute, cpu: cpu.attribute },
     opponentAttributes: opponents?.map((monster) => monster.attribute),
+    // 攻撃の型(design/attack-style.md)。開発者メニューの 見くらべも ここで(attackStyle.ts)
+    attackStyles: { player: attackStyleOf(player), cpu: attackStyleOf(cpu) },
+    opponentAttackStyles: opponents?.map(attackStyleOf),
     startRound: round,
     setup,
     packIntro,
@@ -711,6 +715,10 @@ export function CardBattle({
   const { canvasRef, fireRef } = useCardParticles(view, damage, themes, notice);
   const striking = view === 'attack' || view === 'damage';
   const attacker: Side | null = damage ? (damage.target === 'cpu' ? 'player' : 'cpu') : null;
+  // 攻撃の型(なければ これまでの突進と飛び道具)と 攻撃の段の長さ
+  const styles: Record<Side, AttackStyle | null> = { player: attackStyleOf(player), cpu: attackStyleOf(opponent) };
+  const attackStyle = attacker ? styles[attacker] : null;
+  const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false);
   // 相手のカードが おもてになっている(ぽん!のあと)
   const revealed = clash !== null && view !== 'place' && view !== 'janken';
   const decided = revealed && clash.winner !== 'rendan'
@@ -799,6 +807,9 @@ export function CardBattle({
           swords={attackIcons(state.player.attack, state.config)}
           damage={view === 'damage' ? damage : null}
           attacking={view === 'attack' && attacker === 'player'}
+          recovering={view === 'damage' && attacker === 'player'}
+          attackStyle={styles.player}
+          attackMs={attackMs}
           striking={striking && attacker === 'player'}
           healed={notice?.type === 'heal' ? notice.amount : null}
           defeated={state.player.hp <= 0}
@@ -811,12 +822,22 @@ export function CardBattle({
           swords={attackIcons(state.cpu.attack, state.config)}
           damage={view === 'damage' ? damage : null}
           attacking={view === 'attack' && attacker === 'cpu'}
+          recovering={view === 'damage' && attacker === 'cpu'}
+          attackStyle={styles.cpu}
+          attackMs={attackMs}
           striking={striking && attacker === 'cpu'}
           healed={notice?.type === 'cpu-heal' ? notice.amount : null}
           defeated={state.cpu.hp <= 0}
         />
-        {view === 'attack' && attacker && <AttackProjectile from={attacker} theme={themes[attacker]} />}
+        {/* 型のある攻撃は 飛ばさず 近づいて当てる(型の形を 命中で重ねる。きゅうこうかは 攻撃のあいだ 相手の足もとに影) */}
+        {view === 'attack' && attacker && !attackStyle && <AttackProjectile from={attacker} theme={themes[attacker]} />}
+        {view === 'attack' && damage && attacker && attackStyle && (
+          <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="wind" durationMs={attackMs} />
+        )}
         {view === 'damage' && damage && attacker && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
+        {view === 'damage' && damage && attacker && attackStyle && (
+          <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit" big={damage.finisher} />
+        )}
       </div>
 
       {/* 真ん中:相手の手札(箱なし)・場の円の中の2枚(自分の出したカード・相手の ふせたカード)・場の ひとこと */}

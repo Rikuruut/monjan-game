@@ -1,6 +1,8 @@
 import { forwardRef, type CSSProperties } from 'react';
 import type { AttributeTheme } from './attributes';
+import { cx } from './cx';
 import { assetUrl } from './integration';
+import type { AttackStyle } from './types';
 
 // 戦闘のエフェクト(見た目は styles/effects.css)。
 // 攻撃(attack)で、攻撃した側のカードから相手のカードへタイプごとの飛び道具が飛び、
@@ -72,6 +74,54 @@ export function ImpactBurst({ at, theme }: { at: Side | 'center'; theme: Attribu
       <span className="impact-ring impact-ring--wide" />
       {indexed(SHARDS, 'impact-shard')}
       <b className="impact-star">✦</b>
+    </div>
+  );
+}
+
+// 攻撃の型ごとの 重ねる形の部品(2026年12月12日。design/attack-style.md)。いまは CSS の仮の形で、あとで AI の絵に差しかえる。
+// 色は タイプ(.impact-effect--<タイプ> の --fx-a・--fx-b)。向きは 攻撃した側から(相手が右なら そのまま、左なら 左右反転)
+const STRIKE_PARTS: Record<AttackStyle, { wind?: string[]; hit: string[] }> = {
+  bite: { hit: ['ss-fang ss-fang--top', 'ss-fang ss-fang--bottom', 'ss-flash'] },
+  slash: { hit: ['ss-claw', 'ss-claw', 'ss-claw'] },
+  punch: { hit: ['ss-star', 'ss-ring'] },
+  thrust: { hit: ['ss-spear', 'ss-star ss-star--small'] },
+  sweep: { hit: ['ss-arc', 'ss-arc ss-arc--inner'] },
+  headbutt: { hit: ['ss-rise', 'ss-rise', 'ss-rise'] },
+  dive: { wind: ['ss-shadow'], hit: ['ss-land', 'ss-land ss-land--wide'] },
+  tackle: { hit: ['ss-flare', 'ss-ring ss-ring--rebound'] },
+};
+
+/**
+ * 攻撃の型の形。at は 当たったカードの側。phase は wind(攻撃のあいだ。きゅうこうか の影だけ)/ hit(命中)。
+ * big は 必殺技の とどめ(1.5倍・金のふち)
+ */
+export function StyleStrike({ style, at, theme, phase, big = false, durationMs }: {
+  style: AttackStyle;
+  at: Side;
+  theme: AttributeTheme;
+  phase: 'wind' | 'hit';
+  big?: boolean;
+  /** wind の長さ(影が 大きくなる時間) */
+  durationMs?: number;
+}) {
+  const parts = phase === 'wind' ? STRIKE_PARTS[style].wind : STRIKE_PARTS[style].hit;
+  if (!parts || parts.length === 0) return null;
+  return (
+    <div
+      className={cx(
+        'style-strike',
+        `style-strike--${style}`,
+        `style-strike--${phase}`,
+        `style-strike--at-${at}`,
+        `impact-effect--${theme}`,
+        big && 'style-strike--big',
+      )}
+      style={durationMs ? ({ '--wind-ms': `${durationMs}ms` } as CSSProperties) : undefined}
+      aria-hidden="true"
+    >
+      {parts.map((part, index) => (
+        <i key={index} className={part} style={{ '--i': index } as CSSProperties} />
+      ))}
     </div>
   );
 }

@@ -3,6 +3,8 @@ import { lastBootReport } from './boot/bootLoader';
 import type { AppScreen } from './App';
 import { ELEMENTS } from './attributes';
 import { FX_ART_KEY } from './BattleEffects';
+import { ATTACK_STYLE_DEV_KEY, ATTACK_STYLE_LABELS } from './card/attackStyle';
+import { ATTACK_STYLES } from './types';
 import type { CardDemoKind, CardDevCommand, ForcedResult } from './card/cardDev';
 import type { GodPackLook } from './card/useCardBattle';
 import type { GameData } from './data/loadGameData';
@@ -233,6 +235,13 @@ export function DevMenu({
     else window.localStorage.setItem(FX_ART_KEY, 'off');
     setFxArtState(on);
   };
+  // 攻撃の型の 見くらべ(card/attackStyle.ts の ATTACK_STYLE_DEV_KEY)。'' = モンスターのまま / 'none' = いつも型なし / 型 = 両方を その型に
+  const [attackStyleDev, setAttackStyleDevState] = useState(() => window.localStorage.getItem(ATTACK_STYLE_DEV_KEY) ?? '');
+  const setAttackStyleDev = (value: string) => {
+    if (value) window.localStorage.setItem(ATTACK_STYLE_DEV_KEY, value);
+    else window.localStorage.removeItem(ATTACK_STYLE_DEV_KEY);
+    setAttackStyleDevState(value);
+  };
   const [lastDemo, setLastDemo] = useState<LastDemo | null>(null);
   const selectTab = (next: DevTab) => {
     setTab(next);
@@ -362,6 +371,16 @@ export function DevMenu({
                     <span className="dev-segment__label">AI の絵</span>
                     <button type="button" role="radio" aria-checked={fxArt} onClick={() => setFxArt(true)}>あり</button>
                     <button type="button" role="radio" aria-checked={!fxArt} onClick={() => setFxArt(false)}>なし(前の CSS)</button>
+                  </p>
+                  <p className="dev-segment" role="radiogroup" aria-label="攻撃の型">
+                    <span className="dev-segment__label">型</span>
+                    <button type="button" role="radio" aria-checked={attackStyleDev === ''} onClick={() => setAttackStyleDev('')}>モンスターのまま</button>
+                    <button type="button" role="radio" aria-checked={attackStyleDev === 'none'} onClick={() => setAttackStyleDev('none')}>なし(突進)</button>
+                    {ATTACK_STYLES.map((style) => (
+                      <button key={style} type="button" role="radio" aria-checked={attackStyleDev === style} onClick={() => setAttackStyleDev(style)}>
+                        {ATTACK_STYLE_LABELS[style]}
+                      </button>
+                    ))}
                   </p>
                   <p className="dev-row">
                     {ELEMENTS.map((element) => (

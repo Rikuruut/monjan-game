@@ -5,5 +5,12 @@
     "/data/monsters/round1/round1_triceratops_bicycle.json",
     "/data/monsters/round1/round1_spider_pinecone.json",
     "/data/monsters/round1/round1_mantis_bust.json"
-  ]
+  ],
+  "attack_styles": {
+    "/data/monsters/round1/round1_bee_battery.json": "thrust",
+    "/data/monsters/round1/round1_orca_speaker.json": "sweep",
+    "/data/monsters/round1/round1_triceratops_bicycle.json": "headbutt",
+    "/data/monsters/round1/round1_spider_pinecone.json": "punch",
+    "/data/monsters/round1/round1_mantis_bust.json": "slash"
+  }
 }

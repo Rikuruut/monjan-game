@@ -132,3 +132,16 @@ export const CARD_FINISHER_DRAW_MS = 1400;
 // カードバトルの攻撃:勝った側が前へ出て、飛び道具が飛ぶ(main の攻撃と同じ長さ)。必殺技は ためを長く
 export const CARD_ATTACK_MS = ATTACK_DISPLAY_MS;
 export const CARD_FINISHER_ATTACK_MS = SPECIAL_ATTACK_MS;
+// 攻撃の型(2026年12月12日。design/attack-style.md):攻撃の段の長さ = 命中までの時間(仮)。型のないときは CARD_ATTACK_MS。
+// 必殺技は どの型でも CARD_FINISHER_ATTACK_MS。もどる動きは 命中のあとに CARD_ATTACK_RECOVER_MS(見た目だけ)
+export const CARD_ATTACK_STYLE_MS = {
+  bite: 800,
+  slash: 700,
+  punch: 700,
+  thrust: 700,
+  sweep: 900,
+  headbutt: 900,
+  dive: 1000,
+  tackle: 800,
+} as const;
+export const CARD_ATTACK_RECOVER_MS = 300;

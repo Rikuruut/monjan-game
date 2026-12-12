@@ -8,6 +8,7 @@ import { seededRandom } from '../game/simulate';
 import { CPU_MASH_MIN, MASH_MAX } from '../game/logic';
 import {
   CARD_ATTACK_MS,
+  CARD_ATTACK_STYLE_MS,
   CARD_CLASH_IN_MS,
   CARD_CPU_PLACE_MS,
   CARD_CPU_THINK_MS,
@@ -1193,6 +1194,77 @@ describe('カードバトル:ゴッドパック(仮)', () => {
     cleanup();
     renderGod({ godPackRate: 1 });
     expect(godPacks()).toHaveLength(1);
+  });
+});
+
+describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    window.localStorage.clear();
+  });
+  const renderStyled = (kind: 'attack-win' | 'attack-lose', playerStyle?: Monster['attack_style'], cpuStyle?: Monster['attack_style']) =>
+    render(
+      <CardBattle
+        player={{ ...monster('p', 'ゴリザミ', 2000), attribute: '風', attack_style: playerStyle }}
+        cpu={{ ...monster('c', 'ドライオン', 1000), attribute: '火', attack_style: cpuStyle }}
+        config={oneRound()}
+        playSound={vi.fn()}
+        random={seededRandom(1)}
+        demo={kind}
+        setup={demoSetup(kind)}
+      />,
+    );
+
+  it('型があれば 飛ばさず 型の長さで 命中する(きゅうこうか:攻撃のあいだ 相手の足もとに影)', () => {
+    renderStyled('attack-win', 'dive');
+    wait(CARD_DEV_DEMO_LEAD_MS);
+    const panel = document.querySelector('.monster-panel--player')!;
+    expect(panel.className).toContain('monster-panel--attacking');
+    expect(panel.className).toContain('monster-panel--style-dive');
+    expect(document.querySelector('.projectile')).toBeNull();
+    expect(document.querySelector('.style-strike--dive.style-strike--wind.style-strike--at-cpu .ss-shadow')).not.toBeNull();
+    // 型の長さ(命中まで)は CARD_ATTACK_MS より長い:その時刻には まだ 当たっていない
+    wait(CARD_ATTACK_MS);
+    expect(screen.queryByLabelText(/^[0-9]+ダメージ$/)).toBeNull();
+    wait(CARD_ATTACK_STYLE_MS.dive - CARD_ATTACK_MS);
+    expect(screen.getByLabelText(/^[0-9]+ダメージ$/)).toBeInTheDocument();
+    // 命中:型の形が 当たったカードに重なり、攻撃した側は もとの位置へ もどる
+    expect(document.querySelector('.style-strike--dive.style-strike--hit .ss-land')).not.toBeNull();
+    expect(document.querySelector('.impact-effect--cpu')).not.toBeNull();
+    expect(document.querySelector('.monster-panel--player')!.className).toContain('monster-panel--recovering');
+  });
+
+  it('相手の型は 相手が攻撃したときに使う(自分の型ではない)', () => {
+    renderStyled('attack-lose', 'dive', 'bite');
+    wait(CARD_DEV_DEMO_LEAD_MS);
+    expect(document.querySelector('.monster-panel--cpu')!.className).toContain('monster-panel--style-bite');
+    expect(document.querySelector('.monster-panel--player')!.className).not.toContain('monster-panel--style-');
+    wait(CARD_ATTACK_STYLE_MS.bite);
+    expect(document.querySelector('.style-strike--bite.style-strike--at-player .ss-fang--top')).not.toBeNull();
+  });
+
+  it('型がなければ これまでの突進と飛び道具', () => {
+    renderStyled('attack-win');
+    wait(CARD_DEV_DEMO_LEAD_MS);
+    expect(document.querySelector('.monster-panel--player')!.className).not.toContain('monster-panel--style-');
+    expect(document.querySelector('.projectile--from-player')).not.toBeNull();
+    expect(document.querySelector('.style-strike')).toBeNull();
+    wait(CARD_ATTACK_MS);
+    expect(screen.getByLabelText(/^[0-9]+ダメージ$/)).toBeInTheDocument();
+    expect(document.querySelector('.monster-panel--recovering')).toBeNull();
+  });
+
+  it('開発者メニューの 見くらべ:型を決める / なし', () => {
+    window.localStorage.setItem('monjan-attack-style', 'slash');
+    renderStyled('attack-win', 'dive');
+    wait(CARD_DEV_DEMO_LEAD_MS);
+    expect(document.querySelector('.monster-panel--player')!.className).toContain('monster-panel--style-slash');
+    cleanup();
+    window.localStorage.setItem('monjan-attack-style', 'none');
+    renderStyled('attack-win', 'dive');
+    wait(CARD_DEV_DEMO_LEAD_MS);
+    expect(document.querySelector('.projectile--from-player')).not.toBeNull();
   });
 });
 

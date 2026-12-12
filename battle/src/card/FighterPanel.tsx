@@ -6,7 +6,7 @@ import { gsap } from '../fx/gsap';
 import type { Side } from '../game/engine';
 import { assetUrl } from '../integration';
 import { CARD_HP_COUNT_MS } from '../timings';
-import type { Monster } from '../types';
+import type { AttackStyle, Monster } from '../types';
 import type { DamageShown } from './useCardBattle';
 
 /**
@@ -96,6 +96,9 @@ export function FighterPanel({
   swords,
   damage,
   attacking = false,
+  recovering = false,
+  attackStyle = null,
+  attackMs,
   striking = false,
   healed = null,
   defeated,
@@ -110,6 +113,12 @@ export function FighterPanel({
   damage: DamageShown | null;
   /** 攻撃している(前へ出る) */
   attacking?: boolean;
+  /** 命中のあと:型の動きの 当たった形から もとの位置へ もどる(型のあるときだけ。見た目だけ) */
+  recovering?: boolean;
+  /** 攻撃の型(card/attackStyle.ts)。null は これまでの突進 */
+  attackStyle?: AttackStyle | null;
+  /** 攻撃の段の長さ(型の動きを この長さで 流す) */
+  attackMs?: number;
   /** 攻撃して命中するまで:カードのまわりに タイプの色の光 */
   striking?: boolean;
   /** 回復したところ:もどった量(足もとから光の輪・✚・粒、「+○○」、HP が数え上がる)。回復していないときは null */
@@ -118,8 +127,11 @@ export function FighterPanel({
 }) {
   const theme = getAttributeTheme(monster.attribute);
   const hit = damage?.target === side ? damage : null;
+  // 型のある攻撃:攻撃の段は 型の動き(--attack-ms の長さ)、命中のあとは もどる動き(effects.css の .monster-panel--style-*)
+  const styled = attackStyle !== null && (attacking || recovering);
   return (
     <article
+      style={styled && attackMs ? ({ '--attack-ms': `${attackMs}ms` } as CSSProperties) : undefined}
       data-attribute-theme={theme}
       className={cx(
         'monster-panel',
@@ -129,6 +141,8 @@ export function FighterPanel({
         `cb-type-${theme}`,
         striking && 'cb-fighter--striking',
         attacking && 'monster-panel--attacking',
+        styled && `monster-panel--style-${attackStyle}`,
+        styled && recovering && 'monster-panel--recovering',
         hit && 'monster-panel--hit',
         healed !== null && 'cb-fighter--healed',
         defeated && 'cb-fighter--defeated',
