@@ -14,9 +14,12 @@ def jpeg_bytes():
     return buf.getvalue()
 
 
-def upload(client, animal="ライオン"):
+def upload(client, animal="ライオン", mood=None):
+    data = {"animal": animal}
+    if mood is not None:
+        data["mood"] = mood   # 系統(moods.py)。送らなければ その動物の おすすめ
     res = client.post("/api/upload", files={"photo": ("photo.jpg", jpeg_bytes(), "image/jpeg")},
-                      data={"animal": animal})
+                      data=data)
     assert res.status_code == 200, res.text
     return res.json()
 

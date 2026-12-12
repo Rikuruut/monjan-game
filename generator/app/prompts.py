@@ -518,6 +518,7 @@ SCENE_TONES: dict[str, str] = {
     "雨上がりの虹": "明",
     "雪の降る日": "寒",
     "満天の星空": "暗",
+    "雷雲の夜": "暗",   # こわい の系統だけで使う(MOOD_SCENES)
 }
 
 
@@ -640,8 +641,98 @@ ANIMAL_AVOIDED_POSES: dict[str, tuple[str, ...]] = {
 }
 
 
-def pose_candidates(animal: str, main_part: str) -> list[str]:
-    """その動物と取り込む場所で選ぶポーズの候補(水の中の動物は専用の候補、前足の回は足が増えやすいものを外す)。"""
+# ----------------------------------------------------------------------
+# 系統(かっこいい / かわいい / こわい。moods.py。2026年12月12日。依頼者と決めた)
+# ----------------------------------------------------------------------
+# いまの ポーズ・表情の候補(吠える・にらむ・身構える)は かっこいい向け。かわいい・こわい では ここから選ぶ。
+# 体のつくりの型の決まりは そのまま守る:水の中の型は 泳ぐポーズだけ / 虫・クモは 脚を地面につけて 数えやすく /
+# 体をひねる・後ろ足で立ち上がる は 使わない(手足が増えやすいため。STAGING_OPTIONS のコメント)。
+# 「かっこいい」は 今の候補のまま(MOOD_POSES に入れない)
+MOOD_POSES: dict[str, dict[str, list[str]]] = {
+    "cute": {
+        "land": [
+            "ちょこんと すわって こちらを見る",
+            "ぴょんと 元気に はねる",
+            "首をかしげて こちらを見上げる",
+            "うれしそうに 小走りする",
+        ],
+        "aquatic": [
+            "ゆったり 泳ぎながら こちらを見る",
+            "水しぶきを上げて ぴょんと 跳ねる",
+            "泡と いっしょに ふわりと 浮かぶ",
+        ],
+        "insect": [
+            "すべての脚で 地面に とまり、首をかしげて こちらを見る",
+            "羽を広げて ふわりと 飛ぶ",
+            "すべての脚で 花の上に ちょこんと とまる",
+        ],
+        "arachnid": [
+            "すべての脚で 地面に とまり、首をかしげて こちらを見る",
+            "すべての脚で ぴょんと 前に はねる",
+        ],
+    },
+    # こわい(2026年12月12日に おもしろい から替えた):にらむ・しのびよる。こわすぎる しぐさ(襲いかかって かみつく 等)は 入れない
+    "scary": {
+        "land": [
+            "影の中から ゆっくり 現れる",
+            "低く身構えて、こちらを じっと見る",
+            "高い岩の上から 見下ろす",
+            "口を開けて うなる",
+        ],
+        "aquatic": [
+            "暗い水の底から ゆっくり 浮かび上がる",
+            "ゆったり泳ぎながら にらむ",
+            "体を大きく広げて 泳ぎながら 前に せまる",
+        ],
+        "insect": [
+            "すべての脚で 地面を しっかり つかみ、低く身構えて 相手を狙う",
+            "すべての脚で 地面に とまり、影の中から こちらを じっと見る",
+            "羽を広げて 空中から 飛びかかる",
+        ],
+        "arachnid": [
+            "すべての脚で 地面を しっかり つかみ、低く身構えて 相手を狙う",
+            "すべての脚で 地面に とまり、影の中から こちらを じっと見る",
+            "脚を 左右に ふんばり、体を高く上げて 相手をにらむ",
+        ],
+    },
+}
+
+# 系統の表情(かっこいい は STAGING_OPTIONS["expression"] のまま)
+MOOD_EXPRESSIONS: dict[str, list[str]] = {
+    "cute": ["にっこり笑う", "目をきらきらさせる", "照れくさそうに ほほえむ", "うれしそうに 口を開けて 笑う"],
+    "scary": ["するどい目で にらむ", "不気味に にやりと笑う", "目を あやしく光らせる", "静かに じっと見つめる"],
+}
+
+
+def mood_pose_candidates(animal: str, mood: str | None) -> list[str] | None:
+    """系統のポーズの候補。かっこいい(と 知らない系統)は None(今の候補のまま)。"""
+    table = MOOD_POSES.get((mood or "").strip())
+    if not table:
+        return None
+    kind = body_type(animal)
+    if kind in AQUATIC_BODY_TYPES:
+        group = "aquatic"
+    elif kind in BUG_POSES:
+        group = kind
+    else:
+        group = "land"
+    return list(table[group])
+
+
+def mood_expressions(mood: str | None) -> list[str] | None:
+    """系統の表情の候補。かっこいい(と 知らない系統)は None(今の候補のまま)。"""
+    options = MOOD_EXPRESSIONS.get((mood or "").strip())
+    return list(options) if options else None
+
+
+def pose_candidates(animal: str, main_part: str, mood: str | None = None) -> list[str]:
+    """その動物と取り込む場所で選ぶポーズの候補(水の中の動物は専用の候補、前足の回は足が増えやすいものを外す)。
+
+    `mood` が かわいい・こわい なら、その系統の候補(mood_pose_candidates。体のつくりの型ごと)。
+    """
+    mood_poses = mood_pose_candidates(animal, mood)
+    if mood_poses:
+        return mood_poses
     kind = body_type(animal)
     if kind == "mollusk":
         return list(MOLLUSK_POSES)
@@ -773,8 +864,12 @@ def build_describe_prompt(
     creature: str | None = None,
     feature: str | None = None,
     carrier: bool = False,
+    mood: str | None = None,
 ) -> str:
     """名前・説明(短いプロンプト用)の依頼文。画像生成と同時に作る。
+
+    `mood` は 子供が選んだ系統(moods.py。2026年12月12日)。かわいい・こわい なら 名前・説明・技名の調子を
+    その系統にする段落を 最後に足す(mood_describe_paragraph)。
 
     `creature`・`feature` は キャラクターに関わる物の もとの生き物(恐竜 など)・ありふれた形の特徴(トゲの並び など)。
     キャラの物では 名前の「物」側の材料を 物の種類(フィギュア など)の音ではなく、力・生き物・特徴から取らせる
@@ -881,7 +976,34 @@ def build_describe_prompt(
         "おかしければ 書き直す。"
     )
     text += special_move_paragraph(animal, object_name, part if fusion_place else "", element or "", character_thing)
+    text += mood_describe_paragraph(mood)
     return text
+
+
+# 名前・説明・技名の調子(系統。moods.py。2026年12月12日)。かっこいい は 何も足さない(それまでの依頼文のまま)。
+# 【モンスター名のつけ方】(NAME_RULES)の「強そうな響き・語尾」と、説明文の「つよそう!」を この系統の調子に置きかえる。
+# 語尾の例は 3つ以上 並べる(1つだけだと そればかり写される)。3つの候補で 同じ語尾を使わない決まりは そのまま
+MOOD_DESCRIBE_PARAGRAPHS: dict[str, str] = {
+    "cute": (
+        "\n\n【このモンスターの系統:かわいい】子供が「かわいい」を選びました(絵も 丸くて かわいい姿で描かれます)。"
+        "\n- 名前は、【モンスター名のつけ方】の「強そうな響き・語尾」の代わりに、やわらかく かわいい響きにする"
+        "(〜ポン・〜リン・〜ピィ・〜モコ・〜ルン など。にごった音は 少なめ)。音の重なりで つなぐ作り方は そのまま使う。"
+        "\n- 説明文は、読んだ子供が「かわいい! つれていきたい!」と思う 言い方にする(技は1つ。こわい言葉は 使わない)。"
+        "\n- 必殺技の名前も、かわいい響きの ことばを選ぶ。"
+    ),
+    "scary": (
+        "\n\n【このモンスターの系統:こわい】子供が「こわい」を選びました(絵も ダークで ちょっと こわい姿で描かれます)。"
+        "\n- 名前は、ぞくっとする ダークな響きにする(にごった音・「ヴ」「ズ」「ゴ」の音・〜ゴラ・〜ヴァルド・〜ズール など)。"
+        "音の重なりで つなぐ作り方は そのまま使う。死・ドクロ・血 などの言葉は 名前に入れない。"
+        "\n- 説明文は、ふしぎで ぞくっとする たたかいかたにする(技は1つ)。血・けが・死ぬ・ころす など、こわすぎる言葉は 使わない。"
+        "\n- 必殺技の名前も、ダークな響きの ことばを選ぶ。"
+    ),
+}
+
+
+def mood_describe_paragraph(mood: str | None) -> str:
+    """名前・説明・技名の調子の段落(かっこいい と 知らない系統は 空)。"""
+    return MOOD_DESCRIBE_PARAGRAPHS.get((mood or "").strip(), "")
 
 
 def describe_place(place: str | None) -> str:
@@ -1002,8 +1124,9 @@ NAME_TEST_INSTRUCTIONS = f"""あなたは、子供向けのゲーム「モンじ
 {NAME_RULES}"""
 
 
-def build_name_test_prompt(animal: str, object_name: str, fusion_place: str | None = None) -> str:
-    """名前のテストで、ユーザー発言として渡す文を作る。"""
+def build_name_test_prompt(animal: str, object_name: str, fusion_place: str | None = None,
+                           mood: str | None = None) -> str:
+    """名前のテストで、ユーザー発言として渡す文を作る(`mood` は 系統。本番と同じ調子の段落を足す)。"""
     text = (
         f"動物は「{animal}」、物は「{object_name}」です。\n"
         f"この2つが合体したモンスターの名前の候補を、name_candidates に 良い順に書いてください。"
@@ -1011,7 +1134,7 @@ def build_name_test_prompt(animal: str, object_name: str, fusion_place: str | No
     text += NAME_COUNT_LINE + animal_parts_paragraph(animal)   # 本番(build_describe_prompt)と同じ 数・部品(2026年12月4日)
     if fusion_place:
         text += f"\n物の特徴は、主に「{fusion_place}」に取り込まれる予定です。名前の雰囲気の参考にしてかまいませんが、部位の言葉はそのまま名前に入れないでください。"
-    return text
+    return text + mood_describe_paragraph(mood)
 
 
 def _append_recognize_options(text: str, fusion_type: str | None, staging: dict[str, str] | None) -> str:
@@ -1075,15 +1198,47 @@ IMAGE_PROMPT_TEMPLATE = """{animal}と、添付した写真に写っている「
 - ただし、素材や質感はファンタジーの生き物らしく変えてかまいません。ネジや継ぎ目など細かい部品まで、本物の製品そっくりに描かないでください
 - 物は、設計図に書いた部位に取り込んでください。体の一部にしても、モンスターの武器として合成してもかまいません
 - 物をまるごとの形で、体の前に重ねて置かないでください
-- かっこよさ70%、かわいさ30%
-- 画風:セミリアルなアニメ調、ハイファンタジー系ゲームのモンスターイラスト、厚塗り風の繊細な陰影、重厚な金属質感、シネマティックなライティング、壮大で迫力のある構図
-
+{mood_style_lines}
 {person_section}守ること:
 - モンスターの全身を、上下左右に少し余白を残して描く
 - 手足・しっぽの数は、動物本来の数のままにする
 - 画像の中に文字・ロゴ・数字を入れない
 {no_character_line}- 怖すぎる表現や、血の表現はしない
 """
+
+# 系統ごとの画風の行(moods.py。2026年12月12日)。かっこいい は それまでの行のまま(今の絵を変えない)。
+# simple は SIMPLE_IMAGE_PROMPT_TEMPLATE の {mood_style_line}、detailed は IMAGE_PROMPT_TEMPLATE の {mood_style_lines}
+_SIMPLE_STYLE_HEAD = "画風は2Dデジタル風で、トレーディングカードに表示されてそうな画風。\n"
+MOOD_STYLES: dict[str, dict[str, str]] = {
+    "cool": {
+        "simple": _SIMPLE_STYLE_HEAD + "ターゲットは小中学生で、親しみやすいデザインにして。\n",
+        "detailed": ("- かっこよさ70%、かわいさ30%\n"
+                     "- 画風:セミリアルなアニメ調、ハイファンタジー系ゲームのモンスターイラスト、厚塗り風の繊細な陰影、"
+                     "重厚な金属質感、シネマティックなライティング、壮大で迫力のある構図\n"),
+    },
+    "cute": {
+        "simple": _SIMPLE_STYLE_HEAD + "ターゲットは小中学生で、思わず だきしめたくなる かわいいデザインにして"
+                  "(かわいさ80%、かっこよさ20%)。丸みのある やわらかい体つき・大きな丸い瞳・明るく やさしい色にする。\n",
+        "detailed": ("- かわいさ80%、かっこよさ20%。丸みのある やわらかい体つき・大きな丸い瞳・明るく やさしい色\n"
+                     "- 画風:アニメ調、ハイファンタジー系ゲームのモンスターイラスト、やわらかい厚塗り、あたたかいライティング\n"),
+    },
+    # こわい は 子供が 楽しめる くらい(イオンモールの展示。小さい子・保護者もいる)。こわすぎないための1文を 画風の行に入れる
+    # (simple の「守ること」には 怖さの行がないため。detailed は 守ることの「怖すぎる表現や、血の表現はしない」も効く)
+    "scary": {
+        "simple": _SIMPLE_STYLE_HEAD + "ターゲットは小中学生で、ちょっと こわくて ぞくっとする ダークなデザインにして"
+                  "(こわさ60%、かっこよさ40%)。するどい目・暗めの色・影の多い ふしぎな光にする。"
+                  "こわさは 子供が 楽しめる くらいにし、血・けが・ほね・グロテスクな表現は 描かない。\n",
+        "detailed": ("- こわさ60%、かっこよさ40%。するどい目・暗めの色・影の多い ふしぎな光(子供が 楽しめる くらいの こわさ)\n"
+                     "- 画風:ダークファンタジー系ゲームのモンスターイラスト、厚塗り、あやしい光の ライティング、迫力のある構図\n"),
+    },
+}
+
+
+def mood_style_line(mood: str | None, prompt_style: str = "simple") -> str:
+    """系統の画風の行。知らない系統は かっこいい(それまでの行)。"""
+    styles = MOOD_STYLES.get((mood or "").strip()) or MOOD_STYLES["cool"]
+    return styles["detailed" if prompt_style == "detailed" else "simple"]
+
 
 # 著作権の対策(2026年12月2日):どの絵でも、実在のキャラクターと、写真の物に印刷された絵・写真・顔は そのまま描かせない
 # (まんがの表紙の人の顔が そのまま体に描かれた。generator/CLAUDE.md 4.)。同じ日に「絵・写真」も足した
@@ -1138,9 +1293,7 @@ def no_character_lines(animal: str, use_photo: bool, character: str = "none", lo
 # ※ 短いプロンプトでは、判定の design_plan(設計図)と融合の型は使わない。
 #   プログラムが選んだ「取り込む場所」「ポーズ・視点・表情」「背景(時間帯・天気と場所)」を1行ずつ足す。
 SIMPLE_IMAGE_PROMPT_TEMPLATE = """添付写真の{object_name}と{animal}を融合させて、新たなモンスターを生成して。
-{fusion_part_line}{pose_line}{element_effect_line}{background_line}画風は2Dデジタル風で、トレーディングカードに表示されてそうな画風。
-ターゲットは小中学生で、親しみやすいデザインにして。
-
+{fusion_part_line}{pose_line}{element_effect_line}{background_line}{mood_style_line}
 {person_section}守ること:
 - モンスター1体の全身を描く
 - 手足・しっぽの数は、動物本来の数のままにする(武器や飾りにした部位も数に入れ、足を足さない)
@@ -1661,11 +1814,35 @@ SCENE_EXCLUDED_PLACES: dict[str, tuple[str, ...]] = {
 }
 
 
-def scene_candidates(place: str | None) -> list[str]:
-    """その場所で選ぶ時間帯・天気の候補。空が見えない場所は空のリスト(時間帯を付けない)。"""
+# 系統ごとの 背景の寄せ方(2026年12月12日。依頼者と決めた)。こわい は 暗い時間帯・暗めの場所だけから選ぶ。
+# 試した4枚(prompt_test_20261212_190210)で、画風に「暗めの色」と書いても 昼の青空・明るいサンゴ礁では こわさが弱かったため。
+# 「雷雲の夜」は こわい だけの時間帯(ふつうの候補では 嵐で 灰色の絵ばかりになったので 外してある。STAGING_OPTIONS のコメント)
+MOOD_SCENES: dict[str, list[str]] = {
+    "scary": ["夕焼け", "満天の星空", "雷雲の夜"],
+}
+MOOD_PLACES: dict[str, tuple[str, ...]] = {
+    "scary": ("森", "ジャングル", "竹林", "岩山", "沼地", "火山", "雪原", "水晶の洞くつ", "きのこの森",
+              "深い海の中", "荒れた海の波の中"),
+}
+
+
+def mood_places(places: list[str], mood: str | None) -> list[str]:
+    """系統に合う場所だけに しぼる(しぼると 1つも残らないときは そのまま)。"""
+    allowed = MOOD_PLACES.get((mood or "").strip())
+    if not allowed:
+        return places
+    return [p for p in places if p in allowed] or places
+
+
+def scene_candidates(place: str | None, mood: str | None = None) -> list[str]:
+    """その場所で選ぶ時間帯・天気の候補。空が見えない場所は空のリスト(時間帯を付けない)。
+
+    `mood` が こわい なら、暗い時間帯(MOOD_SCENES)だけから。
+    """
     if place in PLACES_WITHOUT_SCENE:
         return []
-    return [s for s in STAGING_OPTIONS["scene"] if (place or "") not in SCENE_EXCLUDED_PLACES.get(s, ())]
+    pool = MOOD_SCENES.get((mood or "").strip()) or STAGING_OPTIONS["scene"]
+    return [s for s in pool if (place or "") not in SCENE_EXCLUDED_PLACES.get(s, ())]
 
 
 def background_place_group(place: str) -> str:
@@ -1833,6 +2010,7 @@ def build_image_prompt(
             body_line=body_line(animal),
             element_effect_line=element_effect_line(animal, element),
             element_guard_line=element_guard_line(element),
+            mood_style_line=mood_style_line((design_plan or {}).get("mood"), "simple"),
         )
 
     plan = dict(DEFAULT_DESIGN_PLAN)
@@ -1856,4 +2034,5 @@ def build_image_prompt(
         background=plan["background"],
         person_section=person_section,
         no_character_line=no_character_lines(animal, True, character, logo_shape),
+        mood_style_lines=mood_style_line((design_plan or {}).get("mood"), "detailed"),
     )

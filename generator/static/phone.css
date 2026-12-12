@@ -999,3 +999,118 @@ body.phone .view.confirm {
   align-items: center;
   gap: 4px;
 }
+
+/* ------------------------------------------------------------------ */
+/* スマホ:系統えらび(2026年12月12日。依頼者と決めた)                  */
+/*   見出し → えらんだ動物の札 → 大きなタイル3枚(縦)→ 下に固定の「これにする!」と「もどる」 */
+/*   選んだタイルは 動物のタイルと同じ 金のふち + ✓。おすすめ(動物ごと)に 花びら色の札        */
+/* ------------------------------------------------------------------ */
+[data-mood="cool"]  { --mood-bg: #cfe3ff; --mood-icon: #8fb6f0; }
+[data-mood="cute"]  { --mood-bg: #ffe0ec; --mood-icon: #f7a8c4; }
+[data-mood="scary"] { --mood-bg: #e2d6f7; --mood-icon: #9b7fd4; }
+
+/* 見出しは 動物えらびより2字長いので 少し小さく(375px の幅でも 1行に収まる) */
+.mood .pick-title { font-size: clamp(20px, 6.4vw, 32px); }
+.mood-animal.pick-chosen {
+  flex: none;
+  margin-bottom: 12px;
+  padding-right: 18px;
+}
+.mood-list {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 480px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  /* 左右は 選んだタイルの ✓(右上に はみ出す)と 大きくした分が 切れない幅 */
+  padding: 14px 18px calc(var(--footer-h, 220px) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.mood-tile {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: clamp(88px, 24vw, 112px);
+  padding: 10px 16px 10px 10px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: var(--mood-bg, var(--cream));
+  box-shadow: 0 5px 0 var(--forest-deep);
+  font-family: var(--font-main);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease-out, scale 0.15s ease-out;
+}
+.mood-tile:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--forest-deep); }
+.mood-tile.is-selected {
+  z-index: 1;
+  scale: 1.04;
+  background: linear-gradient(#fff6c8, var(--gold));
+  border-color: #a86a00;
+  box-shadow: 0 0 0 4px var(--gold), 0 5px 0 4px #a86a00, 0 0 22px 4px #ffe9a8dd;
+}
+.mood-tile.is-popping { animation: mood-tile-pop 0.3s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes mood-tile-pop {
+  0%   { scale: 0.94; }
+  60%  { scale: 1.1; }
+  100% { scale: 1.04; }
+}
+.mood-tile.is-selected .pick-check {
+  display: block;
+  animation: pick-check-pop 0.28s cubic-bezier(.2, 1.8, .4, 1);
+}
+.mood-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(64px, 18vw, 84px);
+  height: clamp(64px, 18vw, 84px);
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: radial-gradient(circle at 50% 38%, #ffffffcc, transparent 62%), var(--mood-icon, #9ed58a);
+  font-size: clamp(36px, 11vw, 50px);
+  line-height: 1;
+}
+.mood-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mood-label {
+  font-family: var(--font-logo);
+  font-weight: 400;
+  font-size: clamp(26px, 8.4vw, 38px);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.mood-note { font-weight: 800; font-size: clamp(15px, 4.6vw, 20px); white-space: nowrap; }
+/* おすすめの札(動物ごと。app/moods.py の ANIMAL_DEFAULT_MOOD) */
+.mood-badge {
+  display: none;
+  position: absolute;
+  top: -14px;
+  left: 18px;
+  padding: 2px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--petal);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.3;
+  box-shadow: 0 2px 0 var(--forest-deep);
+}
+.mood-tile.is-recommended .mood-badge { display: block; }
+#mood-footer .pick-go { margin-bottom: 6px; }
+#mood-footer .confirm-retake { height: 50px; font-size: 21px; margin: 6px 0 8px; }
+/* 確認の画面の「かわいい」(動物の名前の上に 小さく) */
+.confirm-mood { font-size: 0.75em; color: #a8456b; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mood-tile.is-popping, .mood-tile.is-selected .pick-check { animation: none; }
+}

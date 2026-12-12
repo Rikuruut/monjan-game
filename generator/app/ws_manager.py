@@ -11,6 +11,8 @@ from typing import Any
 
 from fastapi import WebSocket
 
+from .moods import mood_label
+
 logger = logging.getLogger(__name__)
 
 # 受け付けるロール
@@ -105,13 +107,15 @@ class WSManager:
             "type": "capture_request",
         })
 
-    async def notify_photo_received(self, photo_id: str, photo_url: str, animal: str) -> None:
-        """写真が届いたことを、スマホで選ばれた動物と一緒にPCに知らせる。"""
+    async def notify_photo_received(self, photo_id: str, photo_url: str, animal: str, mood: str = "") -> None:
+        """写真が届いたことを、スマホで選ばれた動物・系統と一緒にPCに知らせる(mood_label は PC に出す言葉)。"""
         await self.broadcast(ROLE_PC, {
             "type": "photo_received",
             "photo_id": photo_id,
             "photo_url": photo_url,
             "animal": animal,
+            "mood": mood,
+            "mood_label": mood_label(mood) if mood else "",
         })
 
     async def notify_progress(self, stage: str, **extra: Any) -> None:

@@ -106,13 +106,14 @@ class _Run:
     photo_id: str
     animal: str
     photo_bytes: bytes
+    mood: str = "cool"      # 系統(かっこいい / かわいい / こわい。moods.py。2026年12月12日)
     started: float = field(default_factory=time.monotonic)
     settings: dict[str, Any] = field(default_factory=dict)
     timings: dict[str, float] = field(default_factory=dict)
     usages: dict[str, dict[str, Any] | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        self.settings = {"animal": self.animal, **config.current_settings()}
+        self.settings = {"animal": self.animal, "mood": self.mood, **config.current_settings()}
 
     def record(self, step: str, seconds: float, usage: dict[str, Any] | None) -> None:
         """1つの処理の時間と使用量を残す(step:recognize / check / describe / generate)。"""
@@ -144,10 +145,10 @@ async def generate(photo_id: str) -> JSONResponse:
             content={"ok": False, "step": "受付", "error": "ほかの生成が終わるまで待ってください"},
         )
     async with generate_lock:
-        animal, photo_bytes = await run_in_threadpool(load_photo, photo_id)
+        animal, photo_bytes, mood = await run_in_threadpool(load_photo, photo_id)
         partials.clear()
-        run = _Run(photo_id, animal, photo_bytes)
-        logger.info("生成を開始します: photo_id=%s animal=%s", photo_id, animal)
+        run = _Run(photo_id, animal, photo_bytes, mood)
+        logger.info("生成を開始します: photo_id=%s animal=%s mood=%s", photo_id, animal, mood)
         try:
             if image_prompt_style() == "simple":
                 return await _generate_split(run)
@@ -168,7 +169,7 @@ async def _generate_detailed(run: _Run) -> JSONResponse:
     # ローディング:「名前を かんがえているよ」
     await ws_manager.notify_progress("naming")
     try:
-        recognized = await run_in_threadpool(recognize, run.photo_bytes, run.animal)
+        recognized = await run_in_threadpool(recognize, run.photo_bytes, run.animal, run.mood)
     except Exception as e:
         return await _recognize_failed(run, e)
     run.settings["text_model"] = recognized.model
@@ -205,7 +206,7 @@ async def _generate_split(run: _Run) -> JSONResponse:
     """
     await ws_manager.notify_progress("naming")
     # 取り込む場所・演出を先に決める(画像プロンプトと、名前・説明の両方に同じものを伝える)
-    plan = choose_plan(run.animal, simple=True)
+    plan = choose_plan(run.animal, simple=True, mood=run.mood)
     try:
         check = await run_in_threadpool(quick_check, run.photo_bytes)
     except Exception as e:
@@ -323,7 +324,7 @@ def _start_candidates(
     candidates: list[_Candidate] = []
     used_poses = {plan.staging.get("pose", "")}
     for index in range(1, count + 1):
-        variant = variant_plan(plan, run.animal, used_poses)
+        variant = variant_plan(plan, run.animal, used_poses)   # 系統は plan と同じ
         used_poses.add(variant.staging.get("pose", ""))
         design_plan = image_design_plan(variant, run.animal, parts)
         task = asyncio.create_task(_draw(run, object_name, element, design_plan, has_person,

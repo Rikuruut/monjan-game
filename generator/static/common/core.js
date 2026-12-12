@@ -946,7 +946,8 @@ function onPhotoReceived(msg) {
   state.animal = msg.animal || "";
   el("photo").src = msg.photo_url + "?t=" + Date.now();
   showAnimalIcon(state.animal);
-  el("animal-name").textContent = state.animal || "どうぶつ";
+  // スマホで選んだ系統(2026年12月12日。app/moods.py)を 動物の名前の前に「かわいい ウサギ」
+  el("animal-name").textContent = [msg.mood_label, state.animal].filter(Boolean).join(" ") || "どうぶつ";
   stage.classList.add("has-photo", "has-animal");
   setScene("s2");
 }

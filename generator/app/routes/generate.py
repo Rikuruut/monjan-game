@@ -23,20 +23,21 @@ router = APIRouter()
 async def api_upload(
     photo: UploadFile = File(...),
     animal: str = Form(""),
+    mood: str = Form(""),
 ) -> JSONResponse:
-    """スマホから写真と、スマホで選ばれた動物を受け取る。
+    """スマホから写真と、スマホで選ばれた動物・系統(かっこいい など。app/moods.py)を受け取る。
 
-    動物の名前は`photo_id`に紐づけて覚えておき、生成のときに使う(app/uploads.py)。
+    動物の名前と系統は`photo_id`に紐づけて覚えておき、生成のときに使う(app/uploads.py)。
     """
     data = await photo.read()
     if not data:
         raise HTTPException(status_code=400, detail="写真が空です")
 
-    photo_id, animal_name = await run_in_threadpool(save_upload, data, animal)
+    photo_id, animal_name, mood_key = await run_in_threadpool(save_upload, data, animal, mood)
     photo_url = f"/api/photo/{photo_id}"
 
     # PCに「写真が届いた」と知らせる / スマホに受け取り完了を伝える
-    await ws_manager.notify_photo_received(photo_id, photo_url, animal_name)
+    await ws_manager.notify_photo_received(photo_id, photo_url, animal_name, mood_key)
     await ws_manager.notify_upload_done(photo_id)
 
     return JSONResponse({
@@ -44,6 +45,7 @@ async def api_upload(
         "photo_id": photo_id,
         "photo_url": photo_url,
         "animal": animal_name,
+        "mood": mood_key,
     })
 
 

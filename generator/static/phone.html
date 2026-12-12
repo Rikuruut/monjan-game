@@ -41,8 +41,25 @@
         <span id="pick-chosen-name" class="pick-chosen-name"></span>
         <span class="pick-chosen-check" aria-hidden="true"></span>
       </div>
+      <!-- 押すと 系統えらびへ(2026年12月12日。それまでは ここで すぐカメラが開いた) -->
+      <button type="button" id="btn-pick-go" class="pick-go">これにする!</button>
+    </div>
+  </div>
+
+  <!-- 系統えらび(2026年12月12日。依頼者と決めた:かっこいい / かわいい / こわい)。
+       はじめは 動物ごとの おすすめ(app/moods.py)を選んでおく。タイルは phone.js が /api/animals の moods から作る -->
+  <div id="view-mood" class="view pick mood hidden">
+    <h1 class="pick-title">どんな モンスターに する?</h1>
+    <div class="mood-animal pick-chosen">
+      <span id="mood-animal-art" class="pick-chosen-art"></span>
+      <span id="mood-animal-name" class="pick-chosen-name"></span>
+    </div>
+    <div id="mood-list" class="mood-list"></div>
+
+    <div id="mood-footer" class="pick-footer">
       <!-- 押すと すぐカメラが開く(タップ1回) -->
       <label for="camera" class="pick-go">これにする!</label>
+      <button type="button" id="btn-mood-back" class="confirm-retake">もどる</button>
     </div>
   </div>
 
@@ -55,7 +72,7 @@
     <div class="confirm-photo"><img id="confirm-img" alt="とった しゃしん"></div>
     <div class="confirm-pair">
       <span id="confirm-animal-art" class="pick-chosen-art"></span>
-      <span class="confirm-pair-text"><span id="confirm-animal-name" class="confirm-animal-name"></span><span class="confirm-pair-sub">と がったい!</span></span>
+      <span class="confirm-pair-text"><span id="confirm-mood" class="confirm-mood"></span><span id="confirm-animal-name" class="confirm-animal-name"></span><span class="confirm-pair-sub">と がったい!</span></span>
     </div>
     <div class="confirm-buttons">
       <button type="button" id="btn-send" class="pick-go">おくる!</button>

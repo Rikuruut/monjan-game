@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, Response
 
 from .. import config
 from ..animals import ANIMAL_ICONS, ANIMALS, CATEGORIES, DEFAULT_ANIMAL_ICON
+from ..moods import default_mood, moods_for_api
 from ..ws_manager import ROLE_PC, ROLE_PHONE, ws_manager
 
 logger = logging.getLogger(__name__)
@@ -58,7 +59,8 @@ def _animal_categories() -> list[dict]:
             "label": c.label,
             "icon": c.icon,
             "animals": [
-                {"name": a.name, "label": a.label, "key": a.key, "icon": a.icon, "image": image(a.key)}
+                {"name": a.name, "label": a.label, "key": a.key, "icon": a.icon, "image": image(a.key),
+                 "mood": default_mood(a.name)}   # 系統えらびで はじめに選ばれている系統(moods.py)
                 for a in c.animals
             ],
         }
@@ -71,11 +73,13 @@ async def api_animals() -> dict:
     """動物の一覧を返す。"""
     # icons は PC画面の「とどいたもの」で使う(一覧にない動物は default_icon)。categories はスマホの動物えらび
     # 絵のファイルは展示中に足してもよいように、毎回調べる(46件の stat だけなので軽い)
+    # moods はスマホの「どんな モンスターに する?」(2026年12月12日。moods.py)
     return {
         "animals": ANIMALS,
         "icons": ANIMAL_ICONS,
         "default_icon": DEFAULT_ANIMAL_ICON,
         "categories": _animal_categories(),
+        "moods": moods_for_api(),
     }
 
 

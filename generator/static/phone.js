@@ -1,6 +1,6 @@
 // スマホ用ページの処理(common/shared.js のあとに読む)
 
-const VIEWS = ["view-wait", "view-ready", "view-confirm", "view-sending", "view-done", "view-progress", "view-card", "view-error"];
+const VIEWS = ["view-wait", "view-ready", "view-mood", "view-confirm", "view-sending", "view-done", "view-progress", "view-card", "view-error"];
 
 // 表示する画面を切り替える
 // opts.curtain:PC と同じ「葉のカーテン」で切りかえる(common/curtain.js の swap。2026年12月1日)。
@@ -48,7 +48,9 @@ async function loadAnimals() {
   animalCategories = data.categories || [];
   animalsByName = {};
   animalCategories.forEach((cat) => cat.animals.forEach((a) => { animalsByName[a.name] = a; }));
+  moodList = data.moods || [];
   buildPicker();
+  buildMoods();
   resetPicker();
 }
 
@@ -263,6 +265,7 @@ function replayClass(node, cls) {
 // 次の子のために、はじめの状態へもどす
 function resetPicker() {
   stopRoll();
+  moodAnimal = "";   // 系統も 次に開いたとき おすすめに もどす
   const first = animalCategories[0];
   if (!first) return;
   openCategory(first.id);
@@ -275,7 +278,108 @@ if (window.ResizeObserver) {
   new ResizeObserver(() => {
     el("view-ready").style.setProperty("--footer-h", el("pick-footer").offsetHeight + "px");
   }).observe(el("pick-footer"));
+  new ResizeObserver(() => {
+    el("view-mood").style.setProperty("--footer-h", el("mood-footer").offsetHeight + "px");
+  }).observe(el("mood-footer"));
 }
+
+// 「これにする!」→ 系統えらびへ(おまかせの ルーレット中は 押せない。phone.css の .is-rolling)
+el("btn-pick-go").addEventListener("click", () => {
+  if (rollTimer || !selectedAnimal) return;
+  openMood();
+});
+
+// ----------------------------------------------------------------------
+// 系統えらび(2026年12月12日。依頼者と決めた:かっこいい / かわいい / こわい)
+// はじめは 動物ごとの おすすめ(/api/animals の animals[].mood。app/moods.py)を選んでおき、「おすすめ」の札を付ける。
+// 動物を選び直して もどってきたときは おすすめから。同じ動物なら 子供が選んだものを 残す。
+// 選んだ系統は 写真と いっしょに送り、絵の画風・ポーズ・名前の調子が変わる(サーバーの prompts.py)
+// ----------------------------------------------------------------------
+let moodList = [];
+let selectedMood = "";
+let moodAnimal = "";   // 系統を選んだときの動物(ちがう動物になったら おすすめに もどす)
+
+function buildMoods() {
+  const list = el("mood-list");
+  list.innerHTML = "";
+  moodList.forEach((mood) => {
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "mood-tile";
+    tile.dataset.mood = mood.key;
+
+    const icon = document.createElement("span");
+    icon.className = "mood-icon";
+    icon.textContent = mood.icon;
+
+    const text = document.createElement("span");
+    text.className = "mood-text";
+    const label = document.createElement("span");
+    label.className = "mood-label";
+    label.textContent = mood.label;
+    const note = document.createElement("span");
+    note.className = "mood-note";
+    note.textContent = mood.note;
+    text.append(label, note);
+
+    const badge = document.createElement("span");
+    badge.className = "mood-badge";
+    badge.textContent = "おすすめ";
+
+    const check = document.createElement("span");
+    check.className = "pick-check";
+    check.setAttribute("aria-hidden", "true");
+
+    tile.append(icon, text, badge, check);
+    tile.addEventListener("click", () => selectMood(mood.key, true));
+    list.appendChild(tile);
+  });
+}
+
+function recommendedMood(animalName) {
+  const animal = animalsByName[animalName];
+  const key = animal && animal.mood;
+  if (moodList.some((m) => m.key === key)) return key;
+  return moodList.length ? moodList[0].key : "";
+}
+
+function openMood() {
+  const animal = animalsByName[selectedAnimal];
+  const art = el("mood-animal-art");
+  art.innerHTML = "";
+  if (animal) art.appendChild(buildArt(animal));
+  art.dataset.cat = categoryOf(selectedAnimal);
+  el("mood-animal-name").textContent = animal ? animal.label : selectedAnimal;
+  el("mood-animal-name").style.setProperty("--len", Math.max(6, [...(animal ? animal.label : selectedAnimal)].length));
+
+  const recommended = recommendedMood(selectedAnimal);
+  document.querySelectorAll(".mood-tile").forEach((tile) => {
+    tile.classList.toggle("is-recommended", tile.dataset.mood === recommended);
+  });
+  if (moodAnimal !== selectedAnimal || !selectedMood) {
+    moodAnimal = selectedAnimal;
+    selectMood(recommended, false);
+  }
+  showView("view-mood", { curtain: true });
+}
+
+// pop:選んだ瞬間の はずみを出すか
+function selectMood(key, pop) {
+  selectedMood = key;
+  document.querySelectorAll(".mood-tile").forEach((tile) => {
+    const on = tile.dataset.mood === key;
+    tile.classList.toggle("is-selected", on);
+    tile.setAttribute("aria-pressed", String(on));
+    if (on && pop) replayClass(tile, "is-popping");
+  });
+}
+
+function moodLabel(key) {
+  const mood = moodList.find((m) => m.key === key);
+  return mood ? mood.label : "";
+}
+
+el("btn-mood-back").addEventListener("click", () => showView("view-ready", { curtain: true }));
 
 // ----------------------------------------------------------------------
 // WebSocket(PCからの撮影の合図を受け取る)
@@ -305,7 +409,7 @@ function connectPhone() {
 // 撮影 → JPEGに変換 → 確認(この しゃしんで いい?)→ 送信
 // ----------------------------------------------------------------------
 // 2026年12月1日:撮ったら すぐ送っていたのを、確認の画面をはさむ形にした(依頼者が選んだ)
-let pendingPhoto = null;   // 確認中の写真 { blob, animal, url }
+let pendingPhoto = null;   // 確認中の写真 { blob, animal, mood, url }
 let sending = false;       // 「おくる!」の二度押しを防ぐ
 
 el("camera").addEventListener("change", async (ev) => {
@@ -314,19 +418,20 @@ el("camera").addEventListener("change", async (ev) => {
   ev.target.value = "";
   if (!file) return;
 
-  // 選んだ動物。撮影した時点の値を使う(空ならサーバーが既定の動物にする)
+  // 選んだ動物と系統。撮影した時点の値を使う(空ならサーバーが 既定の動物・その動物の おすすめにする)
   const animal = selectedAnimal;
+  const mood = selectedMood;
   try {
     // 先に JPEG にしておく(見せる写真と 送る中身を同じにする)
     const blob = await toJpeg(file, 1024);
-    showConfirm(blob, animal);
+    showConfirm(blob, animal, mood);
   } catch (e) {
     el("phone-error").textContent = e.message;
     showView("view-error");
   }
 });
 
-function showConfirm(blob, animal) {
+function showConfirm(blob, animal, mood) {
   clearPendingPhoto();
   const url = URL.createObjectURL(blob);
   el("confirm-img").src = url;
@@ -336,8 +441,12 @@ function showConfirm(blob, animal) {
   if (info) art.appendChild(buildArt(info));
   art.dataset.cat = categoryOf(animal);
   el("confirm-animal-name").textContent = info ? info.label : animal;
+  // 「かわいい ウサギ と がったい!」(系統の言葉は 名前の上に小さく)
+  const label = moodLabel(mood);
+  el("confirm-mood").textContent = label;
+  el("confirm-mood").classList.toggle("hidden", !label);
   showView("view-confirm", { curtain: true });
-  pendingPhoto = { blob, animal, url };   // showView が片づけたあとに入れる(確認の画面へは 片づけない)
+  pendingPhoto = { blob, animal, mood, url };   // showView が片づけたあとに入れる(確認の画面へは 片づけない)
   sending = false;
 }
 
@@ -350,16 +459,17 @@ function clearPendingPhoto() {
 el("btn-send").addEventListener("click", () => {
   if (!pendingPhoto || sending) return;
   sending = true;
-  const { blob, animal } = pendingPhoto;
-  sendPhoto(blob, animal).finally(() => { sending = false; });
+  const { blob, animal, mood } = pendingPhoto;
+  sendPhoto(blob, animal, mood).finally(() => { sending = false; });
 });
 
-async function sendPhoto(blob, animal) {
+async function sendPhoto(blob, animal, mood) {
   showView("view-sending", { curtain: true });
   try {
     const body = new FormData();
     body.append("photo", blob, "photo.jpg");   // ファイル名を付けるので postForm は使わない
     body.append("animal", animal);
+    body.append("mood", mood || "");   // 系統(空なら サーバーが その動物の おすすめ)
 
     const res = await fetch("/api/upload", { method: "POST", body });
     if (!res.ok) {

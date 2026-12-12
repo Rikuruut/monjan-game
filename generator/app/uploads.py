@@ -19,6 +19,7 @@ from PIL import Image
 
 from . import config
 from .animals import normalize_animal
+from .moods import normalize_mood
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +45,11 @@ def _meta_path(photo_id: str) -> Path:
     return config.UPLOADS_DIR / f"{photo_id}.json"
 
 
-def save_upload(data: bytes, animal: str) -> tuple[str, str]:
-    """届いた写真と動物を保存し、(photo_id, 整えた動物の名前) を返す。
+def save_upload(data: bytes, animal: str, mood: str = "") -> tuple[str, str, str]:
+    """届いた写真と動物・系統を保存し、(photo_id, 整えた動物の名前, 整えた系統) を返す。
+
+    系統(moods.py。2026年12月12日)は スマホの「どんな モンスターに する?」で選んだもの。
+    空・知らない値なら その動物の おすすめ。
 
     スマホ側でJPEGに変換済みの想定だが、念のためPillowで開けるかを確認する。
     """
@@ -57,19 +61,23 @@ def save_upload(data: bytes, animal: str) -> tuple[str, str]:
 
     # 動物の名前を整える(一覧に無い名前でも通す。製品版の自由入力に備える)
     animal_name = normalize_animal(animal)
+    mood_key = normalize_mood(mood, animal_name)
 
     # 保存する(IDはランダムな文字列)。動物の名前を写真と一緒に覚えておく
     photo_id = uuid.uuid4().hex
     photo_path(photo_id).write_bytes(data)
-    _meta_path(photo_id).write_text(json.dumps({"animal": animal_name}, ensure_ascii=False), encoding="utf-8")
+    _meta_path(photo_id).write_text(json.dumps({"animal": animal_name, "mood": mood_key}, ensure_ascii=False), encoding="utf-8")
 
-    logger.info("写真を受け取りました: photo_id=%s animal=%s size=%dKB",
-                photo_id, animal_name, len(data) // 1024)
-    return photo_id, animal_name
+    logger.info("写真を受け取りました: photo_id=%s animal=%s mood=%s size=%dKB",
+                photo_id, animal_name, mood_key, len(data) // 1024)
+    return photo_id, animal_name, mood_key
 
 
-def load_photo(photo_id: str) -> tuple[str, bytes]:
-    """`photo_id`の写真と、紐づけて覚えておいた動物の名前を読み出す。"""
+def load_photo(photo_id: str) -> tuple[str, bytes, str]:
+    """`photo_id`の写真と、紐づけて覚えておいた動物の名前・系統を読み出す(動物, 写真, 系統)。
+
+    系統がない(系統えらびを足す前の写真)ときは、その動物の おすすめ。
+    """
     check_photo_id(photo_id)
     meta_path, path = _meta_path(photo_id), photo_path(photo_id)
     if not meta_path.exists() or not path.exists():
@@ -79,7 +87,8 @@ def load_photo(photo_id: str) -> tuple[str, bytes]:
     except Exception as e:
         logger.warning("写真の情報を読めませんでした: %s", e)
         raise HTTPException(status_code=500, detail="写真の情報を読めませんでした")
-    return normalize_animal(meta.get("animal")), path.read_bytes()
+    animal = normalize_animal(meta.get("animal"))
+    return animal, path.read_bytes(), normalize_mood(meta.get("mood"), animal)
 
 
 def remove_upload(photo_id: str) -> None:

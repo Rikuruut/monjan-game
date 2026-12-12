@@ -42,6 +42,7 @@ for _name in ("FUSION_STYLE", "FUSION_PART", "BACKGROUND"):   # 抽選を本番�
 
 from app import recognizer  # noqa: E402
 from app.animals import ALL_ANIMALS  # noqa: E402
+from app.moods import MOOD_KEYS, default_mood, mood_label  # noqa: E402
 from app.openai_client import is_dry_run  # noqa: E402
 from app.pricing import to_yen  # noqa: E402
 from app.prompts import ELEMENTS, body_type, build_image_prompt, element_effect_text  # noqa: E402
@@ -89,10 +90,12 @@ def collect_photos() -> list[dict]:
 
 
 def make_jobs(animals: list, photos: list[dict], count: int, seed: int, shuffle: bool = True,
-              elements: list[str] | None = None) -> list[dict]:
+              elements: list[str] | None = None, moods: list[str] | None = None) -> list[dict]:
     """動物ごとの組み合わせと、本番と同じ抽選の指示を決める(API なし)。
 
     `elements`(--element)があれば、1枚ずつ 順にそのタイプに固定する(判定のタイプは使わない。2026年12月3日)。
+    `moods`(--mood)があれば、1枚ずつ 順にその系統にする(2026年12月12日)。なければ 動物の おすすめ
+    (スマホで 選び直さなかったときと同じ)。
     """
     rng = random.Random(seed)
     order = photos[:]
@@ -103,13 +106,14 @@ def make_jobs(animals: list, photos: list[dict], count: int, seed: int, shuffle:
         photo = order[i % len(order)]
         style = ("weapon", "body")[i % 2]
         os.environ["FUSION_STYLE"] = style
-        plan = recognizer.choose_plan(animal.name, simple=True)
+        mood = moods[i % len(moods)] if moods else default_mood(animal.name)
+        plan = recognizer.choose_plan(animal.name, simple=True, mood=mood)
         design_plan = {"object_part": photo["object_part"], "object_sub_part": photo["object_sub_part"]}
         plan.apply(design_plan, animal.name)
         element = elements[i % len(elements)] if elements else ""
         prompt = build_image_prompt(animal.name, photo["object_name"], element, design_plan, prompt_style="simple")
         jobs.append({
-            "element": element, "element_forced": bool(element),
+            "element": element, "element_forced": bool(element), "mood": mood,
             "no": i + 1, "animal": animal.name, "key": animal.key, "category": "",
             "body_type": body_type(animal.name), "style": style,
             "object_name": photo["object_name"], "photo_folder": photo["folder"],
@@ -181,7 +185,8 @@ def describe_one(job: dict, photo: bytes) -> None:
 
     first = job["_first"]
     plan = SimpleNamespace(fusion_part=job["design_plan"].get("fusion_part"),
-                           fusion_style=job["design_plan"].get("fusion_style"))
+                           fusion_style=job["design_plan"].get("fusion_style"),
+                           mood=job.get("mood", "cool"))
     details = describe(photo, job["animal"], job["object_name"], plan, False,
                        job["design_plan"].get("object_part", ""), first["generic_power"], first["character"],
                        job["element"])
@@ -358,6 +363,7 @@ def write_page(out_dir: Path, jobs: list[dict], note: str) -> Path:
     <div class="title"><span class="no">{j['no']:02d}</span>{e(title)}</div>
     <div class="tags"><span class="tag">{e(BODY_TYPE_LABELS.get(j['body_type'], j['body_type']))}</span>
       <span class="tag">{e(STYLE_LABELS.get(j['style'], j['style']))}</span>
+      <span class="tag">{e(mood_label(j.get('mood')))}</span>
       {f'<span class="tag">{e(j["element"])}タイプ({e(SOURCE_LABELS.get(j.get("element_source", ""), "?"))})</span>' if j.get('element') else ''}</div>
     <dl>
       {f"<dt>エフェクト</dt><dd>{e(element_effect_text(j['animal'], j['element']) or 'なし')}</dd>" if j.get('element') else ''}
@@ -417,6 +423,7 @@ def main() -> None:
     parser.add_argument("--describe", action="store_true", help="名前・説明も作る(本番と同じ。1枚 約0.2円 増える)")
     parser.add_argument("--photos", help="使う写真の outputs/ のフォルダ名をカンマ区切りで(この順に 動物へ当てる)")
     parser.add_argument("--element", help="タイプをカンマ区切りで(1枚ずつ順に固定。例:火,雷。既定:判定のタイプ)")
+    parser.add_argument("--mood", help="系統をカンマ区切りで(1枚ずつ順に。cool・cute・scary。既定:動物の おすすめ)")
     parser.add_argument("--dry-run", action="store_true", help="API を呼ばない(組み合わせと指示だけのページ)")
     parser.add_argument("--html-only", metavar="DIR", help="log.json からページだけ作りなおす")
     args = parser.parse_args()
@@ -453,7 +460,12 @@ def main() -> None:
     unknown = [w for w in elements if w not in ELEMENTS]
     if unknown:
         raise SystemExit(f"タイプにない:{', '.join(unknown)}(使えるのは {' '.join(ELEMENTS)})")
-    jobs = make_jobs(animals, photos, max(1, args.count), seed, shuffle=not args.photos, elements=elements)
+    moods = [w.strip().lower() for w in (args.mood or "").split(",") if w.strip()]
+    unknown = [w for w in moods if w not in MOOD_KEYS]
+    if unknown:
+        raise SystemExit(f"系統にない:{', '.join(unknown)}(使えるのは {' '.join(MOOD_KEYS)})")
+    jobs = make_jobs(animals, photos, max(1, args.count), seed, shuffle=not args.photos, elements=elements,
+                     moods=moods)
 
     for job in jobs:
         job["describe"] = args.describe

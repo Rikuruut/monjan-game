@@ -114,6 +114,11 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 
 ## 4. 処理の流れ
 1. PC の「スマホでとる」→ WebSocket でスマホに合図 → スマホに動物えらび(5カテゴリ・47種類。下の 5. のスマホ)と「これにする!」
+1b. **系統えらび**(2026年12月12日。依頼者と決めた。仕様は `../design/monster-mood.md`):「これにする!」→「どんな モンスターに する?」で **かっこいい / かわいい / こわい**(`app/moods.py`。3つめは はじめ おもしろい だったが 同じ日に こわい へ。こわい は 子供が 楽しめる くらいで、血・けが・グロテスクを 描かない1文を 画風の行に入れる)→ カメラ。
+   はじめは 動物ごとの おすすめ(`ANIMAL_DEFAULT_MOOD`。ウサギ → かわいい。依頼者が直せる表)。写真と いっしょに `mood` を送り、`photo_id` の meta に残す(`uploads.save_upload`・`load_photo`。ない・知らない値は おすすめ)。
+   系統は `Plan.mood` → `design_plan["mood"]` で、絵の画風の行(`prompts.MOOD_STYLES`。かっこいい は これまでの行のまま)・ポーズと表情(`MOOD_POSES`・`MOOD_EXPRESSIONS`。体のつくりの型は守る)・
+   名前/説明文/技名の調子(`MOOD_DESCRIBE_PARAGRAPHS`)を変える。こわい は 背景も 暗い時間帯・暗めの場所だけから(`MOOD_SCENES`・`MOOD_PLACES`・`recognizer.choose_background_place` の `mood`)。「守ること」は 変えない。ほかの すがた も同じ系統。費用は 変わらない。`result.json` の `settings.mood`。
+   `try_monsters --mood cool,cute,scary` で 系統を1枚ずつ順に(なければ おすすめ)
 2. スマホで撮影(`<input type="file" accept="image/*" capture="environment">`。`getUserMedia` は HTTPS が要るので使わない。カメラはスマホでのタップが必要)
 3. スマホが canvas で**長辺1024pxの JPEG** にして、動物と一緒に `POST /api/upload`(HEIC 対策)。サーバーは Pillow で開けるか確かめ、動物を `photo_id` に紐づける
 4. PC の「がったい!」→ `POST /api/generate`:判定 → チェック → (撮り直しなら理由を出して終了)→ 画像生成 → 保存(simple は 6. のとおり分けて同時に)
@@ -282,6 +287,8 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
   - 名前の字の大きさは タイルの幅(container query の `100cqw`)と 字数(`--len`)から CSS で決める(1行に かならず収まる。8字で 約11px。JS で測って縮めると 実機で はみ出た)
   - **当たりの広さ**(2026年12月7日):下の固定の部分(えらんだ札・「これにする!」)は 指を すべて受ける(`pointer-events: auto`)。前は none で、ボタンの ふち(box-shadow の輪)や まわりを押すと うしろの タイルが選ばれた。ボタンの当たりは 透明な `::after` で 見た目の ふちまで広げてある(`.pick-go` は -9px・`.confirm-retake`・`.shoot-button.small` は -7px)。box-shadow で ふちを描くボタンを足すときも 同じにする
   - ページ全体は動かさない(`html`・`body` が `overflow: hidden`・`overscroll-behavior: none`、高さは `100dvh`。下へ引っぱると 上に白い余白が出ていた)。ダブルタップ・2本指のズームも止めてある(viewport・`touch-action: manipulation`・`gesturestart`)
+- **系統えらび**(`view-mood`。2026年12月12日):見出し「どんな モンスターに する?」・えらんだ動物の札・大きなタイル3枚(縦。絵文字 + 言葉 + 1行。`/api/animals` の `moods`)。おすすめ(`animals[].mood`)に「おすすめ」の札で、はじめは それを選んでおく(金のふち + ✓)。
+  下に固定の「これにする!」(`<label for="camera">`。動物えらびの「これにする!」は カメラではなく ここへ来る `#btn-pick-go`)と「もどる」。動物を変えて もどると おすすめから・同じ動物なら 選んだものを残す・撮影の合図で おすすめに もどす(`phone.js` の `openMood`・`selectMood`)。確認の画面の札に 系統の言葉(`#confirm-mood`)、PC の s2 の札も「かわいい ウサギ」(`photo_received` の `mood_label`)
 - 待機中「PCの ボタンを まってね」→ 撮影待ち → **確認**「この しゃしんで いい?」(写真と「○○ と がったい!」。「おくる!」で送る・「とりなおす」で もう一度カメラ。2026年12月1日。依頼者が選んだ)→ 送信中「おくっているよ…」→「おくったよ! おおきい がめんを みてね」→ 進み具合(名前の候補が届くと「おおきい がめんを みてね うまれたら なまえを えらぶよ」)→ できあがり(**カード**。下の段落)
 - **できあがりのカード**(2026年12月1日。依頼者:ポケポケのように。それまでは 名前と絵だけ):`revealed` で `view-card` へ。裏向きで出て「タップして めくろう!」→ タップで めくる(90° まで回して 表と裏を入れかえる。iframe を 3D で裏返すと 裏が透けたため)・タイプの色の光の輪 →
   指でなぞると 3D に傾き、光の反射と虹のホロが 指の位置で動く(`--rx`/`--ry`/`--gx`/`--gy`。スマホを傾けて動かすのは https が要るので使わない)。
@@ -289,7 +296,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
   表・裏は 印刷と同じ `/card` の iframe(表 = `embed=1`・裏 = `side=back`)。id は `/api/card-data` の `output_dir`(フォルダ名。photo_id は再起動で引けないため)。
   最後の1枚を `localStorage` の `monjan-phone-card` に覚え、読みこみ直しても 表向きで出す(撮影の合図・次の生成で消す)。集めたカードの一覧は 会場の PC の「みんなのカード」(`/gallery`。1. の「みんなのカード」)で見られる(スマホの中に持つのは 最後の1枚だけ)
 - **カードを ほぞん**(2026年12月2日。依頼者と決めた:会場のスマホの カメラロールへ・表だけ・サーバーの Edge で PNG に):表に めくると カードの下に「カードを ほぞん」。押すと 重ねた画面(`#save-sheet`)に `/api/card-image` の PNG を大きく出し、長押しで ほぞん(iPhone は「“写真”に追加」、Android は「がぞうを ダウンロード」。Android には `<a download>` の「ダウンロード」も)。サーバーが http なので 共有シート(`navigator.share`)は使えない。カードを出した時点で 先に PNG を頼んでおく(`phone.js` の `prefetchCardImage`)。ページ全体の長押しの止め(`phone.css` の `user-select`・`-webkit-touch-callout`・画像の `pointer-events`、`phone.js` の `contextmenu`)は `.save-img` だけ外す。カードの幅は ボタンの分 `100dvh - 270px` で決める(前は 190px)
-- スマホで操作するのは撮影と動物えらびだけ(名前は PC で選ぶ。`../CLAUDE.md` の要件)
+- スマホで操作するのは撮影と動物えらび・系統えらびだけ(名前は PC で選ぶ。`../CLAUDE.md` の要件)
 - アイコン(2026年12月1日。依頼者が選んだ。2026年12月10日に 清書したロゴから `tools/make_phone_icons.py` で作り直した):タイトルロゴの 角つきの「モ」を切りぬき、深緑の地・木もれ日の光の筋・金の角丸の枠・星に置いたもの。`static/phone/` の `favicon-32.png`・`icon-192.png`・`icon-512.png`(角は透明)と `apple-touch-icon.png`(180。iPhone が角を丸めるので 透明にしない四角)。`phone.html` の `<head>` で読む。API は使わずに作った
 - **撮影アプリの アイコン「モンじゃんカメラ」**(2026年12月11日。依頼者が 3案から 選んだ):スマホを 撮る専用に したので、みんなのカードの「モ」の アイコンと 見分ける 別の アイコン。「モ」の 本物の 角が 生えた 黄色の カメラ・レンズは 三すくみの マーク・空色の地(`static/phone/camera-*.png`・`tools/make_shoot_icons.py`。API なし)。ホーム画面の 名前は「モンじゃんカメラ」(`<title>`・`apple-mobile-web-app-title`・`static/phone/camera.webmanifest`。manifest は `display: standalone`)。みんなのカード(会場・公開版)は これまでの `icon-*.png` のまま
 - **みんなのカードの アプリ名・アイコン「モンじゃんずかん」**(2026年12月11日。依頼者が 3案から 選んだ。変えたのは アプリ名だけ):「モンじゃんカメラ」と 対。扇に 広げた カード3枚(両わきは ゲームと 同じ うら面・まんなかは「モ」の 表)と うしろから のぞく「モ」の 角・深緑の地(はじめの 角の生えた アルバムは 四角に 丸い マークで カメラに 見えたので 同じ日に 替えた)(`static/phone/zukan-*.png`・`tools/make_zukan_icons.py`。API なし)。会場の `/gallery` と 公開版の タブ・ホーム画面の 名前(`<title>`・`apple-mobile-web-app-title`・公開版の `manifest.webmanifest`)。公開版は ファイル名を そのままに 中身を ずかんの アイコンにする(`publish.SITE_ASSETS`)。**ページの 見出し・チラシ・タイトルの ボタンは「みんなの カード」のまま**。前の 緑の「モ」の アイコン(`icon-*.png` など)は どこからも 使っていない
@@ -532,6 +539,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 ### プロンプト(`prompts.py`。`IMAGE_PROMPT_STYLE` で切りかえ)
 - 依頼者の基本:動物と写真を合成 / かっこよさ70%・かわいさ30% / 写真を最大限に生かす / 武器にしてもよい / 背景はモンスターに合うもの /
   画風「セミリアルなアニメ調、ハイファンタジー系、厚塗り、重厚な金属質感、シネマティックなライティング」/ 文字・ロゴ・数字なし
+- **系統**(2026年12月12日):画風の2行(「画風は2Dデジタル風…親しみやすいデザインにして。」)は `{mood_style_line}`、detailed の「かっこよさ70%…」「画風:…」は `{mood_style_lines}`(`MOOD_STYLES`)。かっこいい は 前の文のまま。くわしくは 4. の 1b
 - `simple`:依頼者が Playground で良い絵が出た短いプロンプト + 「{物}の特徴は主に{場所}に」+ ポーズの1行 + 背景の1行(「背景は「月夜の森」」)。場所は動物ごとの一覧からランダム(`ANIMAL_FUSION_PARTS`。`FUSION_PART` で固定)。
   背景は「時間帯・天気の場所」の2語 + 場所の見どころ(例:背景は「夕焼けの砂漠」(遠くまで続く砂丘)。)。
   場所は 動物のすみか(`BACKGROUND_PLACES`)と どの動物にも合う場所(`COMMON_BACKGROUND_PLACES`)を半分ずつ(`BACKGROUND` で固定)。

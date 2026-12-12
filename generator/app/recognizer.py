@@ -39,8 +39,12 @@ from .prompts import (
     build_recognize_instructions,
     build_recognize_prompt,
     common_background_place_candidates,
+    MOOD_PLACES,
+    mood_places,
     fusion_part_candidates,
     fusion_part_place,
+    mood_expressions,
+    mood_pose_candidates,
     pose_candidates,
     view_candidates,
     scene_candidates,
@@ -181,11 +185,12 @@ def _draw_from_bag(
 
 
 def choose_staging(poses: list[str] | None = None, scenes: list[str] | None = None,
-                   views: list[str] | None = None) -> dict[str, str]:
+                   views: list[str] | None = None, expressions: list[str] | None = None) -> dict[str, str]:
     """演出(ポーズ・視点・表情・時間帯と天気)を、項目ごとにランダムに1つずつ選ぶ。
 
     大きな方向だけを決め、中身は判定と画像モデルにまかせる(prompts.STAGING_OPTIONS のコメント参照)。
     時間帯・天気は背景の色を大きく変えるので、袋から取り出し、直前と同じ色の系統(prompts.SCENE_TONES)は選ばない。
+    `expressions` は 系統(かわいい・こわい)の表情の候補(prompts.mood_expressions。None なら 今の候補)。
     `scenes` は背景の場所に合う時間帯・天気(prompts.scene_candidates)。空のリストなら時間帯を付けない("")。
     """
     global _last_scene_tone
@@ -195,6 +200,8 @@ def choose_staging(poses: list[str] | None = None, scenes: list[str] | None = No
     # 視点も、虫・クモは専用の候補から(prompts.view_candidates。真横からは 脚が重なって増えた)
     if views:
         staging["view"] = random.choice(views)
+    if expressions:
+        staging["expression"] = random.choice(expressions)
     pool = STAGING_OPTIONS["scene"] if scenes is None else scenes
     staging["scene"] = _draw_from_bag(pool, scene_tone, _last_scene_tone) if pool else ""
     if staging["scene"]:
@@ -202,7 +209,7 @@ def choose_staging(poses: list[str] | None = None, scenes: list[str] | None = No
     return staging
 
 
-def choose_background_place(animal: str) -> str:
+def choose_background_place(animal: str, mood: str = "cool") -> str:
     """背景の場所を1つ選ぶ(短いプロンプト用。prompts.BACKGROUND_PLACES のコメント参照)。
 
     `.env` の BACKGROUND に場所の言葉(例:森)があれば、それに固定する(比べるとき用)。
@@ -210,16 +217,24 @@ def choose_background_place(animal: str) -> str:
     それぞれ袋から取り出す。直前と同じ系統(prompts.BACKGROUND_PLACE_INFO)の場所は選ばない。
     共通の場所の袋は、すべての動物で1つ(その動物のすみかと重なるものは、選ばずに袋に残す)。
     ※ 2026年11月16日:袋を動物ごとに分けていたら、試しの8枚(動物はすべてちがう)で「浮島」が2回出た
+    `mood` が こわい なら、暗めの場所だけから選ぶ(prompts.mood_places。2026年12月12日)。
     """
     global _last_place_group
     fixed = env_str("BACKGROUND")
     if fixed:
         return fixed
     common = common_background_place_candidates(animal)
-    if common and random.random() < COMMON_BACKGROUND_RATIO:
+    allowed = MOOD_PLACES.get(mood)
+    if allowed:
+        # 共通の場所は 系統に合うものだけ(1つもなければ すみかから)
+        common = [p for p in common if p in allowed]
+    habitat = background_place_candidates(animal)
+    # すみかに 系統に合う場所が1つもなければ(キリンの サバンナ・草原・丘の上 など)、共通の場所から選ぶ
+    only_common = bool(allowed and common and not any(p in allowed for p in habitat))
+    if common and (only_common or random.random() < COMMON_BACKGROUND_RATIO):
         place = _draw_from_bag(COMMON_BACKGROUND_PLACES, background_place_group, _last_place_group, common)
     else:
-        place = _draw_from_bag(background_place_candidates(animal), background_place_group, _last_place_group)
+        place = _draw_from_bag(habitat, background_place_group, _last_place_group, mood_places(habitat, mood))
     _last_place_group = background_place_group(place)
     return place
 
@@ -234,12 +249,14 @@ class Plan:
     background_place: str = ""  # 背景の場所(短いプロンプトだけ。詳しいプロンプトでは "")
     fusion_style: str = ""      # 取り込み方 weapon / body(短いプロンプトだけ)
     sub_fusion_part: str = ""   # サブのパーツ(飾り)の行き先(短いプロンプトだけ。候補がなければ "")
+    mood: str = "cool"          # 系統(かっこいい / かわいい / こわい。moods.py。2026年12月12日)
 
     def apply(self, design_plan: dict[str, Any], animal: str) -> None:
         """選んだ方向を design_plan に入れる(画像プロンプトと result.json・PC画面で使う)。"""
         if self.fusion_type:
             design_plan["fusion_type"] = self.fusion_type
         design_plan["staging"] = self.staging
+        design_plan["mood"] = self.mood   # 画像プロンプトの画風の行(prompts.mood_style_line)と result.json
         if self.background_place:
             design_plan["background_place"] = self.background_place
         _set_fusion_part(design_plan, animal, self.fusion_part)
@@ -253,26 +270,30 @@ class Plan:
             design_plan["fusion_part_label"] = label
 
 
-def choose_plan(animal: str, simple: bool) -> Plan:
+def choose_plan(animal: str, simple: bool, mood: str = "cool") -> Plan:
     """融合の型・取り込む場所・演出・背景の場所を選ぶ。
 
     融合の型は詳しいプロンプト(simple でない)だけ、背景の場所は短いプロンプトだけで選ぶ
     (詳しいプロンプトは、判定が設計図の中で背景を書く)。
+    `mood`(系統)が かわいい・こわい なら、ポーズ・表情を その系統の候補から選ぶ。
     """
     if not simple:
-        return Plan(fusion_type=choose_fusion_type(), fusion_part=choose_fusion_part(animal), staging=choose_staging())
+        staging = choose_staging(mood_pose_candidates(animal, mood), expressions=mood_expressions(mood))
+        return Plan(fusion_type=choose_fusion_type(), fusion_part=choose_fusion_part(animal), staging=staging, mood=mood)
     style = choose_fusion_style()
     main = weapon_part(animal) if style == "weapon" else choose_fusion_part(animal)
     subs = sub_part_candidates(animal, main)
     # 場所を先に選び、その場所に合う時間帯・天気を選ぶ(雪の降る日のジャングル・星空の洞くつ などにしない)
-    place = choose_background_place(animal)
+    place = choose_background_place(animal, mood)
     return Plan(
         fusion_type="",
         fusion_part=main,
-        staging=choose_staging(pose_candidates(animal, main), scene_candidates(place), view_candidates(animal)),
+        staging=choose_staging(pose_candidates(animal, main, mood), scene_candidates(place, mood), view_candidates(animal),
+                               mood_expressions(mood)),
         background_place=place,
         fusion_style=style,
         sub_fusion_part=random.choice(subs) if subs else "",
+        mood=mood,
     )
 
 
@@ -282,11 +303,13 @@ def variant_plan(base: Plan, animal: str, used_poses: set[str] | None = None) ->
     名前・説明文は 取り込みの場所と型から作るので、どの候補を選んでも 説明と食い違わない。
     背景と時間帯は 袋から取り出す(直前と同じ系統は続かない)ので、ほかの絵と自然に ちがう。
     ポーズは `used_poses`(これまでの絵のポーズ)と ちがうものを選ぶ(候補が それしかなければ 同じでよい)。
+    系統(mood)も `base` と同じ。
     """
-    place = choose_background_place(animal)
-    poses = pose_candidates(animal, base.fusion_part)
+    place = choose_background_place(animal, base.mood)
+    poses = pose_candidates(animal, base.fusion_part, base.mood)
     fresh = [p for p in poses if p not in (used_poses or set())]
-    staging = choose_staging(fresh or poses, scene_candidates(place), view_candidates(animal))
+    staging = choose_staging(fresh or poses, scene_candidates(place, base.mood), view_candidates(animal),
+                             mood_expressions(base.mood))
     return dataclasses.replace(base, staging=staging, background_place=place)
 
 
@@ -382,11 +405,11 @@ def _retake_when_unreadable(monster: dict[str, Any], notes: list[str]) -> None:
 # ----------------------------------------------------------------------
 # 詳しいプロンプト(detailed)の判定:1回でモンスター情報と設計図をすべて作る
 # ----------------------------------------------------------------------
-def recognize(photo_bytes: bytes, animal: str) -> RecognizeResult:
-    """写真と動物からモンスター情報を作る(詳しいプロンプト用)。"""
+def recognize(photo_bytes: bytes, animal: str, mood: str = "cool") -> RecognizeResult:
+    """写真と動物からモンスター情報を作る(詳しいプロンプト用)。`mood` は 系統(画風の行・ポーズ・表情)。"""
     model = _text_model()
     # 融合の型・演出・取り込む場所を先に選び、design_plan に入れて画像プロンプトと result.json に渡す
-    plan = choose_plan(animal, simple=False)
+    plan = choose_plan(animal, simple=False, mood=mood)
 
     # からうちモード:APIを呼ばずに決まった結果を返す(料金0円)
     if is_dry_run():
@@ -527,7 +550,8 @@ def describe(
     raw, elapsed, usage = _ask(
         model, "名前・説明", build_describe_instructions(person),
         build_describe_prompt(animal, object_name, fusion_part_place(animal, plan.fusion_part),
-                              object_part, plan.fusion_style, power, character, element, creature, feature, carrier),
+                              object_part, plan.fusion_style, power, character, element, creature, feature, carrier,
+                              plan.mood),
         MonsterDetails, photo_bytes,
     )
     return StepResult(raw, elapsed, model, usage)
