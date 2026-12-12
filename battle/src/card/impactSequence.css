@@ -14,10 +14,10 @@
   clip-path: inset(0.7%);
 }
 .impact-a.impact-a--field { z-index: -1; }
-.impact-a--field img { animation: impactField 660ms ease-out both; }
-.impact-a__wind { animation: impactWind 110ms steps(1) forwards; opacity: 0; }
-.impact-a__hit { animation: impactHit 340ms steps(1) both, impactFade 340ms ease-out both; }
-.impact-a__tap { animation: impactTap 195ms steps(1) forwards; opacity: 0; }
+.impact-a--field img { animation: impactField 920ms ease-out both; }
+.impact-a__wind { animation: impactWind 200ms steps(1) forwards; opacity: 0; }
+.impact-a__hit { animation: impactHit 600ms steps(1) both, impactFade 600ms ease-out both; }
+.impact-a__tap { animation: impactTap 360ms steps(1) forwards; opacity: 0; }
 
 @keyframes impactWind {
   0% { opacity: .65; background-position: 0 0; }
@@ -25,18 +25,19 @@
 }
 @keyframes impactHit {
   0% { background-position: 0 100%; }
-  28%,100% { background-position: 100% 100%; }
+  35%,100% { background-position: 100% 100%; }
 }
 @keyframes impactFade {
   0% { opacity: 1; transform: scale(1); }
-  28% { opacity: .95; }
+  35% { opacity: .88; }
   100% { opacity: 0; transform: scale(1.1); }
 }
 @keyframes impactTap {
   0% { opacity: .55; transform: scale(.55); background-position: 0 0; }
   17% { background-position: 100% 0; }
   33% { opacity: .85; transform: scale(.7); background-position: 0 100%; }
-  62% { opacity: .5; background-position: 100% 100%; }
+  65% { opacity: .42; background-position: 100% 100%; }
+  88% { opacity: .2; }
   100% { opacity: 0; }
 }
 @keyframes impactField {

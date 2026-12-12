@@ -4,9 +4,9 @@ import { getAttributeTheme, specialWord, type AttributeTheme } from '../attribut
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import { SpecialCutin } from './SpecialCutin';
 import { MashDuel } from './MashDuel';
-import { AttackProjectile, impactArt, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
+import { AttackProjectile, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
 import { ImpactSequence } from './ImpactSequence';
-import { attackDurationMs, attackStyleOf } from './attackStyle';
+import { attackDurationMs, attackStyleOf, leadHits, sequenceDurationMs } from './attackStyle';
 import { HAND_META } from '../components/HandIcon';
 import { Backdrop, Logo } from '../components/Scenery';
 import { cx } from '../cx';
@@ -724,8 +724,11 @@ export function CardBattle({
     preloadStyleArt(styles.player, themes.player);
     preloadStyleArt(styles.cpu, themes.cpu);
   }, [styles.player, styles.cpu, themes.player, themes.cpu]);
-  const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false);
-  const art = striking && attacker && damage && !damage.finisher ? impactArt(attackStyle, themes[attacker]) : null;
+  const art = striking ? damage?.art : null;
+  const attackMs = art && attackStyle && damage
+    ? sequenceDurationMs(attackStyle, damage.power) : attackDurationMs(attackStyle, damage?.finisher ?? false);
+  // 最初の一撃で踏み込み、連撃を終えるまで前で構える。
+  const firstHitMs = attackMs - (art && attackStyle && damage ? leadHits(attackStyle, damage.power)[0] ?? 0 : 0);
   // 相手のカードが おもてになっている(ぽん!のあと)
   const revealed = clash !== null && view !== 'place' && view !== 'janken';
   const decided = revealed && clash.winner !== 'rendan'
@@ -820,7 +823,7 @@ export function CardBattle({
           attacking={view === 'attack' && attacker === 'player'}
           recovering={view === 'damage' && attacker === 'player'}
           attackStyle={styles.player}
-          attackMs={attackMs}
+          attackMs={firstHitMs}
           striking={striking && attacker === 'player'}
           healed={notice?.type === 'heal' ? notice.amount : null}
           defeated={state.player.hp <= 0}
@@ -835,7 +838,7 @@ export function CardBattle({
           attacking={view === 'attack' && attacker === 'cpu'}
           recovering={view === 'damage' && attacker === 'cpu'}
           attackStyle={styles.cpu}
-          attackMs={attackMs}
+          attackMs={firstHitMs}
           striking={striking && attacker === 'cpu'}
           healed={notice?.type === 'cpu-heal' ? notice.amount : null}
           defeated={state.cpu.hp <= 0}

@@ -28,7 +28,7 @@ import type { PadButton } from '../integration';
 import type { AttackStyle, Hand } from '../types';
 import { impactArt } from '../BattleEffects';
 import { getAttributeTheme } from '../attributes';
-import { attackDurationMs, leadHits } from './attackStyle';
+import { attackDurationMs, leadHits, sequenceDurationMs } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
 import { readAutoplay } from '../devTools';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
@@ -141,6 +141,8 @@ export interface DamageShown {
   final: boolean;
   /** 攻撃した側の 攻撃の型(当たった側の のけぞり方が かわる。card/useCardFx.ts)。なければ null */
   style?: AttackStyle | null;
+  /** 再生の途中で素材が読み終わっても音・絵・HPの時刻がずれないようにする */
+  art?: ReturnType<typeof impactArt>;
 }
 
 /** 合成・スキルを使ったあとに少し見せる ひとこと */
@@ -653,13 +655,15 @@ export function useCardBattle({
     if (hit && hit.type === 'damage') {
       const winner: Side = hit.target === 'cpu' ? 'player' : 'cpu';
       const card = janken && janken.type === 'janken' ? (winner === 'player' ? janken.playerCard : janken.cpuCard) : cards?.[winner] ?? null;
+      const style = attackStyleFor(winner, after.round);
       shown = {
         target: hit.target,
         amount: hit.amount,
         power: finisher ? 3 : card?.star ?? 1,
         finisher,
         final: after.phase === 'round_end',
-        style: attackStyleFor(winner, after.round),
+        style,
+        art: finisher ? null : impactArt(style, getAttributeTheme(attributeOf(winner, after.round))),
       };
     }
     setDamage(shown);
@@ -675,8 +679,8 @@ export function useCardBattle({
       const attribute = attributeOf(attacker, after.round);
       playSound('attack', { attribute });
       const style = shown.style ?? null;
-      const duration = attackDurationMs(style, finisher);
-      if (!finisher && style && impactArt(style, getAttributeTheme(attribute))) {
+      const duration = shown.art && style ? sequenceDurationMs(style, shown.power) : attackDurationMs(style, finisher);
+      if (shown.art && style) {
         for (const before of leadHits(style, shown.power)) {
           schedule(() => playSound('combo-tap', { attribute }), duration - before);
         }
