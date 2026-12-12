@@ -28,7 +28,7 @@ import type { PadButton } from '../integration';
 import type { AttackStyle, Hand } from '../types';
 import { impactArt } from '../BattleEffects';
 import { getAttributeTheme } from '../attributes';
-import { attackDurationMs, leadHits, sequenceDurationMs } from './attackStyle';
+import { attackDurationMs, leadHits } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
 import { readAutoplay } from '../devTools';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
@@ -679,8 +679,8 @@ export function useCardBattle({
       const attribute = attributeOf(attacker, after.round);
       playSound('attack', { attribute });
       const style = shown.style ?? null;
-      const duration = shown.art && style ? sequenceDurationMs(style, shown.power) : attackDurationMs(style, finisher);
-      if (shown.art && style) {
+      const duration = attackDurationMs(style, finisher, shown.power);
+      if (!finisher && style) {
         for (const before of leadHits(style, shown.power)) {
           schedule(() => playSound('combo-tap', { attribute }), duration - before);
         }

@@ -6,7 +6,7 @@ import { SpecialCutin } from './SpecialCutin';
 import { MashDuel } from './MashDuel';
 import { AttackProjectile, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
 import { ImpactSequence } from './ImpactSequence';
-import { attackDurationMs, attackStyleOf, leadHits, sequenceDurationMs } from './attackStyle';
+import { attackDurationMs, attackStyleOf, leadHits } from './attackStyle';
 import { HAND_META } from '../components/HandIcon';
 import { Backdrop, Logo } from '../components/Scenery';
 import { cx } from '../cx';
@@ -725,10 +725,10 @@ export function CardBattle({
     preloadStyleArt(styles.cpu, themes.cpu);
   }, [styles.player, styles.cpu, themes.player, themes.cpu]);
   const art = striking ? damage?.art : null;
-  const attackMs = art && attackStyle && damage
-    ? sequenceDurationMs(attackStyle, damage.power) : attackDurationMs(attackStyle, damage?.finisher ?? false);
+  const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false, damage?.power ?? 1);
+  const lead = attackStyle && damage && !damage.finisher ? leadHits(attackStyle, damage.power) : [];
   // 最初の一撃で踏み込み、連撃を終えるまで前で構える。
-  const firstHitMs = attackMs - (art && attackStyle && damage ? leadHits(attackStyle, damage.power)[0] ?? 0 : 0);
+  const firstHitMs = attackMs - (lead[0] ?? 0);
   // 相手のカードが おもてになっている(ぽん!のあと)
   const revealed = clash !== null && view !== 'place' && view !== 'janken';
   const decided = revealed && clash.winner !== 'rendan'
@@ -848,9 +848,14 @@ export function CardBattle({
         {view === 'attack' && damage && attacker && attackStyle && (
           <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="wind" durationMs={attackMs} />
         )}
+        {/* 素材A以外の連撃は既存の型の絵を短く再生。予備打撃は命中処理を呼ばない。 */}
+        {view === 'attack' && damage && attacker && attackStyle && !art && lead.map((before, index) => (
+          <StyleStrike key={before} style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit"
+            durationMs={attackMs} tap={{ atMs: attackMs - before, index }} />
+        ))}
         {view === 'damage' && damage && attacker && !art && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
         {view === 'damage' && damage && attacker && attackStyle && !art && (
-          <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit" big={damage.finisher} />
+          <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit" big={damage.finisher} power={damage.power} />
         )}
       </div>
 

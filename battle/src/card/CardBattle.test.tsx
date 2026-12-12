@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { leadHits, sequenceDurationMs } from './attackStyle';
+import { leadHits, attackDurationMs } from './attackStyle';
 import type { Card, JankenCard } from '../game/cards';
 import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from '../game/config';
 import { TUTORIAL_TIPS } from '../game/tutorial';
@@ -1204,16 +1204,16 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     vi.useRealTimers();
     window.localStorage.clear();
   });
-  const renderStyled = (kind: 'attack-win' | 'attack-lose', playerStyle?: Monster['attack_style'], cpuStyle?: Monster['attack_style'], cpuAttribute = '火') =>
+  const renderStyled = (kind: 'attack-win' | 'attack-lose', playerStyle?: Monster['attack_style'], cpuStyle?: Monster['attack_style'], cpuAttribute = '火', star: 1 | 2 | 3 = 2, playerAttribute = '風') =>
     render(
       <CardBattle
-        player={{ ...monster('p', 'ゴリザミ', 2000), attribute: '風', attack_style: playerStyle }}
+        player={{ ...monster('p', 'ゴリザミ', 2000), attribute: playerAttribute, attack_style: playerStyle }}
         cpu={{ ...monster('c', 'ドライオン', 1000), attribute: cpuAttribute, attack_style: cpuStyle }}
         config={oneRound()}
         playSound={vi.fn()}
         random={seededRandom(1)}
         demo={kind}
-        setup={demoSetup(kind)}
+        setup={demoSetup(kind, star)}
       />,
     );
 
@@ -1242,7 +1242,7 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     wait(CARD_DEV_DEMO_LEAD_MS);
     expect(document.querySelector('.monster-panel--cpu')!.className).toContain('monster-panel--style-bite');
     expect(document.querySelector('.monster-panel--player')!.className).not.toContain('monster-panel--style-');
-    wait(CARD_ATTACK_STYLE_MS.bite);
+    wait(attackDurationMs('bite', false, 2));
     expect(document.querySelector('.style-strike--bite.style-strike--at-player .ss-fang--top')).not.toBeNull();
   });
 
@@ -1269,15 +1269,36 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     expect(document.querySelector('.projectile--from-player')).not.toBeNull();
   });
 
-  it.each(['slash', 'punch'] as const)('%sは★ごとに350ms間隔で打撃を増やし、水の落下は一撃のまま', style => {
+  it.each(['slash', 'punch', 'bite', 'thrust'] as const)('%sは★ごとに350ms間隔で打撃を増やし、水の落下は一撃のまま', style => {
     for (const power of [1, 2, 3] as const) {
-      const end = sequenceDurationMs(style, power);
+      const end = attackDurationMs(style, false, power);
       const beats = [...leadHits(style, power), 0].map(before => end - before);
       expect(beats).toEqual([800, 1150, 1500].slice(0, power));
       expect(leadHits('dive', power)).toEqual([]);
-      expect(sequenceDurationMs('dive', power)).toBe(1250);
+      expect(attackDurationMs('dive', false, power)).toBe(1250);
     }
   });
+
+  for (const style of ['bite', 'thrust', 'sweep', 'headbutt', 'tackle'] as const) {
+    for (const kind of ['attack-win', 'attack-lose'] as const) {
+      it.each([1, 2, 3] as const)(style + ' ' + kind + ' ★%iの予備打撃と最後の命中', star => {
+        // 画像の初回読み込みを調べるテストとは別のタイプを使う。
+        renderStyled(kind, style, style, '草', star, '土');
+        wait(CARD_DEV_DEMO_LEAD_MS);
+        const target = kind === 'attack-win' ? 'cpu' : 'player';
+        const combo = style === 'bite' || style === 'thrust';
+        const selector = '.style-strike--at-' + target;
+        expect(document.querySelectorAll(selector + '.style-strike--tap')).toHaveLength(combo ? star - 1 : 0);
+        wait(attackDurationMs(style, false, star) - 1);
+        expect(screen.queryByLabelText(/^[0-9]+ダメージ$/)).toBeNull();
+        wait(1);
+        expect(document.querySelectorAll('.style-strike--tap')).toHaveLength(0);
+        expect(document.querySelector(selector + '.style-strike--power-' + star)).not.toBeNull();
+        expect(document.querySelectorAll('.ss-trail')).toHaveLength(!combo && star > 1 ? 1 : 0);
+        expect(screen.getAllByLabelText(/^[0-9]+ダメージ$/)).toHaveLength(1);
+      });
+    }
+  }
 
   it('雷のなぐり★2は予備の1発ではHPを減らさず、最終命中で素材Aの下段と背景に切り替える', () => {
     vi.stubGlobal('Image', class {
@@ -1316,7 +1337,7 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
       expect(requested.some((url) => url.endsWith('/assets/fx/style/thrust-wind.webp'))).toBe(true);
       expect(requested.some((url) => url.endsWith('/assets/fx/style/tackle-fire.webp'))).toBe(true);
       expect(requested).toHaveLength(2);
-      wait(CARD_DEV_DEMO_LEAD_MS + CARD_ATTACK_STYLE_MS.thrust);
+      wait(CARD_DEV_DEMO_LEAD_MS + attackDurationMs('thrust', false, 2));
       const strike = document.querySelector('.style-strike--thrust.style-strike--hit')!;
       expect(strike.className).toContain('style-strike--art');
       expect(strike.querySelector('img.ss-art--thrust')!.getAttribute('src')).toMatch(/thrust-wind\.webp$/);
@@ -1325,7 +1346,7 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
       // 開発者メニューの「AI の絵 なし」では 仮の CSS の形
       window.localStorage.setItem('monjan-fx-art', 'off');
       renderStyled('attack-win', 'thrust');
-      wait(CARD_DEV_DEMO_LEAD_MS + CARD_ATTACK_STYLE_MS.thrust);
+      wait(CARD_DEV_DEMO_LEAD_MS + attackDurationMs('thrust', false, 2));
       expect(document.querySelector('.style-strike--thrust .ss-spear')).not.toBeNull();
       expect(document.querySelector('.ss-art')).toBeNull();
     } finally {

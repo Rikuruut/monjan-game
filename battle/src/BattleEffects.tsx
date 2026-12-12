@@ -154,12 +154,14 @@ function styleArt(style: AttackStyle, theme: AttributeTheme): string[] | null {
  * 攻撃の型の形。at は 当たったカードの側。phase は wind(攻撃のあいだ。きゅうこうか の影と 落ちてくる光だけ)/ hit(命中)。
  * big は 必殺技の とどめ(1.5倍・金のふち)
  */
-export function StyleStrike({ style, at, theme, phase, big = false, durationMs }: {
+export function StyleStrike({ style, at, theme, phase, big = false, durationMs, power, tap }: {
   style: AttackStyle;
   at: Side;
   theme: AttributeTheme;
   phase: 'wind' | 'hit';
   big?: boolean;
+  power?: 1 | 2 | 3;
+  tap?: { atMs: number; index: number };
   /** wind の長さ(影が 大きくなる時間) */
   durationMs?: number;
 }) {
@@ -175,11 +177,21 @@ export function StyleStrike({ style, at, theme, phase, big = false, durationMs }
         `style-strike--at-${at}`,
         `impact-effect--${theme}`,
         big && 'style-strike--big',
+        tap && 'style-strike--tap',
+        tap?.index === 1 && 'style-strike--second',
+        tap && style === 'slash' && tap.atMs + 350 === durationMs && 'style-strike--cross',
+        !big && power && `style-strike--power-${power}`,
         art && 'style-strike--art',
       )}
-      style={durationMs ? ({ '--wind-ms': `${durationMs}ms` } as CSSProperties) : undefined}
+      style={{
+        '--wind-ms': durationMs ? `${durationMs}ms` : undefined,
+        '--tap-delay': tap ? `${tap.atMs - 70}ms` : undefined,
+      } as CSSProperties}
       aria-hidden="true"
     >
+      {!big && power && power > 1 && (style === 'sweep' || style === 'headbutt' || style === 'tackle') && (
+        <span className="ss-trail" />
+      )}
       {art?.map((src, index) => (
         <img
           key={src}
