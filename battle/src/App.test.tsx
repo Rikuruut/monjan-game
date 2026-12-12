@@ -45,6 +45,7 @@ vi.mock('./audio/battleBgm', () => ({
   stopBattleBgm: vi.fn(),
   setBattleBgmMuted: vi.fn(),
   setBattleBgmVolume: vi.fn(),
+  setBattleBgmFinisherGain: vi.fn(),
   disposeBattleBgm: vi.fn(),
 }));
 

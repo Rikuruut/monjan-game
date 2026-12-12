@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTOPLAY_KEY_MS, AUTOPLAY_READ_MS, AUTOPLAY_SLOW } from '../timings';
+import { AUTOPLAY_KEY_MS, AUTOPLAY_READ_MS, AUTOPLAY_SLOW, SPECIAL_AUTO_PRESS_MS } from '../timings';
 import { AUTO_MASH_MAX_MS, AUTO_MASH_MIN_MS, newAutoMemo, nextAutoKey, type AutoSnapshot } from './autoplay';
 
 // 通しの自動プレイの カードバトルの手(画面の状態を見て 次に押すボタンを決める)
@@ -21,9 +21,14 @@ const fixed = (value: number) => () => value;
 
 describe('nextAutoKey', () => {
   it('エンカウント・相手のターン・攻撃などの 演出のあいだは 押さない', () => {
-    for (const view of ['encounter', 'cpu-turn', 'janken', 'attack', 'notice', 'draw'] as const) {
+    for (const view of ['encounter', 'cpu-turn', 'janken', 'finisher', 'attack', 'notice', 'draw'] as const) {
       expect(nextAutoKey({ ...base, view }, newAutoMemo(), fixed(0))).toBeNull();
     }
+  });
+
+  it('必殺技は受付開始から0.8秒で決定を押す', () => {
+    expect(nextAutoKey({ ...base, view: 'finisher-ready' }, newAutoMemo(), fixed(0)))
+      .toEqual({ button: 'center', delayMs: SPECIAL_AUTO_PRESS_MS });
   });
 
   it('指南:光っているカードへ ←→ で寄せて、決定を2回(ほかのカードは えらばない)', () => {

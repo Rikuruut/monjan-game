@@ -9,11 +9,16 @@ export const MASH_RESULT_MS = 1800;
 export const MASH_TIE_RESULT_MS = 2500;
 // 攻撃:ためる → 飛ぶ → 当たる を見せる(2026年11月2日 480 → 700ms)
 const ATTACK_DISPLAY_MS = 700;
-// 必殺技のカットイン / 必殺技の攻撃は、ためを長く見せる
-export const SPECIAL_DISPLAY_MS = 1800;
+// 必殺技:カード → 技名とため → 決定受付 → 攻撃 → 命中
+export const SPECIAL_CARD_MS = 600;
+export const SPECIAL_CHARGE_MS = 2200;
+export const SPECIAL_QUIET_MS = 2800;
+export const SPECIAL_READY_MS = 3000;
+export const SPECIAL_INPUT_MS = 1600;
+export const SPECIAL_AUTO_PRESS_MS = 800;
+export const SPECIAL_DECISION_MS = 510;
 const SPECIAL_ATTACK_MS = 1000;
-// カットインで名前をたたきつける音 / 必殺技の命中で2つめの音を鳴らすまで
-export const SPECIAL_CUTIN_SLAM_MS = 350;
+// 必殺技の命中で2つめの音を鳴らすまで
 export const SPECIAL_SECOND_IMPACT_MS = 220;
 // 起動のスプラッシュ(screens/SplashScreen.tsx。2026年11月30日):黒い画面に ロゴが浮かぶ あいだに 先に読む(boot/)。
 // 2026年12月2日:はじめに 白い画面の「MIYAJYO presents」(学校のロゴ)を SPLASH_STUDIO_MS 見せてから、モンじゃん! のロゴ(2.4秒)。

@@ -13,21 +13,22 @@ interface Props {
   duration: number;
   hit: boolean;
   target: Side;
+  finisher?: boolean;
 }
 
 // 予備動作は上段2コマ、命中と余韻は下段2コマ。命中の段に切り替わった瞬間から
 // 3コマ目を表示する。ヒットストップ中に背景位置が変わらないようCSSで進める。
-export function ImpactSequence({ art, style, theme, power, duration, hit, target }: Props) {
-  const lead = leadHits(style, power);
+export function ImpactSequence({ art, style, theme, power, duration, hit, target, finisher = false }: Props) {
+  const lead = finisher ? (style === 'slash' || style === 'punch' ? [720, 370] : []) : leadHits(style, power);
   const anchor = `style-strike style-strike--at-${target} style-strike--${style} impact-effect--${theme} impact-a`;
   const trail = hit && power > 1 && (style === 'sweep' || style === 'headbutt' || style === 'tackle');
   const vars = {
     '--sheet': `url("${art.sheet}")`,
-    '--size': `${[420, 510, 600][power - 1]}px`,
+    '--size': `${finisher ? 890 : [420, 510, 600][power - 1]}px`,
   } as CSSProperties;
   return (
     <>
-      {hit && art.field && (
+      {hit && art.field && !finisher && (
         <div className={anchor + ' impact-a--field'} style={vars} aria-hidden="true">
           <img src={art.field} alt="" draggable={false} />
         </div>
@@ -49,7 +50,8 @@ export function ImpactSequence({ art, style, theme, power, duration, hit, target
         <span key={hit ? 'hit' : 'wind'}
           className={hit ? 'impact-a__hit' : 'impact-a__wind'}
           style={{
-            animationDelay: hit ? undefined : `${duration - 160}ms`,
+            animationDelay: hit ? undefined : `${duration - (finisher ? 620 : 160)}ms`,
+            animationDuration: !hit && finisher ? '620ms' : undefined,
             scale: style === 'slash' && power === 2 ? '-1 1' : '1',
           }} />
       </div>

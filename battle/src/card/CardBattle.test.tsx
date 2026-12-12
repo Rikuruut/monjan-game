@@ -48,7 +48,9 @@ import {
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   MASH_TIE_RESULT_MS,
-  SPECIAL_DISPLAY_MS,
+  SPECIAL_DECISION_MS,
+  SPECIAL_INPUT_MS,
+  SPECIAL_READY_MS,
   CARD_DEV_DEMO_LEAD_MS,
 } from '../timings';
 import type { Hand, Monster } from '../types';
@@ -372,7 +374,7 @@ describe('カードバトル:手札と じゃんけん', () => {
       press('Enter');
       wait(CARD_SKILL_MS);
       press('Enter');
-      wait(TURN_MS + CARD_FINISHER_ATTACK_MS + SPECIAL_DISPLAY_MS);
+      wait(TURN_MS + CARD_FINISHER_ATTACK_MS + SPECIAL_READY_MS + SPECIAL_INPUT_MS);
     }
     expect(screen.getByText(/かった！|まけちゃった…/)).toBeInTheDocument();
     expect(screen.getAllByLabelText(/^HP 0 \/ \d+$/)).toHaveLength(1);
@@ -623,41 +625,82 @@ describe('カードバトル:必殺技', () => {
     expect(card?.textContent).not.toContain('⚡');
   });
 
-  it('必殺技を出すと、かけ声なしで すぐカットイン → 特大の攻撃 → 相手を かならず倒す', () => {
+  it.each(['Enter', 'Space', 'click'])('必殺技は受付後に %s で発動し、命中時に一度だけHPを減らす', (method) => {
     const cpu = [janken('x', 'rock', 3), janken('y', 'paper', 2)];
-    renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu) });
+    const { playSound } = renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu) });
+    const hpBefore = hpOf(1);
     press('ArrowRight');
     expect(info()).toContain('どんな 手にも 勝って');
     press('Enter');
     press('Enter');
     expect(screen.queryByText('じゃん')).not.toBeInTheDocument();
     expect(screen.getByText('ひっさつわざ！')).toBeInTheDocument();
-    // モンスターが 枠の外へ飛び出す絵(読み上げは 窓の絵だけ)
-    expect(document.querySelector('.special-cutin__pop')).toHaveAttribute('alt', '');
-    wait(SPECIAL_DISPLAY_MS);
+    // 枠から飛び出す絵を重ねる。読み上げには技名を使う。
+    expect(document.querySelector('.special-cutin__pop')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    wait(SPECIAL_READY_MS - 1);
+    press('Enter');
+    expect(screen.queryByRole('button', { name: '● おしてね！' })).not.toBeInTheDocument();
+    wait(1);
+    const fire = screen.getByRole('button', { name: '● おしてね！' });
+    press('ArrowLeft');
+    press('ArrowRight');
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+    expect(fire).toBeInTheDocument();
+    if (method === 'click') fireEvent.click(fire);
+    else fireEvent.keyDown(window, { key: method === 'Space' ? ' ' : 'Enter' });
+    press('Enter');
+    expect(fire).not.toBeInTheDocument();
     expect(document.querySelector('.cb-screen')?.className).toContain('battle-screen--special');
     expect(document.querySelector('.projectile')).not.toBeNull();
-    wait(CARD_FINISHER_ATTACK_MS);
+    wait(CARD_FINISHER_ATTACK_MS - 1);
+    expect(hpOf(1)).toBe(hpBefore);
+    wait(1);
     expect(hpOf(1)).toMatch(/^HP 0 \//);
     expect(document.querySelector('.battlefield--shake-special')).not.toBeNull();
     expect(document.querySelector('.special-impact-flash')).not.toBeNull();
-    wait(CARD_DAMAGE_MS);
+    wait(SPECIAL_DECISION_MS);
+    expect(screen.getByText('けっちゃく！')).toBeInTheDocument();
+    wait(CARD_DAMAGE_MS - SPECIAL_DECISION_MS);
     expect(screen.getByText('かった！')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+    expect(screen.getByText('かった！')).toBeInTheDocument();
+    expect(playSound.mock.calls.filter(([sound]) => sound === 'attack')).toHaveLength(1);
+    expect(playSound.mock.calls.filter(([sound]) => sound === 'hp-loss')).toHaveLength(1);
   });
 
   it('onFinish があると、おわりの帯は「つぎへ」で、中ボタンで 結果を渡す(リザルトへ)', () => {
     const onFinish = vi.fn();
     const cpu = [janken('x', 'rock', 3), janken('y', 'paper', 2)];
-    renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu), onFinish });
+    const { playSound } = renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu), onFinish });
     press('ArrowRight');
     press('Enter');
     press('Enter');
-    wait(SPECIAL_DISPLAY_MS + CARD_FINISHER_ATTACK_MS + CARD_DAMAGE_MS);
+    wait(SPECIAL_READY_MS + SPECIAL_INPUT_MS - 1);
+    expect(screen.getByRole('button', { name: '● おしてね！' })).toBeInTheDocument();
+    wait(1);
+    press('Enter');
+    wait(CARD_FINISHER_ATTACK_MS + CARD_DAMAGE_MS);
+    expect(playSound.mock.calls.filter(([sound]) => sound === 'hp-loss')).toHaveLength(1);
     expect(screen.getByRole('button', { name: '● つぎへ' })).toBeInTheDocument();
     press('Enter');
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish.mock.calls[0][0]).toMatchObject({ result: 'win', turns: 1, playerHp: 100, playerMaxHp: 100, finisherUsed: true });
     expect(onFinish.mock.calls[0][0].cpu.name).toBe('ドライオン');
+  });
+
+  it('受付中に画面を閉じると、発動予約と必殺技の音を取り消す', () => {
+    const cpu = [janken('x', 'rock', 3)];
+    const { playSound, unmount } = renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu) });
+    press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(SPECIAL_READY_MS);
+    const signal = playSound.mock.calls.find(([sound]) => sound === 'finisher-charge')?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    unmount();
+    wait(SPECIAL_INPUT_MS + CARD_FINISHER_ATTACK_MS + CARD_DAMAGE_MS);
+    expect(signal?.aborted).toBe(true);
+    expect(playSound.mock.calls.some(([sound]) => sound === 'attack')).toBe(false);
   });
 
   it('ボス:相手の HP が半分以下になったら、次のドローで 必殺技のカードが かならず来る', () => {
@@ -834,7 +877,7 @@ describe('カードバトル:HP のピンチ・こうげきの表示・開発者
     press('Enter');
     press('Enter');
     expect(screen.getByText('ひっさつわざ！')).toBeInTheDocument();
-    wait(SPECIAL_DISPLAY_MS + CARD_FINISHER_ATTACK_MS);
+    wait(SPECIAL_READY_MS + SPECIAL_INPUT_MS + CARD_FINISHER_ATTACK_MS);
     expect(hpOf(1)).toMatch(/^HP 0 \//);
   });
 

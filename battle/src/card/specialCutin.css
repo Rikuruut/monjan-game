@@ -1,0 +1,186 @@
+.special-cutin--fire    { --sp-a: #ffd23f; --sp-b: #ff3b1f; }
+.special-cutin--water   { --sp-a: #9ff3ff; --sp-b: #1f7bff; }
+.special-cutin--nature  { --sp-a: #d8ff7a; --sp-b: #22b14c; }
+.special-cutin--light   { --sp-a: #fffbe0; --sp-b: #ffc928; }
+.special-cutin--thunder { --sp-a: #fffbd0; --sp-b: #e8d800; }
+.special-cutin--dark    { --sp-a: #e6b3ff; --sp-b: #6a1fb5; }
+.special-cutin--wind    { --sp-a: #e8fff6; --sp-b: #31c8a0; }
+.special-cutin--earth   { --sp-a: #ffd9a0; --sp-b: #a0581f; }
+.special-cutin--neutral { --sp-a: #ffffff; --sp-b: #8a94a6; }
+
+.special-cutin {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0d22cc;
+}
+.special-cutin__world {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 31% 42%, var(--sp-b), #10132e 75%);
+  animation: finisherReveal 320ms ease-out var(--card-ms) both;
+}
+.special-cutin__world img, .cb-finisher-field img {
+  position: absolute;
+  width: 1380px;
+  height: 1380px;
+  left: -110px;
+  top: -225px;
+  opacity: .78;
+  object-fit: contain;
+  mix-blend-mode: screen;
+}
+.special-cutin__card {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: 66px 1fr;
+  inset: 225px 640px;
+  overflow: hidden;
+  border: 12px solid #ffe7a0;
+  border-radius: 34px;
+  background: linear-gradient(135deg, #fff7bf, #edac3b);
+  color: #562014;
+  box-shadow: 0 0 0 8px #7c461c, 0 0 85px #ffcf57bd;
+  font: 52px/66px var(--font-title);
+  text-align: center;
+  animation: finisherCard var(--card-ms) cubic-bezier(.15,.7,.24,1) both;
+}
+.special-cutin__card .monster-image,
+.special-cutin__portrait .monster-image { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.special-cutin__portrait {
+  position: absolute;
+  left: 153px;
+  top: 225px;
+  width: 718px;
+  height: 538px;
+  animation: finisherPortrait 480ms cubic-bezier(.16,.8,.27,1) var(--card-ms) both;
+}
+.special-cutin__monster, .special-cutin__pop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  border-radius: 26px;
+  overflow: hidden;
+}
+.special-cutin__monster {
+  border: 10px solid var(--sp-a);
+  background: #211b35;
+  transform: rotate(-5deg);
+  box-shadow: 0 0 0 7px #18162b, 0 0 68px color-mix(in srgb, var(--sp-a) 70%, transparent);
+}
+.special-cutin__pop {
+  animation: finisherPop 420ms ease-out calc(var(--card-ms) + 280ms) both;
+}
+.special-cutin__charge {
+  position: absolute;
+  inset: -155px;
+  background: repeating-conic-gradient(transparent 0deg 13deg, var(--sp-a) 14deg 15deg, transparent 16deg 22deg);
+  mask-image: radial-gradient(ellipse, transparent 34%, #000 48%, transparent 75%);
+  animation: finisherCharge 760ms ease-in var(--charge-ms) both;
+}
+.special-cutin__copy {
+  position: absolute;
+  top: 200px;
+  left: 944px;
+  right: 84px;
+  text-align: center;
+  animation: finisherReveal 250ms ease-out var(--card-ms) both;
+}
+.special-cutin__copy small, .special-cutin__copy strong {
+  display: block;
+  font-family: var(--font-title);
+  font-weight: 400;
+  color: #fff8eb;
+  text-shadow: var(--ink-outline), 0 0 34px var(--sp-b);
+}
+.special-cutin__copy small { margin-bottom: 26px; font-size: 60px; color: var(--sp-a); }
+.special-cutin__copy strong { line-height: 1.12; overflow-wrap: anywhere; }
+.special-cutin__copy strong > span { display: block; }
+.special-cutin__word { color: var(--sp-a); }
+.special-cutin__gate {
+  position: absolute;
+  inset: 752px 0 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: linear-gradient(180deg, transparent, #0b0d22f2 24%);
+}
+.special-cutin__prompt, .cb-finisher-decision {
+  font: 76px/1.15 var(--font-title);
+  color: #ffe6a0;
+  text-shadow: var(--ink-outline);
+}
+.special-cutin__fire {
+  padding: 15px 43px;
+  border: 5px solid #ffdb70;
+  border-radius: 24px;
+  background: #18172f;
+  color: #fff8df;
+  font: 54px/1.15 var(--font-title);
+  box-shadow: 0 0 30px #ffd6787d;
+  cursor: pointer;
+}
+.special-cutin__fire:is(:hover, :focus-visible) { background: #33294a; }
+.special-cutin__timer {
+  width: 540px;
+  height: 9px;
+  border-radius: 6px;
+  background: #ffdf87;
+  transform-origin: left;
+  animation: finisherTimer var(--input-ms) linear forwards;
+}
+.cb-finisher-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 78% 41%, color-mix(in srgb, var(--sp-b) 76%, transparent), #0b0d22ea 80%);
+}
+.cb-finisher-field img { left: auto; right: -250px; opacity: .64; }
+.cb-finisher-decision {
+  position: absolute;
+  z-index: 29;
+  inset: 390px 0 auto;
+  padding: 44px 0;
+  background: linear-gradient(90deg, transparent, #101226f5 25% 75%, transparent);
+  text-align: center;
+  pointer-events: none;
+  font-size: 118px;
+  animation: finisherReveal 160ms ease-out both;
+}
+@keyframes finisherCard {
+  0% { opacity: 0; transform: translateY(190px) scale(.75); }
+  50%, 87% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+@keyframes finisherPortrait { from { opacity: 0; transform: translateX(-550px) scale(.9); } }
+@keyframes finisherPop {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: translateY(-38px) rotate(-3deg) scale(1.06); }
+}
+@keyframes finisherCharge {
+  from { opacity: 0; transform: scale(1.24); }
+  55% { opacity: .7; }
+  to { opacity: 0; transform: scale(.77); }
+}
+@keyframes finisherReveal { from { opacity: 0; } }
+@keyframes finisherTimer { to { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .special-cutin__card { animation-name: finisherStillCard; }
+  .special-cutin__portrait { animation-name: finisherReveal; }
+  .special-cutin__monster { transform: none; }
+  .special-cutin__charge, .special-cutin__pop, .cb-screen.battle-screen--special .special-impact-flash { display: none; }
+  .cb-screen.battle-screen--special :is(.monster-card-motion, .monster-card) {
+    animation: none;
+  }
+  .cb-screen.battle-screen--special :is(.projectile, .style-strike--wind) { display: none; }
+  .cb-screen.battle-screen--special .style-strike--hit > :is(i, img) {
+    animation: finisherStillImpact 360ms ease-out both;
+  }
+}
+@keyframes finisherStillCard { 0%, 87% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes finisherStillImpact { from { opacity: .8; } to { opacity: 0; } }

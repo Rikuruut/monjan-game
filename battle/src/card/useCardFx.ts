@@ -3,7 +3,6 @@ import { impactFeedback, TIERS } from '../fx/feedback';
 import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
 import { cancelHitStop, hitStop } from '../fx/hitStop';
 import { createShaker, type Shaker } from '../fx/shake';
-import { SPECIAL_CUTIN_SLAM_MS } from '../timings';
 import type { AttackStyle } from '../types';
 import type { CardBattleApi } from './useCardBattle';
 
@@ -33,7 +32,6 @@ const STYLE_REACTIONS: Record<AttackStyle, Reaction> = {
 // カードバトルの手ざわり(game-feel + GSAP)。見た目だけを動かし、進行のタイミングには さわらない。
 // - 命中:ヒットストップ → 揺れ(trauma。ダメージが大きいほど強い)・少し寄る・当たったカードが のけぞる・
 //   ダメージの数字が はずむ・HP の数字と バーが ゆれる。強さは fx/feedback.ts の段(medium / large)
-// - 必殺技のカットイン:たたきつける瞬間に 大きく揺れる
 // - 相手が カードを ふせる:相手の手札から 弧をえがいて飛んできて、つぶれて着地(small の揺れ)
 // - ターンの札:はずんで出る
 // 動かす先は root の中から class で探す(どれも React が描いたあとの DOM。useGSAP の scope で root の中だけ)
@@ -63,6 +61,7 @@ export function useCardFx(
   useGSAP(() => {
     const root = rootRef.current;
     if (view !== 'damage' || !damage || !root) return;
+    if (damage.finisher && prefersReducedMotion()) return;
     const feedback = impactFeedback(damage);
     // 当たった側が押される向き(相手に当たったら右へ)
     const dir = damage.target === 'cpu' ? 1 : -1;
@@ -115,7 +114,7 @@ export function useCardFx(
     if (damage.finisher && panel) {
       gsap.timeline({ delay: 0.45 })
         .to(panel, { x: -dir * 30, rotation: -dir * 6, transformOrigin: '50% 50%', duration: 0.12, ease: 'power2.out' })
-        .to(panel, { x: dir * 1500, y: -420, rotation: dir * 720, scale: 0.4, duration: 0.9, ease: 'power2.in' });
+        .to(panel, { x: dir * 1050, y: -320, rotation: dir * 90, scale: 0.6, duration: 0.65, ease: 'power2.in' });
     }
 
     shakerRef.current?.add(Math.min(1, feedback.trauma * reaction.shake));
@@ -131,12 +130,6 @@ export function useCardFx(
     // transformOrigin も消す:とどめで付けた '50% 50%' が残ると、cardbattle.css の scale: 0.8 が
     // 上端ではなく中心を基準に縮み、相手のカードが下にずれる(clearProps: 'transform' だけでは 消えない)
     if (panels?.length) gsap.set(panels, { clearProps: 'transform,transformOrigin' });
-  }, { scope: rootRef, dependencies: [view] });
-
-  // ---- 必殺技のカットイン:たたきつける瞬間に 大きく揺らす ----
-  useGSAP(() => {
-    if (view !== 'finisher') return;
-    gsap.delayedCall(SPECIAL_CUTIN_SLAM_MS / 1000, () => shakerRef.current?.add(TIERS.large.trauma[0]));
   }, { scope: rootRef, dependencies: [view] });
 
   // ---- 相手が カードを ふせる:相手の手札から 弧をえがいて飛んできて、つぶれて着地 ----

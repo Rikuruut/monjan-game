@@ -15,6 +15,7 @@ export type GameSound =
   | 'janken-voice'
   | 'reveal'
   | 'star-showdown'
+  | 'finisher-charge'
   | 'attack'
   | 'impact'
   | 'combo-tap' // 最後の命中より短く軽い連撃音
@@ -41,6 +42,8 @@ export type GameSound =
 
 export type GameSoundOptions = {
   attribute?: string;
+  /** 画面を閉じたら再生中の音と再生待ちを取り消す。 */
+  signal?: AbortSignal;
   /** card-flip:何枚目か(0 から。1枚ごとに 全音ずつ上がる)/ mash:何回目か(1回ごとに 半音ずつ上がる) */
   step?: number;
   /** card-flip:レアなカード(★3・スキル・必殺技) */
@@ -145,6 +148,7 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   impact: { file: 'blow2.mp3' },
   'impact-big': { file: 'super-arts-hit1.mp3' },
   'star-showdown': { file: 'aura2.mp3', maxSec: 2.5 },
+  'finisher-charge': { file: 'aura2.mp3', maxSec: 0.55 },
   seal: { file: 'metal1.mp3' },
   heal: { file: 'gauge-recovery1.mp3' },
 };
@@ -199,17 +203,17 @@ export function warmGameAudio(): Promise<void> {
 }
 
 /** 録音の効果音を鳴らす。読めていなければ false(合成音にまかせる) */
-function playSample(context: AudioContext, key: SampleKey, now: number): boolean {
+function playSample(context: AudioContext, output: AudioNode, key: SampleKey, now: number): boolean {
   const spec = SAMPLES[key];
   const buffer = spec && samplesContext === context ? sampleBuffers.get(spec.file) : undefined;
-  if (!spec || !buffer || !masterGain) return false;
+  if (!spec || !buffer) return false;
   const source = context.createBufferSource();
   const gain = context.createGain();
   const level = spec.gain ?? SAMPLE_GAIN;
   source.buffer = buffer;
   gain.gain.setValueAtTime(level, now);
   source.connect(gain);
-  gain.connect(masterGain);
+  gain.connect(output);
   source.start(now);
   if (spec.maxSec !== undefined && buffer.duration > spec.maxSec) {
     const fadeAt = Math.max(0, spec.maxSec - SAMPLE_FADE_SEC);
@@ -307,6 +311,7 @@ function ensureAudioRunning(context: AudioContext): Promise<boolean> {
 
 function scheduleTone(
   context: AudioContext,
+  output: AudioNode,
   startTime: number,
   frequency: number,
   duration: number,
@@ -314,7 +319,6 @@ function scheduleTone(
   type: OscillatorType = 'sine',
   endFrequency?: number,
 ) {
-  if (!masterGain) return;
   const oscillator = context.createOscillator();
   const gain = context.createGain();
   const audibleVolume = Math.min(MAX_TONE_VOLUME, volume * SFX_TONE_BOOST);
@@ -327,7 +331,7 @@ function scheduleTone(
   gain.gain.exponentialRampToValueAtTime(audibleVolume, startTime + Math.min(0.018, duration / 3));
   gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
   oscillator.connect(gain);
-  gain.connect(masterGain);
+  gain.connect(output);
   oscillator.start(startTime);
   oscillator.stop(startTime + duration + 0.02);
 }
@@ -348,48 +352,50 @@ export function setSfxMuted(value: boolean) {
   applyMasterVolume();
 }
 
-function playAttributeAttack(context: AudioContext, now: number, attribute?: string) {
+function playAttributeAttack(context: AudioContext, output: AudioNode, now: number, attribute?: string) {
+  const tone = scheduleTone.bind(null, context, output);
   switch (getAttributeTheme(attribute)) {
     case 'fire':
-      scheduleTone(context, now, 170, 0.3, 0.07, 'sawtooth', 520);
-      scheduleTone(context, now + 0.08, 680, 0.16, 0.04, 'square', 260);
+      tone(now, 170, 0.3, 0.07, 'sawtooth', 520);
+      tone(now + 0.08, 680, 0.16, 0.04, 'square', 260);
       break;
     case 'water':
-      scheduleTone(context, now, 260, 0.32, 0.065, 'sine', 620);
-      scheduleTone(context, now + 0.09, 520, 0.22, 0.035, 'sine', 840);
+      tone(now, 260, 0.32, 0.065, 'sine', 620);
+      tone(now + 0.09, 520, 0.22, 0.035, 'sine', 840);
       break;
     case 'nature':
-      scheduleTone(context, now, 330, 0.26, 0.055, 'triangle', 660);
-      scheduleTone(context, now + 0.07, 440, 0.24, 0.038, 'triangle', 760);
+      tone(now, 330, 0.26, 0.055, 'triangle', 660);
+      tone(now + 0.07, 440, 0.24, 0.038, 'triangle', 760);
       break;
     case 'light':
       [784, 988, 1318].forEach((frequency, index) =>
-        scheduleTone(context, now + index * 0.055, frequency, 0.2, 0.045, 'sine'));
+        tone(now + index * 0.055, frequency, 0.2, 0.045, 'sine'));
       break;
     case 'thunder':
       // ジジッと鋭く下がる電気の音 + 低い ドン(録音 magic-electron2.mp3 が読めないときの音)
-      scheduleTone(context, now, 1480, 0.14, 0.04, 'square', 220);
-      scheduleTone(context, now + 0.03, 96, 0.36, 0.07, 'sawtooth', 44);
+      tone(now, 1480, 0.14, 0.04, 'square', 220);
+      tone(now + 0.03, 96, 0.36, 0.07, 'sawtooth', 44);
       break;
     case 'dark':
-      scheduleTone(context, now, 190, 0.38, 0.065, 'sawtooth', 64);
-      scheduleTone(context, now + 0.04, 130, 0.3, 0.035, 'triangle', 52);
+      tone(now, 190, 0.38, 0.065, 'sawtooth', 64);
+      tone(now + 0.04, 130, 0.3, 0.035, 'triangle', 52);
       break;
     case 'wind':
-      scheduleTone(context, now, 210, 0.34, 0.06, 'triangle', 920);
-      scheduleTone(context, now + 0.045, 360, 0.24, 0.035, 'sine', 1180);
+      tone(now, 210, 0.34, 0.06, 'triangle', 920);
+      tone(now + 0.045, 360, 0.24, 0.035, 'sine', 1180);
       break;
     case 'earth':
-      scheduleTone(context, now, 120, 0.32, 0.08, 'triangle', 52);
-      scheduleTone(context, now + 0.08, 86, 0.24, 0.04, 'square', 48);
+      tone(now, 120, 0.32, 0.08, 'triangle', 52);
+      tone(now + 0.08, 86, 0.24, 0.04, 'square', 48);
       break;
     default:
-      scheduleTone(context, now, 250, 0.34, 0.075, 'sawtooth', 72);
-      scheduleTone(context, now + 0.04, 420, 0.22, 0.035, 'triangle', 110);
+      tone(now, 250, 0.34, 0.075, 'sawtooth', 72);
+      tone(now + 0.04, 420, 0.22, 0.035, 'triangle', 110);
   }
 }
 
-function scheduleGameSound(context: AudioContext, kind: GameSound, options: GameSoundOptions, synthOnly = false): boolean {
+function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameSound, options: GameSoundOptions, synthOnly = false): boolean {
+  const tone = scheduleTone.bind(null, context, output);
   const now = context.currentTime + 0.008;
   // 声が鳴っているあいだは 合成音の かけ声を重ねない
   if ((kind === 'janken-jan' || kind === 'janken-ken' || kind === 'janken-pon') && context.currentTime < jankenVoiceUntil) {
@@ -398,131 +404,140 @@ function scheduleGameSound(context: AudioContext, kind: GameSound, options: Game
   // 録音があれば それを鳴らす(攻撃は タイプごと)。なければ 下の合成音
   // (代わりの合成音を鳴らすときは synthOnly。代わりの音が 録音にならないように)
   const sampleKey: SampleKey = kind === 'attack' ? `attack-${getAttributeTheme(options.attribute)}` : kind;
-  if (!synthOnly && playSample(context, sampleKey, now)) return true;
+  if (!synthOnly && playSample(context, output, sampleKey, now)) return true;
   const fallback = SYNTH_FALLBACK[kind];
-  if (fallback) return scheduleGameSound(context, fallback, options, true);
+  if (fallback) return scheduleGameSound(context, output, fallback, options, true);
 
   switch (kind) {
     case 'start':
       [523.25, 659.25, 783.99].forEach((frequency, index) =>
-        scheduleTone(context, now + index * 0.11, frequency, 0.2, 0.075, 'sine'));
+        tone(now + index * 0.11, frequency, 0.2, 0.075, 'sine'));
       break;
     case 'select':
-      scheduleTone(context, now, 720, 0.09, 0.05, 'sine', 920);
+      tone(now, 720, 0.09, 0.05, 'sine', 920);
       break;
     case 'arm':
       // ポン・ポン↑:浮いた(まだ 出していない)。2回目の だす音(じゃんけん)と 聞き分けられるように
-      scheduleTone(context, now, 659.25, 0.1, 0.05, 'triangle', 700);
-      scheduleTone(context, now + 0.09, 987.77, 0.16, 0.05, 'triangle', 1046.5);
+      tone(now, 659.25, 0.1, 0.05, 'triangle', 700);
+      tone(now + 0.09, 987.77, 0.16, 0.05, 'triangle', 1046.5);
       break;
     case 'summon':
-      scheduleTone(context, now, 196, 0.48, 0.06, 'triangle', 392);
-      scheduleTone(context, now + 0.24, 523.25, 0.3, 0.045, 'sine', 783.99);
-      scheduleTone(context, now + 0.42, 1046.5, 0.2, 0.035, 'sine');
+      tone(now, 196, 0.48, 0.06, 'triangle', 392);
+      tone(now + 0.24, 523.25, 0.3, 0.045, 'sine', 783.99);
+      tone(now + 0.42, 1046.5, 0.2, 0.035, 'sine');
       break;
     case 'janken-voice':
       return playJankenVoice(context);
     case 'janken-jan':
-      scheduleTone(context, now, 220, 0.18, 0.06, 'triangle', 180);
+      tone(now, 220, 0.18, 0.06, 'triangle', 180);
       break;
     case 'janken-ken':
-      scheduleTone(context, now, 294, 0.18, 0.06, 'triangle', 220);
+      tone(now, 294, 0.18, 0.06, 'triangle', 220);
       break;
     case 'janken-pon':
-      scheduleTone(context, now, 147, 0.24, 0.08, 'triangle', 73);
-      scheduleTone(context, now + 0.03, 588, 0.14, 0.045, 'sine');
+      tone(now, 147, 0.24, 0.08, 'triangle', 73);
+      tone(now + 0.03, 588, 0.14, 0.045, 'sine');
       break;
     case 'reveal':
-      scheduleTone(context, now, 740, 0.19, 0.05, 'sine', 1240);
-      scheduleTone(context, now + 0.08, 988, 0.2, 0.04, 'sine');
+      tone(now, 740, 0.19, 0.05, 'sine', 1240);
+      tone(now + 0.08, 988, 0.2, 0.04, 'sine');
       break;
     case 'star-showdown':
+    case 'finisher-charge':
       [880, 1046.5, 1318.51].forEach((frequency, index) =>
-        scheduleTone(context, now + index * 0.08, frequency, 0.18, 0.045, 'sine'));
+        tone(now + index * 0.08, frequency, 0.18, 0.045, 'sine'));
       break;
     case 'attack':
-      playAttributeAttack(context, now, options.attribute);
+      playAttributeAttack(context, output, now, options.attribute);
       break;
     case 'combo-tap':
       if (getAttributeTheme(options.attribute) === 'fire') {
-        scheduleTone(context, now, 1040, 0.075, 0.024, 'triangle', 230);
+        tone(now, 1040, 0.075, 0.024, 'triangle', 230);
       } else {
-        scheduleTone(context, now, 190, 0.09, 0.05, 'triangle', 65);
+        tone(now, 190, 0.09, 0.05, 'triangle', 65);
       }
       break;
     case 'impact':
-      scheduleTone(context, now, 115, 0.19, 0.1, 'triangle', 42);
-      scheduleTone(context, now, 180, 0.1, 0.06, 'square', 70);
+      tone(now, 115, 0.19, 0.1, 'triangle', 42);
+      tone(now, 180, 0.1, 0.06, 'square', 70);
       break;
     case 'hp-loss':
-      scheduleTone(context, now, 390, 0.28, 0.055, 'sine', 210);
+      tone(now, 390, 0.28, 0.055, 'sine', 210);
       break;
     case 'victory':
       [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) =>
-        scheduleTone(context, now + [0, 0.13, 0.26, 0.43][index], frequency, index === 3 ? 0.42 : 0.2, 0.075));
+        tone(now + [0, 0.13, 0.26, 0.43][index], frequency, index === 3 ? 0.42 : 0.2, 0.075));
       break;
     case 'defeat':
       [392, 329.63, 261.63, 196].forEach((frequency, index) =>
-        scheduleTone(context, now + index * 0.16, frequency, 0.23, 0.055, 'triangle'));
+        tone(now + index * 0.16, frequency, 0.23, 0.055, 'triangle'));
       break;
     case 'draw':
-      scheduleTone(context, now, 392, 0.24, 0.055, 'sine');
-      scheduleTone(context, now + 0.2, 440, 0.3, 0.055, 'sine');
+      tone(now, 392, 0.24, 0.055, 'sine');
+      tone(now + 0.2, 440, 0.3, 0.055, 'sine');
       break;
     case 'tie':
-      scheduleTone(context, now, 523.25, 0.2, 0.065, 'triangle', 392);
-      scheduleTone(context, now + 0.17, 392, 0.25, 0.06, 'sine', 329.63);
+      tone(now, 523.25, 0.2, 0.065, 'triangle', 392);
+      tone(now + 0.17, 392, 0.25, 0.06, 'sine', 329.63);
       break;
     case 'card-get':
       [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((frequency, index) =>
-        scheduleTone(context, now + index * 0.1, frequency, index === 4 ? 0.5 : 0.2, 0.065, 'sine'));
+        tone(now + index * 0.1, frequency, index === 4 ? 0.5 : 0.2, 0.065, 'sine'));
       break;
     case 'heal':
-      scheduleTone(context, now, 392, 0.5, 0.06, 'sine', 1046.5);
+      tone(now, 392, 0.5, 0.06, 'sine', 1046.5);
       [1318.51, 1567.98, 2093].forEach((frequency, index) =>
-        scheduleTone(context, now + 0.28 + index * 0.09, frequency, 0.22, 0.035, 'sine'));
+        tone(now + 0.28 + index * 0.09, frequency, 0.22, 0.035, 'sine'));
       break;
     case 'pack-tear':
       // 高いところから 一気に すべり落ちる音を 少しずらして重ねる(紙が裂ける感じ)
-      scheduleTone(context, now, 1800, 0.16, 0.05, 'sawtooth', 260);
-      scheduleTone(context, now + 0.04, 1400, 0.18, 0.045, 'square', 200);
-      scheduleTone(context, now + 0.2, 523.25, 0.3, 0.05, 'triangle', 1046.5);
+      tone(now, 1800, 0.16, 0.05, 'sawtooth', 260);
+      tone(now + 0.04, 1400, 0.18, 0.045, 'square', 200);
+      tone(now + 0.2, 523.25, 0.3, 0.05, 'triangle', 1046.5);
       break;
     case 'card-flip': {
       const step = Math.max(0, options.step ?? 0);
       const base = 440 * 2 ** ((step * 2) / 12);
-      scheduleTone(context, now, base, 0.1, 0.05, 'triangle', base * 1.5);
+      tone(now, base, 0.1, 0.05, 'triangle', base * 1.5);
       if (options.rare) {
-        scheduleTone(context, now + 0.06, base * 2, 0.32, 0.05, 'sine');
-        scheduleTone(context, now + 0.12, base * 2.5, 0.36, 0.04, 'sine');
+        tone(now + 0.06, base * 2, 0.32, 0.05, 'sine');
+        tone(now + 0.12, base * 2.5, 0.36, 0.04, 'sine');
       }
       break;
     }
     case 'rare-draw':
       // ★3 を引いた:下から 光が上がる(スライド)→ キラキラと上がる和音 → 高い鈴の余韻
-      scheduleTone(context, now, 523.25, 0.22, 0.05, 'triangle', 1046.5);
+      tone(now, 523.25, 0.22, 0.05, 'triangle', 1046.5);
       [1046.5, 1318.51, 1567.98, 2093].forEach((frequency, index) =>
-        scheduleTone(context, now + 0.12 + index * 0.06, frequency, index === 3 ? 0.5 : 0.24, 0.045, 'sine'));
-      scheduleTone(context, now + 0.38, 2637.02, 0.42, 0.025, 'sine');
-      scheduleTone(context, now + 0.44, 3135.96, 0.4, 0.02, 'sine');
+        tone(now + 0.12 + index * 0.06, frequency, index === 3 ? 0.5 : 0.24, 0.045, 'sine'));
+      tone(now + 0.38, 2637.02, 0.42, 0.025, 'sine');
+      tone(now + 0.44, 3135.96, 0.4, 0.02, 'sine');
       break;
     case 'mash': {
       // 連打勝負の1回:短い はじく音。回数(step)ごとに 半音ずつ上がって、MAX へ近づくほど 高く・明るく
       const step = Math.max(0, options.step ?? 0);
       const base = 330 * 2 ** (Math.min(step, 24) / 12);
-      scheduleTone(context, now, base, 0.07, 0.05, 'square', base * 1.25);
+      tone(now, base, 0.07, 0.05, 'square', base * 1.25);
       break;
     }
     case 'toggle':
-      scheduleTone(context, now, 660, 0.12, 0.045, 'sine', 820);
+      tone(now, 660, 0.12, 0.045, 'sine', 820);
       break;
   }
   return true;
 }
 
 function safelyScheduleGameSound(context: AudioContext, kind: GameSound, options: GameSoundOptions): boolean {
+  if (!masterGain || options.signal?.aborted) return false;
   try {
-    return scheduleGameSound(context, kind, options);
+    let output = masterGain;
+    if (options.signal) {
+      const scopedGain = context.createGain();
+      scopedGain.connect(masterGain);
+      options.signal.addEventListener('abort', () => scopedGain.disconnect(), { once: true });
+      output = scopedGain;
+    }
+    return scheduleGameSound(context, output, kind, options);
   } catch (error) {
     console.error(`${AUDIO_LOG_PREFIX} 「${kind}」の再生準備に失敗しました。`, error);
     return false;

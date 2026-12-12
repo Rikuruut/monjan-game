@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObjec
 import { burstAt, chargeAt, createParticleFire, healAt, stopParticleFire, type ParticleFire } from '../attackParticles';
 import { getAttributeTheme, specialWord, type AttributeTheme } from '../attributes';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
+import { setBattleBgmFinisherGain } from '../audio/battleBgm';
 import { SpecialCutin } from './SpecialCutin';
 import { MashDuel } from './MashDuel';
-import { AttackProjectile, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
+import { AttackProjectile, impactField, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
 import { ImpactSequence } from './ImpactSequence';
 import { attackDurationMs, attackStyleOf, leadHits } from './attackStyle';
 import { HAND_META } from '../components/HandIcon';
@@ -27,8 +28,8 @@ import { TutorialSpotlight } from './TutorialSpotlight';
 import { TUTORIAL_TIPS } from '../game/tutorial';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
-import { Flip, gsap, useGSAP } from '../fx/gsap';
-import { CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S } from '../timings';
+import { Flip, gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
+import { CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S, SPECIAL_QUIET_MS } from '../timings';
 import { star3Burst } from './star3Fx';
 import { PadText } from '../components/PadMark';
 import {
@@ -554,7 +555,7 @@ function useCardParticles(
   }, []);
   useEffect(() => {
     const fire = fireRef.current;
-    if (!fire || !damage) return;
+    if (!fire || !damage || (damage.finisher && prefersReducedMotion())) return;
     const attacker: Side = damage.target === 'cpu' ? 'player' : 'cpu';
     const theme = themes[attacker];
     if (view === 'attack') {
@@ -647,7 +648,7 @@ export function CardBattle({
     encounter,
     autoplay,
   });
-  const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, finisherHit } = battle;
+  const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, finisherHit, finisherDecision } = battle;
   usePadButtons(battle.press);
   // いまのラウンドの相手(ラウンドごとに かわる)
   const opponent = opponents?.[state.round - 1] ?? cpu;
@@ -658,6 +659,18 @@ export function CardBattle({
   const themes: Record<Side, AttributeTheme> = { player: getAttributeTheme(player.attribute), cpu: getAttributeTheme(opponent.attribute) };
   const { canvasRef, fireRef } = useCardParticles(view, damage, themes, notice);
   const striking = view === 'attack' || view === 'damage';
+  const cutin = view === 'finisher' || view === 'finisher-ready';
+  const finisherActive = cutin || (striking && finisherHit);
+  useEffect(() => {
+    if (!finisherActive) return;
+    setBattleBgmFinisherGain(0.25);
+    const quiet = window.setTimeout(() => setBattleBgmFinisherGain(0), SPECIAL_QUIET_MS);
+    return () => {
+      window.clearTimeout(quiet);
+      setBattleBgmFinisherGain(1);
+    };
+  }, [finisherActive]);
+  const finisherField = finisherActive ? impactField(themes.player) : null;
   const attacker: Side | null = damage ? (damage.target === 'cpu' ? 'player' : 'cpu') : null;
   // 攻撃の型(なければ これまでの突進と飛び道具)と 攻撃の段の長さ
   const styles: Record<Side, AttackStyle | null> = { player: attackStyleOf(player), cpu: attackStyleOf(opponent) };
@@ -713,11 +726,16 @@ export function CardBattle({
         view === 'damage' && 'battle-screen--impact',
         striking && damage?.final && 'battle-screen--final-blow',
         // 必殺技:飛び道具・命中・ダメージの数字を特大に
-        (view === 'finisher' || (striking && finisherHit)) && 'battle-screen--special',
-        (view === 'finisher' || (striking && finisherHit)) && `battle-screen--special-${themes.player}`,
+        finisherActive && 'battle-screen--special',
+        finisherActive && `battle-screen--special-${themes.player}`,
       )}
     >
       <Backdrop />
+      {striking && finisherHit && (
+        <div className={`cb-finisher-field special-cutin--${themes.player}`} aria-hidden="true">
+          {finisherField && <img src={finisherField} alt="" draggable={false} />}
+        </div>
+      )}
       {/* 卓の上の置き場(自分・相手のマットと 場の台)。位置は UI に合わせて CSS で描く(cardbattle.css の .cb-mat) */}
       <div className="cb-mats" aria-hidden="true">
         <span className="cb-mat cb-mat--player" />
@@ -754,7 +772,7 @@ export function CardBattle({
       >
         {art && damage && attackStyle && attacker && (
           <ImpactSequence art={art} theme={themes[attacker]} target={damage.target} style={attackStyle} power={damage.power}
-            duration={attackMs} hit={view === 'damage'} />
+            duration={attackMs} hit={view === 'damage'} finisher={damage.finisher} />
         )}
         <FighterPanel
           monster={player}
@@ -796,7 +814,7 @@ export function CardBattle({
           <StyleStrike key={before} style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit"
             durationMs={attackMs} tap={{ atMs: attackMs - before, index }} />
         ))}
-        {view === 'damage' && damage && attacker && !art && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
+        {view === 'damage' && damage && attacker && (!art || damage.finisher) && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
         {view === 'damage' && damage && attacker && attackStyle && !art && (
           <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit" big={damage.finisher} power={damage.power} />
         )}
@@ -892,10 +910,16 @@ export function CardBattle({
         />
       )}
 
-      {view === 'finisher' && <SpecialCutin monster={player} theme={themes.player} />}
-      {view === 'damage' && finisherHit && <div className={`special-impact-flash special-impact-flash--${themes.player}`} aria-hidden="true" />}
+      {cutin && <SpecialCutin monster={player} theme={themes.player} field={finisherField}
+        ready={view === 'finisher-ready'} onFire={() => battle.press('center')} />}
+      {view === 'damage' && finisherHit && (
+        <>
+          <div className={`special-impact-flash special-impact-flash--${themes.player}`} aria-hidden="true" />
+          {finisherDecision && <div className="cb-finisher-decision" role="status">けっちゃく！</div>}
+        </>
+      )}
       {/* 白い光は 当たった側から広がる(cardbattle.css の .hit-flash--player / --cpu) */}
-      {view === 'damage' && <div className={cx('hit-flash', damage && `hit-flash--${damage.target}`)} aria-hidden="true" />}
+      {view === 'damage' && !finisherHit && <div className={cx('hit-flash', damage && `hit-flash--${damage.target}`)} aria-hidden="true" />}
       <ParticleLayer ref={canvasRef} />
 
       {view === 'round-end' && (

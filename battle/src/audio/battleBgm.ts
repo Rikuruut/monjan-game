@@ -38,11 +38,12 @@ let useFallback = false;
 let warned = false;
 let volume = 0.55;
 let muted = false;
+let finisherGain = 1;
 // いちばん新しい 再生・停止の呼び出し(読みこみを待つあいだに 止められたら 鳴らさない)
 let playToken = 0;
 
 function targetGain() {
-  return muted ? 0 : BATTLE_BGM_VOLUME * volume;
+  return muted ? 0 : BATTLE_BGM_VOLUME * volume * finisherGain;
 }
 
 function warnOnce(message: string, error?: unknown) {
@@ -142,7 +143,7 @@ function getFallback(): HTMLAudioElement | null {
     fallback.loop = true;
     fallback.preload = 'auto';
   }
-  fallback.volume = Math.min(1, BATTLE_BGM_VOLUME * volume);
+  fallback.volume = Math.min(1, targetGain());
   fallback.muted = muted;
   return fallback;
 }
@@ -236,7 +237,7 @@ export function stopBattleBgm() {
 
 function applyGain() {
   if (fallback) {
-    fallback.volume = Math.min(1, BATTLE_BGM_VOLUME * volume);
+    fallback.volume = Math.min(1, targetGain());
     fallback.muted = muted;
   }
   if (!source || !context || !gainNode) return;
@@ -247,6 +248,12 @@ function applyGain() {
 
 export function setBattleBgmVolume(value: number) {
   volume = Math.min(1, Math.max(0, value));
+  applyGain();
+}
+
+/** 必殺技のあいだだけ、プレイヤーが選んだ音量に倍率をかける。 */
+export function setBattleBgmFinisherGain(value: number) {
+  finisherGain = value;
   applyGain();
 }
 

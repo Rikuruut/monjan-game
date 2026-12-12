@@ -75,8 +75,11 @@ import {
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   MASH_TIE_RESULT_MS,
-  SPECIAL_CUTIN_SLAM_MS,
-  SPECIAL_DISPLAY_MS,
+  SPECIAL_CARD_MS,
+  SPECIAL_CHARGE_MS,
+  SPECIAL_DECISION_MS,
+  SPECIAL_INPUT_MS,
+  SPECIAL_READY_MS,
   SPECIAL_SECOND_IMPACT_MS,
 } from '../timings';
 
@@ -90,7 +93,7 @@ import {
 //   自分のターンに入る直前・3まい ひく / いれかえ のあと に、ペアを ぜんぶ(れんさ こみ)合体する(mergeThen)
 //   → place(出したカードが 裏向きで 場へ飛ぶ)→ janken(じゃん・けん・ぽん)→ reveal(めくる)→(rendan → rendan-result)→ attack(勝った側が前へ出て 飛び道具)→ damage(命中)
 //   → draw →(相手のスキルは notice)→ cpu-turn → player …
-//   必殺技は player → finisher(カットイン)→ attack → damage。攻撃と命中の見せ方は main のバトル(BattleScreen.tsx)と同じ
+//   必殺技は player → finisher(カットイン)→ finisher-ready(決定受付)→ attack → damage。
 //   どちらかの HP が 0 になったら round-end。次のラウンドがあれば「つぎへ」で encounter → pack(パック選びなしなら cpu-turn)から
 //   1体目の はじめの2ターンは 指南(game/tutorial.ts):決定は 指南の カード にしか効かない。終わると「ここからは じぶんで!」
 
@@ -109,6 +112,7 @@ export type CardBattleView =
   | 'rendan'
   | 'rendan-result'
   | 'finisher'
+  | 'finisher-ready'
   | 'attack'
   | 'damage'
   | 'draw'
@@ -383,6 +387,10 @@ export function useCardBattle({
   const [drawnCards, setDrawnCards] = useState<Card[]>([]);
   // 必殺技の一撃(ダメージを特大で見せる)
   const [finisherHit, setFinisherHit] = useState(false);
+  const [finisherDecision, setFinisherDecision] = useState(false);
+  const fireFinisherRef = useRef<(() => void) | null>(null);
+  const finisherAudioRef = useRef<AbortController | null>(null);
+  useEffect(() => () => finisherAudioRef.current?.abort(), []);
 
   const items = handItems(state.player.hand);
   const pairs = mergeablePairs(state.player.hand);
@@ -652,7 +660,7 @@ export function useCardBattle({
         finisher,
         final: after.phase === 'round_end',
         style,
-        art: finisher ? null : impactArt(style, getAttributeTheme(attributeOf(winner, after.round))),
+        art: impactArt(style, getAttributeTheme(attributeOf(winner, after.round))),
       };
     }
     setDamage(shown);
@@ -666,7 +674,7 @@ export function useCardBattle({
       setView('attack');
       const attacker: Side = target === 'cpu' ? 'player' : 'cpu';
       const attribute = attributeOf(attacker, after.round);
-      playSound('attack', { attribute });
+      playSound('attack', { attribute, ...(finisher && { signal: finisherAudioRef.current?.signal }) });
       const style = shown.style ?? null;
       const duration = attackDurationMs(style, finisher, shown.power);
       if (!finisher && style) {
@@ -685,10 +693,17 @@ export function useCardBattle({
     setState(after);
     setView('damage');
     // とどめ(相手の HP が 0)と 必殺技は 重い命中の音
-    playSound(finisher || after.cpu.hp <= 0 ? 'impact-big' : 'impact');
-    playSound('hp-loss');
     // 必殺技は、命中の音を重ねる
-    if (finisher) schedule(() => playSound('impact-big'), SPECIAL_SECOND_IMPACT_MS);
+    if (finisher) {
+      const options = { signal: finisherAudioRef.current?.signal };
+      playSound('impact-big', options);
+      playSound('hp-loss', options);
+      schedule(() => playSound('impact-big', options), SPECIAL_SECOND_IMPACT_MS);
+      schedule(() => setFinisherDecision(true), SPECIAL_DECISION_MS);
+    } else {
+      playSound(after.cpu.hp <= 0 ? 'impact-big' : 'impact');
+      playSound('hp-loss');
+    }
 
     schedule(() => {
       if (then) {
@@ -700,6 +715,11 @@ export function useCardBattle({
       setDamage(null);
       setClash(null);
       setFinisherHit(false);
+      setFinisherDecision(false);
+      if (finisher) {
+        finisherAudioRef.current?.abort();
+        finisherAudioRef.current = null;
+      }
       if (after.phase === 'round_end') {
         setView('round-end');
         playSound(after.roundResult === 'win' ? 'victory' : 'defeat');
@@ -727,7 +747,7 @@ export function useCardBattle({
         setDrawnCards([]);
         showCpuNotices(notices);
       }, drawDuration(cards) + tutorialHold(next));
-    }, CARD_DAMAGE_MS + tutorialHold(after));
+    }, CARD_DAMAGE_MS + (finisher ? 0 : tutorialHold(after)));
   };
 
   // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
@@ -763,6 +783,7 @@ export function useCardBattle({
 
   // カードを出す:じゃん・けん・ぽん → めくる →(連打勝負)→ ダメージ
   const play = (card: Card) => {
+    if (finisherAudioRef.current) return;
     // 開発者メニューで勝ち負けを決めているときは、相手の ふせたカードを その結果になる手に差しかえてから出す
     const base = card.kind === 'janken' ? forceCpuCard(state, card, forced) : state;
     const step = playCard(base, card.id);
@@ -770,11 +791,22 @@ export function useCardBattle({
     setArmed(false);
     setHandOpen(false);
     if (!janken || janken.type !== 'janken') {
-      // 必殺技:じゃんけんぽんの かけ声は入れず、すぐカットイン → 相手を かならず倒す
+      // 必殺技:判定結果は命中まで画面に反映しない。決定と時間切れは同じ発動処理を使う。
       setView('finisher');
-      playSound('star-showdown');
-      schedule(() => playSound('impact-big'), SPECIAL_CUTIN_SLAM_MS);
-      schedule(() => strike(step.state, step.events), SPECIAL_DISPLAY_MS);
+      const audio = new AbortController();
+      finisherAudioRef.current = audio;
+      const options = { signal: audio.signal };
+      playSound('select', options);
+      schedule(() => playSound('reveal', options), SPECIAL_CARD_MS);
+      schedule(() => playSound('finisher-charge', options), SPECIAL_CHARGE_MS);
+      schedule(() => {
+        setView('finisher-ready');
+        fireFinisherRef.current = () => {
+          fireFinisherRef.current = null;
+          strike(step.state, step.events);
+        };
+      }, SPECIAL_READY_MS);
+      schedule(() => fireFinisherRef.current?.(), SPECIAL_READY_MS + SPECIAL_INPUT_MS);
       return;
     }
     setClash({ playerCard: janken.playerCard, cpuCard: janken.cpuCard, winner: janken.winner, by: janken.by });
@@ -893,6 +925,9 @@ export function useCardBattle({
 
   // ラウンドが かわるときに 見せていたものを 消す
   const clearShown = () => {
+    fireFinisherRef.current = null;
+    finisherAudioRef.current?.abort();
+    finisherAudioRef.current = null;
     setArmed(false);
     setNotice(null);
     setClash(null);
@@ -900,6 +935,7 @@ export function useCardBattle({
     setDrawn(null);
     setDrawnCards([]);
     setFinisherHit(false);
+    setFinisherDecision(false);
     setBeat(0);
     setTurnBanner(false);
     setMergedFrom(null);
@@ -969,6 +1005,10 @@ export function useCardBattle({
 
   /** 会場の3つのボタン */
   const press = (button: PadButton) => {
+    if (view === 'finisher-ready') {
+      if (button === 'center') fireFinisherRef.current?.();
+      return;
+    }
     if (view === 'rendan') {
       // 連打勝負は どのボタンでも1回。押すたびに 音程が上がる。MAX に届いたら その場で終わる
       if (mashRef.current >= MASH_MAX) return;
@@ -1189,6 +1229,7 @@ export function useCardBattle({
     mergedFrom,
     cpuStep,
     finisherHit,
+    finisherDecision,
     handTimer,
     tutorial,
     guideIndex,

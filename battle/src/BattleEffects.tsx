@@ -117,9 +117,9 @@ function styleArtUrls(style: AttackStyle, theme: AttributeTheme): string[] {
  * 全組を起動時に読む必要はないので assetManifest には含めない。
  */
 export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme): void {
-  if (!style) return;
-  const extra = impactUrls(style, theme);
-  for (const url of [...styleArtUrls(style, theme), ...extra]) {
+  const field = fieldUrl(theme);
+  const urls = style ? [...styleArtUrls(style, theme), impactSheetUrl(style, theme), field] : [field];
+  for (const url of urls) {
     if (styleArtRequested.has(url)) continue;
     styleArtRequested.add(url);
     const img = new Image();
@@ -134,15 +134,24 @@ const ORIGINAL_THEMES: Partial<Record<AttackStyle, AttributeTheme>> = {
   slash: 'fire', punch: 'thunder', dive: 'water',
 };
 
-function impactUrls(style: AttackStyle, theme: AttributeTheme): [string, string] {
+function impactSheetUrl(style: AttackStyle, theme: AttributeTheme): string {
   const sheet = ORIGINAL_THEMES[style] === theme ? `${theme}-1` : `${style}-${theme}`;
-  return [assetUrl(`/assets/fx/impact-a/${sheet}.webp`), assetUrl(`/assets/fx/impact-a/${theme}-field.webp`)];
+  return assetUrl(`/assets/fx/impact-a/${sheet}.webp`);
+}
+
+function fieldUrl(theme: AttributeTheme): string {
+  return assetUrl(`/assets/fx/impact-a/${theme}-field.webp`);
+}
+
+export function impactField(theme: AttributeTheme): string | null {
+  const field = fieldUrl(theme);
+  return fxArt(theme, 'impact') && styleArtLoaded.has(field) ? field : null;
 }
 
 export function impactArt(style: AttackStyle | null, theme: AttributeTheme) {
   if (!style || !fxArt(theme, 'impact')) return null;
-  const [sheet, field] = impactUrls(style, theme);
-  return sheet && styleArtLoaded.has(sheet) ? { sheet, field: styleArtLoaded.has(field) ? field : null } : null;
+  const sheet = impactSheetUrl(style, theme);
+  return styleArtLoaded.has(sheet) ? { sheet, field: impactField(theme) } : null;
 }
 
 /** 出せる型の絵(ぜんぶ読めていて、開発者メニューで 絵を消していないときだけ) */

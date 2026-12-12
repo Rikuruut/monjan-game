@@ -5,6 +5,7 @@ import {
   AUTOPLAY_READ_MS,
   AUTOPLAY_ROUND_END_MS,
   AUTOPLAY_SLOW,
+  SPECIAL_AUTO_PRESS_MS,
 } from '../timings';
 import type { CardBattleView, PackStep } from './useCardBattle';
 
@@ -111,6 +112,8 @@ export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => nu
     }
     case 'tutorial-tip':
       return { button: 'center', delayMs: ms.read };
+    case 'finisher-ready':
+      return { button: 'center', delayMs: SPECIAL_AUTO_PRESS_MS };
     case 'round-end':
       return { button: 'center', delayMs: ms.roundEnd };
     case 'rendan':
