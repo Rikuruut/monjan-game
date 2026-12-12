@@ -25,6 +25,7 @@
 - ● / ▶ で次へ(字の途中なら まず全文を出す)・◀ で もどる。自動送りは しない(あそびかたと同じ。子供が離れたら スタッフが ●)
 - 漢字を足したら `boot/assetManifest.ts` の `GAME_KANJI` にも足す(先読みしていない字が 遅れて出ないように。テストで確かめる)
 - BGM はタイトルの曲のまま
+- 背景は タイトルと同じ ぼかして少し暗くした風景(`fantasy-title-soft.webp`。依頼者:くっきりした草原だと 説明が読みにくい。CSS の blur は 重いので 使わない)
 
 ## 作り
 - `battle/src/screens/IntroScreen.tsx`(セリフ `INTRO_LINES`・名前 `GUIDE_NAME`)・`battle/src/styles/intro.css`

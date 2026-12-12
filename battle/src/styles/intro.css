@@ -4,6 +4,9 @@
 .intro {
   padding-bottom: 184px;
 }
+/* 背景は タイトルと同じ ぼかして少し暗くした風景(2026年12月12日。依頼者:背景が くっきりだと 説明が読みにくい。
+   CSS の blur は 動く背景で重いので、前もって加工した絵を使う。generator/tools/make_title_bg.py) */
+.intro::before { background-image: url('/backgrounds/fantasy-title-soft.webp'); }
 
 /* ---- 場面の絵(上の まんなか) ---- */
 .intro__art {
