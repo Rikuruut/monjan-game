@@ -15,7 +15,7 @@ import { navigateTo } from './integration';
 // 開発者メニュー(D キー・⚙)。タブで分ける。見た目と「よく使う」のタブは、撮影・合体の画面のメニューと同じ。
 // 画面・演出・操作のボタンは 押すと メニューが閉じ、画面いっぱいで見られる。演出は 画面の左下の「▶ もう一度」で くり返せる
 
-export type DevJump = 'splash' | 'title' | 'howto' | 'pack' | 'battle' | 'result-win' | 'result-lose' | 'card';
+export type DevJump = 'splash' | 'title' | 'intro' | 'howto' | 'pack' | 'battle' | 'result-win' | 'result-lose' | 'card';
 
 type DevTab = 'common' | 'screens' | 'fx' | 'control' | 'data';
 
@@ -36,6 +36,7 @@ const ROUNDS: { round: number; label: string }[] = [
 const JUMPS: { target: DevJump; icon: string; label: string; note: string }[] = [
   { target: 'splash', icon: '🌑', label: 'スプラッシュ', note: '起動の画面(先読みも 測りなおす)' },
   { target: 'title', icon: '🏠', label: 'タイトル', note: 'スタート! の画面' },
+  { target: 'intro', icon: '💬', label: '導入', note: 'マスコットの説明4枚 → 撮影へ' },
   { target: 'howto', icon: '📖', label: 'あそびかた', note: 'スライド3枚 → 1体目の パック選び' },
   { target: 'pack', icon: '🎁', label: 'パック選び', note: 'パックを開けてから戦う' },
   { target: 'battle', icon: '⚔', label: 'バトル', note: 'パックを飛ばして すぐ戦う' },

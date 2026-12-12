@@ -1,0 +1,273 @@
+/* 導入(screens/IntroScreen.tsx。2026年12月12日)。
+   舞台は 1920×1080。下の 184px は 操作盤(.deck)。上に その場面の絵、左下に 案内役のマスコット、右に 吹き出し */
+
+.intro {
+  padding-bottom: 184px;
+}
+
+/* ---- 場面の絵(上の まんなか) ---- */
+.intro__art {
+  position: absolute;
+  z-index: 2;
+  top: 60px;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: 1500px;
+  height: 480px;
+}
+.intro__logo { width: 820px; height: auto; filter: drop-shadow(0 14px 24px #0008); }
+
+.intro__fusion { display: flex; align-items: center; gap: 34px; }
+.intro__bubble-pic {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.intro__bubble-pic .intro__pic {
+  display: grid;
+  place-items: center;
+  width: 260px;
+  height: 260px;
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+  background: #fffbea;
+  object-fit: cover;
+  box-shadow: 0 8px 0 var(--ink);
+}
+.intro__bubble-pic--result .intro__pic {
+  width: 340px;
+  height: 340px;
+  border-color: var(--gold);
+  box-shadow: 0 8px 0 var(--ink), 0 0 0 10px #ffd34d88, 0 0 60px 16px #ffd34d99;
+}
+.intro__bubble-pic b {
+  padding: 4px 24px 7px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: var(--sun);
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 32px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.intro__op {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 90px;
+  color: #fff;
+  text-shadow: var(--ink-outline);
+}
+.intro__emoji { font-size: 150px; line-height: 1; }
+
+.intro__bosses { position: relative; width: 1200px; height: 440px; }
+.intro__boss {
+  position: absolute;
+  width: 440px;
+  height: 330px;
+}
+.intro__boss .intro__pic {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 6px solid var(--ink);
+  border-radius: 26px;
+  background: #fffbea;
+  object-fit: cover;
+  box-shadow: 0 10px 0 var(--ink), 0 24px 40px #0007;
+}
+.intro__boss--0 { left: 0; top: 70px; rotate: -7deg; }
+.intro__boss--1 { left: 380px; top: 0; z-index: 1; }
+.intro__boss--2 { right: 0; top: 70px; rotate: 7deg; }
+
+.intro__phone { display: grid; place-items: center; }
+.intro__phone-body {
+  display: grid;
+  place-items: center;
+  width: 250px;
+  height: 440px;
+  border: 10px solid var(--ink);
+  border-radius: 46px;
+  background: linear-gradient(180deg, #bfe8ff, #7cc8f2);
+  box-shadow: 0 12px 0 var(--ink), 0 0 0 14px #ffd34d88, 0 30px 60px #0008;
+  animation: introPhone 1.4s ease-in-out infinite;
+}
+.intro__phone-icon { width: 170px; height: 170px; border-radius: 36px; }
+.intro__phone-body .intro__emoji { font-size: 130px; }
+
+/* ---- 案内役のマスコット(左下) ---- */
+.intro__guide {
+  position: absolute;
+  z-index: 3;
+  left: 80px;
+  bottom: 200px;
+  width: 360px;
+  height: 360px;
+  animation: introBob 1.6s ease-in-out infinite;
+}
+.intro__guide-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 12px 16px #0007); }
+/* 絵があるときは 話しているあいだ 口を開けた絵と かわりばんこ */
+.intro__guide-art--talk { opacity: 0; }
+.intro__guide--talk .intro__guide-art--talk { animation: introTalkSwap 0.24s steps(1) infinite; }
+.intro__guide--talk .intro__guide-art--idle { animation: introTalkSwap 0.24s steps(1) infinite reverse; }
+
+/* 仮の すがた:丸い からだに「モ」の角 */
+.intro__mascot {
+  position: absolute;
+  left: 30px;
+  bottom: 0;
+  width: 300px;
+  height: 270px;
+  border: 8px solid var(--ink);
+  border-radius: 50% 50% 46% 46% / 56% 56% 44% 44%;
+  background: radial-gradient(circle at 35% 28%, #fff6c9 0 14%, #ffd34d 15% 70%, #f2a93b 100%);
+  box-shadow: 0 10px 0 var(--ink);
+}
+.intro__mascot i { position: absolute; display: block; }
+.intro__horn {
+  top: -58px;
+  width: 52px;
+  height: 80px;
+  border: 8px solid var(--ink);
+  border-radius: 50% 50% 20% 20%;
+  background: #6cc04a;
+}
+.intro__horn--l { left: 52px; rotate: -18deg; }
+.intro__horn--r { right: 52px; rotate: 18deg; }
+.intro__eye {
+  top: 96px;
+  width: 38px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: inset 8px 8px 0 -2px #fff;
+  animation: introBlink 4s infinite;
+}
+.intro__eye--l { left: 78px; }
+.intro__eye--r { right: 78px; }
+.intro__cheek { top: 156px; width: 44px; height: 24px; border-radius: 50%; background: #ff8a8a99; }
+.intro__cheek--l { left: 30px; }
+.intro__cheek--r { right: 30px; }
+.intro__mouth {
+  top: 162px;
+  left: 50%;
+  translate: -50% 0;
+  width: 54px;
+  height: 16px;
+  border: 6px solid var(--ink);
+  border-top: 0;
+  border-radius: 0 0 40px 40px;
+  background: #c0392b;
+}
+.intro__guide--talk .intro__mouth { animation: introMouth 0.24s ease-in-out infinite alternate; }
+
+/* ---- 吹き出し(右下) ---- */
+.intro__speech {
+  position: absolute;
+  z-index: 3;
+  left: 500px;
+  right: 120px;
+  bottom: 220px;
+  min-height: 250px;
+  padding: 52px 60px 36px;
+  border: 6px solid var(--ink);
+  border-radius: 40px;
+  background: #fffbea;
+  box-shadow: 0 10px 0 var(--ink), 0 30px 60px #0008;
+}
+/* マスコットへ向かう しっぽ */
+.intro__speech::before {
+  position: absolute;
+  left: -52px;
+  bottom: 50px;
+  width: 0;
+  height: 0;
+  border-top: 26px solid transparent;
+  border-bottom: 26px solid transparent;
+  border-right: 52px solid var(--ink);
+  content: "";
+}
+.intro__speech::after {
+  position: absolute;
+  left: -38px;
+  bottom: 58px;
+  width: 0;
+  height: 0;
+  border-top: 18px solid transparent;
+  border-bottom: 18px solid transparent;
+  border-right: 40px solid #fffbea;
+  content: "";
+}
+.intro__name {
+  position: absolute;
+  top: -30px;
+  left: 40px;
+  padding: 4px 30px 7px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: var(--gold);
+  font-family: var(--font-title);
+  font-size: 32px;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.intro__text {
+  margin: 0;
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 50px;
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-line;
+}
+.intro__rest { visibility: hidden; }
+.intro__next {
+  position: absolute;
+  right: 40px;
+  bottom: 20px;
+  font-size: 34px;
+  color: #c0392b;
+  animation: introNext 0.8s ease-in-out infinite alternate;
+}
+
+/* ---- ページの点(あそびかたと同じ) ---- */
+.intro__dots {
+  position: absolute;
+  z-index: 3;
+  right: 140px;
+  bottom: 494px;
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.intro__dots li {
+  width: 22px;
+  height: 22px;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  transition: background 0.2s, scale 0.2s;
+}
+.intro__dots li.is-on { background: var(--gold); scale: 1.3; }
+
+@keyframes introBob { 50% { translate: 0 -14px; } }
+@keyframes introTalkSwap { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
+@keyframes introMouth { to { height: 40px; } }
+@keyframes introBlink { 0%, 94%, 100% { scale: 1 1; } 97% { scale: 1 0.1; } }
+@keyframes introNext { to { translate: 0 8px; } }
+@keyframes introPhone { 50% { rotate: -4deg; scale: 1.03; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro__guide,
+  .intro__phone-body,
+  .intro__next,
+  .intro__guide--talk .intro__mouth { animation: none; }
+  .intro__dots li { transition: none; }
+}

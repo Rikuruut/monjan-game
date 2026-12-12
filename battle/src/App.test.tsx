@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { INTRO_LINES } from './screens/IntroScreen';
 import { startGameBgm } from './audio/gameBgm';
 import { previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
 import { playGameSound } from './audio/gameAudio';
@@ -8,6 +9,7 @@ import { bootOnce } from './boot/bootLoader';
 import { navigateTo, readLaunch } from './integration';
 import {
   AUTOPLAY_HOWTO_MS,
+  AUTOPLAY_INTRO_MS,
   AUTOPLAY_KEY_MS,
   AUTOPLAY_TITLE_MS,
   CARD_CLASH_IN_MS,
@@ -277,9 +279,16 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(startBattleBgm).not.toHaveBeenCalled();
   });
 
-  it('展示ではタイトルのスタートで撮影・合体の画面へ移る', async () => {
+  it('展示ではタイトルのスタートで 導入(4枚)→ 撮影・合体の画面へ移る', async () => {
     await renderTitle('', true);
     press('Enter');
+    expect(screen.getByTestId('intro')).toBeInTheDocument();
+    expect(navigateTo).not.toHaveBeenCalled();
+    // 1枚ごとに ● 2回(字の途中なら 1回目は 全文を出すだけ)
+    for (let index = 0; index < INTRO_LINES.length; index += 1) {
+      press('Enter');
+      press('Enter');
+    }
     expect(navigateTo).toHaveBeenCalledWith('/');
   });
 
@@ -473,14 +482,17 @@ describe('開発者メニュー(D キー)', () => {
     expect(screen.getByText('あけるよ…！')).toBeInTheDocument();
   });
 
-  it('通しの自動プレイ(展示):タイトルで少し待ってから撮影の画面へ進む', async () => {
+  it('通しの自動プレイ(展示):タイトルで少し待ってから 導入を めくって 撮影の画面へ進む', async () => {
     await renderTitle('', true);
     openMenu();
     fireEvent.click(screen.getByRole('button', { name: /開始/ }));
     fireEvent.click(screen.getByRole('button', { name: 'とじる' }));
-    await advance(AUTOPLAY_TITLE_MS - 1);
+    await advance(AUTOPLAY_TITLE_MS);
+    await flush();
+    expect(screen.getByTestId('intro')).toBeInTheDocument();
     expect(navigateTo).not.toHaveBeenCalled();
-    await advance(1);
+    // 字は 間かくのうちに出きるので、● 1回で 1枚ずつ めくる
+    for (let index = 0; index < INTRO_LINES.length; index += 1) await advance(AUTOPLAY_INTRO_MS);
     expect(navigateTo).toHaveBeenCalledWith('/');
   });
 });

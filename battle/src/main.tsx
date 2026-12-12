@@ -8,6 +8,7 @@ import './styles/effects.css';
 import './styles/result.css';
 import './styles/cardbattle.css';
 import './styles/howto.css';
+import './styles/intro.css';
 import './styles/splash.css';
 import './styles/devmenu.css';
 

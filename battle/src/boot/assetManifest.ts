@@ -5,14 +5,22 @@ import { JANKEN_VOICE_PATH, SAMPLES } from '../audio/gameAudio';
 import { HAND_META } from '../components/HandIcon';
 import { SCHOOL_LOGO_PATH, TITLE_LOGO_PATH } from '../components/Scenery';
 import { assetUrl } from '../integration';
+import { GUIDE_IMAGE_PATHS } from '../screens/IntroScreen';
 
 // 起動のスプラッシュ(screens/SplashScreen.tsx)で 先に読むものの一覧(2026年11月30日)。
 // ページが変わると(タイトル → 撮影 → バトル)、展開した絵・音・字体は捨てられ、のこるのは ブラウザの HTTP キャッシュだけ。
 // なので「このページ(タイトル)で使うもの」は展開まで、「ほかのページで使うもの」はキャッシュに入れるだけにする。
 // 素材を足したら ここにも足す(足し忘れても 動きは変わらない。出たときに読むだけ)
 
-/** タイトル画面で使う絵(展開まで) */
-export const TITLE_IMAGES = [SCHOOL_LOGO_PATH, TITLE_LOGO_PATH,assetUrl('/backgrounds/fantasy-title-soft.webp')];
+/** タイトル画面で使う絵(展開まで。導入のマスコット・ボスの絵も このページで出す) */
+export const TITLE_IMAGES = [
+  SCHOOL_LOGO_PATH,
+  TITLE_LOGO_PATH,
+  assetUrl('/backgrounds/fantasy-title-soft.webp'),
+  // 導入(screens/IntroScreen.tsx)のマスコット。絵を置くまでは 読みこみ失敗で終わるだけ
+  GUIDE_IMAGE_PATHS.idle,
+  GUIDE_IMAGE_PATHS.talk,
+];
 
 /** バトルで使う絵(standalone では このページで戦うので展開まで。展示では キャッシュだけ) */
 export const BATTLE_IMAGES = [

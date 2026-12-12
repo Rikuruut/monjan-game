@@ -24,19 +24,21 @@ import {
 import { preloadBattleImages } from './preload';
 import { CardResultScreen } from './screens/CardResultScreen';
 import { HowToScreen } from './screens/HowToScreen';
+import { IntroScreen } from './screens/IntroScreen';
 import { SplashScreen } from './screens/SplashScreen';
 import { ThanksScreen } from './screens/ThanksScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { Stage } from './stage';
 import { sendAutoKey } from './card/autoplay';
-import { AUTOPLAY_HOWTO_MS, AUTOPLAY_SLOW, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS, SPLASH_MAX_MS } from './timings';
+import { AUTOPLAY_HOWTO_MS, AUTOPLAY_INTRO_MS, AUTOPLAY_SLOW, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS, SPLASH_MAX_MS } from './timings';
 
 // 画面の切りかえ:タイトル → あそびかた(スライド)→ カードバトル(card/)→ リザルト → カードゲット → タイトル。
 // バトルの中の進み方は card/useCardBattle.ts、画面の部品は card/・screens/・components/、時間は timings.ts
 // (2026年11月16日に これまでのじゃんけんバトルと入れかえた。前のソースは generator/archive/20261116_before_card_swap/)
 // あそびかた は 1体目から パック選びで はじめるときだけ(2026年11月30日。screens/HowToScreen.tsx)
 // 起動のスプラッシュ(splash)は タイトルの前に 1回だけ(2026年11月30日。screens/SplashScreen.tsx・boot/)
-export type AppScreen = 'splash' | 'title' | 'howto' | 'battle' | 'result' | 'card';
+// 導入(intro)は 展示で スタートのあと 撮影の画面へ移る前に(2026年12月12日。screens/IntroScreen.tsx)
+export type AppScreen = 'splash' | 'title' | 'intro' | 'howto' | 'battle' | 'result' | 'card';
 
 // 同じキオスク(タブ)のあいだ スプラッシュを1回だけにする印(sessionStorage)。
 // 撮影の画面から もどってくるときは ?photo= で タイトルを飛ばすので 出ないが、開発者メニューで タイトルを開き直したときにも 出さない
@@ -155,11 +157,12 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     setScreen('battle');
   };
 
-  // タイトルの「スタート!」。展示では撮影・合体の画面へ進む(バトルには「たたかう!」で戻ってくる)
+  // タイトルの「スタート!」。展示では 導入(マスコットの説明)→ 撮影・合体の画面へ進む(バトルには「たたかう!」で戻ってくる)
   const pressStart = () => {
     if (launch.toGenerator) {
       playSound('start');
-      navigateTo(GENERATOR_URL);
+      setOutcome(null);
+      setScreen('intro');
       return;
     }
     sound.playStart();
@@ -179,6 +182,11 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       setOutcome(null);
       setScreen('howto');
     } else startBattle();
+  };
+  // 導入の 最後の ●:展示は 撮影・合体の画面へ。単体の開発(開発者メニューから見たとき)は これまでの はじめ
+  const finishIntro = () => {
+    if (launch.toGenerator) navigateTo(GENERATOR_URL);
+    else beginPlay();
   };
   // あそびかた の 最後の ●:パック選びから
   const finishHowTo = () => startBattle({ round: 1, packIntro: true });
@@ -242,7 +250,10 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       setSplashRun((current) => current + 1);
       setScreen('splash');
     }
-    else if (target === 'howto') {
+    else if (target === 'intro') {
+      setOutcome(null);
+      setScreen('intro');
+    } else if (target === 'howto') {
       setOutcome(null);
       setScreen('howto');
     } else if (target === 'pack') startBattle({ round, packIntro: true });
@@ -276,11 +287,15 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     sendCardDev(command);
   };
 
-  // 通しの自動プレイ:タイトル → 撮影(撮影側のメニューが続ける)→ あそびかた → バトル → リザルト → カードゲット → タイトル。
+  // 通しの自動プレイ:タイトル → 導入(展示)→ 撮影(撮影側のメニューが続ける)→ あそびかた → バトル → リザルト → カードゲット → タイトル。
   // あそびかた は 会場の ● を 少しずつ送って 3枚を めくる。バトルは カードバトルが 画面の状態を見て 自分で押す(card/autoplay.ts)。
   // スプラッシュのあいだ・メニューを開いているあいだは 止まる
   useEffect(() => {
     if (!autoplay.on || !data || devOpen || screen === 'splash' || screen === 'battle') return;
+    if (screen === 'intro') {
+      const timer = window.setInterval(() => sendAutoKey('center'), autoplay.slow ? AUTOPLAY_SLOW.introMs : AUTOPLAY_INTRO_MS);
+      return () => window.clearInterval(timer);
+    }
     if (screen === 'howto') {
       const timer = window.setInterval(() => sendAutoKey('center'), autoplay.slow ? AUTOPLAY_SLOW.howtoMs : AUTOPLAY_HOWTO_MS);
       return () => window.clearInterval(timer);
@@ -329,6 +344,8 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   let content: ReactNode;
   if (screen === 'title') {
     content = <TitleScreen onStart={pressStart} onGallery={launch.toGenerator ? openGallery : undefined} />;
+  } else if (screen === 'intro') {
+    content = <IntroScreen onDone={finishIntro} playSound={playSound} />;
   } else if (screen === 'howto') {
     content = <HowToScreen player={data.player} cpu={data.practiceCpu} onDone={finishHowTo} playSound={playSound} />;
   } else if (screen === 'result' && outcome) {

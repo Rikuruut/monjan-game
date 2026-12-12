@@ -40,8 +40,8 @@ describe('runBoot', () => {
 describe('bootTasks', () => {
   it('タイトルの絵・字体・音が 先頭。展示(別のページで戦う)では バトルの絵は キャッシュだけ', () => {
     const exhibit = bootTasks(false);
-    // 絵は 学校のロゴ・タイトルロゴ・タイトルの背景(2026年12月2日に 学校のロゴを足した)
-    expect(exhibit.slice(0, 5).map((entry) => entry.kind)).toEqual(['image', 'image', 'image', 'font', 'audio']);
+    // 絵は 学校のロゴ・タイトルロゴ・タイトルの背景・導入のマスコット2枚(2026年12月2日に 学校のロゴ、12月12日に マスコットを足した)
+    expect(exhibit.slice(0, 7).map((entry) => entry.kind)).toEqual(['image', 'image', 'image', 'image', 'image', 'font', 'audio']);
     expect(exhibit[0].label).toBe('miyajyo-logo.png');
     expect(exhibit.find((entry) => entry.label === 'card-table-battle.png')?.kind).toBe('cache');
     expect(bootTasks(true).find((entry) => entry.label === 'card-table-battle.png')?.kind).toBe('image');

@@ -23,6 +23,8 @@ export const SPLASH_STUDIO_MS = 2500;
 export const SPLASH_MIN_MS = SPLASH_STUDIO_MS + 2400;
 export const SPLASH_MAX_MS = 6500;
 export const SPLASH_FADE_MS = 500;
+// 導入(screens/IntroScreen.tsx。2026年12月12日):吹き出しの字を 1文字ずつ出す間かく
+export const INTRO_CHAR_MS = 45;
 // 通しの自動プレイ(開発者メニュー):タイトル・リザルト・カードゲットで 中ボタンを押すまで / バトルで ボタンを1つ押す間かく
 export const AUTOPLAY_TITLE_MS = 2000;
 export const AUTOPLAY_WAIT_MS = 3000;
@@ -30,6 +32,8 @@ export const AUTOPLAY_KEY_MS = 700;
 // 自動プレイ(2026年11月30日に作り直した。card/autoplay.ts):あそびかたの スライドを めくる間かく・その時の説明を 読む時間・
 // パックの「● で バトル スタート!」・ラウンドの終わりの帯を 押すまで
 export const AUTOPLAY_HOWTO_MS = 3000;
+// 導入(screens/IntroScreen.tsx):自動プレイで ● を送る間かく(文字が出きる前なら 1回目は 全文を出すだけ)
+export const AUTOPLAY_INTRO_MS = 2500;
 export const AUTOPLAY_READ_MS = 2500;
 export const AUTOPLAY_PACK_READY_MS = 2000;
 export const AUTOPLAY_ROUND_END_MS = 2000;
@@ -43,6 +47,7 @@ export const AUTOPLAY_SLOW = {
   keyMs: 1300,
   confirmMs: 2200,
   howtoMs: 7000,
+  introMs: 5000,
   readMs: 5000,
   packReadyMs: 3500,
   roundEndMs: 3500,
