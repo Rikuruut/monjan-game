@@ -15,29 +15,29 @@ import { TUTORIAL_CHAR_MS } from '../timings';
 export function tutorialLine(battle: CardBattleApi): string | null {
   const { tutorial, view, cpuStep, items, guideIndex, cursor, armed, notice, clash } = battle;
   // 指南が終わった ターンの はじめ(state は もう 指南の外)
-  if (view === 'notice' && notice?.type === 'tutorial-end') return 'ここからは じぶんで\nやってみよう！';
+  if (view === 'notice' && notice?.type === 'tutorial-end') return 'ここからは 自分で\nやってみよう！';
   if (!tutorial) return null;
   const play = HAND_META[tutorial.play].label;
   const cpu = HAND_META[tutorial.cpu].label;
   switch (view) {
     case 'cpu-turn':
-      return cpuStep === 'think' ? 'あいてが カードを\nえらんでいるよ…' : `あいての てふだは\n[${cpu}] だけ！`;
+      return cpuStep === 'think' ? '相手が カードを\n選んでいるよ…' : `相手の 手札は\n[${cpu}] だけ！`;
     case 'player': {
       const target = guideIndex >= 0 ? items[guideIndex]?.card : undefined;
       // 合体したあとのターン:★の ついた名前で(つよく なったのが わかる)
       const name = tutorial.merge && target && isJanken(target) ? `${play}★${target.star}` : play;
-      if (guideIndex >= 0 && cursor !== guideIndex) return `[${cpu}] には [${name}] で かてる！\n${guideIndex < cursor ? '◀' : '▶'} で [${name}] へ`;
-      if (!armed) return `[${name}] で かとう！\n● を おしてね`;
-      return 'カードが うかんだ！\nもういちど ● で だすよ';
+      if (guideIndex >= 0 && cursor !== guideIndex) return `[${cpu}] には [${name}] で 勝てる！\n${guideIndex < cursor ? '◀' : '▶'} で [${name}] へ`;
+      if (!armed) return `[${name}] で 勝とう！\n● を 押してね`;
+      return 'カードが 浮かんだ！\nもう一度 ● で 出すよ';
     }
     case 'notice':
-      return notice?.type === 'merge' ? 'おなじ カードが 2まい！\n[がったい] して ★が ふえた！' : null;
+      return notice?.type === 'merge' ? '同じ カードが 2枚！\n[合体] して ★が 増えた！' : null;
     // 攻撃 → 命中は 同じ セリフの まま(場面ごとに 字が 変わると 読みきれない。2026年12月12日)
     case 'attack':
     case 'damage':
-      return clash?.winner === 'player' ? 'かった！ こうげき！\nあいての HP を 0 で かち！' : null;
+      return clash?.winner === 'player' ? '勝った！ 攻撃！\n相手の HP を 0 で 勝ち！' : null;
     case 'draw':
-      return 'まいターン やまふだから\nカードを ひくよ';
+      return '毎ターン 山札から\nカードを 1枚 引くよ';
     default:
       // じゃんけんの見せ場・カットインの あいだは 話さない(画面の まんなかを 見てほしい)
       return null;

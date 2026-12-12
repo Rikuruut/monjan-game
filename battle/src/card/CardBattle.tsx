@@ -156,7 +156,7 @@ function stageScale(el: HTMLElement): number {
 function ArmedTag({ skill }: { skill: boolean }) {
   return (
     <span className="cb-armed-tag" role="status" data-testid="armed-tag">
-      <PadText text={skill ? 'もういちど ● で つかう！' : 'もういちど ● で だす！'} />
+      <PadText text={skill ? 'もう一度 ● で 使う！' : 'もう一度 ● で 出す！'} />
     </span>
   );
 }

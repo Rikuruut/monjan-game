@@ -195,7 +195,7 @@ describe('カードバトル:手札と じゃんけん', () => {
     expect(info()).toContain('チョキ ★2');
     expect(info()).toContain('勝つと 35 ダメージ！');
     // 浮いた カードの真上に「もういちど ● で だす!」(帯の 案内の1行は 出さない。字は 1か所)
-    expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もういちど ● で だす！');
+    expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もう一度 ● で 出す！');
     expect(guide()).toBe('');
     expect(handItems()[1].className).toContain('cb-hand__slot--armed');
     press('ArrowRight');
@@ -1510,8 +1510,8 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     wait(1000);
     expect(speech()).toContain('モンモン');
     expect(speech()).toContain('れんしゅう 1/2');
-    expect(line()).toContain('グー で かとう！');
-    expect(line()).toContain('● を おしてね');
+    expect(line()).toContain('グー で 勝とう！');
+    expect(line()).toContain('● を 押してね');
     // 相手の手札は 水色の ふち(字は 吹き出しだけ)
     expect(document.querySelector('.cb-cpu-hand--tutorial')).not.toBeNull();
     // はじめの カーソルは グー(じゃんけんカードの先頭)。グーに 目印と 水色の ▼
@@ -1532,8 +1532,8 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     // グーにもどして 1回目:浮いて 真上に「もういちど ● で だす!」(▼ は 消える)
     press('ArrowLeft');
     press('Enter');
-    expect(line()).toContain('もういちど ● で だすよ');
-    expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もういちど ● で だす！');
+    expect(line()).toContain('もう一度 ● で 出すよ');
+    expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もう一度 ● で 出す！');
     expect(pointerAt(1)).toBe(false);
     press('Enter');
     expect(document.querySelector('.cb-screen--place')).not.toBeNull();
@@ -1549,12 +1549,12 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
       wait(100);
       if (document.querySelector('.cb-screen--notice')) mergedLine = line();
     }
-    expect(mergedLine).toContain('がったい して ★が ふえた！');
+    expect(mergedLine).toContain('合体 して ★が 増えた！');
     expect(document.querySelector('.cb-copy')).toBeNull();
     wait(CARD_MERGE_MS + HOLD);
     // ターン2:相手は グーだけ。パー★2 に 目印
     expect(speech()).toContain('れんしゅう 2/2');
-    expect(line()).toContain('パー★2 で かとう！');
+    expect(line()).toContain('パー★2 で 勝とう！');
     const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
     expect(handItems()[target].querySelector('[aria-label="パー ★2"]')).not.toBeNull();
     while (cursorIndex() > target) press('ArrowLeft');
@@ -1563,7 +1563,7 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     press('Enter');
     // 命中 → ドロー のあと モンモンが「ここからは じぶんで!」(ドローは もう 指南の外なので ふだんの長さ)
     wait(TO_IMPACT + CARD_DAMAGE_MS + HOLD + CARD_DRAW_MS);
-    expect(line()).toContain('ここからは じぶんで');
+    expect(line()).toContain('ここからは 自分で');
     expect(speech()).not.toContain('れんしゅう');
     wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS + CARD_MERGE_MS * 2 + 1000);
     // ターン3:モンモンは いない。ふつうの案内
@@ -1601,16 +1601,16 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     // めくったあと すぐ 攻撃(止まらない)
     wait(TO_REVEAL);
     expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
-    expect(line()).toContain('かった！');
+    expect(line()).toContain('勝った！');
     // 攻撃 → 命中は 同じ セリフの まま。命中は ふだんより 長く 見せる
     wait(CARD_ATTACK_MS);
     expect(document.querySelector('.cb-screen--damage')).not.toBeNull();
-    expect(line()).toContain('あいての HP を 0 で かち！');
+    expect(line()).toContain('相手の HP を 0 で 勝ち！');
     wait(CARD_DAMAGE_MS);
     expect(document.querySelector('.cb-screen--damage')).not.toBeNull();
     wait(HOLD);
     expect(document.querySelector('.cb-screen--draw')).not.toBeNull();
-    expect(line()).toContain('やまふだから');
+    expect(line()).toContain('山札から');
     wait(CARD_DRAW_MS + HOLD + TUT_CPU_MS + CARD_MERGE_MS + HOLD);
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
@@ -1636,7 +1636,7 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     press('Enter');
     press('Enter');
     wait(TO_IMPACT + CARD_DAMAGE_MS + HOLD + CARD_DRAW_MS);
-    expect(line()).toContain('ここからは じぶんで');
+    expect(line()).toContain('ここからは 自分で');
     wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS);
     // 引いたカードで ペアが できていれば 先に 合体
     for (let stage = 0; stage < 3 && !document.querySelector('.cb-screen--tutorial-tip'); stage += 1) wait(CARD_MERGE_MS);
@@ -1667,11 +1667,11 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
       />,
     );
     expect(speech()).toContain('れんしゅう 1/2');
-    expect(line()).toBe('あいてが カードを えらんでいるよ…');
+    expect(line()).toBe('相手が カードを 選んでいるよ…');
     wait(CARD_TUTORIAL_THINK_MS);
-    expect(line()).toBe('あいての てふだは チョキ だけ！');
+    expect(line()).toBe('相手の 手札は チョキ だけ！');
     wait(CARD_TUTORIAL_PLACE_MS + 1000);
-    expect(line()).toContain('グー で かとう！');
+    expect(line()).toContain('グー で 勝とう！');
     // 指南で えらばせているあいだは 説明パネルを出さず、▼ は 1つだけ
     expect(document.querySelector('.cb-hand-zone--tutorial')).not.toBeNull();
     expect(document.querySelector('.cb-hand--tutorial')).not.toBeNull();
@@ -1683,7 +1683,7 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(screen.queryByTestId('tutorial-line')).toBeNull();
     expect(screen.getByTestId('tutorial-guide-mascot')).toBeInTheDocument();
     wait(TO_REVEAL - TO_PON);
-    expect(line()).toContain('かった！');
+    expect(line()).toContain('勝った！');
   });
 
   it('1体目に勝つと「ボスへ すすむ」→ ボス(相手が かわる)→ 勝つと 結果(倒した数・合計ターン)', () => {

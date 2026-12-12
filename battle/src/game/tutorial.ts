@@ -69,10 +69,10 @@ export type SkillTipId = `skill-${SkillName}`;
 
 export const TUTORIAL_TIPS: Record<TutorialTipId, TutorialTourStep> = {
   // スキル(指南のあと、はじめて手札にある その種類の カード。決定2回で つかう。ターンは すすまない)
-  'skill-heal': { target: '.cb-hand__cell[data-skill="heal"]', text: 'かいふく：じぶんの HP が もどる！', place: 'above' },
-  'skill-seal': { target: '.cb-hand__cell[data-skill="seal"]', text: 'ふうじて：あいての て を 1つ つかえなく する！', place: 'above' },
-  'skill-draw3': { target: '.cb-hand__cell[data-skill="draw3"]', text: '3まい ひく：カードが 3まい ふえる！', place: 'above' },
-  'skill-reset': { target: '.cb-hand__cell[data-skill="reset"]', text: 'いれかえ：てふだ を ぜんぶ ひきなおす！', place: 'above' },
+  'skill-heal': { target: '.cb-hand__cell[data-skill="heal"]', text: '回復：自分の HP が もどる！', place: 'above' },
+  'skill-seal': { target: '.cb-hand__cell[data-skill="seal"]', text: 'ふうじて：相手の 手を 1つ 使えなくする！', place: 'above' },
+  'skill-draw3': { target: '.cb-hand__cell[data-skill="draw3"]', text: '3まい ひく：カードが 3枚 増える！', place: 'above' },
+  'skill-reset': { target: '.cb-hand__cell[data-skill="reset"]', text: 'いれかえ：手札を 全部 引き直す！', place: 'above' },
 };
 
 /** 手札の スキルのうち、まだ 説明していない いちばん左の 種類(なければ null) */
