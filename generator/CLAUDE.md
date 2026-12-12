@@ -271,6 +271,12 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
   - 場面転換は `#stage.shut` を CSS で見せる。時間は `--scene-close-ms` / `--scene-open-ms`
   - JavaScript の演出は任意:`window.themeFx.birth(showCard)` で誕生をまかせられる(失敗しても `core.js` がカードを出す)。段が変わると `#stage` に `levelchange`。
     今は fusion の `effects.js`(GSAP・tsParticles)。ライブラリが読めないときは `<html>` に `fx` が付かず、CSS の演出で動く
+  - **誕生は「絵を先に大きく見せて カードに収める」**(2026年12月13日。依頼者がプレビューで見くらべて決めた。改善案は `../design/birth-handoff.md`。前の 3ファイル(effects.js・style.css・sound.js)は `archive/20261213_before_birth_reveal/`、見くらべのプレビューは `archive/20261213_birth_preview/`):
+    0〜1.0秒 ため(粒・光の点は 連打のパワーで増える)→ 1.0秒 静寂(ふちが暗く・天気が止まる `.stage.born-still`・BGM を `sfx.duck(true)` で 2割に・合成の鼓動)→ 1.4秒 割れる(これまでの割れ・閃光・ファンファーレ。`showCard()` は ここで1回、カードは隠したまま)→
+    +0.2秒 大きな絵(`.born-art` 1000×750)→ +0.6秒 タイプの一撃(canvas の粒を使い回す `typeBurst`。火柱・しぶき・花・電光・光線・紫の輪・風の輪・岩・虹の星)→ +1.1秒「たんじょう!」(絵の下のふち)→
+    +2.1秒 絵が `#card-img` の位置へ縮んで収まり、同じコマで本物の絵と入れかえる → +2.6秒 カード完成(光・虹の光沢 `.born-foil`)。Promise は 約4.5秒で解決(前は 約3.6秒)。
+    名前が決まる(`#card-name` に `pop`)と 上に「〇〇!!」(`.born-name`。誕生1回につき1回・幅に合わせて縮める)。s4 から離れると `resetBornFx` が 足した要素・タイムライン・粒を片づける。
+    「動きを減らす」(OS の設定・`?rm=1`)では 揺れ・閃光を止める。BGM を戻すのは `sfx.duck(false)`(`sound.js`。bgm・がったいの曲・雨風を 絞る前の音量へ)
   - 効果音 `window.sfx.play(名前, { rate, volume })`:press・tick(段が上がった)・crack・fanfare、天気の thunder・rumble・gust と 雨風の環境音(水・雷タイプだけ) `window.sfx.storm(0〜1)`(仮の音は `tools/make_storm_sounds.py`。くわしくは `static/sounds/README.md`)。themeFx のあるテーマは誕生の音を自分で鳴らす。fanfare は 開発者メニューの「誕生の音」で いまの音・合成した案1〜5(`tools/make_birth_sounds.py`。2026年11月26日)・6「光の誕生」から選べる(`sound.js` の `BIRTH_SES`)。**既定は 6 `sounds/birth_light.mp3`**(2026年11月27日。依頼者が Suno で作った。前奏 約1.25秒 → メインの和音):前奏の長さ `leadMs` だけ 卵が割れる瞬間(`pop`)より前に鳴らし始め、割れる瞬間に メインの和音を合わせる(effects.js の `birth`・`sfx.birthLeadMs()`。くわしくは `static/sounds/README.md`)。BGM は `sounds/generator-bgm.mp3` をくり返す(2026年11月30日に 依頼者が入れた曲。前は「光差し込む森」`bgm.mp3`)。がったい中(s3)は `fusion1〜3.mp3` の1つを流し、`generator-bgm.mp3` を小さくする(開発者メニューで選ぶ)。`?sound=0` で消す
 - **神秘の誕生音**(2026年11月26日。試作中):`/sound-test` の上の組。光の中から生まれる「ふぁーーーん」。A 合唱メイン・B ベル・キラキラメイン・C バランス型。ステレオ 4.2秒(0〜0.5秒 ふわっと立ち上がる → 〜2秒 合唱の「アー」+ ベル → 深い残響で消える)。
   和音は Cmaj9♯11(9度・リディアン)。合唱は デチューンした のこぎり波5本を 母音「ア」のフォルマント(帯域フィルター)に通す。`static/sound-test/mystic.js`(共通の道具は `synth.js`)。ピコピコ・8bit・暗い音にはしない(依頼者)

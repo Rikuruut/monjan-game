@@ -189,7 +189,29 @@
     stormVolume = target;
   }
 
+  // 誕生の「静寂」(2026年12月13日。themes/fusion/effects.js の birth):くり返し流れている音(BGM・がったい中の曲・雨風)だけを
+  // 一時的に DUCK_RATIO まで小さくする。効果音・誕生の音(fanfare)は そのまま。
+  // 戻すときは、まだ絞った音量のままの音だけ 元へ(割れる瞬間に core.js が BGM を戻し・がったい中の曲を消していれば 何もしない)
+  const DUCK_RATIO = 0.2;
+  let duckedLoops = [];
+  function duckLoops(on) {
+    if (on) {
+      if (duckedLoops.length) return;
+      duckedLoops = [bgm, fusionHowl, stormHowl]
+        .filter((h) => h && h.playing())
+        .map((h) => ({ h, vol: h.volume(), low: h.volume() * DUCK_RATIO }));
+      duckedLoops.forEach(({ h, vol, low }) => h.fade(vol, low, 250));
+      return;
+    }
+    duckedLoops.forEach(({ h, vol, low }) => {
+      if (h.state() === "loaded" && h.playing() && Math.abs(h.volume() - low) < 0.01) h.fade(h.volume(), vol, 600);
+    });
+    duckedLoops = [];
+  }
+
   window.sfx = {
+    // くり返し流れている音を 一時的に小さくする(true)・戻す(false)
+    duck(on) { duckLoops(on); },
     // rate:再生の速さ(= 音の高さ。1 がそのまま)。同じ音の くり返しに聞こえないよう、少し変えて鳴らすときに使う
     play(name, { rate = 1, volume } = {}) {
       const h = howls[name];

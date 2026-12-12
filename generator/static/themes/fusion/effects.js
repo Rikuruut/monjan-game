@@ -3,10 +3,10 @@
 //   - s2・がったい中(s3):葉・花びら・光の粒・風の筋が、うずのふちから らせんを描いて中心へ吸いこまれる(段が上がるほど増える)。
 //                         段が上がるたびに、うずが「どくん」と脈打ち、小さな衝撃波が広がる。
 //                         段2 で うずの中心に モンスターのたまごが出て、段3・段4 で ヒビが入る(2026年11月26日)
-//   - 誕生(s3 → s4):うずと、まわりを回る玉が、加速しながら中心の一点に縮む(卵は どんどん速く ゆれる)→ ピタッと止まる
+//   - 誕生(s3 → s4):うずと、まわりを回る玉が、加速しながら中心の一点に縮む(卵は どんどん速く ゆれる)→ 静寂(ふちが暗くなり 鼓動)→ ピタッと止まる
 //                     → 卵が はじけて 殻が飛ぶ
 //                     → 風が はじける(白い風の三日月が回りながら広がる)・閃光・衝撃波 → 葉と花びらが舞い、ゆっくり落ちる
-//                     → 画面がゆれ、うずが大きく広がって残る → カードが回りながら出る → 名前が1文字ずつ跳ねる
+//                     → 画面がゆれ、うずが大きく広がって残る → 光の中から 大きな絵 → 属性の一撃 →「たんじょう！」→ 絵が カードへ収まる
 //
 // うずの明るさ・玉の公転(--progress / data-level)は style.css の指定のまま。ここでは1回きりの動きだけを足す。
 // GSAP が読めないとき・動きを減らす設定のときは何もしない(style.css の CSS の演出で動く)。
@@ -1054,6 +1054,8 @@
     const scene = stage.dataset.scene;
     if (scene === lastScene) return;
     if (lastScene === "s4") {
+      // 誕生で足した要素(大きな絵・粒・光・文字)を 片づける(下の resetBornFx)
+      resetBornFx();
       gsap.killTweensOf(moved());
       gsap.set(moved(), { clearProps: "all" });
       // 光の輪は 誕生で消した透明度だけ もどす(core.js が書いた --power は残す)
@@ -1069,80 +1071,590 @@
   onScene();
 
   // ----------------------------------------------------------------------
-  // 誕生(core.js の playBirth から呼ばれる)
+  // 誕生(core.js の playBirth から呼ばれる)。2026年12月13日に「大きな絵を先に見せて カードに収める」形に作り直した
+  // (design/birth-handoff.md の ④。依頼者が プレビューで見て決めた。前の「カードが回って出る」形は archive/20261213_before_birth_reveal/)
+  //   0〜1.0  ため(現行のまま。卵が速くゆれる・粒が中心へ・光の点)。粒の数・光の点を パワーで変える
+  //   1.0〜1.4 静寂:ふちを暗く・天気と粒を止める・ヒビの光が際立つ・BGM だけ絞る・鼓動を1回
+  //   1.4 pop  割れる(現行の殻・閃光・衝撃波・揺れ・葉と花びら・crack。ファンファーレの主音)。showCard() はここで1回
+  //   1.6〜2.0 絵の先行公開:光の中から 大きな絵が出て 少し弾んで止まる
+  //   2.0〜2.5 属性の一撃:絵の外周から 属性ごとの粒・形が1回広がる
+  //   2.5〜3.5 「たんじょう！」が 絵の下のふち(顔を避ける)に弾んで着地 + 着地音
+  //   3.5〜4.0 大きな絵が カードの絵枠へ縮んで収まる(同じコマで本物の絵に入れかえる)・枠と説明欄が出る
+  //   4.0〜4.5 カード完成:縁と後光が光り、虹の光沢が1回横切る → 標準の光に落ちつく。ここで Promise を解決
+  //   名前が決まった瞬間(#card-name に pop が付く)に「〇〇！！」(表示だけ。データには「！！」を付けない)
   // ----------------------------------------------------------------------
+  const BIRTH_Q = new URLSearchParams(location.search);
+  // 動きを減らす:?rm=1 で 揺れ・回転・閃光を止めて試せる(OS の「動きを減らす」のときは このファイルの先頭で 何もしない = CSS の演出)
+  const RM = BIRTH_Q.get("rm") === "1";
+  const MUTED = BIRTH_Q.get("sound") === "0";
+
+  // 属性の色(明るい色 = 粒・文字 / 濃い色 = ふち。濃い色は カードの .el-* と同じ)
+  const TYPE_LIGHT = { fire: "#ffb05a", water: "#7fd3ff", nature: "#a6ea7a", light: "#ffe27a", thunder: "#fff06a", dark: "#c9a6ff", wind: "#9ff5de", earth: "#e7b07a", neutral: "#f2f6fa" };
+  const TYPE_DEEP = { fire: "#a72d2d", water: "#176aa1", nature: "#33743e", light: "#a77c1d", thunder: "#9a8a00", dark: "#51398d", wind: "#277a69", earth: "#77502c", neutral: "#536e80" };
+  const EL_KEYS = { "el-fire": "fire", "el-water": "water", "el-nature": "nature", "el-light": "light", "el-thunder": "thunder", "el-dark": "dark", "el-wind": "wind", "el-earth": "earth", "el-neutral": "neutral" };
+  function birthType() {
+    if (eggType()) return eggType();
+    const cls = ($("#card-element") || { className: "" }).className.split(/\s+/).find((c) => EL_KEYS[c]);
+    return cls ? EL_KEYS[cls] : "neutral";
+  }
+
+  // 大きな絵の置き場所(舞台の座標。うずの中心 (960, 520) に 1000×750)
+  const ART = { cx: 960, cy: 520, w: 1000, h: 750 };
+  ART.left = ART.cx - ART.w / 2; ART.top = ART.cy - ART.h / 2;
+  ART.right = ART.left + ART.w; ART.bottom = ART.top + ART.h;
+
+  // 足す要素は 1回だけ作って 使い回す(くり返しても 増えない)。印に data-born
+  const shardsLayer = $(".egg-shards");
+  function make(tag, cls, parent, before = null) {
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.dataset.born = "";
+    node.setAttribute("aria-hidden", "true");
+    parent.insertBefore(node, before);
+    return node;
+  }
+  const hush = make("span", "born-hush", land);                       // 静寂の暗さ(背景と天気だけ。卵より うしろ)
+  const rays = make("span", "born-rays", sceneArt, shardsLayer);      // 光:背後の金の光線
+  const ring = make("span", "born-ring", sceneArt, shardsLayer);      // 闇・風:絵を囲む輪
+  const pillars = [make("span", "born-pillar born-pillar-l", sceneArt, shardsLayer), make("span", "born-pillar born-pillar-r", sceneArt, shardsLayer)];
+  const aura = make("span", "born-aura", sceneArt, shardsLayer);      // 絵のうしろの光
+  const art = make("div", "born-art", sceneArt, shardsLayer);         // 大きな絵(カードの絵と同じ src)
+  const artImg = make("img", "born-art-img", art);
+  artImg.alt = "";
+  const artLight = make("span", "born-art-light", art);               // 絵にかぶせた白い光(うすれて 絵が見える。filter は使わない)
+  const boltSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  boltSvg.setAttribute("class", "born-bolts");
+  boltSvg.setAttribute("viewBox", "0 0 1920 1080");
+  boltSvg.dataset.born = "";
+  sceneArt.insertBefore(boltSvg, shardsLayer.nextSibling);
+  const burstCanvas = make("canvas", "born-burst", sceneArt, shardsLayer.nextSibling);
+  burstCanvas.width = 1920;
+  burstCanvas.height = 1080;
+  const title = make("div", "born-title", sceneArt, shardsLayer.nextSibling);
+  const nameShout = make("div", "born-name", stage);
+  const headline = document.getElementById("headline");
+  const card = $("#card");
+  const cardImg = $("#card-img");
+  // カードの中の光(縁と後光)と 絵の光沢。カードの中に置くので 名前えらびで縮んでも いっしょに動く
+  const cardGlow = make("span", "born-card-glow", card);
+  const foil = make("span", "born-foil", $(".card-art"));
+  const bornParts = [hush, rays, ring, ...pillars, aura, art, artLight, title, nameShout, cardGlow, foil, boltSvg];
+
+  // ----- 属性の粒(canvas 1枚。粒は はじめに作った入れ物を使い回す。GSAP の時計で動かすので 止める・ゆっくりにも ついてくる) -----
+  const bctx = burstCanvas.getContext("2d");
+  const POOL = Array.from({ length: 90 }, () => ({ alive: false }));
+  const spriteCache = new Map();
+  function glowSprite(color) {
+    if (spriteCache.has(color)) return spriteCache.get(color);
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.25, color);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    spriteCache.set(color, c);
+    return c;
+  }
+  function emit(p) {
+    const slot = POOL.find((s) => !s.alive);
+    if (!slot) return;
+    for (const k of Object.keys(slot)) delete slot[k];
+    Object.assign(slot, { alive: true, age: 0, delay: 0, vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0, size: 8, life: 1, grow: 0 }, p);
+    if (RM) slot.vr = 0;
+    // 舞台は 1920px と広いので、粒は 書いた値の 1.5倍で描く(はじめは 小さすぎて 絵のまわりで 目立たなかった)
+    slot.size *= 1.5;
+    if (slot.len) slot.len *= 1.4;
+    startBurstTicker();
+  }
+  let burstTicking = false;
+  function startBurstTicker() {
+    if (burstTicking) return;
+    burstTicking = true;
+    gsap.ticker.add(burstTick);
+  }
+  function stopBurst() {
+    POOL.forEach((p) => { p.alive = false; });
+    bctx.clearRect(0, 0, 1920, 1080);
+    if (burstTicking) { gsap.ticker.remove(burstTick); burstTicking = false; }
+  }
+  function star(g, r, points = 5, inner = 0.45) {
+    g.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+      const rr = i % 2 ? r * inner : r;
+      g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    g.closePath();
+  }
+  function drawParticle(p, t) {
+    const g = bctx;
+    // あらわれる(はじめの 1割)→ 消える(あとの 4割)
+    const alpha = Math.min(1, t / 0.1) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1);
+    g.save();
+    g.globalAlpha = alpha * (p.alpha ?? 1);
+    g.translate(p.x, p.y);
+    g.rotate(p.rot);
+    const s = p.grow ? Math.min(1, p.age / p.grow) : 1;
+    const size = p.size * s;
+    switch (p.kind) {
+      case "glow": {
+        g.globalCompositeOperation = "lighter";
+        const d = size * 6;
+        g.drawImage(glowSprite(p.color), -d / 2, -d / 2, d, d);
+        break;
+      }
+      case "star":
+        g.globalCompositeOperation = "lighter";
+        g.fillStyle = p.color;
+        star(g, size, p.points || 5);
+        g.fill();
+        break;
+      case "flower":
+        g.fillStyle = p.color;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          g.beginPath();
+          g.ellipse(Math.cos(a) * size * 0.55, Math.sin(a) * size * 0.55, size * 0.5, size * 0.32, a, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = "#ffe27a";
+        g.beginPath();
+        g.arc(0, 0, size * 0.28, 0, Math.PI * 2);
+        g.fill();
+        break;
+      case "leaf":
+        g.fillStyle = p.color;
+        g.beginPath();
+        g.ellipse(0, 0, size, size * 0.45, 0, 0, Math.PI * 2);
+        g.fill();
+        break;
+      case "rock":
+        g.fillStyle = p.color;
+        g.strokeStyle = "#3b2614";
+        g.lineWidth = 2;
+        g.beginPath();
+        p.pts.forEach(([px, py], i) => (i ? g.lineTo(px * size, py * size) : g.moveTo(px * size, py * size)));
+        g.closePath();
+        g.fill();
+        g.stroke();
+        break;
+      case "bubble":
+        g.strokeStyle = p.color;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.arc(0, 0, size, 0, Math.PI * 2);
+        g.stroke();
+        g.fillStyle = "rgba(255,255,255,.7)";
+        g.beginPath();
+        g.arc(-size * 0.35, -size * 0.35, size * 0.22, 0, Math.PI * 2);
+        g.fill();
+        break;
+      case "drop": {
+        const sp = Math.hypot(p.vx, p.vy) || 1;
+        g.rotate(Math.atan2(p.vy, p.vx) - p.rot);
+        g.fillStyle = p.color;
+        g.beginPath();
+        g.ellipse(0, 0, size * (1 + sp / 500), size * 0.55, 0, 0, Math.PI * 2);
+        g.fill();
+        break;
+      }
+      case "streak":
+        g.rotate(Math.atan2(p.vy, p.vx) - p.rot);
+        g.strokeStyle = p.color;
+        g.lineCap = "round";
+        g.lineWidth = size;
+        g.beginPath();
+        g.moveTo(-p.len, 0);
+        g.lineTo(0, 0);
+        g.stroke();
+        break;
+      default:
+        break;
+    }
+    g.restore();
+  }
+  function burstTick(time, deltaTime) {
+    const paused = gsap.globalTimeline.paused();
+    const dt = paused ? 0 : Math.min(0.05, deltaTime / 1000) * gsap.globalTimeline.timeScale();
+    bctx.clearRect(0, 0, 1920, 1080);
+    let any = false;
+    for (const p of POOL) {
+      if (!p.alive) continue;
+      any = true;
+      if (p.delay > 0) { p.delay -= dt; continue; }
+      p.age += dt;
+      if (p.age >= p.life) { p.alive = false; continue; }
+      const k = Math.max(0, 1 - p.drag * dt);
+      p.vx *= k; p.vy *= k;
+      p.vy += p.g * dt;
+      if (p.wobble) p.vx += Math.sin(p.age * 6 + p.seed) * p.wobble * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      drawParticle(p, p.age / p.life);
+    }
+    if (!any) stopBurst();
+  }
+
+  const rnd = gsap.utils.random;
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  // 絵のふちの点(u:0〜1 で一周)と 外向きの向き
+  function edgePoint(u = Math.random()) {
+    const per = 2 * (ART.w + ART.h);
+    let d = u * per;
+    if (d < ART.w) return { x: ART.left + d, y: ART.top, nx: 0, ny: -1 };
+    d -= ART.w;
+    if (d < ART.h) return { x: ART.right, y: ART.top + d, nx: 1, ny: 0 };
+    d -= ART.h;
+    if (d < ART.w) return { x: ART.right - d, y: ART.bottom, nx: 0, ny: 1 };
+    d -= ART.w;
+    return { x: ART.left, y: ART.bottom - d, nx: -1, ny: 0 };
+  }
+  // 中心から外へ(ふちの点から 放射状。角に向かって ばらける)
+  function outward(pt) {
+    const a = Math.atan2(pt.y - ART.cy, pt.x - ART.cx);
+    return { ux: Math.cos(a), uy: Math.sin(a) };
+  }
+  const ROCK_SHAPES = [
+    [[-1, -0.6], [0.2, -1], [1, -0.3], [0.7, 0.8], [-0.5, 0.9]],
+    [[-0.9, -0.2], [-0.2, -1], [0.9, -0.6], [1, 0.5], [0, 1], [-0.8, 0.7]],
+    [[-1, 0], [-0.3, -0.9], [0.8, -0.8], [0.9, 0.6], [-0.4, 1]],
+  ];
+
+  // ジグザグの電光(from → 外へ)と 枝1本
+  function zigzag(x0, y0, x1, y1, steps, spread) {
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const j = i === 0 || i === steps ? 0 : rnd(-spread, spread);
+      const nx = -(y1 - y0), ny = x1 - x0;
+      const len = Math.hypot(nx, ny) || 1;
+      pts.push([x0 + (x1 - x0) * t + (nx / len) * j, y0 + (y1 - y0) * t + (ny / len) * j]);
+    }
+    return pts;
+  }
+  function boltGroup(points) {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const d = "M" + points.map(([x, y]) => `${x.toFixed(0)} ${y.toFixed(0)}`).join(" L");
+    ["born-bolt-glow", "born-bolt-core"].forEach((cls) => {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("class", cls);
+      path.setAttribute("d", d);
+      g.appendChild(path);
+    });
+    return g;
+  }
+
+  // 属性の一撃(誕生の 2.0秒。tl に 足す)。count は パワーで 約 34〜54 粒(バトルの「標準」28・「派手」54 を目安)
+  function typeBurst(tl, at, type, power) {
+    const n = Math.round((RM ? 18 : 34) + (RM ? 8 : 20) * power);
+    const light = TYPE_LIGHT[type];
+    tl.add(() => {
+      switch (type) {
+        case "fire":
+          for (let i = 0; i < n; i++) {
+            const side = i % 3 === 0 ? (Math.random() < 0.5 ? ART.left : ART.right) : rnd(ART.left, ART.right);
+            emit({ kind: "glow", x: side + rnd(-30, 30), y: ART.bottom - rnd(0, 160), vx: rnd(-50, 50), vy: rnd(-520, -300), g: 120, drag: 0.4,
+              size: rnd(7, 13), life: rnd(1.0, 1.6), delay: rnd(0, 0.35), color: pick(["#ffd27a", "#ff8a3d", "#ff5a2a"]), wobble: 260, seed: rnd(0, 6) });
+          }
+          break;
+        case "water":
+          for (let i = 0; i < Math.round(n * 0.65); i++) {
+            const pt = edgePoint();
+            const { ux, uy } = outward(pt);
+            const sp = rnd(380, 640);
+            emit({ kind: "drop", x: pt.x, y: pt.y, vx: ux * sp, vy: uy * sp - 180, g: 700, size: rnd(6, 10), life: rnd(0.8, 1.2), color: pick(["#bfe9ff", "#7fd3ff", "#ffffff"]) });
+          }
+          for (let i = 0; i < Math.round(n * 0.35); i++) {
+            emit({ kind: "bubble", x: rnd(ART.left, ART.right), y: ART.bottom - rnd(0, 120), vy: rnd(-260, -140), size: rnd(11, 20), life: rnd(1.4, 2.0),
+              delay: rnd(0, 0.4), color: "#bfe9ff", wobble: 160, seed: rnd(0, 6) });
+          }
+          break;
+        case "nature":
+          for (let i = 0; i < Math.round(n * 0.45); i++) {
+            const pt = edgePoint((i + Math.random() * 0.5) / Math.round(n * 0.45));
+            emit({ kind: "flower", x: pt.x, y: pt.y, size: rnd(20, 30), life: rnd(1.3, 1.7), grow: 0.25, delay: rnd(0, 0.3), vr: rnd(-1, 1),
+              color: pick(["#f7a8c4", "#fff8e6", "#ffd3e2"]) });
+          }
+          for (let i = 0; i < Math.round(n * 0.55); i++) {
+            const pt = edgePoint();
+            const { ux, uy } = outward(pt);
+            emit({ kind: "leaf", x: pt.x, y: pt.y, vx: ux * rnd(120, 260), vy: uy * rnd(120, 260) - 60, g: 90, drag: 0.8, size: rnd(13, 20), life: rnd(1.3, 1.8),
+              vr: rnd(-5, 5), color: pick(["#6cc04a", "#9fd86c", "#3f8f4a"]), wobble: 120, seed: rnd(0, 6) });
+          }
+          break;
+        case "thunder": {
+          // 4つの角から外へ 枝分かれする電光(画面ぜんたいは光らせない。1回 ちらつくだけ)
+          boltSvg.replaceChildren();
+          const corners = [[ART.left, ART.top, -1, -1], [ART.right, ART.top, 1, -1], [ART.right, ART.bottom, 1, 1], [ART.left, ART.bottom, -1, 1]];
+          corners.forEach(([x, y, sx, sy]) => {
+            const ex = x + sx * rnd(160, 260), ey = y + sy * rnd(80, 160);
+            const main = zigzag(x - sx * 30, y - sy * 30, ex, ey, 6, 24);
+            boltSvg.appendChild(boltGroup(main));
+            const from = main[rnd(2, 4, 1)];
+            boltSvg.appendChild(boltGroup(zigzag(from[0], from[1], from[0] + sx * rnd(60, 120), from[1] + sy * rnd(70, 130) * -0.2 + rnd(30, 80), 4, 14)));
+            for (let i = 0; i < Math.round(n / 4); i++) {
+              const a = Math.atan2(sy, sx) + rnd(-0.7, 0.7);
+              emit({ kind: "glow", x: ex, y: ey, vx: Math.cos(a) * rnd(260, 520), vy: Math.sin(a) * rnd(260, 520), drag: 2.4, size: rnd(3, 6), life: rnd(0.45, 0.8), color: pick(["#fff06a", "#ffffff", "#ffe14a"]) });
+            }
+          });
+          gsap.killTweensOf(boltSvg);
+          if (RM) gsap.fromTo(boltSvg, { opacity: 0 }, { opacity: 1, duration: 0.15, yoyo: true, repeat: 1, repeatDelay: 0.3 });
+          else gsap.timeline()
+            .fromTo(boltSvg, { opacity: 0 }, { opacity: 1, duration: 0.04 })
+            .to(boltSvg, { opacity: 0.3, duration: 0.08 })
+            .to(boltSvg, { opacity: 1, duration: 0.04 })
+            .to(boltSvg, { opacity: 0, duration: 0.45, ease: "power2.in" });
+          break;
+        }
+        case "light":
+          gsap.killTweensOf(rays);
+          gsap.timeline()
+            .fromTo(rays, { opacity: 0, rotation: 0, scale: 0.8 }, { opacity: 1, scale: 1, rotation: RM ? 0 : 10, duration: 0.35, ease: "power2.out" })
+            .to(rays, { opacity: 0, rotation: RM ? 0 : 24, duration: 1.0, ease: "power1.in" });
+          for (let i = 0; i < n; i++) {
+            emit({ kind: "star", x: rnd(ART.left - 80, ART.right + 80), y: rnd(ART.top - 160, ART.top + 40), vx: rnd(-30, 30), vy: rnd(150, 280), size: rnd(10, 17),
+              life: rnd(1.1, 1.6), delay: rnd(0, 0.45), vr: rnd(-2, 2), color: pick(["#ffe27a", "#fff4c2", "#ffd34d"]) });
+          }
+          // ふちから 金の光の粒も 外へ(光線は 絵のうしろなので、絵の まわりにも 光を出す)
+          for (let i = 0; i < Math.round(n * 0.5); i++) {
+            const pt = edgePoint();
+            const { ux, uy } = outward(pt);
+            emit({ kind: "glow", x: pt.x, y: pt.y, vx: ux * rnd(200, 380), vy: uy * rnd(200, 380), drag: 1.6, size: rnd(5, 9), life: rnd(0.8, 1.2), color: "#ffe27a" });
+          }
+          break;
+        case "dark":
+          gsap.killTweensOf(ring);
+          ring.dataset.kind = "dark";
+          gsap.timeline()
+            .fromTo(ring, { opacity: 0, scale: 0.92, rotation: 0 }, { opacity: 0.95, scale: 1, rotation: RM ? 0 : 90, duration: 0.5, ease: "power2.out" })
+            .to(ring, { opacity: 0, rotation: RM ? 0 : 200, duration: 1.2, ease: "power1.in" });
+          for (let i = 0; i < n; i++) {
+            const pt = edgePoint();
+            const { ux, uy } = outward(pt);
+            const sp = rnd(160, 260);
+            // ふちを なぞって 回る(接線)+ 少し外へ → ゆっくり 消える
+            emit({ kind: "glow", x: pt.x, y: pt.y, vx: -uy * sp + ux * 40, vy: ux * sp + uy * 40, drag: 0.9, size: rnd(4, 8), life: rnd(1.6, 2.3),
+              delay: rnd(0, 0.3), color: pick(["#a27bff", "#d07bff", "#6c4bd8"]) });
+          }
+          break;
+        case "wind":
+          gsap.killTweensOf(ring);
+          ring.dataset.kind = "wind";
+          gsap.timeline()
+            .fromTo(ring, { opacity: 0, scale: 0.9, rotation: 0 }, { opacity: 1, scale: 1.04, rotation: RM ? 0 : -140, duration: 0.6, ease: "power2.out" })
+            .to(ring, { opacity: 0, scale: 1.12, rotation: RM ? 0 : -220, duration: 0.6, ease: "power1.in" });
+          for (let i = 0; i < n; i++) {
+            const sp = rnd(900, 1300);
+            emit({ kind: "streak", x: rnd(-300, 1500), y: rnd(500, 1150), vx: sp * 0.92, vy: -sp * 0.39, size: rnd(3, 6), len: rnd(80, 180), life: rnd(0.6, 0.9),
+              delay: rnd(0, 0.45), color: pick(["#e8fff8", "#9ff5de", "#ffffff"]) });
+          }
+          break;
+        case "earth":
+          for (let i = 0; i < n; i++) {
+            const x = rnd(ART.left + 40, ART.right - 40);
+            const dir = x < ART.cx ? -1 : 1;
+            emit({ kind: "rock", x, y: ART.bottom - rnd(0, 30), vx: dir * rnd(120, 380), vy: rnd(-820, -520), g: 1700, size: rnd(7, 15), life: rnd(1.1, 1.4),
+              vr: rnd(-7, 7), rot: rnd(0, 6), pts: pick(ROCK_SHAPES), delay: rnd(0, 0.2), color: pick(["#a8774a", "#8a5c34", "#c99668"]) });
+          }
+          break;
+        default: // 無:虹色の星が 放射状に
+          for (let i = 0; i < n; i++) {
+            const pt = edgePoint(i / n);
+            const { ux, uy } = outward(pt);
+            const sp = rnd(320, 620);
+            emit({ kind: "star", x: pt.x, y: pt.y, vx: ux * sp, vy: uy * sp, drag: 1.4, size: rnd(11, 17), life: rnd(1.0, 1.4), vr: rnd(-3, 3),
+              color: `hsl(${Math.round((i / n) * 360)}, 95%, 72%)` });
+          }
+          break;
+      }
+    }, at);
+    if (type === "fire") {
+      // 左右の火柱(下から立ちのぼって 消える)
+      tl.fromTo(pillars, { opacity: 0, scaleY: 0.1 }, { opacity: 1, scaleY: 1.05, duration: 0.35, ease: "power3.out", stagger: 0.06 }, at);
+      tl.to(pillars, { opacity: 0, scaleY: 1.2, duration: 0.6, ease: "power1.in" }, at + 0.45);
+    }
+    // どの属性も 絵のうしろの光を 属性の色で 1回 ふくらませる
+    tl.add(() => aura.style.setProperty("--born-color", light), at);
+    tl.fromTo(aura, { opacity: 0.85, scale: 0.9 }, { opacity: 0, scale: 1.25, duration: 0.9, ease: "power2.out" }, at);
+  }
+
+  // ----- 合成の音(素材なし。?sound=0 では鳴らさない)-----
+  let audioCtx = null;
+  function ac() {
+    if (MUTED) return null;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (e) { return null; }
+    return audioCtx;
+  }
+  // 鼓動:どくん(低い2拍)
+  function heartbeat() {
+    const a = ac();
+    if (!a) return;
+    [0, 0.2].forEach((dt, i) => {
+      const t = a.currentTime + dt;
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(i ? 70 : 85, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.18);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(i ? 0.5 : 0.8, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      o.connect(g).connect(a.destination);
+      o.start(t);
+      o.stop(t + 0.26);
+    });
+  }
+  // 着地:ぽん(短く上がる音 + 小さな「とん」)
+  function landPop() {
+    const a = ac();
+    if (!a) return;
+    const t = a.currentTime;
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(520, t);
+    o.frequency.exponentialRampToValueAtTime(1180, t + 0.08);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g).connect(a.destination);
+    o.start(t);
+    o.stop(t + 0.24);
+    const b = a.createOscillator();
+    const bg = a.createGain();
+    b.type = "sine";
+    b.frequency.setValueAtTime(140, t);
+    b.frequency.exponentialRampToValueAtTime(60, t + 0.12);
+    bg.gain.setValueAtTime(0.0001, t);
+    bg.gain.exponentialRampToValueAtTime(0.5, t + 0.008);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    b.connect(bg).connect(a.destination);
+    b.start(t);
+    b.stop(t + 0.16);
+  }
+  // 静寂:くり返し流れている音(BGM・がったい中の曲・雨風)だけ 絞る(sound.js の sfx.duck)。前奏(fanfare)・効果音は そのまま。
+  // 割れる瞬間(s4)に core.js が いつもの BGM を元へ戻し、がったい中の曲は 消す。戻っていなければ ここで戻す
+  const duckLoops = () => { if (window.sfx && sfx.duck) sfx.duck(true); };
+  const restoreLoops = () => { if (window.sfx && sfx.duck) sfx.duck(false); };
+
+  // ----- 名前の発表「〇〇！！」(名前が決まった瞬間に1回。表示だけ)-----
+  let birthSerial = 0;
+  let shoutedFor = -1;
+  function shoutName(name) {
+    if (!name || shoutedFor === birthSerial || stage.dataset.scene !== "s4") return;
+    shoutedFor = birthSerial;
+    const type = birthType();
+    nameShout.style.setProperty("--born-color", TYPE_LIGHT[type]);
+    nameShout.style.setProperty("--born-deep", TYPE_DEEP[type]);
+    nameShout.textContent = name + "！！";
+    gsap.killTweensOf(nameShout);
+    gsap.set(nameShout, { autoAlpha: 1, scale: 1, x: 0, y: 0 });
+    // 見出し(たんじょう!)と 重なるので、発表のあいだだけ 隠す
+    gsap.killTweensOf(headline);
+    gsap.timeline().to(headline, { opacity: 0, duration: 0.12 }).to(headline, { opacity: 1, duration: 0.3 }, RM ? 1.4 : 1.6);
+    // 長い名前は 幅に合わせて縮める(1400px まで)
+    const fit = Math.min(1, 1400 / Math.max(1, nameShout.offsetWidth));
+    if (RM) {
+      gsap.timeline()
+        .fromTo(nameShout, { autoAlpha: 0, scale: fit }, { autoAlpha: 1, duration: 0.25 })
+        .to(nameShout, { autoAlpha: 0, duration: 0.4 }, "+=1.0");
+    } else {
+      gsap.timeline()
+        .fromTo(nameShout, { autoAlpha: 0, scale: fit * 0.3, y: 60 }, { autoAlpha: 1, scale: fit * 1.12, y: 0, duration: 0.28, ease: "back.out(2.6)" })
+        .to(nameShout, { scale: fit, duration: 0.18, ease: "power2.out" })
+        .to(nameShout, { autoAlpha: 0, y: -30, duration: 0.4, ease: "power2.in" }, "+=0.9");
+    }
+    landPop();
+  }
+  const nameEl = $("#card-name");
+  new MutationObserver(() => {
+    if (nameEl.classList.contains("pop")) shoutName(nameEl.textContent.trim());
+  }).observe(nameEl, { attributes: true, attributeFilter: ["class"] });
+
+  // ----- 片づけ(s4 から離れたとき・もう一度 誕生するとき)-----
+  let bornTl = null;
+  function resetBornFx() {
+    if (bornTl) { bornTl.kill(); bornTl = null; }
+    stopBurst();
+    restoreLoops();
+    stage.classList.remove("born-still");
+    gsap.killTweensOf([...bornParts, ...pillars, ...title.children, cardImg, headline, inflow]);
+    gsap.set([hush, rays, ring, ...pillars, aura, art, title, nameShout, cardGlow, foil, boltSvg], { clearProps: "all" });
+    gsap.set([cardImg, headline, inflow], { clearProps: "opacity,visibility,transform" });
+    boltSvg.replaceChildren();
+    title.replaceChildren();
+    gsap.set($$(".card-head, .card-foot"), { clearProps: "opacity,visibility,transform" });
+  }
+
   function birth(showCard) {
+    resetBornFx();
+    birthSerial += 1;
     stopMotes();
-    // 卵が出ていたか(stopShows の前に見る。テストプレイ・確認用でも 段2 より前なら 卵なしで これまでどおり)
     const eggOn = eggVisible();
-    // 途中の絵が届いたときの 中心の光の動きが残っていたら止める
     gsap.killTweensOf(core);
     gsap.set(core, { clearProps: "transform" });
-    // 天気(落雷・風・鼓動)・卵の動きも止める。雲・雨・粒・暗さは style.css の [data-level="5"] のまま残り、s4 で消える(= 晴れる)
     const type = eggType();
+    const fxType = birthType();
     stopShows();
-    // 雷タイプの しめくくり:うずへ 特大の落雷(このあと うずが縮んで はじける)。
-    // 連打のパワーが 満タンなら、特大の落雷を もう1本(画面の白い光は 1回目だけ。strike の見張り)。
-    // ほかのタイプは 落雷なし(はじける瞬間の 白い光と 衝撃波・葉と花びらで 見せる。2026年11月27日)
     const power = powerRatio();
-    if (type === "thunder") {
+    if (fxType === "thunder" && type === "thunder") {
       strike({ onVortex: true, big: true });
       if (power >= 1) gsap.delayedCall(0.3, () => strike({ onVortex: true, big: true }));
     } else {
-      // 縮みはじめに うずのまわりへ 小さな衝撃波(ためが はじまる合図。画面は光らせない)
       shockwave($(".shock-2"), { scale: 2.4, duration: 0.8 });
     }
-    // カードの絵を、うずが縮んでいるあいだに先に展開しておく(カードを出す瞬間に、大きな絵の展開で止まらないように)
-    const img = $("#card-img");
-    if (img.getAttribute("src") && img.decode) img.decode().catch(() => {});
-    const card = $("#card");
-    const nameEl = $("#card-name");
-    gsap.set(card, { autoAlpha: 0 });  // s4 になった瞬間にカードが見えないように
-    // 動かす要素の形を、ここで1回にまとめて読ませる(GSAP は動かし始めるときに要素の形を読み、そのたびに画面の再計算が起きるため)。
-    // カードはまだ隠れているので入れない(隠れた要素は、GSAP が一時的に表示して測るので、かえって重い)
+    // カードの絵は 先に展開しておき、大きな絵にも 同じ src を使う(新しく読みこまない)
+    const src = cardImg.getAttribute("src");
+    if (src && cardImg.decode) cardImg.decode().catch(() => {});
+    const hasArt = Boolean(src);
+    if (hasArt) artImg.src = cardImg.currentSrc || src;
+    gsap.set(card, { autoAlpha: 0 });
     gsap.set([vortex, point, gust, area, ...$$(".shock")], { x: "+=0" });
 
     const tl = gsap.timeline();
+    bornTl = tl;
 
-    // 1. ため:光の粒が いっせいに 中心へ吸いこまれ、光の点が 強まる(1秒)。
-    //    うずは がったいの始めに 玉を吸いこんで 消えている(2026年11月30日)ので、縮んだ 一点の大きさから 始める
-    //    (s4 になると style.css では うずが 大きく出るので、同じコマで 縮めておく。はじける瞬間に ここから 広がる)
+    // 1. ため(現行のまま)。粒の数と 光の点の大きさは 連打のパワーで(30〜50粒・1.0〜1.25倍)
     tl.set(vortex, { scale: 0.06 }, 0);
     tl.to({}, { duration: 1.0 });
-    tl.add(() => { for (let i = 0; i < 40; i++) spawnMote(2.2); }, 0);
-    tl.fromTo(point, { opacity: 0, scale: 0.2 }, { opacity: 1, scale: 1, duration: 0.5, ease: "power2.in" }, 0.55);
+    tl.add(() => { for (let i = 0; i < 30 + Math.round(20 * power); i++) spawnMote(2.2); }, 0);
+    tl.fromTo(point, { opacity: 0, scale: 0.2 }, { opacity: 1, scale: 1 + 0.25 * power, duration: 0.5, ease: "power2.in" }, 0.55);
 
-    // 2. ピタッと止まる(ここの「間」が大事)。光の点だけが、小さくふるえる
-    tl.to(point, { keyframes: { x: [0, -3, 3, -2, 2, 0], scale: [1, 1.1, 0.95, 1.15, 1] }, duration: 0.4, ease: "none" });
+    // 2. 静寂(1.0〜1.4):ふちを暗く・天気と粒を止める・BGM を絞る・鼓動を1回。光の点だけ 小さくふるえる
+    tl.to(point, { keyframes: { x: [0, -3, 3, -2, 2, 0], scale: [1, 1.1, 0.95, 1.15, 1].map((s) => s * (1 + 0.25 * power)) }, duration: 0.4, ease: "none" });
+    tl.add(() => { stage.classList.add("born-still"); duckLoops(); heartbeat(); }, 1.0);
+    tl.to(hush, { opacity: 1, duration: 0.25, ease: "power2.out" }, 1.0);
+    tl.to(inflow, { opacity: 0, duration: 0.2 }, 1.0);
+    if (eggOn) tl.to(egg, { keyframes: { scale: [1, 1.07, 1, 1.04, 1] }, duration: 0.36, ease: "power1.inOut" }, 1.02);
 
-    // 3. 風がはじける:白い風の三日月が、回りながら一気に広がって消える。同時に閃光・衝撃波・葉と花びら・画面のゆれ
+    // 3. 割れる(pop = 1.4秒。現行と同じ)
     tl.add("pop");
-
-    // 卵:うずが縮むあいだ どんどん速く ゆれ・光が強まり、最後に ぎゅっと つぶれて(ため)→ はじけて 殻が飛ぶ。
-    // 卵が割れるのを見せるため、卵があったときは カード(と ファンファーレ・名前)を 0.3秒 おくらせる(カードは うずより手前なので、すぐ出ると 殻が隠れる)
-    const cardDelay = eggOn ? 0.3 : 0;
+    tl.add(() => { stage.classList.remove("born-still"); }, "pop");
+    tl.to(hush, { opacity: 0, duration: 0.6, ease: "power2.out" }, "pop");
+    tl.set(inflow, { clearProps: "opacity" }, "pop");
     if (eggOn) {
-      // s4 になると style.css では卵が消えるので、割れ終わるまで ここで見せておく(終わったら消す)
-      // ヒビも(style.css では s3 のときだけ見える)。割れた瞬間に消す
       gsap.set([egg, cracks], { opacity: 1 });
-      // 光の筋も(style.css では s3 のときだけ見える)。割れるまで ふくらんで 明るくなり、割れた瞬間に 大きく広がって 消える
       gsap.set(eggRays, { display: "block" });
       tl.fromTo(eggRays, { scale: 1, opacity: 1 }, { scale: 1.35, duration: 1.4, ease: "power2.in" }, 0);
       tl.to(eggRays, { scale: 3, opacity: 0, duration: 0.5, ease: "power2.out" }, "pop");
       tl.to(cracks, { opacity: 0, duration: 0.1 }, "pop");
       tl.set(eggWhole, { opacity: 0 }, "pop");
-      tl.to([eggBody, eggRaysIn], { keyframes: { rotation: [0, -3, 3, -5, 5, -7, 7, -9, 9, -11, 11, -12, 12, 0] }, duration: 1.4, ease: "power1.in" }, 0);
+      tl.to([eggBody, eggRaysIn], { keyframes: { rotation: [0, -3, 3, -5, 5, -7, 7, -9, 9, -11, 11, -12, 12, 0].map((r) => (RM ? 0 : r)) }, duration: 1.4, ease: "power1.in" }, 0);
       tl.to(eggGlow, { scale: 1.5, duration: 1.4, ease: "power2.in" }, 0);
       tl.to(eggBody, { scaleX: 1.1, scaleY: 0.88, duration: 0.15, ease: "power2.in" }, "pop-=0.15");
       tl.set(eggBody, { scaleX: 1, scaleY: 1, rotation: 0 }, "pop");
       tl.to(eggShadow, { opacity: 0, duration: 0.3 }, "pop");
-      // 足もとの 光の輪も 割れた瞬間に消す(誕生のあとも 卵の入れ物は 見えたままなので)
       tl.to(powerMeter, { opacity: 0, duration: 0.2 }, "pop");
-      // 縦のヒビで 左右に割れる:左の殻は 左へ、右の殻は 右へ、回りながら 飛んで 少し落ち、消える(SVG の座標。卵は 1 = 約1.3px)
       [[eggLeft, -1, "30% 60%"], [eggRight, 1, "70% 60%"]].forEach(([half, dir, origin]) => {
         tl.to(half, {
           keyframes: { x: [0, dir * 160, dir * 300], y: [0, -90, 60] },
-          rotation: dir * gsap.utils.random(70, 130), transformOrigin: origin,
+          rotation: RM ? 0 : dir * gsap.utils.random(70, 130), transformOrigin: origin,
           duration: 0.9, ease: "power1.out",
         }, "pop");
         tl.to(half, { opacity: 0, duration: 0.3 }, "pop+=0.6");
@@ -1150,62 +1662,124 @@
       tl.to(eggGlow, { scale: 2.6, opacity: 0, duration: 0.5, ease: "power2.out" }, "pop");
       tl.add(() => eggShards.forEach((shard) => flyShard(shard, 0, 0, 1.6, true)), "pop");
     }
-    tl.fromTo(gust, { opacity: 1, scale: 0.1, rotation: -160 },
-      { scale: 2.1, rotation: 40, duration: 1.0, ease: "power2.out" }, "pop");
+    tl.fromTo(gust, { opacity: 1, scale: 0.1, rotation: RM ? 0 : -160 },
+      { scale: 2.1, rotation: RM ? 0 : 40, duration: 1.0, ease: "power2.out" }, "pop");
     tl.to(gust, { opacity: 0, duration: 0.5, ease: "power1.in" }, "pop+=0.5");
     tl.to(point, { scale: 4, opacity: 0, duration: 0.4, ease: "power2.out" }, "pop");
-    tl.add(() => { showCard(); gsap.set(card, { autoAlpha: 0 }); if (window.sfx) sfx.play("crack"); }, "pop");
-    tl.fromTo(flash, { opacity: 0 }, { opacity: 0.95, duration: 0.07, ease: "power1.in" }, "pop");
-    tl.to(flash, { opacity: 0, duration: 0.8, ease: "power2.out" }, "pop+=0.07");
+    // s4 にする(showCard は ここで1回だけ)。カードは 3.5秒まで隠しておき、本物の絵も 入れかえまで 消しておく
+    tl.add(() => {
+      showCard();
+      gsap.set(card, { autoAlpha: 0 });
+      if (hasArt) gsap.set(cardImg, { opacity: 0 });
+      gsap.set(headline, { opacity: 0 });
+      sound("crack");
+    }, "pop");
+    // 画面の白い光:落雷の光から FLASH_GAP_MS あいていないときは 出さない(1秒に3回を こえない)。動きを減らす では 出さない
+    tl.add(() => {
+      if (RM || performance.now() - lastFlashAt < FLASH_GAP_MS) return;
+      lastFlashAt = performance.now();
+      gsap.fromTo(flash, { opacity: 0 }, { opacity: 0.95, duration: 0.07, ease: "power1.in" });
+      gsap.to(flash, { opacity: 0, duration: 0.8, delay: 0.07, ease: "power2.out", onComplete: clear(flash) });
+    }, "pop");
     tl.add(() => {
       shockwave($(".shock-1"), { scale: 4.5, duration: 1.0 });
       shockwave($(".shock-2"), { scale: 3.4, duration: 1.1, delay: 0.12 });
     }, "pop");
-    // 葉と花びらは 連打のパワーに合わせて 60〜120
-    tl.add(() => particlesReady.then(() => burstShards(60 + Math.round(60 * power))), "pop");
-    // 晴れる:雲・雨・粒・暗さは s4 の CSS で消え、上から光の筋が差しこんで ゆっくり消える
-    // (tl とは別の動きにする。光が消えるまで 誕生の終わりを 待たせない)
+    tl.add(() => particlesReady.then(() => burstShards(RM ? 30 : 60 + Math.round(60 * power))), "pop");
     tl.add(() => {
       gsap.timeline({ onComplete: clear(sunBreak) })
         .fromTo(sunBreak, { opacity: 0, scale: 1.08 }, { opacity: 1, scale: 1, duration: 0.6, ease: "power2.out" })
         .to(sunBreak, { opacity: 0, duration: 2.2, ease: "power1.in" }, "+=0.8");
     }, "pop+=0.05");
-    // ゆらすのは、うずのまわりだけ(画面ぜんたいをゆらすと、カードや背景まで描き直しになって重い)
-    tl.to(area, { keyframes: { x: [0, -30, 26, -20, 15, -9, 5, 0], y: [0, 17, -14, 10, -6, 3, 0, 0] }, duration: 0.6, ease: "none" }, "pop");
-    // うずは大きく広がって、カードのうしろに薄く残る(style.css の s4 と同じ見た目で終わる)
-    tl.fromTo(vortex, { scale: 0.06, opacity: 1 }, { scale: 1.35, opacity: 0.6, rotation: "+=180", duration: 1.4, ease: "power2.out" }, "pop");
+    if (!RM) tl.to(area, { keyframes: { x: [0, -30, 26, -20, 15, -9, 5, 0], y: [0, 17, -14, 10, -6, 3, 0, 0] }, duration: 0.6, ease: "none" }, "pop");
+    tl.fromTo(vortex, { scale: 0.06, opacity: 1 }, { scale: 1.35, opacity: 0.6, rotation: RM ? 0 : "+=180", duration: 1.4, ease: "power2.out" }, "pop");
+    // 絞った音を 戻す(core.js が戻していれば 何もしない)
+    tl.add(restoreLoops, "pop+=0.8");
 
-    // 4. カードが中心から回りながら出る
-    tl.fromTo(card,
-      // ※ filter(明るさ)を動かすと、大きなカードを毎フレーム描き直して重いので、大きさと回転だけにする
-      { autoAlpha: 0, scale: 0.15, rotationY: -540, transformPerspective: 1400 },
-      { autoAlpha: 1, scale: 1, rotationY: 0, duration: 1.1, ease: "back.out(1.3)" },
-      `pop+=${0.2 + cardDelay}`);
-    // 誕生の音。前奏のある音(sound.js の leadMs。光の誕生は 1.25秒)は、卵が割れそうな ため の あいだに鳴らし始め、
-    // 割れる瞬間(pop。うずが縮んで ピタッと止まった あと = 始まって 1.4秒)に メインの和音が来るようにする。前奏のない音は これまでどおり カードが出てから
+    // ファンファーレ:前奏のある音は 主音が pop に来るように(現行と同じ計算)。前奏のない音は 絵が出たところで
     const birthLead = (window.sfx && sfx.birthLeadMs ? sfx.birthLeadMs() : 0) / 1000;
-    const birthAt = birthLead > 0 ? Math.max(0, tl.labels.pop - birthLead) : `pop+=${0.4 + cardDelay}`;
+    const birthAt = birthLead > 0 ? Math.max(0, tl.labels.pop - birthLead) : "pop+=0.3";
     tl.add(() => { if (window.sfx) sfx.play("fanfare"); }, birthAt);
 
-    // 5. 名前が1文字ずつ跳ねる
-    if (window.SplitText && nameEl.textContent.trim()) {
-      let split = null;
+    if (hasArt) {
+      // 4. 絵の先行公開(1.6〜2.0):光の中から 大きな絵が出て 少し弾んで止まる
+      tl.fromTo(art, { autoAlpha: 0, scale: RM ? 0.92 : 0.3, x: 0, y: 0 },
+        { autoAlpha: 1, scale: RM ? 1 : 1.045, duration: RM ? 0.3 : 0.32, ease: RM ? "power1.out" : "power3.out" }, "pop+=0.2");
+      if (!RM) tl.to(art, { scale: 1, duration: 0.22, ease: "power2.inOut" }, "pop+=0.52");
+      tl.fromTo(artLight, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: "power1.in" }, "pop+=0.24");
+      tl.add(() => aura.style.setProperty("--born-color", "#fff6d8"), "pop+=0.2");
+      tl.fromTo(aura, { opacity: 0.9, scale: 0.6 }, { opacity: 0.5, scale: 1.05, duration: 0.4, ease: "power2.out" }, "pop+=0.2");
+
+      // 5. 属性の一撃(2.0〜2.5)
+      typeBurst(tl, tl.labels.pop + 0.6, fxType, power);
+
+      // 6. 「たんじょう！」(2.5〜3.5):絵の下のふち(顔を避ける)に 1文字ずつ 弾んで着地
       tl.add(() => {
-        split = SplitText.create(nameEl, { type: "chars" });
-        gsap.from(split.chars, {
-          y: -70, scale: 0.3, autoAlpha: 0, duration: 0.55, ease: "back.out(3)", stagger: 0.07,
-          // 途中で名前が選ばれて書きかわっていたら、元に戻さない
-          onComplete: () => { if (nameEl.contains(split.chars[0])) split.revert(); },
-        });
-      }, `pop+=${1.1 + cardDelay}`);
-      // 名前の演出が終わるまで待つ
-      tl.to({}, { duration: 0.55 + 0.07 * nameEl.textContent.length }, `pop+=${1.1 + cardDelay}`);
+        title.style.setProperty("--born-color", TYPE_LIGHT[fxType]);
+        title.style.setProperty("--born-deep", TYPE_DEEP[fxType]);
+        title.replaceChildren(...[..."たんじょう！"].map((ch) => {
+          const s = document.createElement("span");
+          s.textContent = ch;
+          return s;
+        }));
+        gsap.set(title, { autoAlpha: 1, y: 0, scale: 1 });
+        const chars = Array.from(title.children);
+        if (RM) gsap.fromTo(chars, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, stagger: 0.04 });
+        else gsap.fromTo(chars, { y: -150, scale: 0.3, autoAlpha: 0, rotation: () => rnd(-25, 25) },
+          { y: 0, scale: 1, autoAlpha: 1, rotation: 0, duration: 0.5, ease: "back.out(2.4)", stagger: 0.065 });
+      }, "pop+=1.1");
+      // 最後の文字が着いたところで 着地の音と 小さな はずみ
+      tl.add(landPop, "pop+=1.6");
+      if (!RM) tl.fromTo(title, { scaleY: 1 }, { keyframes: { scaleY: [1, 0.86, 1.06, 1], scaleX: [1, 1.08, 0.97, 1] }, duration: 0.3, ease: "power1.out", transformOrigin: "50% 100%" }, "pop+=1.6");
+      tl.to(title, { autoAlpha: 0, y: 30, duration: 0.3, ease: "power2.in" }, "pop+=2.0");
+
+      // 7. カードへ収まる(3.5〜4.0):#card-img の位置へ 縮める。カードは 隠れていても 形は決まっているので 測れる
+      const flip = { x: 0, y: 0, s: 1 };
+      tl.add(() => {
+        const sr = stage.getBoundingClientRect();
+        const k = sr.width / 1920 || 1;
+        const r = cardImg.getBoundingClientRect();
+        const w = r.width / k, h = r.height / k;
+        const cx = (r.left - sr.left) / k + w / 2, cy = (r.top - sr.top) / k + h / 2;
+        flip.x = cx - ART.cx;
+        flip.y = cy - ART.cy;
+        flip.s = w / ART.w;
+      }, "pop+=2.08");
+      tl.to(art, { x: () => flip.x, y: () => flip.y, scale: () => flip.s, duration: 0.5, ease: "power3.inOut" }, "pop+=2.1");
+      tl.to(art, { "--born-frame": 0, duration: 0.4 }, "pop+=2.1");
+      tl.to(aura, { opacity: 0, duration: 0.3 }, "pop+=2.1");
+      tl.fromTo(card, { autoAlpha: 0, scale: 0.97 }, { autoAlpha: 1, scale: 1, duration: 0.45, ease: "power2.out" }, "pop+=2.15");
+      tl.from($$(".card-head, .card-foot"), { autoAlpha: 0, y: 24, duration: 0.35, ease: "power2.out", stagger: 0.08 }, "pop+=2.3");
+      tl.to(headline, { opacity: 1, duration: 0.4 }, "pop+=2.2");
+      // 着いた同じコマで 本物の絵を見せ、大きな絵を消す(二重にも 空白にも ならない)
+      tl.set(cardImg, { opacity: 1 }, "pop+=2.6");
+      tl.set(art, { autoAlpha: 0 }, "pop+=2.6");
+    } else {
+      // 絵が まだ届いていない:大きく見せずに カードだけ出す(画面は止めない)
+      tl.fromTo(card, { autoAlpha: 0, scale: 0.9 }, { autoAlpha: 1, scale: 1, duration: 0.6, ease: "back.out(1.4)" }, "pop+=0.4");
+      tl.to(headline, { opacity: 1, duration: 0.4 }, "pop+=0.4");
     }
+
+    // 8. カード完成(4.0〜4.5):縁と後光が強く光り、虹の光沢が1回横切る → 標準の光へ
+    const done = tl.labels.pop + (hasArt ? 2.6 : 1.0);   // 秒(数で持つ。"pop+=…" の文字に 足すと 位置が こわれる)
+    tl.add(() => {
+      cardGlow.style.setProperty("--born-color", TYPE_LIGHT[fxType]);
+    }, done);
+    // 光の落ちつき・光沢は tl の外で動かす(tl は 完成 + 0.5秒で終わり、Promise を解決する。そのあとも 光は 続いてよい)
+    tl.add(() => {
+      gsap.timeline()
+        .fromTo(cardGlow, { opacity: 0 }, { opacity: 1, duration: RM ? 0.3 : 0.12, ease: "power2.out" })
+        .to(cardGlow, { opacity: 0.38, duration: 0.7, ease: "power2.inOut" }, "+=0.08");
+      gsap.timeline({ delay: 0.05 })
+        .fromTo(foil, { xPercent: -130, opacity: 1 }, { xPercent: 130, duration: RM ? 0.9 : 0.6, ease: "power1.inOut" })
+        .set(foil, { opacity: 0 });
+    }, done);
+    // Promise は ここ(+0.5秒)で解決。光の落ちつきや 名前えらびは 待たない
+    tl.to({}, { duration: 0.01 }, done + 0.49);
 
     return new Promise((resolve) => {
       tl.eventCallback("onComplete", () => {
         clearMotes();
-        // 割れた卵を 消す(style.css の s4 の見た目 = 卵なし に戻す)
         gsap.set([egg, eggHop, eggShadow, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays, eggRaysIn], { clearProps: "transform,opacity,display" });
         resolve();
       });

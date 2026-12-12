@@ -1771,3 +1771,190 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 /* 光の筋は 誕生(s4)のはじめに出るので、s3 の終わりから s4 まで */
 [data-scene="s3"] .sun-break,
 [data-scene="s4"] .sun-break { will-change: opacity; }
+
+/* ------------------------------------------------------------------ */
+/* 誕生:大きな絵を先に見せて カードに収める(2026年12月13日。design/birth-handoff.md の ④)。 */
+/* 要素は effects.js の birth が足す(data-born)。動かすのは transform と opacity だけ          */
+/* ------------------------------------------------------------------ */
+
+/* 静寂:背景と天気だけを ふちから暗くする(.land の いちばん上。卵・うずは この上なので 暗くならない) */
+.born-hush {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 620px 480px at 50% 48%, rgba(4, 14, 10, 0.15) 0%, rgba(4, 14, 10, 0.62) 55%, rgba(2, 8, 6, 0.86) 100%);
+}
+/* 静寂のあいだは 天気の粒・雨・雲を止める */
+.stage.born-still .wx,
+.stage.born-still .rain,
+.stage.born-still .clouds,
+.stage.born-still .wx-tint { animation-play-state: paused !important; }
+
+/* 大きな絵(カードの絵と同じ src)。カード(z-index 6)と同じ高さで、殻のかけら(7)より うしろ */
+.born-art {
+  --born-frame: 1;
+  position: absolute;
+  z-index: 6;
+  left: 460px;
+  top: 145px;
+  width: 1000px;
+  height: 750px;
+  border-radius: 18px;
+  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  /* 光のふち(カードへ縮むあいだに うすれて、カードの枠に 引きつぐ) */
+  box-shadow: 0 0 0 calc(6px * var(--born-frame)) rgba(255, 248, 220, calc(0.95 * var(--born-frame))),
+    0 0 calc(70px * var(--born-frame)) rgba(255, 240, 190, calc(0.8 * var(--born-frame)));
+  will-change: transform, opacity;
+}
+.born-art-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.born-art-light { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, #fff 0%, #fffbe8 60%, #ffeec0 100%); opacity: 0; }
+
+/* 絵のうしろの光(属性の色) */
+.born-aura {
+  --born-color: #fff6d8;
+  position: absolute;
+  z-index: 5;
+  left: 210px;
+  top: -80px;
+  width: 1500px;
+  height: 1200px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse closest-side, var(--born-color) 0%, color-mix(in srgb, var(--born-color) 45%, transparent) 45%, transparent 100%);
+}
+
+/* 光:背後の金の光線 */
+.born-rays {
+  position: absolute;
+  z-index: 5;
+  left: 160px;
+  top: -280px;
+  width: 1600px;
+  height: 1600px;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 232, 140, 0.95) 0deg 6deg, rgba(255, 226, 122, 0) 6deg 15deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 25%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 25%, transparent 100%);
+}
+
+/* 闇・風:絵を囲む輪 */
+.born-ring {
+  position: absolute;
+  z-index: 5;
+  left: 330px;
+  top: 30px;
+  width: 1260px;
+  height: 980px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  box-sizing: border-box;
+}
+.born-ring[data-kind="dark"] {
+  border: 22px solid #8a5cff;
+  border-color: #b48cff transparent #6c4bd8 transparent;
+  box-shadow: 0 0 40px #6c4bd8aa, inset 0 0 40px #6c4bd8aa;
+}
+.born-ring[data-kind="wind"] {
+  border: 9px solid #e8fff8;
+  border-color: #e8fff8 transparent #9ff5de transparent;
+}
+
+/* 火:左右の火柱(下から立ちのぼる) */
+.born-pillar {
+  position: absolute;
+  z-index: 5;
+  top: 150px;
+  width: 200px;
+  height: 790px;
+  border-radius: 100px 100px 40px 40px;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: 50% 100%;
+  background: linear-gradient(to top, #ff4a1c 0%, #ff8a3d 35%, #ffd27a 65%, rgba(255, 230, 160, 0) 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 30%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 30%, #000 70%, transparent 100%);
+}
+.born-pillar-l { left: 250px; }
+.born-pillar-r { left: 1470px; }
+
+/* 雷:絵の角から 枝分かれする電光 */
+.born-bolts { position: absolute; z-index: 7; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; opacity: 0; overflow: visible; }
+.born-bolt-glow { fill: none; stroke: #fff6a0; stroke-width: 16; stroke-opacity: 0.35; stroke-linecap: round; stroke-linejoin: round; }
+.born-bolt-core { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 属性の粒(canvas 1枚) */
+.born-burst { position: absolute; z-index: 7; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+
+/* 「たんじょう！」:絵の下のふち(顔を避ける)。太いふち取り + 属性の色 */
+.born-title {
+  --born-color: #fff6d8;
+  --born-deep: #173a2e;
+  position: absolute;
+  z-index: 8;
+  left: 0;
+  right: 0;
+  top: 812px;
+  text-align: center;
+  font-family: var(--font-title);
+  font-size: 124px;
+  line-height: 1;
+  letter-spacing: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+}
+.born-title span,
+.born-name {
+  color: var(--born-color);
+  -webkit-text-stroke: 18px var(--born-deep);
+  paint-order: stroke fill;
+  text-shadow: 0 8px 0 #0b1f18, 0 0 30px rgba(255, 255, 255, 0.35);
+}
+.born-title span { display: inline-block; }
+
+/* 名前の発表「〇〇！！」(表示だけ。名前えらびで縮んだカードの 上に) */
+.born-name {
+  --born-color: #fff6d8;
+  --born-deep: #173a2e;
+  position: absolute;
+  z-index: 13;
+  left: 50%;
+  top: 14px;   /* 見出しの位置(カードの名前欄の すぐ上)。絵の顔に かぶらない */
+  translate: -50% 0;
+  font-family: var(--font-title);
+  font-size: 132px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* カード完成の光:縁と後光(カードの中に置くので 縮んでも いっしょ)。完成直後は 強く、そのあと 標準(0.38)に落ちつく */
+.born-card-glow {
+  --born-color: #fff6d8;
+  position: absolute;
+  inset: -8px;
+  border-radius: 22px;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 0 5px var(--born-color), 0 0 60px 14px var(--born-color), 0 0 150px 40px rgba(255, 246, 216, 0.55);
+}
+/* 虹の光沢(絵の上を1回 横切る。design/card-life.html の .foil と同じ色) */
+.card-art { position: relative; }
+.born-foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(113deg, transparent 25%, #69eeff4a 33%, #ffabe999 40%, white 46%, #fff8a7ad 50%, #86ffde70 58%, transparent 69%);
+  mix-blend-mode: screen;
+}

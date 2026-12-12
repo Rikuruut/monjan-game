@@ -1,0 +1,248 @@
+// 効果音(Howler.js)。どのテーマでも使う。core.js より前に読む
+//
+//   window.sfx.play("press") のように鳴らす。音の名前とファイルは下の SOUNDS。
+//   音のファイルは static/sounds/ にある(今は仮の音。素材が決まったら、同じ名前のファイルを置きかえる)。
+//   ?sound=0 を付けると鳴らさない。Howler が読めないときも、何もしないだけで画面は動く。
+//
+// ※ ブラウザは、画面を一度も押していないうちは音を鳴らさない(自動再生の制限)。
+//   展示ではボタン(キー)を押してから音が出る流れなので、ふつうは困らない。
+//   キオスク(--autoplay-policy=no-user-gesture-required)では、ページを開いたらすぐ鳴る。
+//
+// BGM(BGM の定数)は、ページを開いたらくり返し流す。止められたときは、最初の操作のあとに鳴らす。
+//
+// がったい中の BGM(FUSION_BGMS)は、window.sfx.fusionBgm(true) から false までくり返し流す(core.js が場面 s3 で呼ぶ)。
+//   そのあいだ、いつもの BGM は BGM_DUCK_VOLUME まで小さくする。
+//   どれを流すかは開発者メニューで選ぶ(window.sfx.setFusionBgm(番号)。0 は流さない)。選んだ番号はこのブラウザに残す。
+
+(() => {
+  // lab:効果音ラボの音(2026年11月18日に依頼者が聴いて選んだ)。static/sfx/ に置き、再配布禁止なので Git に入れない(会場の PC にだけ置く)。
+  //   読めたら lab を labVolume で鳴らし、読めなければ src の仮の音。どれが どの音かは static/sounds/README.md
+  // maxMs:長い音は 頭から この長さだけ鳴らし、終わりの LAB_FADE_MS で消す
+  const SOUNDS = {
+    press:   { src: "/static/sounds/press.wav",   volume: 0.5, lab: "/static/sfx/decision34.mp3", labVolume: 0.5 },   // ボタンを押した
+    tick:    { src: "/static/sounds/tick.wav",    volume: 0.7 },   // ひびが増えた・進み具合が上がった
+    crack:   { src: "/static/sounds/crack.wav",   volume: 0.8 },   // 割れる・ひらく(誕生の瞬間)
+    fanfare: { src: "/static/sounds/fanfare.wav", volume: 0.6 },   // モンスターが生まれた
+    // がったい中の嵐(fusion のテーマ。2026年11月16日。仮の音は tools/make_storm_sounds.py で合成)
+    thunder: { src: "/static/sounds/thunder.wav", volume: 1.0 },   // 落雷
+    rumble:  { src: "/static/sounds/rumble.wav",  volume: 0.6 },   // 遠くの稲光(ゴロゴロ)
+    gust:    { src: "/static/sounds/gust.wav",    volume: 0.6, lab: "/static/sfx/wind2.mp3", labVolume: 0.7, maxMs: 2500 },   // 突風(wind2 は83秒あるので頭だけ)
+    zap:     { src: "/static/sounds/zap.wav",     volume: 0.45, lab: "/static/sfx/decision15.mp3", labVolume: 0.35 },  // 連打で 雷パワーを ためる(たまるほど 高く鳴らす)
+  };
+  const LAB_FADE_MS = 700;
+  // 嵐の環境音(雨と風。くり返し)。window.sfx.storm(大きさ) で流す・0 で止める。
+  // がったい中の BGM(FUSION_BGM_VOLUMES)の上に重ねるので、大きさは STORM_MAX_VOLUME を上限に その割合
+  const STORM = { src: "/static/sounds/storm.wav", lab: "/static/sfx/thunderstorm1.mp3" };
+  const STORM_MAX_VOLUME = 0.45;
+  // 撮影・合体の BGM(2026年11月30日に 依頼者が入れた曲に差しかえた。前は「光差し込む森」bgm.mp3)。
+  // 曲の大きさ(音のある部分の RMS)は -17.2dB で 前の曲より 5.5dB 大きいので、聞こえる大きさが 前と同じになるよう 0.3 → 0.16。
+  // がったい中の曲の音量(FUSION_BGM_VOLUMES)は この大きさを基準に そろえてある。
+  // 同じ日に「大きくして」と言われて 0.16 → 0.25 → 0.4 → 1.0(「まだ小さい・3倍ほどに」。Howler の音量は 1 が上限なので 2.5倍で止めた)。
+  // これより大きくするには 曲のファイルそのものを大きくする。がったい中に下げる音量(BGM_DUCK_VOLUME)は そのまま
+  const BGM = { src: "/static/sounds/generator-bgm.mp3", volume: 1.0 };
+  const BGM_DUCK_VOLUME = 0.045;   // がったい中の、いつもの BGM の音量(前の 0.08 と同じ大きさ)
+
+  // がったい中の BGM(番号 → ファイル)。2026年11月2日に依頼者が足した3曲
+  const FUSION_BGMS = {
+    1: "/static/sounds/fusion1.mp3",
+    2: "/static/sounds/fusion2.mp3",
+    3: "/static/sounds/fusion3.mp3",
+  };
+  // 音量は曲ごと(2026年11月30日。「がったい中の BGM が大きい」と言われて 0.5 から下げた)。
+  // 音のある部分の RMS は bgm.mp3 -22.6dB・fusion1 -16.2dB・fusion2 -18.5dB・fusion3 -12.6dB で、0.5 のときは
+  // いつもの BGM(0.3)より 約11〜14dB 大きく鳴っていた。いまは どれも いつもの BGM より 約3dB 大きいだけにそろえた。曲を替えたら測りなおす
+  const FUSION_BGM_VOLUMES = { 1: 0.2, 2: 0.27, 3: 0.135 };
+  const DEFAULT_FUSION_BGM = 1;
+  const FUSION_BGM_KEY = "monjan-fusion-bgm";   // localStorage。開発者メニューで選んだ番号
+  const FADE_MS = 600;   // BGM の切りかえのフェード
+
+  // 誕生の音(play("fanfare") で鳴る音。番号 → ファイル)。0 は いままでの仮の音。
+  // 1〜3 は tools/make_birth_sounds.py で合成した案(2026年11月26日)。開発者メニューで選び、localStorage に残す
+  const BIRTH_SES = {
+    0: { src: "/static/sounds/fanfare.wav", volume: 0.6, label: "いまの音" },
+    1: { src: "/static/sounds/birth_fanfare.wav", volume: 0.6, label: "案1 ファンファーレ" },
+    2: { src: "/static/sounds/birth_chiptune.wav", volume: 0.45, label: "案2 ピコピコ" },
+    3: { src: "/static/sounds/birth_mystic.wav", volume: 0.6, label: "案3 ふしぎ" },
+    // 4・5 は 案2 の流れを たんじょうのもり の音色にしたもの(2026年11月26日)
+    4: { src: "/static/sounds/birth_forest.wav", volume: 0.6, label: "案4 もりのマリンバ" },
+    5: { src: "/static/sounds/birth_harp.wav", volume: 0.6, label: "案5 まほうのハープ" },
+    // 6 は 依頼者が Suno で作った「光が立ちのぼって 明るい和音で終わる」音(2026年11月27日)。約5秒。
+    // 前奏(上がっていく ヒュー)が 約1.25秒あり、そこで メインの和音が鳴る(波形を測った。1.22〜1.25秒で立ち上がり、1.35秒で いちばん大きい)。
+    // leadMs:前奏の長さ。鳴らす側(effects.js の birth)は 卵が割れる瞬間より これだけ前に鳴らし、割れる瞬間に メインの音を合わせる
+    6: { src: "/static/sounds/birth_light.mp3", volume: 0.8, label: "光の誕生", leadMs: 1250 },
+  };
+  const DEFAULT_BIRTH_SE = 6;
+  // 既定を 6 にしたので、前に選んだ番号(monjan-birth-se)は読まない(2026年11月27日)
+  const BIRTH_SE_KEY = "monjan-birth-se-v2";
+
+  function readBirthNumber() {
+    try {
+      const value = localStorage.getItem(BIRTH_SE_KEY);
+      if (value !== null && BIRTH_SES[value]) return Number(value);
+    } catch (e) { /* 読めなければ既定の音 */ }
+    return DEFAULT_BIRTH_SE;
+  }
+
+  function readFusionNumber() {
+    try {
+      const value = localStorage.getItem(FUSION_BGM_KEY);
+      if (value === "0" || FUSION_BGMS[value]) return Number(value);
+    } catch (e) { /* 読めなければ既定の曲 */ }
+    return DEFAULT_FUSION_BGM;
+  }
+
+  const muted = new URLSearchParams(location.search).get("sound") === "0";
+  const howls = {};
+  const usingLab = {};   // 名前 → lab の音で鳴らしているか(maxMs で切るのは lab だけ)
+
+  // lab の音を読み、読めなければ src の仮の音に差しかえる(options は Howl にそのまま渡す)
+  function loadWithFallback(conf, options, onReplace) {
+    if (!conf.lab) return { howl: new Howl({ src: [conf.src], ...options }), lab: false };
+    const howl = new Howl({ src: [conf.lab], ...options, volume: conf.labVolume ?? options.volume });
+    howl.once("loaderror", () => {
+      console.warn("[モンじゃん！ SE] 効果音を読みこめませんでした(仮の音で鳴らします):", conf.lab);
+      onReplace(new Howl({ src: [conf.src], ...options }));
+    });
+    return { howl, lab: true };
+  }
+
+  let bgm = null;
+  if (window.Howl && !muted) {
+    for (const [name, conf] of Object.entries(SOUNDS)) {
+      const loaded = loadWithFallback(conf, { volume: conf.volume, preload: true }, (howl) => {
+        howls[name] = howl;
+        usingLab[name] = false;
+      });
+      howls[name] = loaded.howl;
+      usingLab[name] = loaded.lab;
+    }
+    // html5:ファイルを全部読んで変換し終わるのを待たず、読みながら鳴らす(ページを移ってから鳴るまでが遅かった)
+    bgm = new Howl({ src: [BGM.src], volume: BGM.volume, loop: true, html5: true, autoplay: true });
+    // 自動再生を止められたら、最初の操作のあとに鳴らす(Howler の README の書き方)
+    bgm.once("playerror", () => bgm.once("unlock", () => bgm.play()));
+  }
+
+  // 誕生の音:選んでいる案で fanfare を差しかえる(呼び出す側は play("fanfare") のまま)
+  let birthNumber = readBirthNumber();
+  function loadBirthSe() {
+    if (!window.Howl || muted) return;
+    const conf = BIRTH_SES[birthNumber];
+    howls.fanfare = new Howl({ src: [conf.src], volume: conf.volume, preload: true });
+    usingLab.fanfare = false;
+  }
+  loadBirthSe();
+
+  let fusionNumber = readFusionNumber();
+  let fusionOn = false;
+  let fusionHowl = null;
+
+  // 音量を変える。鳴っていればフェード、まだ鳴っていなければ次に鳴るときの音量にする
+  function fadeTo(howl, volume) {
+    if (howl.playing()) howl.fade(howl.volume(), volume, FADE_MS);
+    else howl.volume(volume);
+  }
+
+  function startFusionBgm() {
+    const src = FUSION_BGMS[fusionNumber];
+    if (!bgm || !src) return;
+    fusionHowl = new Howl({ src: [src], volume: 0, loop: true, html5: true });
+    fusionHowl.play();
+    fusionHowl.fade(0, FUSION_BGM_VOLUMES[fusionNumber] ?? 0.2, FADE_MS);
+  }
+
+  function stopFusionBgm() {
+    const howl = fusionHowl;
+    fusionHowl = null;
+    if (!howl) return;
+    howl.fade(howl.volume(), 0, FADE_MS);
+    howl.once("fade", () => howl.unload());
+  }
+
+  // がったい中の BGM が流れているあいだだけ、いつもの BGM を小さくする(「なし」のときは下げない)
+  function duckBgm() {
+    fadeTo(bgm, fusionHowl ? BGM_DUCK_VOLUME : BGM.volume);
+  }
+
+  // 嵐の環境音。最初に使うときに作る(嵐のないテーマでは 読みこまない)
+  let stormHowl = null;
+  let stormVolume = 0;
+  function setStorm(level) {
+    if (!bgm) return;
+    const target = Math.max(0, Math.min(1, level)) * STORM_MAX_VOLUME;
+    if (target === stormVolume) return;
+    if (target > 0 && !stormHowl) {
+      // 読めなかったら 仮の音に差しかえ、そのときの大きさで流しなおす
+      stormHowl = loadWithFallback(STORM, { volume: 0, loop: true }, (howl) => {
+        stormHowl = howl;
+        if (stormVolume > 0) {
+          howl.play();
+          howl.fade(0, stormVolume, FADE_MS);
+        }
+      }).howl;
+    }
+    if (!stormHowl) return;
+    if (target > 0 && !stormHowl.playing()) stormHowl.play();
+    stormHowl.fade(stormHowl.volume(), target, target > stormVolume ? 1200 : FADE_MS);
+    if (target === 0) {
+      stormHowl.once("fade", () => { if (stormVolume === 0) stormHowl.stop(); });
+    }
+    stormVolume = target;
+  }
+
+  window.sfx = {
+    // rate:再生の速さ(= 音の高さ。1 がそのまま)。同じ音の くり返しに聞こえないよう、少し変えて鳴らすときに使う
+    play(name, { rate = 1, volume } = {}) {
+      const h = howls[name];
+      if (!h) return;
+      const id = h.play();
+      if (rate !== 1) h.rate(rate, id);
+      if (volume !== undefined) h.volume(volume, id);
+      // 長い lab の音は 頭だけ鳴らして、終わりを消して止める
+      const maxMs = usingLab[name] ? SOUNDS[name].maxMs : undefined;
+      if (maxMs) {
+        setTimeout(() => h.fade(h.volume(id), 0, LAB_FADE_MS, id), Math.max(0, maxMs - LAB_FADE_MS));
+        setTimeout(() => h.stop(id), maxMs + 50);
+      }
+    },
+    // 嵐の環境音(雨と風)の大きさ(0〜1)。0 で フェードして止める。同じ値で何度呼んでもよい
+    storm(level) { setStorm(level); },
+    // がったい中の BGM を流す(true)・止める(false)。同じ値で何度呼んでもよい
+    fusionBgm(on) {
+      if (on === fusionOn) return;
+      fusionOn = on;
+      if (!bgm) return;
+      if (on) startFusionBgm();
+      else stopFusionBgm();
+      duckBgm();
+    },
+    birthSes: Object.entries(BIRTH_SES).map(([number, conf]) => ({ number: Number(number), label: conf.label, src: conf.src })),
+    getBirthSe() { return birthNumber; },
+    // いまの誕生の音の 前奏の長さ(ミリ秒。メインの音が鳴るまで。前奏のない音は 0)。?sound=0 でも同じ値を返す
+    birthLeadMs() { return BIRTH_SES[birthNumber].leadMs || 0; },
+    // 誕生の音を選ぶ。選んだら その場で1回 鳴らす(聴きくらべ用)
+    setBirthSe(number) {
+      if (!BIRTH_SES[number]) return;
+      birthNumber = number;
+      try { localStorage.setItem(BIRTH_SE_KEY, String(number)); } catch (e) { /* 残せなくても、このページでは切りかわる */ }
+      loadBirthSe();
+      const h = howls.fanfare;
+      if (h) {
+        if (h.state() === "loaded") h.play();
+        else h.once("load", () => h.play());
+      }
+    },
+    fusionBgmNumbers: Object.keys(FUSION_BGMS).map(Number),
+    getFusionBgm() { return fusionNumber; },
+    // がったい中の BGM を選ぶ(0 は流さない)。流している最中なら、その場で切りかえる
+    setFusionBgm(number) {
+      if (number !== 0 && !FUSION_BGMS[number]) return;
+      fusionNumber = number;
+      try { localStorage.setItem(FUSION_BGM_KEY, String(number)); } catch (e) { /* 残せなくても、このページでは切りかわる */ }
+      if (fusionOn && bgm) {
+        stopFusionBgm();
+        startFusionBgm();
+        duckBgm();
+      }
+    },
+  };
+})();

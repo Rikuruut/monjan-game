@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>モンじゃん！｜誕生の演出 くらべ(現行 / 改善)</title>
+<link rel="stylesheet" href="preview.css">
+</head>
+<!--
+  誕生の演出プレビュー(2026年12月13日。design/birth-handoff.md の ④)。本編では読まない・どこからもリンクしない。
+  左 = 現行(本物の effects.js)・右 = 改善(effects-v2.js)を、同じ見本の絵・同じ条件・同じ大きさで 流す。
+  中身は stage.html(本物の撮影ページを読み、改善版だけ effects を差しかえる)。API は呼ばない(見本の道)。
+-->
+<body>
+<header class="bar">
+  <h1>誕生の演出 くらべ <small>現行 / 改善(プレビュー)</small></h1>
+  <div class="row">
+    <button id="play" class="primary">▶ 再生(読み直して 最初から)</button>
+    <button id="replay" title="ページを読み直さずに もう一度。くり返しても 要素・粒が増えないかを見る">↻ 読み直さずに もう一度</button>
+    <span class="group" data-key="layout">
+      <span class="label">表示</span>
+      <button data-value="both">並べる</button>
+      <button data-value="current">現行だけ</button>
+      <button data-value="v2">改善だけ</button>
+    </span>
+    <span class="group" data-key="speed">
+      <span class="label">速さ</span>
+      <button data-value="1">1×</button>
+      <button data-value="0.5">0.5×</button>
+    </span>
+    <span class="pad">
+      <span class="label">操作</span>
+      <button data-key-send="ArrowLeft" title="← キー">◀</button>
+      <button data-key-send="Enter" title="Enter キー">●</button>
+      <button data-key-send="ArrowRight" title="→ キー">▶</button>
+    </span>
+  </div>
+  <div class="row">
+    <span class="group" data-key="element">
+      <span class="label">属性</span>
+      <button data-value="火">🔥 火</button>
+      <button data-value="水">💧 水</button>
+      <button data-value="草">🌿 草</button>
+      <button data-value="雷">⚡ 雷</button>
+      <button data-value="光">✨ 光</button>
+      <button data-value="闇">🌙 闇</button>
+      <button data-value="風">🌪️ 風</button>
+      <button data-value="土">🪨 土</button>
+      <button data-value="無">⚪ 無</button>
+    </span>
+  </div>
+  <div class="row">
+    <span class="group" data-key="power">
+      <span class="label">連打パワー</span>
+      <button data-value="0">0</button>
+      <button data-value="0.5">半分</button>
+      <button data-value="1">満タン</button>
+    </span>
+    <span class="group" data-key="egg">
+      <span class="label">卵</span>
+      <button data-value="1">あり</button>
+      <button data-value="0">なし</button>
+    </span>
+    <span class="group" data-key="sound">
+      <span class="label">音</span>
+      <button data-value="none">なし</button>
+      <button data-value="current">現行</button>
+      <button data-value="v2">改善</button>
+      <button data-value="both">両方</button>
+    </span>
+    <span class="group" data-key="looks">
+      <span class="label">ほかの すがた</span>
+      <button data-value="1">あり</button>
+      <button data-value="0">なし</button>
+    </span>
+    <span class="group" data-key="name">
+      <span class="label">名前</span>
+      <button data-value="short">ゴリザミ</button>
+      <button data-value="long">長い名前</button>
+    </span>
+    <span class="group" data-key="namemode">
+      <span class="label">名前の決め方</span>
+      <button data-value="manual">手で(◀ ● ▶)</button>
+      <button data-value="auto">自動で ● ●</button>
+      <button data-value="single">候補1つ</button>
+    </span>
+    <span class="group" data-key="rm">
+      <span class="label">動きを減らす(改善)</span>
+      <button data-value="0">オフ</button>
+      <button data-value="1">オン</button>
+    </span>
+  </div>
+</header>
+
+<main id="frames">
+  <section class="frame" data-fx="current">
+    <h2>現行 <small>本物の effects.js</small></h2>
+    <div class="screen"><iframe title="現行" allow="autoplay"></iframe></div>
+    <ol class="marks"></ol>
+  </section>
+  <section class="frame" data-fx="v2">
+    <h2>改善 <small>effects-v2.js(誕生の後半だけ 作り直し)</small></h2>
+    <div class="screen"><iframe title="改善" allow="autoplay"></iframe></div>
+    <ol class="marks"></ol>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>キーボードの ← / Enter / → も 舞台へ送ります(会場の3つのボタンと同じ)。「この すがたで いい?」→ なまええらび まで 本物の流れです。</span>
+  <span class="links">
+    <a id="open-current" target="_blank">現行を単独で開く</a>
+    <a href="/?theme=fusion&amp;demo=1&amp;dev=1" target="_blank">本編のテストプレイ(開発者メニュー → テストプレイ)</a>
+  </span>
+</footer>
+<script src="preview.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>誕生プレビュー(舞台)</title>
+<!--
+  誕生の演出プレビュー(2026年12月13日。design/birth-handoff.md)の 舞台。比較ページ(index.html)の iframe の中身。
+  本物の撮影ページ(/?theme=fusion)の HTML を読み、そのまま描く。
+    ?fx=current … 本物の effects.js のまま(現行版)
+    ?fx=v2      … effects.js だけ effects-v2.js(改善版)に差しかえ、birth-v2.css を足す
+  どちらも harness.js(条件の受け渡し・時刻の知らせ)を effects のあとに差しこむ。
+  URL は この stage.html のままなので、core.js・dev.js・sound.js は ?demo=1&play=birth&element=… を そのまま読む。
+  本編のファイルは 変えない。このフォルダごと消せば 元どおり。
+-->
+<body style="margin:0;background:#0f2e24">
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const fx = q.get("fx") === "v2" ? "v2" : "current";
+  const v = Date.now();   // 直したら すぐ見えるように(キャッシュよけ)
+  const res = await fetch("/?theme=fusion", { cache: "no-store" });
+  let html = await res.text();
+  const EFFECTS = '<script src="/static/themes/fusion/effects.js"><\/script>';
+  if (!html.includes(EFFECTS)) {
+    document.body.textContent = "撮影ページの effects.js の行が見つかりません(index.html が変わった?)";
+    return;
+  }
+  const harness = `<script src="/static/preview/birth/harness.js?v=${v}"><\/script>`;
+  const effects = fx === "v2" ? `<script src="/static/preview/birth/effects-v2.js?v=${v}"><\/script>` : EFFECTS;
+  html = html.replace(EFFECTS, effects + harness);
+  if (fx === "v2") html = html.replace("</head>", `<link rel="stylesheet" href="/static/preview/birth/birth-v2.css?v=${v}">\n</head>`);
+  document.open();
+  document.write(html);
+  document.close();
+})();
+</script>
+</body>
+</html>
