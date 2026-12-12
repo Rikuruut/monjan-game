@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #f2ecd6; background: #0d1f17; }
+body { display: flex; }
+#side { width: 330px; flex: none; padding: 16px 18px; overflow-y: auto; background: #12291f; border-right: 2px solid #c9a447; }
+h1 { font-size: 20px; margin: 0 0 6px; color: #ffd76a; }
+h2 { font-size: 14px; margin: 18px 0 6px; color: #ffd76a; }
+.lead { font-size: 12px; line-height: 1.6; opacity: .85; margin: 0 0 10px; }
+#list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+#list li { display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; background: #1a3a2c; }
+#list li.on { border-color: #ffd76a; background: #24503c; }
+#list img { width: 64px; height: 48px; object-fit: cover; border-radius: 4px; }
+#list .n { font-weight: bold; }
+#list .s { font-size: 11px; opacity: .75; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+button { font: inherit; font-size: 13px; color: inherit; background: #1a3a2c; border: 1px solid #4d7a62; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+button.on { background: #c9a447; color: #1a1406; border-color: #ffd76a; font-weight: bold; }
+button.wide { width: 100%; margin-top: 8px; padding: 8px; background: #3a2a10; border-color: #c9a447; }
+label { display: block; font-size: 13px; margin: 8px 0; }
+label.chk { display: flex; gap: 6px; align-items: flex-start; }
+.keys { font-size: 11px; opacity: .7; margin-top: 16px; line-height: 1.6; }
+#stat { font-size: 12px; line-height: 1.7; background: #0b1812; padding: 8px; border-radius: 6px; }
+#stage { flex: 1; position: relative; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 85%, #3d6b45 0%, #1c3a2a 45%, #0b1812 100%); }
+#c { position: absolute; inset: 0; width: 100%; height: 100%; }
+#flat { position: absolute; inset: 0; margin: auto; max-width: 90%; max-height: 90%; display: none; border-radius: 8px; }
+#loading { position: absolute; inset: 0; display: none; place-items: center; font-size: 20px; color: #ffd76a; }
+#loading.on { display: grid; }
+#caption { position: absolute; left: 16px; bottom: 12px; font-size: 13px; opacity: .8; pointer-events: none; }
