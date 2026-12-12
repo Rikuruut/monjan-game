@@ -191,8 +191,9 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
     - 出るのは、エンカウント → パック選び → 指南 の本番の道だけ。テストの既定と `?pack=0` では出ない。
   - **モンモンの案内**(2026年12月12日に 作り直した。依頼者と決めた。仕様は `design/tutorial-v2.md`):文化祭(2026年12月11日。約15人)で 子供が 指南を あてにせず、スタッフの口の説明で 遊んでいた。
     原因の見立て:金の意味が 多すぎた(カーソル・押させるカード・必殺技・穴・目印)・指南の札が ふだんの札と 同じ見た目・字が 3か所(場の実況の札・相手の手札の角・カードの上の吹き出し)・Dela Gothic の 詰まった字。
-    - 導入の 案内役 モンモンが 手札の ゾーンの 左から 短く話す(`TutorialGuide.tsx` の `TutorialGuideSpeech`・セリフは `tutorialLine`)。字は この吹き出し 1か所だけで、指南のあいだは 場の ひとこと・帯の 案内の1行・説明パネルを 出さない。じゃんけんの見せ場・カットインの あいだは 話さない
-    - 吹き出しは 場の円の下 〜 手札の ゾーンの上(M PLUS Rounded の太字 35px・2行まで・1字 30ms の 字送り `TUTORIAL_CHAR_MS`)。上のふちに「モンモン」「れんしゅう 1/2」。セリフの `[ ]` は 橙・◀ ● ▶ は ボタンの しるし
+    - 導入の 案内役 モンモンが 場の下で 吹き出しの 左はしに 立って 短く話す(はじめは 手札の ゾーンの 左はしで、吹き出しと はなれて 合わなかった)(`TutorialGuide.tsx` の `TutorialGuideSpeech`・セリフは `tutorialLine`)。字は この吹き出し 1か所だけで、指南のあいだは 場の ひとこと・帯の 案内の1行・説明パネルを 出さない。じゃんけんの見せ場・カットインの あいだは 話さない
+    - 吹き出しは 場の円の下 〜 手札の ゾーンの上(M PLUS Rounded の太字 33px・2行まで・1字 45ms(導入と同じ)の 字送り `TUTORIAL_CHAR_MS`)。上のふちに「モンモン」「れんしゅう 1/2」。セリフの `[ ]` は 橙・◀ ● ▶ は ボタンの しるし
+    - **指南の 2ターンは ゆっくり**(2026年12月12日。「テンポが はやい」と言われた):相手のターンは 考える 2.6秒・ふせる 2.4秒、命中・ドロー・合体は ふだんより 1.5秒 長い(`timings.ts` の `CARD_TUTORIAL_THINK_MS`・`_PLACE_MS`・`_HOLD_MS`、`useCardBattle.ts` の `tutorialHold`)。攻撃 → 命中は 同じ セリフの まま。ボス戦・指南の あとは ふだんの速さ
     - **指南の色 = 水色**(`--guide`。`base.css`):吹き出しの ふち・押させるカードの光・押させるカードの真上の ▼(`TutorialPointer`)・相手の手札の ふち(`tutorialCpuFocus`)・スポットライトの穴。カーソルの 金と 分ける
     - マスコットと 字送りは 導入と 共用(`components/GuideMascot.tsx` の `GuideMascot`・`TypedText`・`useTypewriter`。見た目の class は 導入と同じ `.intro__guide*`、大きさは `.cb-monmon__mascot`)
     - 前の 実況の札(`tutorialCaption`)・相手の手札の角の札(`tutorialCpuTip`)・カードの上の吹き出し(`TutorialPressTip`)は 外した。前のソースは `generator/archive/20261212_before_tutorial_v2/`

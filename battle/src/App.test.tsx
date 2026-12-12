@@ -13,7 +13,8 @@ import {
   AUTOPLAY_KEY_MS,
   AUTOPLAY_TITLE_MS,
   CARD_CLASH_IN_MS,
-  CARD_CPU_TURN_MS,
+  CARD_TUTORIAL_PLACE_MS,
+  CARD_TUTORIAL_THINK_MS,
   CARD_DEV_DEMO_LEAD_MS,
   CARD_ENCOUNTER_MS,
   CARD_JANKEN_TOTAL_MS,
@@ -433,7 +434,8 @@ describe('開発者メニュー(D キー)', () => {
     openMenu();
     press('Enter');
     await flush();
-    await advance(CARD_CPU_TURN_MS);
+    // ?pack=0 は 1体目(指南)から:相手のターンは 指南の ゆっくりの長さ
+    await advance(CARD_TUTORIAL_THINK_MS + CARD_TUTORIAL_PLACE_MS);
     press('Enter');
     press('Enter');
     await advance(CARD_PLAYER_PLACE_MS + CARD_CLASH_IN_MS + CARD_JANKEN_TOTAL_MS + 10);
@@ -451,7 +453,7 @@ describe('開発者メニュー(D キー)', () => {
     fireEvent.click(within(menu()).getByRole('button', { name: /必殺技/ }));
     expect(screen.queryByRole('complementary', { name: '開発者メニュー' })).not.toBeInTheDocument();
     expect(screen.getAllByTestId(/^hand-item-/)).toHaveLength(before);
-    await advance(CARD_CPU_TURN_MS);
+    await advance(CARD_TUTORIAL_THINK_MS + CARD_TUTORIAL_PLACE_MS);
     expect(screen.getAllByTestId(/^hand-item-/)).toHaveLength(before + 1);
   });
 

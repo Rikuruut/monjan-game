@@ -1778,49 +1778,53 @@
 
 /* ==================================================================
    指南(1体目の はじめの2ターン。TutorialGuide.tsx)。2026年12月12日に 作り直した:
-     案内役の モンモンが 左下から 短く話す(字は この吹き出し 1か所だけ。.cb-monmon)。
+     案内役の モンモンが 場の下で 吹き出しと いっしょに 短く話す(字は この吹き出し 1か所だけ。.cb-monmon)。
      指南の色は 水色(--guide。base.css):吹き出しの ふち・押させるカードの光・▼・相手の手札の ふち・スポットライトの穴。
      カーソルの 金とは 分ける(「水色 = モンモンが さしている」)。字は M PLUS Rounded の太字(読みやすさ。Dela Gothic は 見出しだけ)
    ================================================================== */
-/* モンモン(左下。手札の ゾーンの 左の 空き。音量の調整の上)と 吹き出し(場の下 〜 手札の ゾーンの上のふち) */
+/* モンモン(場の円の 左下)と、その右に くっつけた 吹き出し(場の下 〜 手札の ゾーンの上のふち)。
+   2026年12月12日:はじめは モンモンを 手札の ゾーンの 左はしに 置いたら、吹き出しと はなれて「だれが 話しているのか」が 合わなかった(依頼者)。
+   いまは 会話の窓のように、モンモンが 吹き出しの 左はしに 立って 話す(吹き出しの しっぽは モンモンの口へ) */
 .cb-monmon { position: absolute; z-index: 12; inset: 0; pointer-events: none; }
 .cb-monmon__mascot.intro__guide {
-  left: 300px;
-  bottom: 40px;
+  left: 580px;
+  /* 足もとを 吹き出しの下のふち(y 約 730)に そろえる */
+  bottom: 346px;
   width: 360px;
   height: 360px;
   /* 導入(360px)を 縮めて使う。仮の すがたも 同じ倍率で 縮む */
-  scale: 0.64;
+  scale: 0.6;
   transform-origin: 0 100%;
 }
 .cb-monmon__speech {
   position: absolute;
-  left: 600px;
-  right: 600px;
+  left: 802px;
+  right: 590px;
   /* 場の円の下の はし 〜 手札の ゾーンの上(押させる カードの ▼ に かからない高さ) */
   top: 592px;
   box-sizing: border-box;
-  padding: 16px 32px 9px;
+  min-height: 132px;
+  padding: 22px 24px 9px 28px;
   border: 6px solid var(--guide);
   border-radius: 30px;
   background: #f3fcff;
   box-shadow: 0 7px 0 var(--guide-deep), 0 0 0 4px var(--ink), 0 16px 34px #0009;
   animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both;
 }
-/* モンモンへ向かう しっぽ(左下) */
+/* モンモンの口へ向かう しっぽ(左) */
 .cb-monmon__speech::before,
 .cb-monmon__speech::after {
   position: absolute;
-  left: -46px;
-  bottom: 6px;
+  left: -40px;
+  top: 38px;
   width: 0;
   height: 0;
-  border-top: 22px solid transparent;
-  border-bottom: 22px solid transparent;
-  border-right: 46px solid var(--guide);
+  border-top: 20px solid transparent;
+  border-bottom: 20px solid transparent;
+  border-right: 40px solid var(--guide);
   content: '';
 }
-.cb-monmon__speech::after { left: -32px; bottom: 13px; border-top-width: 15px; border-bottom-width: 15px; border-right: 34px solid #f3fcff; }
+.cb-monmon__speech::after { left: -28px; top: 45px; border-top-width: 13px; border-bottom-width: 13px; border-right: 30px solid #f3fcff; }
 .cb-monmon__name {
   position: absolute;
   top: -22px;
@@ -1843,7 +1847,7 @@
   margin: 0;
   font-family: var(--font-body);
   font-weight: 800;
-  font-size: 35px;
+  font-size: 33px;
   line-height: 1.32;
   color: var(--ink);
   white-space: pre-line;

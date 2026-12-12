@@ -42,6 +42,9 @@ import {
   CARD_SKILL_DRAW_STAGGER_S,
   CARD_SKILL_MS,
   CARD_TUTORIAL_END_MS,
+  CARD_TUTORIAL_HOLD_MS,
+  CARD_TUTORIAL_PLACE_MS,
+  CARD_TUTORIAL_THINK_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   MASH_TIE_RESULT_MS,
@@ -1473,6 +1476,9 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
   afterEach(() => { vi.useRealTimers(); });
 
   const config: BattleConfig = { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 };
+  // 指南の2ターンは ゆっくり(相手のターン・命中・ドロー・合体。useCardBattle.ts の tutorialHold)
+  const TUT_CPU_MS = CARD_TUTORIAL_THINK_MS + CARD_TUTORIAL_PLACE_MS;
+  const HOLD = CARD_TUTORIAL_HOLD_MS;
   // モンモンの 吹き出し(名前・「れんしゅう 1/2」こみ)と セリフだけ(字送りの まだ出ていない字も 場所を取るので 全文が入る)
   const speech = () => screen.queryByTestId('tutorial-guide')?.textContent ?? '';
   const line = () => (screen.queryByTestId('tutorial-line')?.textContent ?? '').replace(/\n/g, ' ');
@@ -1495,7 +1501,7 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
         encounter={options.encounter}
       />,
     );
-    if (!options.encounter) wait(CARD_CPU_TURN_MS);
+    if (!options.encounter) wait(TUT_CPU_MS);
     return { playSound };
   }
 
@@ -1539,13 +1545,13 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     press('Enter');
     // 命中 → ドロー(パー★1)→ 相手のターン → 自分のターンの前に 自動で 合体(モンモンが 話す。場の ひとこと は 出さない)
     let mergedLine = '';
-    for (let time = 0; time < TURN_MS && !mergedLine; time += 100) {
+    for (let time = 0; time < TURN_MS * 2 && !mergedLine; time += 100) {
       wait(100);
       if (document.querySelector('.cb-screen--notice')) mergedLine = line();
     }
     expect(mergedLine).toContain('がったい して ★が ふえた！');
     expect(document.querySelector('.cb-copy')).toBeNull();
-    wait(CARD_MERGE_MS);
+    wait(CARD_MERGE_MS + HOLD);
     // ターン2:相手は グーだけ。パー★2 に 目印
     expect(speech()).toContain('れんしゅう 2/2');
     expect(line()).toContain('パー★2 で かとう！');
@@ -1555,8 +1561,8 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     while (cursorIndex() < target) press('ArrowRight');
     press('Enter');
     press('Enter');
-    // 命中 → ドロー のあと モンモンが「ここからは じぶんで!」
-    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
+    // 命中 → ドロー のあと モンモンが「ここからは じぶんで!」(ドローは もう 指南の外なので ふだんの長さ)
+    wait(TO_IMPACT + CARD_DAMAGE_MS + HOLD + CARD_DRAW_MS);
     expect(line()).toContain('ここからは じぶんで');
     expect(speech()).not.toContain('れんしゅう');
     wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS + CARD_MERGE_MS * 2 + 1000);
@@ -1577,14 +1583,14 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(document.querySelector('.cb-screen--cpu-turn')).not.toBeNull();
     expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
     expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThan(0);
-    wait(CARD_CPU_TURN_MS);
+    wait(TUT_CPU_MS);
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
   });
 
   // エンカウントのあと、ターン1 の 自分のターンまで
   function toTutorialTurn1() {
     renderReal({ encounter: true });
-    wait(CARD_ENCOUNTER_MS + CARD_CPU_TURN_MS + 1000);
+    wait(CARD_ENCOUNTER_MS + TUT_CPU_MS + 1000);
   }
 
   it('指南では 試合を止めない:こうげき・HP・やまふだ・がったい は モンモンが 話すだけ(2026年12月12日)', () => {
@@ -1596,12 +1602,16 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     wait(TO_REVEAL);
     expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
     expect(line()).toContain('かった！');
+    // 攻撃 → 命中は 同じ セリフの まま。命中は ふだんより 長く 見せる
     wait(CARD_ATTACK_MS);
-    expect(line()).toContain('あいての HP が へった！');
+    expect(document.querySelector('.cb-screen--damage')).not.toBeNull();
+    expect(line()).toContain('あいての HP を 0 で かち！');
     wait(CARD_DAMAGE_MS);
+    expect(document.querySelector('.cb-screen--damage')).not.toBeNull();
+    wait(HOLD);
     expect(document.querySelector('.cb-screen--draw')).not.toBeNull();
     expect(line()).toContain('やまふだから');
-    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS + CARD_MERGE_MS);
+    wait(CARD_DRAW_MS + HOLD + TUT_CPU_MS + CARD_MERGE_MS + HOLD);
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
   });
@@ -1619,13 +1629,13 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     toTutorialTurn1();
     press('Enter');
     press('Enter');
-    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS + CARD_CPU_TURN_MS + CARD_MERGE_MS);
+    wait(TO_IMPACT + CARD_DAMAGE_MS + HOLD + CARD_DRAW_MS + HOLD + TUT_CPU_MS + CARD_MERGE_MS + HOLD);
     const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
     while (cursorIndex() > target) press('ArrowLeft');
     while (cursorIndex() < target) press('ArrowRight');
     press('Enter');
     press('Enter');
-    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
+    wait(TO_IMPACT + CARD_DAMAGE_MS + HOLD + CARD_DRAW_MS);
     expect(line()).toContain('ここからは じぶんで');
     wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS);
     // 引いたカードで ペアが できていれば 先に 合体
@@ -1658,9 +1668,9 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     );
     expect(speech()).toContain('れんしゅう 1/2');
     expect(line()).toBe('あいてが カードを えらんでいるよ…');
-    wait(CARD_CPU_THINK_MS);
+    wait(CARD_TUTORIAL_THINK_MS);
     expect(line()).toBe('あいての てふだは チョキ だけ！');
-    wait(CARD_CPU_PLACE_MS + 1000);
+    wait(CARD_TUTORIAL_PLACE_MS + 1000);
     expect(line()).toContain('グー で かとう！');
     // 指南で えらばせているあいだは 説明パネルを出さず、▼ は 1つだけ
     expect(document.querySelector('.cb-hand-zone--tutorial')).not.toBeNull();

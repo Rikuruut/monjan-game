@@ -69,6 +69,9 @@ import {
   CARD_RESET_DISCARD_S,
   CARD_RESET_STAGGER_S,
   CARD_TUTORIAL_END_MS,
+  CARD_TUTORIAL_HOLD_MS,
+  CARD_TUTORIAL_PLACE_MS,
+  CARD_TUTORIAL_THINK_MS,
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   MASH_TIE_RESULT_MS,
@@ -166,6 +169,11 @@ function cpuNotices(events: BattleEvent[]): Notice[] {
     if (event.type === 'cpu-heal') return [{ type: 'cpu-heal', amount: event.amount }];
     return [];
   });
+}
+
+/** 指南の2ターンは 命中・ドロー・合体を 長く見せる(モンモンの セリフを 読む時間。2026年12月12日) */
+function tutorialHold(state: BattleState): number {
+  return tutorialStep(state) ? CARD_TUTORIAL_HOLD_MS : 0;
 }
 
 /** ひとことを見せる長さ(回復は 数え上がり、合体・ドロー・リセットは 手札の動きの分 長め) */
@@ -403,12 +411,16 @@ export function useCardBattle({
 
   // 相手のターン:考える(「カードを えらんでいる…」)→ ふせる(裏向きのカードが場へ飛んで置かれる)→ 自分のターンへ
   const startCpuTurn = () => {
+    // 指南の2ターンは ゆっくり(モンモンの セリフを 読む時間)
+    const slow = tutorialStep(stateRef.current) !== null;
+    const thinkMs = slow ? CARD_TUTORIAL_THINK_MS : CARD_CPU_THINK_MS;
+    const placeMs = slow ? CARD_TUTORIAL_PLACE_MS : CARD_CPU_PLACE_MS;
     setView('cpu-turn');
     setCpuStep('think');
     schedule(() => {
       setCpuStep('place');
       playSound('cpu-put');
-    }, CARD_CPU_THINK_MS);
+    }, thinkMs);
     schedule(() => {
       const toPlayer = () => {
         // 手札えらびの 時間制限は ここから 0 で数えはじめる
@@ -427,7 +439,7 @@ export function useCardBattle({
         if (skillTip) pauseForTip(skillTip, toPlayer);
         else toPlayer();
       });
-    }, CARD_CPU_THINK_MS + CARD_CPU_PLACE_MS);
+    }, thinkMs + placeMs);
   };
 
   const toPackStep = (step: PackStep) => {
@@ -714,8 +726,8 @@ export function useCardBattle({
         setDrawn(null);
         setDrawnCards([]);
         showCpuNotices(notices);
-      }, drawDuration(cards));
-    }, CARD_DAMAGE_MS);
+      }, drawDuration(cards) + tutorialHold(next));
+    }, CARD_DAMAGE_MS + tutorialHold(after));
   };
 
   // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
@@ -822,7 +834,7 @@ export function useCardBattle({
       setNotice(null);
       if (after) after();
       else setView('player');
-    }, noticeMs(shown));
+    }, noticeMs(shown) + (shown.type === 'merge' ? tutorialHold(next) : 0));
   };
 
   // 自動の合体(2026年12月12日):ペアがあれば ぜんぶ同時に合体して notice で見せ、
