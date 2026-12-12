@@ -4,7 +4,31 @@ import { gsap, useGSAP } from '../fx/gsap';
 import { cancelHitStop, hitStop } from '../fx/hitStop';
 import { createShaker, type Shaker } from '../fx/shake';
 import { SPECIAL_CUTIN_SLAM_MS } from '../timings';
+import type { AttackStyle } from '../types';
 import type { CardBattleApi } from './useCardBattle';
+
+// 攻撃の型ごとの 当たった側の のけぞり方(2026年12月12日。design/attack-style.md)。
+// push = 横に押される強さの倍率・lift = 上下に動く px(- は上)・squash = 当たった瞬間の [scaleX, scaleY]・
+// spin = 回る強さの倍率・shake = 画面の揺れの倍率・stop = ヒットストップの倍率
+interface Reaction {
+  push: number;
+  lift: number;
+  squash: readonly [number, number];
+  spin: number;
+  shake: number;
+  stop: number;
+}
+const DEFAULT_REACTION: Reaction = { push: 1, lift: 0, squash: [0.86, 1.1], spin: 1, shake: 1, stop: 1 };
+const STYLE_REACTIONS: Record<AttackStyle, Reaction> = {
+  bite: { push: 0.6, lift: 0, squash: [1.12, 0.72], spin: 0.6, shake: 1.2, stop: 1.5 },      // 上下から はさまれて つぶれる
+  slash: { push: 0.8, lift: 0, squash: [0.9, 1.05], spin: 1.8, shake: 1, stop: 1 },          // 斜めに 切られて 大きく ゆれる
+  punch: { push: 1.4, lift: 0, squash: [0.78, 1.14], spin: 1, shake: 1.2, stop: 1.5 },       // まっすぐ 押しこまれる
+  thrust: { push: 1.8, lift: 0, squash: [0.82, 1.06], spin: 0.4, shake: 0.9, stop: 1.2 },    // 1点を 突かれて 鋭く 下がる
+  sweep: { push: 2, lift: 0, squash: [0.9, 1.05], spin: 2.4, shake: 1.2, stop: 1 },          // 横に はらわれて 回る
+  headbutt: { push: 0.9, lift: -60, squash: [0.9, 1.15], spin: 1, shake: 1.2, stop: 1.3 },   // 下から 突き上げられる
+  dive: { push: 0.4, lift: 40, squash: [1.18, 0.7], spin: 0.5, shake: 1.5, stop: 1.6 },      // 上から つぶされる
+  tackle: { push: 2.2, lift: 0, squash: [0.75, 1.12], spin: 1.2, shake: 1.4, stop: 1.5 },    // 体ごと ぶつかって 大きく 飛ばされる
+};
 
 // カードバトルの手ざわり(game-feel + GSAP)。見た目だけを動かし、進行のタイミングには さわらない。
 // - 命中:ヒットストップ → 揺れ(trauma。ダメージが大きいほど強い)・少し寄る・当たったカードが のけぞる・
@@ -43,14 +67,24 @@ export function useCardFx(
     // 当たった側が押される向き(相手に当たったら右へ)
     const dir = damage.target === 'cpu' ? 1 : -1;
     const panel = root.querySelector(`.monster-panel--${damage.target}`);
+    const reaction = (damage.style && STYLE_REACTIONS[damage.style]) || DEFAULT_REACTION;
 
-    // 当たったカード:押されて、ばねで もどる(行きすぎて ゆれる)。当たった瞬間は 横につぶれる
+    // 当たったカード:押されて、ばねで もどる(行きすぎて ゆれる)。当たった瞬間は 横につぶれる。
+    // 攻撃の型があれば のけぞり方を 型ごとに変える(かみつき = 上下に はさまれる・ずつき = 上へ・きゅうこうか = 上から つぶれる など)
     const card = panel?.querySelector('.monster-card');
     if (card) {
       gsap.timeline()
-        .fromTo(card, { x: 0, scaleX: 0.86, scaleY: 1.1 }, { x: dir * feedback.knockback, duration: 0.09, ease: 'power2.out' })
-        .to(card, { x: 0, scaleX: 1, scaleY: 1, duration: 0.6, ease: 'elastic.out(1, 0.35)' });
-      gsap.fromTo(card, { rotation: 0 }, { rotation: dir * (feedback.tier === 'large' ? 9 : 5), duration: 0.7, ease: 'fx.wiggle' });
+        .fromTo(
+          card,
+          { x: 0, y: 0, scaleX: reaction.squash[0], scaleY: reaction.squash[1] },
+          { x: dir * feedback.knockback * reaction.push, y: reaction.lift, duration: 0.09, ease: 'power2.out' },
+        )
+        .to(card, { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 0.6, ease: 'elastic.out(1, 0.35)' });
+      gsap.fromTo(
+        card,
+        { rotation: 0 },
+        { rotation: dir * (feedback.tier === 'large' ? 9 : 5) * reaction.spin, duration: 0.7, ease: 'fx.wiggle' },
+      );
     }
 
     // ダメージの数字:下から はずんで出て、着地で つぶれて伸びる。重なっても見えるように 横に少し ばらす
@@ -84,9 +118,10 @@ export function useCardFx(
         .to(panel, { x: dir * 1500, y: -420, rotation: dir * 720, scale: 0.4, duration: 0.9, ease: 'power2.in' });
     }
 
-    shakerRef.current?.add(feedback.trauma);
+    shakerRef.current?.add(Math.min(1, feedback.trauma * reaction.shake));
     // さいごに 止める:ここまでで作った動きは 当たった瞬間の形のまま 止まって、少しして一気に動き出す
-    hitStop(root, feedback.hitStop);
+    // (重い型は 少し長く止める。上限は large の いちばん長い止め)
+    hitStop(root, Math.min(TIERS.large.hitStop[1], feedback.hitStop * reaction.stop));
   }, { scope: rootRef, dependencies: [view, damage] });
 
   // ---- やり直し(相手のターンから):吹き飛ばした・のけぞった モンスターを もとの位置へ ----

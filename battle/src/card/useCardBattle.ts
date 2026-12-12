@@ -137,6 +137,8 @@ export interface DamageShown {
   finisher: boolean;
   /** とどめ(この一撃で HP が0になる) */
   final: boolean;
+  /** 攻撃した側の 攻撃の型(当たった側の のけぞり方が かわる。card/useCardFx.ts)。なければ null */
+  style?: AttackStyle | null;
 }
 
 /** 合成・スキルを使ったあとに少し見せる ひとこと */
@@ -655,6 +657,7 @@ export function useCardBattle({
         power: finisher ? 3 : card?.star ?? 1,
         finisher,
         final: after.phase === 'round_end',
+        style: attackStyleFor(winner, after.round),
       };
     }
     setDamage(shown);

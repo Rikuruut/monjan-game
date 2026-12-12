@@ -1231,12 +1231,12 @@
 }
 
 /* ---- 重ねる形(当たったカードの上。色は タイプの --fx-a・--fx-b) ---- */
-.style-strike { position: absolute; z-index: 14; top: 490px; width: 0; height: 0; pointer-events: none; }
+.style-strike { position: absolute; z-index: 14; top: 490px; width: 0; height: 0; pointer-events: none; transform: scale(1.7); }
 .style-strike--at-cpu { left: 1410px; }
 /* 自分が当たった = 相手から:左右反転(個別の scale なので 中の transform と重なる) */
 .style-strike--at-player { left: 510px; scale: -1 1; }
-.style-strike--big { scale: 1.5; filter: drop-shadow(0 0 5px #ffd84a) drop-shadow(0 0 2px #fff6c0); }
-.style-strike--big.style-strike--at-player { scale: -1.5 1.5; }
+.style-strike--big { scale: 1.3; filter: drop-shadow(0 0 5px #ffd84a) drop-shadow(0 0 2px #fff6c0); }
+.style-strike--big.style-strike--at-player { scale: -1.3 1.3; }
 .style-strike i { position: absolute; display: block; opacity: 0; }
 
 /* かみつき:上下から 牙の列が 閉じる */
@@ -1245,26 +1245,28 @@
   width: 340px;
   height: 110px;
   background: linear-gradient(var(--fx-a), #fff 55%, var(--fx-b));
-  animation: ssFangTop 0.42s cubic-bezier(.6, 0, .4, 1) both;
+  animation: ssFangTop 0.8s cubic-bezier(.6, 0, .4, 1) both;
 }
 .ss-fang--top { top: -150px; clip-path: polygon(0 0, 100% 0, 100% 30%, 92% 100%, 84% 30%, 75% 100%, 67% 30%, 58% 100%, 50% 30%, 42% 100%, 33% 30%, 25% 100%, 17% 30%, 8% 100%, 0 30%); }
 .ss-fang--bottom { top: 40px; animation-name: ssFangBottom; clip-path: polygon(0 100%, 100% 100%, 100% 70%, 96% 0, 88% 70%, 79% 0, 71% 70%, 62% 0, 54% 70%, 46% 0, 38% 70%, 29% 0, 21% 70%, 12% 0, 4% 70%); }
 @keyframes ssFangTop {
   0%   { opacity: 0; transform: translateY(-70px); }
-  20%  { opacity: 1; }
-  45%  { opacity: 1; transform: translateY(56px); }
-  100% { opacity: 0; transform: translateY(52px); }
+  12%  { opacity: 1; }
+  25%  { opacity: 1; transform: translateY(56px); }
+  70%  { opacity: 1; transform: translateY(54px); }
+  100% { opacity: 0; transform: translateY(50px); }
 }
 @keyframes ssFangBottom {
   0%   { opacity: 0; transform: translateY(70px); }
-  20%  { opacity: 1; }
-  45%  { opacity: 1; transform: translateY(-56px); }
-  100% { opacity: 0; transform: translateY(-52px); }
+  12%  { opacity: 1; }
+  25%  { opacity: 1; transform: translateY(-56px); }
+  70%  { opacity: 1; transform: translateY(-54px); }
+  100% { opacity: 0; transform: translateY(-50px); }
 }
 .ss-flash {
   left: -150px; top: -12px; width: 300px; height: 24px; border-radius: 12px;
   background: radial-gradient(#fff, var(--fx-a) 60%, transparent 70%);
-  animation: ssFlash 0.4s 0.17s ease-out both;
+  animation: ssFlash 0.6s 0.12s ease-out both;
 }
 @keyframes ssFlash {
   0%   { opacity: 0; transform: scaleX(0.2); }
@@ -1281,31 +1283,33 @@
   background: linear-gradient(90deg, transparent, var(--fx-b) 20%, var(--fx-a) 55%, #fff 80%, transparent);
   transform-origin: 0 50%;
   rotate: -32deg;
-  animation: ssClaw 0.42s calc(var(--i) * 0.05s) cubic-bezier(.2, .9, .3, 1) both;
+  animation: ssClaw 0.75s calc(var(--i) * 0.05s) cubic-bezier(.2, .9, .3, 1) both;
 }
 @keyframes ssClaw {
   0%   { opacity: 1; transform: scaleX(0); }
-  45%  { opacity: 1; transform: scaleX(1); }
-  100% { opacity: 0; transform: scaleX(1) translateY(6px); }
+  25%  { opacity: 1; transform: scaleX(1); }
+  70%  { opacity: 1; transform: scaleX(1) translateY(3px); }
+  100% { opacity: 0; transform: scaleX(1) translateY(8px); }
 }
 /* なぐり:こぶしの衝撃の 星形 + 輪 */
 .ss-star {
   left: -120px; top: -120px; width: 240px; height: 240px;
   background: radial-gradient(#fff 20%, var(--fx-a) 45%, var(--fx-b) 75%);
   clip-path: polygon(50% 0, 61% 33%, 98% 35%, 68% 56%, 79% 91%, 50% 70%, 21% 91%, 32% 56%, 2% 35%, 39% 33%);
-  animation: ssStar 0.4s cubic-bezier(.2, 1.5, .4, 1) both;
+  animation: ssStar 0.75s cubic-bezier(.2, 1.5, .4, 1) both;
 }
 .ss-star--small { left: 140px; top: -60px; width: 120px; height: 120px; animation-delay: 0.08s; }
 @keyframes ssStar {
   0%   { opacity: 1; transform: scale(0.2) rotate(-20deg); }
-  50%  { opacity: 1; transform: scale(1.1) rotate(0deg); }
+  25%  { opacity: 1; transform: scale(1.1) rotate(0deg); }
+  70%  { opacity: 1; transform: scale(1.05) rotate(4deg); }
   100% { opacity: 0; transform: scale(1.25) rotate(8deg); }
 }
 .ss-ring {
   left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%;
   border: 12px solid var(--fx-a);
   box-shadow: 0 0 24px 4px var(--fx-b);
-  animation: ssRing 0.45s 0.05s ease-out both;
+  animation: ssRing 0.7s 0.05s ease-out both;
 }
 @keyframes ssRing {
   0%   { opacity: 1; transform: scale(0.3); }
@@ -1317,11 +1321,12 @@
   background: linear-gradient(90deg, transparent, var(--fx-b) 30%, var(--fx-a) 70%, #fff);
   clip-path: polygon(0 35%, 88% 20%, 100% 50%, 88% 80%, 0 65%);
   transform-origin: 0 50%;
-  animation: ssSpear 0.38s cubic-bezier(.2, .9, .3, 1) both;
+  animation: ssSpear 0.75s cubic-bezier(.2, .9, .3, 1) both;
 }
 @keyframes ssSpear {
   0%   { opacity: 1; transform: translateX(-80px) scaleX(0.2); }
-  40%  { opacity: 1; transform: translateX(0) scaleX(1); }
+  20%  { opacity: 1; transform: translateX(0) scaleX(1); }
+  70%  { opacity: 1; transform: translateX(8px) scaleX(1); }
   100% { opacity: 0; transform: translateX(20px) scaleX(1); }
 }
 /* なぎはらい:横に 大きな弧の線 */
@@ -1330,12 +1335,13 @@
   border: 26px solid transparent;
   border-top-color: var(--fx-a);
   border-right-color: var(--fx-b);
-  animation: ssArc 0.45s cubic-bezier(.3, .8, .4, 1) both;
+  animation: ssArc 0.8s cubic-bezier(.3, .8, .4, 1) both;
 }
 .ss-arc--inner { left: -170px; top: -170px; width: 340px; height: 340px; border-width: 14px; border-top-color: #fff; border-right-color: var(--fx-a); animation-delay: 0.04s; }
 @keyframes ssArc {
   0%   { opacity: 1; transform: rotate(-110deg) scaleY(0.55); }
-  55%  { opacity: 1; transform: rotate(20deg) scaleY(0.55); }
+  35%  { opacity: 1; transform: rotate(20deg) scaleY(0.55); }
+  75%  { opacity: 1; transform: rotate(30deg) scaleY(0.55); }
   100% { opacity: 0; transform: rotate(45deg) scaleY(0.55); }
 }
 /* ずつき:下から上への 衝撃の輪 */
@@ -1343,7 +1349,7 @@
   left: -120px; top: -40px; width: 240px; height: 80px; border-radius: 50%;
   border: 10px solid var(--fx-a);
   box-shadow: 0 0 18px 3px var(--fx-b);
-  animation: ssRise 0.45s calc(var(--i) * 0.07s) ease-out both;
+  animation: ssRise 0.75s calc(var(--i) * 0.07s) ease-out both;
 }
 @keyframes ssRise {
   0%   { opacity: 1; transform: translateY(120px) scale(0.5); }
@@ -1363,7 +1369,7 @@
   left: -170px; top: 180px; width: 340px; height: 90px; border-radius: 50%;
   border: 12px solid var(--fx-a);
   box-shadow: 0 0 22px 4px var(--fx-b);
-  animation: ssLand 0.5s ease-out both;
+  animation: ssLand 0.8s ease-out both;
 }
 .ss-land--wide { border-width: 6px; border-color: #fff; animation-delay: 0.08s; }
 @keyframes ssLand {
@@ -1375,11 +1381,12 @@
   left: -230px; top: -160px; width: 160px; height: 320px; border-radius: 50%;
   background: radial-gradient(ellipse at 100% 50%, #fff, var(--fx-a) 35%, var(--fx-b) 60%, transparent 72%);
   transform-origin: 100% 50%;
-  animation: ssFlare 0.42s cubic-bezier(.2, 1.4, .4, 1) both;
+  animation: ssFlare 0.75s cubic-bezier(.2, 1.4, .4, 1) both;
 }
 @keyframes ssFlare {
   0%   { opacity: 1; transform: scaleX(0.2); }
-  45%  { opacity: 1; transform: scaleX(1.2); }
+  25%  { opacity: 1; transform: scaleX(1.2); }
+  70%  { opacity: 1; transform: scaleX(1.3) translateX(-15px); }
   100% { opacity: 0; transform: scaleX(1.5) translateX(-40px); }
 }
 .ss-ring--rebound { left: -260px; top: -90px; width: 180px; height: 180px; }
