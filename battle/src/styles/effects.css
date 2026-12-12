@@ -1145,7 +1145,7 @@
 /* ------------------------------------------------------------------ */
 /* 攻撃の型(2026年12月12日。design/attack-style.md)                   */
 /* カードの動き:攻撃の段(--attack-ms)は 命中までで、当たった形で止まる → 命中の段で もどる(--atk-end から)。 */
-/* 向きは --atk-dir(自分 1・相手 -1)。重ねる形は 下の .style-strike(いまは CSS の仮の形。あとで AI の絵) */
+/* 向きは --atk-dir(自分 1・相手 -1)。重ねる形は 下の .style-strike(AI の絵。読めないときは CSS の仮の形) */
 /* ------------------------------------------------------------------ */
 .monster-panel--player { --atk-dir: 1; }
 .monster-panel--cpu { --atk-dir: -1; }
@@ -1212,13 +1212,14 @@
   55%  { transform: translateY(50px) scaleY(0.86) scaleX(1.07); }
   100% { transform: var(--atk-end); }
 }
-/* きゅうこうか:上へ 抜ける → 相手の上から 落ちる */
-.monster-panel--style-dive { --atk-end: translateX(calc(var(--atk-dir) * 780px)) translateY(-30px) scale(0.86); }
+/* きゅうこうか:かがむ → 上へ 飛び去って 画面の外へ(2026年12月12日。前は 画面の まんなかに 落ちて 違和感があった)。
+   相手には 影と 落ちてくる光の筋(.ss-shadow・.ss-fall)→ 命中で 着地の衝撃。もどるときに 上から 元の場所へ 落ちてくる(atkRecover) */
+.monster-panel--style-dive { --atk-end: translateY(-1150px) scale(0.85, 1.1); }
 .monster-panel--attacking.monster-panel--style-dive .monster-card-motion { animation-name: atkDive; }
 @keyframes atkDive {
   0%   { transform: none; animation-timing-function: ease-out; }
-  35%  { transform: translateX(calc(var(--atk-dir) * 120px)) translateY(-760px) scale(0.8); animation-timing-function: linear; }
-  70%  { transform: translateX(calc(var(--atk-dir) * 780px)) translateY(-760px) scale(0.8); animation-timing-function: ease-in; }
+  18%  { transform: translateY(24px) scale(1.04, 0.9); animation-timing-function: cubic-bezier(.5, 0, .9, .4); }
+  45%  { transform: var(--atk-end); }
   100% { transform: var(--atk-end); }
 }
 /* たいあたり:体ごと ぶつかる(もどるときに はね返る) */
@@ -1357,7 +1358,7 @@
 }
 /* きゅうこうか:攻撃のあいだ 相手の足もとの影が 大きくなる → 落ちた所に 輪 */
 .ss-shadow {
-  left: -150px; top: 200px; width: 300px; height: 64px; border-radius: 50%;
+  left: -150px; top: 73px; width: 300px; height: 64px; border-radius: 50%;
   background: radial-gradient(#000a, #0000 70%);
   animation: ssShadow var(--wind-ms, 1s) ease-in both;
 }
@@ -1365,8 +1366,21 @@
   0%, 30% { opacity: 0; transform: scale(0.2); }
   100%    { opacity: 1; transform: scale(1.15); }
 }
+/* 上から 落ちてくる光の筋(攻撃のあいだ。命中の時刻に 地面へ とどく) */
+.ss-fall {
+  left: -40px; top: -415px; width: 80px; height: 520px;
+  background: linear-gradient(transparent, var(--fx-b) 45%, var(--fx-a) 80%, #fff);
+  border-radius: 40px;
+  transform-origin: 50% 0;
+  animation: ssFall var(--wind-ms, 1s) ease-in both;
+}
+@keyframes ssFall {
+  0%, 50% { opacity: 0; transform: scaleY(0); }
+  60%     { opacity: 1; transform: scaleY(0.15); }
+  100%    { opacity: 1; transform: scaleY(1); }
+}
 .ss-land {
-  left: -170px; top: 180px; width: 340px; height: 90px; border-radius: 50%;
+  left: -170px; top: 60px; width: 340px; height: 90px; border-radius: 50%;
   border: 12px solid var(--fx-a);
   box-shadow: 0 0 22px 4px var(--fx-b);
   animation: ssLand 0.8s ease-out both;
@@ -1463,7 +1477,7 @@
   100% { opacity: 0; transform: translateY(-40px) scaleY(1); }
 }
 /* きゅうこうか:足もとで 着地の衝撃が はね上がる(絵の下が 地面) */
-.ss-art--dive { top: -60px; transform-origin: 50% 85%; animation: ssArtLand 0.8s cubic-bezier(.2, 1.3, .4, 1) both; }
+.ss-art--dive { top: -184px; transform-origin: 50% 85%; animation: ssArtLand 0.8s cubic-bezier(.2, 1.3, .4, 1) both; }
 @keyframes ssArtLand {
   0%   { opacity: 1; transform: scale(1.3, 0.2); }
   25%  { opacity: 1; transform: scale(1, 1.08); }

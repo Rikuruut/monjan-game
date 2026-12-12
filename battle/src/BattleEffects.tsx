@@ -87,7 +87,7 @@ const STRIKE_PARTS: Record<AttackStyle, { wind?: string[]; hit: string[] }> = {
   thrust: { hit: ['ss-spear', 'ss-star ss-star--small'] },
   sweep: { hit: ['ss-arc', 'ss-arc ss-arc--inner'] },
   headbutt: { hit: ['ss-rise', 'ss-rise', 'ss-rise'] },
-  dive: { wind: ['ss-shadow'], hit: ['ss-land', 'ss-land ss-land--wide'] },
+  dive: { wind: ['ss-shadow', 'ss-fall'], hit: ['ss-land', 'ss-land ss-land--wide'] },
   tackle: { hit: ['ss-flare', 'ss-ring ss-ring--rebound'] },
 };
 
@@ -137,7 +137,7 @@ function styleArt(style: AttackStyle, theme: AttributeTheme): string[] | null {
 }
 
 /**
- * 攻撃の型の形。at は 当たったカードの側。phase は wind(攻撃のあいだ。きゅうこうか の影だけ)/ hit(命中)。
+ * 攻撃の型の形。at は 当たったカードの側。phase は wind(攻撃のあいだ。きゅうこうか の影と 落ちてくる光だけ)/ hit(命中)。
  * big は 必殺技の とどめ(1.5倍・金のふち)
  */
 export function StyleStrike({ style, at, theme, phase, big = false, durationMs }: {

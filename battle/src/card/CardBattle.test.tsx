@@ -1224,6 +1224,7 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     expect(panel.className).toContain('monster-panel--style-dive');
     expect(document.querySelector('.projectile')).toBeNull();
     expect(document.querySelector('.style-strike--dive.style-strike--wind.style-strike--at-cpu .ss-shadow')).not.toBeNull();
+    expect(document.querySelector('.style-strike--dive.style-strike--wind .ss-fall')).not.toBeNull();
     // 型の長さ(命中まで)は CARD_ATTACK_MS より長い:その時刻には まだ 当たっていない
     wait(CARD_ATTACK_MS);
     expect(screen.queryByLabelText(/^[0-9]+ダメージ$/)).toBeNull();

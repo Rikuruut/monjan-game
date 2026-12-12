@@ -774,6 +774,10 @@
 .cb-screen.battle-screen--special.battle-screen--attack .projectile--from-cpu.projectile--meet { --travel: calc(-630px / var(--special-scale)); }
 .cb-screen .impact-effect--player { left: 330px; }
 .cb-screen .impact-effect--cpu { left: 1590px; }
+/* 攻撃の型の形(effects.css の .style-strike)も 同じ 絵の中心へ(2026年12月12日。main の 510 / 1410・490 のままで ずれていた) */
+.cb-screen .style-strike { top: 422px; }
+.cb-screen .style-strike--at-player { left: 330px; }
+.cb-screen .style-strike--at-cpu { left: 1590px; }
 /* 必殺技の命中の光:相手の絵の中心 (1590, 422) = (83%, 39%) から */
 .cb-screen .special-impact-flash { background: radial-gradient(circle at 83% 39%, #ffffff, var(--sp-a) 35%, transparent 80%); }
 /* 当たった瞬間の白い光:当たった側の絵の中心 (330, 422) = (17%, 39%) / (1590, 422) = (83%, 39%) から(effects.css は 画面の真ん中から) */
