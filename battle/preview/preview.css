@@ -1,0 +1,31 @@
+/* 試作ページの 枠と 操作パネル(ゲームの画面の外)。base.css の body の設定を ここだけ 戻す */
+html, body, #root { height: auto; min-height: 100%; }
+body { overflow: auto; background: radial-gradient(ellipse at 40% 0, #23365a, #0b1123 68%); color: #fff; font: 700 15px "Yu Gothic UI", "Meiryo", sans-serif; }
+html { user-select: auto; }
+
+.pv { width: min(96vw, 1400px, calc((100vh - 260px) * 1.7778)); min-width: min(96vw, 720px); margin: 0 auto; padding: 12px 0 30px; }
+.pv__head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.pv__head h1 { margin: 0; font-size: 20px; }
+.pv small { color: #c2d1ec; font-size: 13px; }
+
+/* 舞台:本編と同じ 1920×1080 を 縮める(16:9) */
+.pv__frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; margin-top: 10px; border-radius: 14px; box-shadow: 0 16px 35px #03081477; background: #0d2219; cursor: pointer; }
+.pv__stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; font-family: var(--font-body); user-select: none; }
+.pv__bg { position: absolute; inset: 0; background: linear-gradient(#0d221955, #0d2219aa), url('/battle/backgrounds/card-table-battle.png') center / cover; }
+.pv__overlay { position: absolute; left: 50%; bottom: 60px; z-index: 40; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 22px 46px; border-radius: 30px; background: #0d2219e6; box-shadow: 0 0 0 5px var(--sun); pointer-events: none; }
+.pv__overlay strong { font-family: var(--font-title); font-size: 54px; font-weight: 400; color: var(--sun); text-shadow: var(--ink-outline); }
+.pv__overlay small { font-size: 28px; color: #dfeee6; }
+
+.pv__readout { display: block; margin: 8px 2px; font-size: 13px; color: #c2d1ec; font-variant-numeric: tabular-nums; }
+
+.pv__panel { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: #121c33; border: 1px solid #2c3d63; }
+.pv__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pv__row > b { min-width: 7.5em; color: #ffe49f; }
+.pv__note { margin: -2px 0 2px 7.5em; padding-left: 10px; }
+.pv__seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pv__panel button { font: inherit; color: inherit; border-radius: 10px; background: #202f4d; border: 1px solid #4a6084; padding: 6px 12px; cursor: pointer; }
+.pv__panel button[aria-pressed='true'] { border-color: #ffcf66; background: #443620; color: #ffe49f; }
+.pv__panel button:hover { outline: 2px solid #fff; }
+.pv__panel .pv__go { background: #ffcf66; color: #1a1d31; }
+.pv__panel label { cursor: pointer; }
+.pv__panel input { accent-color: #ffca50; }

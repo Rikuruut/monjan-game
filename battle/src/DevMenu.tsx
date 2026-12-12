@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { lastBootReport } from './boot/bootLoader';
+import { clearTurnLog, turnLogText } from './card/turnLog';
 import type { AppScreen } from './App';
 import { ELEMENTS } from './attributes';
 import { FX_ART_KEY } from './BattleEffects';
@@ -453,6 +454,7 @@ export function DevMenu({
               </>
             )}
 
+            {tab === 'data' && <TurnLogSection />}
             {tab === 'data' && <BootReportSection />}
             {tab === 'data' && (
               <Section title="モンスターの中身" desc="バトルが読みこんだ JSON(battle/docs/DATA_SPEC.md の形)。">
@@ -468,6 +470,25 @@ export function DevMenu({
         </aside>
       )}
     </>
+  );
+}
+
+/** ターンの時間(card/turnLog.ts)。段階ごとの平均と、子供が えらぶ時間・操作できない時間 */
+function TurnLogSection() {
+  const [, setTick] = useState(0);
+  const refresh = () => setTick((tick) => tick + 1);
+  return (
+    <Section
+      title="ターンの時間"
+      free
+      desc="カードバトルの 1ターン(相手のターン → 次の相手のターン)で、段階ごとに 何秒かかったか。ページをまたいでも つづきます。通しの自動プレイ(ゆっくり)と いっしょに使うと、テンポの見直しに使えます。"
+    >
+      <p className="dev-row">
+        <button type="button" onClick={refresh}>更新</button>
+        <button type="button" onClick={() => { clearTurnLog(); refresh(); }}>集計を消す</button>
+      </p>
+      <pre>{turnLogText()}</pre>
+    </Section>
   );
 }
 

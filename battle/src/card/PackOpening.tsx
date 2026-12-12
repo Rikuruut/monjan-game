@@ -4,7 +4,9 @@ import { TITLE_LOGO_PATH } from '../components/Scenery';
 import { cx } from '../cx';
 import { gsap, useGSAP } from '../fx/gsap';
 import { mergeablePairs, type Card } from '../game/cards';
-import { CARD_PACK_TEAR_MS } from '../timings';
+import { CARD_PACK_TEAR_MS, CARD_PACK_TUG_MS } from '../timings';
+import { createShaker } from '../fx/shake';
+import { hitStop } from '../fx/hitStop';
 import { CardView } from './CardView';
 import { isRareCard, isStar3, type CardBattleApi } from './useCardBattle';
 import { star3Burst } from './star3Fx';
@@ -49,8 +51,6 @@ const SPARKLES = [
 const PACK_W = 260;
 const PACK_H = 400;
 const TEAR_Y = 52;
-// 音(pack-tear。CARD_PACK_TEAR_MS)より 少し先に さけはじめる(秒)
-const RIP_LEAD_S = 0.14;
 
 // パックごとに 決まった ギザギザ(番号を種にした 小さな乱数。描きなおしても 同じ形)
 export function tearLine(seed: number): Array<[number, number]> {
@@ -163,7 +163,7 @@ export function PackOpening({ battle }: { battle: CardBattleApi }) {
     });
   }, { scope: rootRef, dependencies: [packStep, packCursor] });
 
-  // ---- あける(約1.5秒):ほかのパックが落ちる → まんなかへ → ぶるぶる → ビリッ(粒・光)→ カードが せり上がる → 袋が落ちる ----
+  // ---- あける(約3.6秒):ほかのパックが落ちる → まんなかへ → ぶるぶる → グッ・ググッ・ビリッ(粒・光・揺れ)→ カードが せり上がる → 袋が落ちる ----
   useGSAP(() => {
     if (packStep !== 'opening') return;
     const packs = gsap.utils.toArray<HTMLElement>('.cb-pack');
@@ -183,55 +183,106 @@ export function PackOpening({ battle }: { battle: CardBattleApi }) {
       };
     }
     const tear = CARD_PACK_TEAR_MS / 1000;
+    const [tug1, tug2] = CARD_PACK_TUG_MS.map((ms) => ms / 1000);
     gsap.killTweensOf(packs);
     const tl = gsap.timeline();
-    // ため:まんなかへ来てから 破れる(tear)までを 3回の ぶるぶる(だんだん強く)+ 最後に ぎゅっと つぶれる で埋める。
-    // 2026年11月16日に テンポを ゆっくりにした(timings.ts の CARD_PACK_*)。ため の長さは tear から決まる
+    // 段(row)ごと 揺らす(パック自身の x・y は 寄せる動きに使っているので)。引っぱるたびに 少し、ビリッで 大きく
+    const shaker = row ? createShaker([row], { maxX: 22, maxY: 14, maxRotation: 1.4, decay: 1.8 }) : null;
+    const body = chosen.querySelector('.cb-pack__body');
+    const strip = chosen.querySelector('.cb-pack__strip');
+    const marks = chosen.querySelectorAll('.cb-pack__notch, .cb-pack__perf');
+    const edges = chosen.querySelectorAll('.cb-pack__edge polyline');
+    // 切り口の くず(銀・白の 小さな四角)を 破れる線の 左から frac(0〜1)の所に 散らす
+    const scraps = (frac: number, count: number, velocity: number) => {
+      const canvas = canvasRef.current;
+      if (!body || !canvas) return;
+      const area = canvas.getBoundingClientRect();
+      const box = body.getBoundingClientRect();
+      if (area.width <= 0 || area.height <= 0) return;
+      void fireRef.current?.({
+        particleCount: count,
+        angle: 80,
+        spread: 60,
+        startVelocity: velocity,
+        gravity: 1.4,
+        origin: {
+          x: (box.left + box.width * frac - area.left) / area.width,
+          y: (box.top + box.height * (TEAR_Y / PACK_H) - area.top) / area.height,
+        },
+        colors: ['#ffffff', '#e8eef7', '#c9d3e0', '#9fb0c4'],
+        shapes: ['square'],
+        scalar: 0.6,
+        ticks: 90,
+      });
+    };
+    // 引っぱった反動:袋が 下へ ぐっと 引かれて 少し傾き、もどる
+    const jolt = (at: number, strength: number) => {
+      tl.to(chosen, { y: `+=${10 * strength}`, rotation: -3 * strength, duration: 0.07, ease: 'power2.out' }, at)
+        .to(chosen, { y: `-=${10 * strength}`, rotation: 0, duration: 0.22, ease: 'back.out(3)' }, at + 0.07)
+        .call(() => shaker?.add(0.28 * strength), undefined, at);
+    };
+
+    // ため:まんなかへ来てから 1回目の 引っぱり(tug1)までを 3回の ぶるぶる(だんだん強く)+ ぎゅっと つぶれる で埋める
     const chargeStart = 0.65;
-    const shake = Math.max(0.15, (tear - chargeStart - 0.25) / 3);
+    const shake = Math.max(0.15, (tug1 - chargeStart - 0.2) / 3);
     tl.to(others, { y: 520, rotation: (index) => (index % 2 ? 18 : -18), opacity: 0, duration: 0.5, ease: 'power2.in' }, 0)
       .to(chosen, { x: toCenter.x, y: toCenter.y - 10, scale: 1.7, rotation: 0, duration: 0.55, ease: 'power3.out' }, 0.05)
       .to(chosen, { rotation: 3, duration: shake, ease: 'fx.wiggleBig' }, chargeStart)
       .to(chosen, { rotation: 5, duration: shake, ease: 'fx.wiggleBig' }, chargeStart + shake)
       .to(chosen, { rotation: 8, duration: shake, ease: 'fx.wiggleBig' }, chargeStart + shake * 2)
-      .to(chosen, { scaleX: 1.8, scaleY: 1.6, duration: 0.25, ease: 'power1.in' }, tear - 0.25);
-    // ビリッ(左の切りこみ → 右へ さける):本体を 線の下で切り、上の切れはしを 出す。
-    // 切れはしは 右はしを支点に 左から持ち上がり(さけていく)、右はしまで さけたら ちぎれて 回りながら飛ぶ。
-    // 切り口の白い ふちは 左から右へ 描く(本体・切れはしの 両方)
-    const rip = tear - RIP_LEAD_S;
-    const body = chosen.querySelector('.cb-pack__body');
-    const strip = chosen.querySelector('.cb-pack__strip');
-    const marks = chosen.querySelectorAll('.cb-pack__notch, .cb-pack__perf');
-    const edges = chosen.querySelectorAll('.cb-pack__edge polyline');
+      .to(chosen, { scaleX: 1.8, scaleY: 1.6, duration: 0.2, ease: 'power1.in' }, tug1 - 0.2);
+
+    // 破る(2026年12月13日に 強くした):グッ(左が 少し さける)→ ググッ(まんなかを こえて じりじり)→ ビリッ!(ちぎれて 飛ぶ)。
+    // 本体を 線の下で切り、上の切れはしを 出す。切れはしは 右はしを支点に 左から持ち上がり(さけていく)、
+    // 右はしまで さけたら ちぎれて 回りながら飛ぶ。切り口の白い ふちは さけた所まで 左から右へ 描く(本体・切れはしの 両方)
     if (body && strip) {
-      tl.set(body, { clipPath: bodyClip(tearLine(packCursor)) }, rip)
-        .set(strip, { visibility: 'visible', transformOrigin: `100% ${TEAR_Y}px` }, rip)
-        .set(marks, { opacity: 0 }, rip)
+      tl.set(body, { clipPath: bodyClip(tearLine(packCursor)) }, tug1)
+        .set(strip, { visibility: 'visible', transformOrigin: `100% ${TEAR_Y}px` }, tug1)
+        .set(marks, { opacity: 0 }, tug1)
         // 外の光・ゴッドパックの輪は 袋の四角の形なので、口より上が 空になったら 消す(cardbattle.css の [data-torn])
-        .call(() => { chosen.dataset.torn = '1'; }, undefined, rip)
-        .fromTo(edges, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: RIP_LEAD_S + 0.18, ease: 'power1.in' }, rip)
-        .to(strip, { rotation: -6, y: -4, duration: RIP_LEAD_S, ease: 'power1.in' }, rip)
-        .to(strip, { rotation: -20, y: -16, duration: 0.18, ease: 'power2.out' }, tear)
-        .to(strip, { x: 320, y: -300, rotation: 70, opacity: 0, duration: 0.7, ease: 'power2.out' }, tear + 0.18);
+        .call(() => { chosen.dataset.torn = '1'; }, undefined, tug1)
+        // 1回目:左の 3割ほどが 一気に さける
+        .fromTo(edges, { strokeDashoffset: 1 }, { strokeDashoffset: 0.62, duration: 0.14, ease: 'power3.out' }, tug1)
+        .to(strip, { rotation: -7, y: -5, duration: 0.14, ease: 'power3.out' }, tug1)
+        // 引っぱられて ふるえる(まだ ちぎれない)
+        .to(strip, { rotation: -9, duration: tug2 - tug1 - 0.14, ease: 'fx.wiggleBig' }, tug1 + 0.14)
+        // 2回目:のこりを じりじり 右はしまで(だんだん速く)
+        .to(edges, { strokeDashoffset: 0, duration: tear - tug2, ease: 'power2.in' }, tug2)
+        .to(strip, { rotation: -15, y: -11, duration: tear - tug2, ease: 'power2.in' }, tug2)
+        // ビリッ!:大きく はね上がって、回りながら 遠くへ 飛ぶ
+        .to(strip, { rotation: -34, y: -30, duration: 0.14, ease: 'power2.out' }, tear)
+        .to(strip, { x: 400, y: -360, rotation: 110, opacity: 0, duration: 0.85, ease: 'power2.out' }, tear + 0.14);
     }
-    // うしろに 光の筋と フラッシュ。切り口に沿って 銀・白の くずが 散る
-    tl.to(chosen, { scaleX: 1.7, scaleY: 1.7, duration: 0.3, ease: 'elastic.out(1, 0.4)' }, tear)
+    jolt(tug1, 1);
+    tl.call(() => scraps(0.22, 10, 16), undefined, tug1)
+      .call(() => scraps(0.5, 8, 14), undefined, tug2)
+      .call(() => scraps(0.72, 8, 16), undefined, tug2 + (tear - tug2) * 0.55);
+    jolt(tug2, 1.3);
+
+    // ビリッ!:一瞬 止めて(ヒットストップ)、袋が 反動で はずみ、画面が 大きく 揺れる。
+    // うしろに 光の筋と フラッシュ。切り口の 右はしから 銀・白の くずが たくさん 散る
+    tl.call(() => {
+      hitStop(rootRef.current, 0.1);
+      shaker?.add(0.75);
+    }, undefined, tear)
+      .to(chosen, { scaleX: 1.7, scaleY: 1.7, duration: 0.35, ease: 'elastic.out(1, 0.35)' }, tear)
       .call(() => {
         void fireRef.current?.({
-          particleCount: 28,
+          particleCount: 44,
           angle: 70,
-          spread: 70,
-          startVelocity: 26,
+          spread: 80,
+          startVelocity: 32,
           gravity: 1.3,
           origin: { x: 0.5, y: 0.36 },
           colors: ['#ffffff', '#e8eef7', '#c9d3e0', '#9fb0c4'],
           shapes: ['square'],
-          scalar: 0.55,
-          ticks: 90,
+          scalar: 0.6,
+          ticks: 100,
         });
+        scraps(0.96, 16, 24);
       }, undefined, tear)
       .fromTo('.cb-pack-stage__rays', { opacity: 0, scale: 0.4, rotation: 0 }, { opacity: 1, scale: 1, rotation: 25, duration: 0.6, ease: 'power2.out' }, tear)
-      .fromTo('.cb-pack-stage__flash', { opacity: 0.9 }, { opacity: 0, duration: 0.35, ease: 'power2.out' }, tear)
+      .fromTo('.cb-pack-stage__flash', { opacity: 1 }, { opacity: 0, duration: 0.45, ease: 'power2.out' }, tear)
       .call(() => {
         void fireRef.current?.({
           particleCount: godOpened ? 140 : 70,
@@ -247,8 +298,9 @@ export function PackOpening({ battle }: { battle: CardBattleApi }) {
       }, undefined, tear)
       // 裏向きのカードが 口から せり上がり、袋は 下へ落ちる
       // (束は 本体の うしろ。口より上に出た分だけ 見える)
-      .fromTo('.cb-pack-stack', { y: 120, opacity: 0 }, { y: -170, opacity: 1, duration: 0.7, ease: 'back.out(1.4)' }, tear + 0.15)
-      .to(chosen, { y: toCenter.y + 800, opacity: 0, duration: 0.6, ease: 'power2.in' }, tear + 0.5);
+      .fromTo('.cb-pack-stack', { y: 120, opacity: 0 }, { y: -170, opacity: 1, duration: 0.85, ease: 'back.out(1.4)' }, tear + 0.2)
+      .to(chosen, { y: toCenter.y + 800, opacity: 0, duration: 0.6, ease: 'power2.in' }, tear + 0.7);
+    return () => shaker?.stop();
   }, { scope: rootRef, dependencies: [packStep] });
 
   // ---- めくる:5枚が まんなかの束から 横一列に広がる ----

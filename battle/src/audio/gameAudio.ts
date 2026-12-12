@@ -29,6 +29,7 @@ export type GameSound =
   | 'heal'
   // パック開封:袋が ビリッと破れる / カードを1枚めくる(step で音程が上がる。rare は 高い音を重ねる)
   | 'pack-tear'
+  | 'pack-rip'     // パックを 引っぱって 少し さける(step 0 = 1回目・1 = 2回目。2回目は 長く)
   | 'card-flip'
   | 'rare-draw'    // ★3 を引いた(キラキラと上がる和音)
   | 'toggle'
@@ -352,6 +353,11 @@ export function setSfxMuted(value: boolean) {
   applyMasterVolume();
 }
 
+/** いまの 効果音の 大きさ(消音なら 0)。別の AudioContext で鳴らす音(連打勝負の 持続音 mashEnergyAudio.ts)が 合わせる */
+export function sfxLevel(): number {
+  return muted ? 0 : sfxVolume;
+}
+
 function playAttributeAttack(context: AudioContext, output: AudioNode, now: number, attribute?: string) {
   const tone = scheduleTone.bind(null, context, output);
   switch (getAttributeTheme(attribute)) {
@@ -495,6 +501,14 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
       tone(now + 0.04, 1400, 0.18, 0.045, 'square', 200);
       tone(now + 0.2, 523.25, 0.3, 0.05, 'triangle', 1046.5);
       break;
+    case 'pack-rip': {
+      // 紙が じりっと さける:高い所から 短く すべり落ちる ざらついた音を 小きざみに重ねる(2回目は 数を増やして 長く)
+      const count = (options.step ?? 0) >= 1 ? 4 : 2;
+      for (let at = 0; at < count; at += 1) {
+        tone(now + at * 0.05, 2200 - at * 180, 0.07, 0.04, 'sawtooth', 700 - at * 60);
+      }
+      break;
+    }
     case 'card-flip': {
       const step = Math.max(0, options.step ?? 0);
       const base = 440 * 2 ** ((step * 2) / 12);

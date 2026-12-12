@@ -126,8 +126,11 @@ export const CARD_TUTORIAL_HOLD_MS = 1500;
 // 破れる瞬間(音と粒)・5枚が横に広がる・1枚めくる間隔・めくり終わって 押さなくても バトルへ進むまで
 // (設計書8章は「選ぶ時間 + 約4秒」。2026年11月16日に 依頼者が「テンポが速い」と言ったので、約1.8倍の 約7秒にした。
 //  それまでは あける 1500・破れる 700・広がる 450・めくる 380)
-export const CARD_PACK_OPEN_MS = 2600;
-export const CARD_PACK_TEAR_MS = 1400;
+// 2026年12月13日に「開けるのを 少し遅く・破る表現を 強く」と言われて、あける 2600 → 3600・破れる 1400 → 2200 にした。
+// 破れる前に 2回 引っぱる(グッ → ググッ → ビリッ!):CARD_PACK_TUG_MS は 1回目・2回目の 引っぱりの時刻
+export const CARD_PACK_OPEN_MS = 3600;
+export const CARD_PACK_TEAR_MS = 2200;
+export const CARD_PACK_TUG_MS: readonly [number, number] = [1400, 1780];
 export const CARD_PACK_SPREAD_MS = 900;
 export const CARD_PACK_FLIP_MS = 700;
 export const CARD_PACK_READY_AUTO_MS = 6000;
@@ -143,6 +146,24 @@ export const CARD_ENCOUNTER_PLAYER_MS = 2900;
 export const CARD_ENCOUNTER_VS_MS = 4100;
 export const CARD_ENCOUNTER_OUT_MS = 5100;
 export const CARD_ENCOUNTER_MS = 5600;
+// ボスの登場(2026年12月13日。依頼者と決めた。試作は design/boss-intro.html):最後のラウンドだけ、上の通常戦の代わりに
+// 警告 → ボスごとの登場 → 中央に大きく着地 → 王冠・BOSS・名前 → 右へ → 自分 → さいしゅう けっせん の VS → はける。
+// 段の時刻は card/bossIntro.ts(ボスごとに 約8.6〜9.1秒)。ここは 場面の切れめで 止まって見せる「間」(ms)。
+// 依頼者:はじめの案(約6.5〜7秒)は「ふつうの速さだと 早くて 分かりづらい」。動きの速さ(ドン!の切れ)は 変えず、間だけ のばした
+export const CARD_BOSS_HOLD_MS = {
+  /** 「ボスが くるぞ！！」を読む */
+  warning: 350,
+  /** ボスが出る直前の ため(ライト・水柱・X 斬り・光の球) */
+  pre: 300,
+  /** 着地の 余韻 */
+  land: 250,
+  /** ボスの名前を読む */
+  name: 500,
+  /** 自分の名前を見せてから VS */
+  player: 300,
+  /** VS の 余韻 */
+  vs: 400,
+} as const;
 // ドローで必殺技のカードが来たときは、長めに見せる
 export const CARD_FINISHER_DRAW_MS = 1400;
 // カードバトルの攻撃:勝った側が前へ出て、飛び道具が飛ぶ(main の攻撃と同じ長さ)。必殺技は ためを長く

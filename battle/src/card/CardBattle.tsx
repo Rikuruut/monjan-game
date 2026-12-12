@@ -23,6 +23,8 @@ import { FighterPanel } from './FighterPanel';
 import { HandZone } from './HandGuide';
 import { PackOpening } from './PackOpening';
 import { EncounterIntro } from './EncounterIntro';
+import { BossEncounter } from './BossEncounter';
+import { bossIntroStyle } from './bossIntro';
 import { TutorialGuideSpeech, tutorialCpuFocus, tutorialLine, TutorialPointer } from './TutorialGuide';
 import { TutorialSpotlight } from './TutorialSpotlight';
 import { TUTORIAL_TIPS } from '../game/tutorial';
@@ -648,6 +650,9 @@ export function CardBattle({
     godPack,
     encounter,
     autoplay,
+    // 最後のラウンド(ボス。2ラウンド以上のとき)だけ ボスの登場。しかたは ボスの id で(card/bossIntro.ts)
+    roundBossStyles: config.rounds.map((_, index) =>
+      config.rounds.length > 1 && index === config.rounds.length - 1 ? bossIntroStyle(opponents?.[index] ?? cpu) : null),
   });
   const { state, view, clash, damage, mash, cpuMash, rendanWinner, notice, finisherHit, finisherDecision } = battle;
   usePadButtons(battle.press);
@@ -898,7 +903,10 @@ export function CardBattle({
       {/* ラウンドのはじめ:パック選び・開封(手札は バトル スタートで 配られる) */}
       {view === 'pack' && <PackOpening battle={battle} />}
       {/* バトル スタートのあと:相手と出会う(ワイプ + 登場) */}
-      {view === 'encounter' && <EncounterIntro key={state.round} player={player} cpu={opponent} step={battle.encounterStep} boss={boss} />}
+      {/* ボスのラウンドは ボス専用の登場(警告 → ボスごとの登場 → 名前 → さいしゅう けっせん。2026年12月13日) */}
+      {view === 'encounter' && (boss
+        ? <BossEncounter key={state.round} player={player} cpu={opponent} step={battle.encounterStep} />
+        : <EncounterIntro key={state.round} player={player} cpu={opponent} step={battle.encounterStep} boss={boss} />)}
       {/* スキルが はじめて手札に来た瞬間:1つだけ 照らして モンモンが 説明(● で つづき)。ルールは バトルの前の あそびかた で */}
       {view === 'tutorial-tip' && battle.tipId && <TutorialSpotlight step={TUTORIAL_TIPS[battle.tipId]} stepKey={battle.tipId} nextLabel="● OK" />}
 

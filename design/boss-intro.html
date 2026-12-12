@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>モンじゃん！｜ボスの登場演出の試作</title>
+<link rel="stylesheet" href="boss-intro-fonts.css">
+<style>
+/* ==================================================================
+   ボスの登場演出の試作(2026年12月13日。本編から独立。本編の EncounterIntro は 変えていない)
+   - 舞台は 本編と同じ 1920×1080 を 窓に合わせて縮める
+   - 「いまの 通常戦」は battle/src/card/EncounterIntro.tsx と cardbattle.css の .cb-encounter を そのまま写したもの
+   - 音は まだ入れない(依頼者:音は あとで)
+   ================================================================== */
+:root {
+  --leaf:#6CC04A; --petal:#F7A8C4; --sun:#FFE9A8; --ink:#173A2E; --panel:#173a2ee6; --white:#fff; --gold:#F2C14E;
+  --font-title:"Dela Gothic One","M PLUS Rounded 1c","Meiryo",sans-serif;
+  --font-body:"M PLUS Rounded 1c","Meiryo",sans-serif;
+  --ink-outline:-3px -3px 0 var(--ink),3px -3px 0 var(--ink),-3px 3px 0 var(--ink),3px 3px 0 var(--ink),0 7px 0 var(--ink);
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 40% 0,#23365a,#0b1123 68%);color:#fff;min-height:100vh;font:700 15px "Yu Gothic UI",sans-serif}
+main{width:min(96vw,1280px,calc((100vh - 230px)*1.7778));min-width:min(96vw,680px);margin:auto;padding:14px 0}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}h1{font-size:20px;margin:0}
+nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+button,select{font:inherit;color:inherit;border-radius:10px;background:#202f4d;border:1px solid #4a6084;padding:7px 13px;cursor:pointer}
+nav button{flex:1;white-space:nowrap}button[aria-pressed=true]{border-color:#ffcf66;background:#443620;color:#ffe49f}
+button:hover,button:focus-visible{outline:2px solid #fff}
+#play{background:#ffcf66;color:#1a1d31}
+small,output{color:#c2d1ec;font-size:13px}output{margin-left:auto;font-variant-numeric:tabular-nums}
+label{cursor:pointer}input{accent-color:#ffca50}
+#seek{flex:1;min-width:200px}
+.phases button{padding:4px 9px;font-size:13px}
+/* 舞台(16:9。中は 1920×1080 の px) */
+.screen{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:14px;box-shadow:0 16px 35px #03081477;background:#0d2219}
+.st{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;font-family:var(--font-body);
+  background:linear-gradient(#0d221966,#0d2219aa),url(../battle/public/backgrounds/card-table-battle.png) center/cover}
+.end{position:absolute;inset:0;display:grid;place-items:center;font:70px var(--font-title);color:var(--sun);text-shadow:var(--ink-outline);background:#0d2219cc;opacity:0;z-index:99}
+.end small{display:block;font:700 30px var(--font-body);color:#cfe;text-align:center;margin-top:16px}
+
+/* ------------------------------------------------------------------
+   いまの 通常戦(cardbattle.css の .cb-encounter を写したもの)
+   ------------------------------------------------------------------ */
+.cb-encounter{position:absolute;z-index:45;inset:0;overflow:hidden;pointer-events:none}
+.cb-encounter__stage{position:absolute;inset:0}
+.cb-encounter__dim{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,#2a6a4ff7,#0d2219 70%);opacity:0}
+.cb-encounter__lines{position:absolute;left:50%;top:50%;width:2800px;height:2800px;margin:-1400px 0 0 -1400px;background:repeating-conic-gradient(from 0deg,#ffe9a81f 0deg 3deg,transparent 3deg 12deg);-webkit-mask-image:radial-gradient(circle,transparent 12%,#000 40%);mask-image:radial-gradient(circle,transparent 12%,#000 40%);opacity:0}
+.cb-encounter__bar{position:absolute;left:-10%;width:120%;height:420px;overflow:hidden;background:repeating-linear-gradient(-12deg,#050d0a 0 46px,#0b1b14 46px 52px);box-shadow:0 0 0 6px var(--gold),0 0 34px 8px #f2c14e88;transform:translateX(-110%)}
+.cb-encounter__bar--top{top:-140px}.cb-encounter__bar--bottom{bottom:-140px;transform:translateX(110%)}
+.cb-encounter__shine{position:absolute;left:0;width:100%;height:40px;background:linear-gradient(90deg,transparent 30%,#fff8 45%,#ffe9a8 50%,#fff8 55%,transparent 70%);opacity:0}
+.cb-encounter__bar--top .cb-encounter__shine{bottom:0}.cb-encounter__bar--bottom .cb-encounter__shine{top:0}
+.cb-encounter__band{position:absolute;left:0;right:0;top:210px;height:600px;display:flex;align-items:center;justify-content:space-between;padding:0 170px}
+.cb-encounter__fighter{position:relative;width:600px;height:450px;opacity:0}
+.cb-encounter__image{position:relative;z-index:2;display:block;width:100%;height:100%;object-fit:cover;border-radius:28px;border:8px solid var(--white);box-shadow:0 18px 0 #0008,0 0 50px 6px var(--type-color,#fff6)}
+.cb-encounter__fighter--player .cb-encounter__image{border-color:var(--leaf)}
+.cb-encounter__fighter--cpu .cb-encounter__image{border-color:var(--petal);filter:brightness(0)}
+.cb-encounter__rays{position:absolute;z-index:0;left:50%;top:50%;width:1000px;height:1000px;margin:-500px 0 0 -500px;border-radius:50%;background:repeating-conic-gradient(from 0deg,var(--type-color,var(--sun)) 0deg 8deg,transparent 8deg 22deg);-webkit-mask-image:radial-gradient(circle,#000 20%,transparent 68%);mask-image:radial-gradient(circle,#000 20%,transparent 68%);opacity:0}
+.cb-encounter__ring{position:absolute;z-index:1;left:50%;top:50%;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;border:14px solid var(--type-color,var(--sun));box-shadow:0 0 30px var(--type-color,var(--sun));opacity:0}
+.cb-encounter__ring--2{border-color:var(--white);border-width:8px}
+.cb-encounter__sparks,.cb-encounter__vs-sparks{position:absolute;z-index:3;left:50%;top:50%;width:0;height:0}
+.cb-encounter__spark,.cb-encounter__vs-spark{position:absolute;left:-22px;top:-30px;font-style:normal;font-size:54px;line-height:1;color:var(--sun);text-shadow:0 0 14px var(--type-color,var(--gold)),0 0 4px #fff;opacity:0}
+.cb-encounter__vs-spark{font-size:64px;color:#fff;text-shadow:0 0 16px var(--gold),0 0 6px var(--sun)}
+.cb-encounter__plate{position:absolute;z-index:3;left:50%;bottom:-46px;translate:-50% 0;display:flex;align-items:center;gap:14px;padding:8px 26px;border-radius:999px;border:5px solid var(--white);background:var(--ink);white-space:nowrap;opacity:0}
+.cb-encounter__plate b{font-family:var(--font-title);font-weight:400;font-size:40px;line-height:1.1;color:var(--white)}
+.cb-encounter__plate small{padding:4px 14px;border-radius:999px;background:var(--type-color,var(--gold));font-family:var(--font-title);font-size:24px;color:var(--ink)}
+.cb-encounter__trail{position:absolute;left:140px;top:75px;width:660px;height:450px;border-radius:28px;background:linear-gradient(90deg,transparent,#6cc04a99);opacity:0}
+.cb-encounter__vs{position:relative;z-index:4;display:flex;font-family:var(--font-title);font-size:190px;line-height:1;color:var(--sun);text-shadow:var(--ink-outline),0 0 50px #f2c14e,0 0 90px #ff9f1c;opacity:0}
+.cb-encounter__vs b{position:relative;z-index:1;font-weight:400}
+.cb-encounter__shock{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;border:12px solid var(--sun);box-shadow:0 0 40px var(--gold),inset 0 0 30px var(--gold);opacity:0}
+.cb-encounter__copy-area{position:absolute;left:0;right:0;bottom:50px;display:grid;justify-items:center}
+.cb-encounter__copy{grid-area:1/1;margin:0;padding:22px 56px;border-radius:24px;border:6px solid var(--white);background:var(--panel);font-family:var(--font-title);font-size:58px;line-height:1.1;color:var(--white);text-shadow:var(--ink-outline);box-shadow:0 0 30px #ffe9a866;opacity:0}
+.cb-encounter__flash{position:absolute;inset:0;background:var(--white);opacity:0}
+
+/* ------------------------------------------------------------------
+   ボス(.bx)
+   ------------------------------------------------------------------ */
+.bx{position:absolute;inset:0;overflow:hidden;pointer-events:none;--boss:#ff9f1c;--me:#eef23a}
+.bx-shaker{position:absolute;inset:0}
+.bx-dark{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,#2a0a12,#070205 75%);opacity:0}
+.bx-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 45%,#e0102acc 100%);opacity:0}
+.bx-flash{position:absolute;inset:0;background:#fff;opacity:0}
+.bx-fx,.bx-front,.bx-parts{position:absolute;inset:0}
+.bx-front{z-index:8}.bx-parts{z-index:20}
+/* 名前の発表は 出るまで 見せない */
+.bx-crownrow,.bx-name b,.bx-name i{opacity:0}
+.bx-lines{position:absolute;left:50%;top:50%;width:2400px;height:2400px;margin:-1200px 0 0 -1200px;background:repeating-conic-gradient(from 0deg,#ffe7a02a 0deg 2.5deg,transparent 2.5deg 10deg);-webkit-mask-image:radial-gradient(circle,transparent 14%,#000 42%);mask-image:radial-gradient(circle,transparent 14%,#000 42%);opacity:0}
+/* VS の 左右の陣地 */
+.bx-side{position:absolute;inset:0;opacity:0}
+.bx-side--boss{clip-path:polygon(56% 0,100% 0,100% 100%,44% 100%);background:radial-gradient(ellipse at 76% 50%,#d4142ecc,#4a0610ee 55%,#0b0204 100%)}
+.bx-side--boss::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(-60deg,transparent 0 60px,#f2c14e18 60px 66px)}
+.bx-side--me{clip-path:polygon(0 0,56% 0,44% 100%,0 100%);background:radial-gradient(ellipse at 24% 50%,color-mix(in srgb,var(--me) 70%,transparent),#0d2219ee 60%,#050c09 100%)}
+/* ボスの 絵 */
+.bx-hero{position:absolute;z-index:6;left:540px;top:150px;width:840px;height:630px;opacity:0}
+.bx-rays{position:absolute;left:50%;top:50%;width:1700px;height:1700px;margin:-850px 0 0 -850px;border-radius:50%;background:repeating-conic-gradient(from 0deg,#ffd34dcc 0deg 6deg,transparent 6deg 18deg);-webkit-mask-image:radial-gradient(circle,#000 18%,transparent 62%);mask-image:radial-gradient(circle,#000 18%,transparent 62%);opacity:0}
+.bx-ring{position:absolute;left:50%;top:50%;width:700px;height:700px;margin:-350px 0 0 -350px;border-radius:50%;border:18px solid var(--boss);box-shadow:0 0 40px var(--boss);opacity:0}
+.bx-ring--2{border-color:#ffe9a8;border-width:10px}
+.bx-frame{position:absolute;inset:0;border-radius:30px;overflow:hidden;border:12px solid #ffd34d;box-shadow:0 0 0 6px #7a1a00,0 0 0 14px #ffe9a8,0 20px 0 14px #0009,0 0 90px 20px color-mix(in srgb,var(--boss) 80%,transparent)}
+.bx-frame img{display:block;width:100%;height:100%;object-fit:cover}
+.bx-shade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,#000c,#000 80%);opacity:0}
+.bx-badge{position:absolute;z-index:3;left:50%;top:-118px;translate:-50% 0;display:flex;align-items:center;gap:10px;opacity:0}
+.bx-badge svg{width:150px;height:112px;filter:drop-shadow(0 6px 0 #0008)}
+.bx-badge b{font:400 92px/1 var(--font-title);color:#ffd34d;text-shadow:-5px -5px 0 #3a0a00,5px -5px 0 #3a0a00,-5px 5px 0 #3a0a00,5px 5px 0 #3a0a00,0 9px 0 #3a0a00,0 0 30px #ff9f1c}
+/* 名前の発表 */
+.bx-title{position:absolute;z-index:10;inset:0}
+.bx-crownrow{position:absolute;left:0;right:0;top:18px;display:flex;justify-content:center;align-items:center;gap:18px}
+.bx-crown{width:170px;height:128px;filter:drop-shadow(0 8px 0 #0009) drop-shadow(0 0 24px #ffb000)}
+.bx-bossword{font:400 118px/1 var(--font-title);letter-spacing:.06em;color:#ffd34d;text-shadow:-6px -6px 0 #3a0a00,6px -6px 0 #3a0a00,-6px 6px 0 #3a0a00,6px 6px 0 #3a0a00,0 11px 0 #3a0a00,0 0 40px #ff7a00}
+.bx-name{position:absolute;left:0;right:0;top:812px;display:grid;justify-items:center}
+.bx-name b,.bx-name i{grid-area:1/1;font:400 150px/1.1 var(--font-title);font-style:normal;white-space:nowrap}
+.bx-name b{color:#fff;text-shadow:
+  -6px -6px 0 #111,6px -6px 0 #111,-6px 6px 0 #111,6px 6px 0 #111,0 -8px 0 #111,0 8px 0 #111,-8px 0 0 #111,8px 0 0 #111,
+  -13px -13px 0 #ffd34d,13px -13px 0 #ffd34d,-13px 13px 0 #ffd34d,13px 13px 0 #ffd34d,0 -16px 0 #ffd34d,0 16px 0 #ffd34d,-16px 0 0 #ffd34d,16px 0 0 #ffd34d,
+  0 26px 0 #3a0a00,0 0 60px #ff7a00}
+.bx-name i{color:transparent;background:linear-gradient(105deg,transparent 42%,#fffbe0 49%,#ffe066 51%,transparent 58%) 120% 0/300% 100% no-repeat;-webkit-background-clip:text;background-clip:text}
+/* 警告 */
+.bx-warn{position:absolute;z-index:30;inset:0}
+.bx-band{position:absolute;left:-200px;width:2320px;height:160px;overflow:hidden;background:linear-gradient(#c8102e,#6a0012);box-shadow:0 0 40px #ff1a3a99}
+.bx-band::before,.bx-band::after{content:"";position:absolute;left:0;right:0;height:24px;background:repeating-linear-gradient(-45deg,#ffd400 0 30px,#151515 30px 60px)}
+.bx-band::before{top:0}.bx-band::after{bottom:0}
+.bx-band--top{top:96px;rotate:-4deg}.bx-band--bottom{top:830px;rotate:-4deg}
+.bx-band span{position:absolute;top:24px;left:0;height:112px;display:flex;align-items:center;white-space:nowrap;font:400 74px/1 var(--font-title);letter-spacing:.08em;color:#ffd9de}
+.bx-sign{position:absolute;left:810px;top:250px;width:300px;height:262px;filter:drop-shadow(0 10px 0 #000a) drop-shadow(0 0 30px #ffd400aa)}
+.bx-sign::before{content:"";position:absolute;inset:0;background:#151515;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.bx-sign::after{content:"";position:absolute;left:30px;right:30px;top:40px;bottom:16px;background:#ffd400;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.bx-sign b{position:absolute;z-index:1;left:0;right:0;top:78px;text-align:center;font:400 150px/1 var(--font-title);color:#151515}
+.bx-warntext{position:absolute;left:0;right:0;top:560px;text-align:center;font:400 170px/1 var(--font-title);color:#ffe14a;white-space:nowrap;
+  text-shadow:-7px -7px 0 #1a0004,7px -7px 0 #1a0004,-7px 7px 0 #1a0004,7px 7px 0 #1a0004,0 14px 0 #1a0004,0 0 50px #ff1a3a}
+/* VS */
+.bx-me{position:absolute;z-index:7;left:170px;top:285px;width:600px;height:450px;opacity:0}
+.bx-me .cb-encounter__image{filter:none}
+.bx-vs{position:absolute;z-index:12;left:0;right:0;top:390px;display:flex;justify-content:center;font:400 250px/1 var(--font-title);opacity:0}
+.bx-vs b{font-weight:400;color:#ffe14a;text-shadow:-7px -7px 0 #2a0006,7px -7px 0 #2a0006,-7px 7px 0 #2a0006,7px 7px 0 #2a0006,0 13px 0 #2a0006,0 0 60px #ff3a1a,0 0 110px #ffb000}
+.bx-shock{position:absolute;z-index:11;left:960px;top:515px;width:340px;height:340px;margin:-170px 0 0 -170px;border-radius:50%;border:14px solid #ffe14a;box-shadow:0 0 50px #ff9f1c,inset 0 0 30px #ff9f1c;opacity:0}
+.bx-bolt{position:absolute;z-index:11;left:0;top:0;width:1920px;height:1080px;opacity:0;filter:drop-shadow(0 0 14px #fff36a) drop-shadow(0 0 30px #ffb000)}
+.bx-head{position:absolute;z-index:14;left:0;right:0;top:40px;display:flex;justify-content:center;opacity:0}
+.bx-head span{padding:14px 60px;border-radius:999px;background:linear-gradient(#2a0006,#5a0010);border:6px solid #ffd34d;font:400 72px/1 var(--font-title);letter-spacing:.12em;color:#ffe9a8;text-shadow:0 5px 0 #000;box-shadow:0 0 40px #ff3a1a88}
+.bx-copy{position:absolute;z-index:14;left:0;right:0;bottom:50px;display:grid;justify-items:center}
+.bx-copy p{grid-area:1/1;margin:0;padding:22px 60px;border-radius:24px;border:6px solid #ffd34d;background:#2a0610e6;font:400 64px/1.1 var(--font-title);color:#fff;text-shadow:var(--ink-outline);box-shadow:0 0 40px #ff3a1a88;opacity:0}
+/* 粒 */
+.p{position:absolute;opacity:0;will-change:transform}
+.p-star{font:normal 60px/1 sans-serif;color:#fff3b0;text-shadow:0 0 16px #ffb000,0 0 4px #fff;margin:-30px 0 0 -24px}
+.p-spark{width:34px;height:7px;margin:-3px 0 0 -17px;border-radius:4px;background:linear-gradient(90deg,#fff,#ffd23f 50%,#ff6a00)}
+.p-ember{width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle,#fff6b0,#ff8a00 55%,#ff3b1f00 72%)}
+.p-drop{width:30px;height:30px;margin:-15px;border-radius:50% 50% 50% 0;rotate:-45deg;background:radial-gradient(circle at 35% 35%,#fff,#9fe6ff 40%,#1a8fe8);box-shadow:0 0 10px #9fe6ff}
+.p-bubble{width:40px;height:40px;margin:-20px;border-radius:50%;border:4px solid #e8fbffcc;background:radial-gradient(circle at 35% 35%,#ffffffaa 0 12%,transparent 30%)}
+.p-shard{width:70px;height:56px;margin:-28px 0 0 -35px;background:linear-gradient(135deg,#e9e2d6,#8c8173 60%,#3b342c);clip-path:polygon(10% 0,100% 30%,70% 100%,0 75%)}
+.p-dust{width:16px;height:16px;margin:-8px;background:#a08a6c;border-radius:3px}
+/* ライオン */
+.lx-glow{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 80%,#ff5a00aa,#7a0a00 45%,transparent 80%);opacity:0}
+.lx-light{position:absolute;top:500px;width:300px;height:300px;margin:-150px;border-radius:50%;background:radial-gradient(circle,#fff 0 10%,#fff7c0 22%,#ffd24088 40%,transparent 68%);opacity:0}
+.lx-speed{position:absolute;height:8px;border-radius:8px;background:linear-gradient(90deg,#fff,#ffd23f 20%,#ff6a00 60%,transparent);opacity:0}
+/* イルカ */
+.dx-tint{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 70%,#1a5fa8dd,#06183a 70%);opacity:0}
+.dx-rain{position:absolute;width:4px;height:110px;border-radius:4px;background:linear-gradient(transparent,#d8f3ffcc);rotate:12deg;opacity:0}
+.dx-ripple{position:absolute;width:360px;height:90px;margin:-45px 0 0 -180px;border-radius:50%;border:5px solid #c9f0ffcc;opacity:0}
+.dx-pillar{position:absolute;left:380px;bottom:-40px;width:1160px;height:1160px;transform-origin:50% 100%;
+  background:linear-gradient(90deg,transparent,#5cc8ff66 14%,#c8f2ffdd 36%,#ffffff 50%,#c8f2ffdd 64%,#5cc8ff66 86%,transparent);
+  -webkit-mask-image:linear-gradient(transparent,#000 18%);mask-image:linear-gradient(transparent,#000 18%);opacity:0}
+.dx-wring{position:absolute;left:960px;top:790px;width:600px;height:140px;margin:-70px 0 0 -300px;border-radius:50%;border:10px solid #bff0ff;box-shadow:0 0 30px #5cc8ff;opacity:0}
+/* ティラノ */
+.tx-piece{position:absolute;inset:-20px;background:repeating-linear-gradient(35deg,#1c1612 0 40px,#231b15 40px 44px);opacity:0}
+.tx-piece--t{clip-path:polygon(0 0,100% 0,50% 50%)}.tx-piece--r{clip-path:polygon(100% 0,100% 100%,50% 50%)}
+.tx-piece--b{clip-path:polygon(0 100%,100% 100%,50% 50%)}.tx-piece--l{clip-path:polygon(0 0,0 100%,50% 50%)}
+.tx-slash{position:absolute;left:960px;top:540px;width:2400px;height:22px;margin:-11px 0 0 -1200px}
+.tx-slash i{position:absolute;inset:0;border-radius:20px;opacity:0;
+  background:linear-gradient(90deg,transparent,#fff 8%,#fff 92%,transparent);box-shadow:0 0 20px #fff,0 0 50px #ffb000}
+.tx-xflare{position:absolute;left:960px;top:540px;width:420px;height:420px;margin:-210px;background:radial-gradient(circle,#fff,#ffe066 25%,#ff9f1c55 50%,transparent 70%);border-radius:50%;opacity:0}
+.tx-roar{position:absolute;left:960px;top:465px;width:500px;height:500px;margin:-250px;border-radius:50%;border:12px solid #fff;box-shadow:0 0 30px #ffb000;opacity:0;z-index:8}
+/* 共通(オオカミなど) */
+.cx-tint{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,#4a2a7add,#0b0418 72%);opacity:0}
+.cx-ray{position:absolute;left:960px;top:465px;width:0;height:0}
+.cx-ray i{position:absolute;left:0;top:-4px;width:700px;height:8px;border-radius:8px;background:linear-gradient(90deg,#fff6c0,#ffd34d 40%,transparent);opacity:0}
+.cx-orb{position:absolute;left:960px;top:465px;width:300px;height:300px;margin:-150px;border-radius:50%;background:radial-gradient(circle,#fff,#ffe066 30%,#ffb00055 55%,transparent 70%);opacity:0}
+</style>
+<main>
+<header><h1>モンじゃん！　ボスの登場演出の試作</h1><small>本編は まだ変えていません。既存のモンスターの絵だけで作っています(音は まだ)。</small></header>
+<nav id="cases" aria-label="演出の見本"></nav>
+<div class="screen" id="screen"><div class="st" id="st"><div id="scene"></div><div class="end" id="end"><div>→ パック えらびへ<small id="endnote"></small></div></div></div></div>
+<div class="row">
+  <button id="play">▶ もう一度</button><button id="pause">⏸ 一時停止</button><button id="skip">⏭ スキップ</button>
+  <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="位置">
+  <output id="state">準備中</output>
+</div>
+<div class="row phases" id="phases"></div>
+<div class="row">
+  <label>ボスの テンポ <select id="tempo"><option value="slow" selected>ゆっくりめ(間を のばす)</option><option value="fast">はじめの 案</option></select></label>
+  <label>速さ <select id="speed"><option value="1">ふつう</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
+  <label>強さ <select id="power"><option value="0.6">弱</option><option value="1" selected>標準</option><option value="1.4">強</option></select></label>
+  <label><input id="reduce" type="checkbox"> 動きを減らす</label>
+  <label title="音は まだ入れていません"><input type="checkbox" disabled> 音(まだ)</label>
+  <small>ゲームと同じく ← ● → (← / Enter・Space / →)で スキップ。S キーでも。</small>
+</div>
+</main>
+<script src="../generator/static/vendor/gsap/gsap.min.js"></script>
+<script src="boss-intro.js"></script>
+</html>

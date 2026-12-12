@@ -28,8 +28,10 @@ import type { PadButton } from '../integration';
 import type { AttackStyle, Hand } from '../types';
 import { impactArt } from '../BattleEffects';
 import { getAttributeTheme } from '../attributes';
+import { abandonTurnLog, recordView } from './turnLog';
 import { attackDurationMs, leadHits } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
+import { bossIntroTimes, type BossIntroStyle } from './bossIntro';
 import { readAutoplay } from '../devTools';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
 import {
@@ -56,6 +58,7 @@ import {
   CARD_PACK_READY_AUTO_MS,
   CARD_PACK_SPREAD_MS,
   CARD_PACK_TEAR_MS,
+  CARD_PACK_TUG_MS,
   CARD_PLAYER_PLACE_MS,
   CARD_PLAYER_TURN_BANNER_MS,
   CARD_RARE_DRAW_EXTRA_MS,
@@ -276,6 +279,7 @@ export function useCardBattle({
   godPack = null,
   encounter = false,
   autoplay = false,
+  roundBossStyles,
 }: {
   config: BattleConfig;
   playerAttack: number;
@@ -309,6 +313,8 @@ export function useCardBattle({
   encounter?: boolean;
   /** 開発者メニューの「通しの自動プレイ」:画面の状態を見て ボタンを押す(card/autoplay.ts) */
   autoplay?: boolean;
+  /** ラウンドごとの ボスの登場のしかた(card/bossIntro.ts。null・ないときは 通常戦の エンカウント) */
+  roundBossStyles?: (BossIntroStyle | null)[];
 }) {
   const { schedule, clearTimers } = useTimers();
   // パックを開ける(setup があれば そのあとの状態を差しかえる)
@@ -328,6 +334,12 @@ export function useCardBattle({
   const pastTurnsRef = useRef(0);
   // ラウンドのはじめは エンカウント → パック選び(packIntro)か 相手のターンから(はじめの予約は 下の useEffect)
   const [view, setView] = useState<CardBattleView>(demo ? 'player' : packIntro || encounter ? 'encounter' : 'cpu-turn');
+  // ターンの時間の計測(開発者メニューの「データ」。turnLog.ts。進み方は 変えない)。演出を見る は 数えない
+  useEffect(() => {
+    if (demo) return;
+    recordView(view, tutorialStep(stateRef.current) ? 'tutorial' : 'normal');
+  }, [view, demo]);
+  useEffect(() => () => abandonTurnLog(), []);
   const [encounterStep, setEncounterStep] = useState<EncounterStep>('flash');
   // エンカウントの最中か(飛ばしたあとに 予約の残りで 二重に進まないように)
   const encounteringRef = useRef(false);
@@ -470,7 +482,7 @@ export function useCardBattle({
     setGodPackIndex(god);
     setGodOpened(false);
     toPackStep('choose');
-    beginEncounter();
+    beginEncounter(base.round);
   };
 
   // パック選びを見せる(エンカウントのあと)。packAutoOpenMs で 今えらんでいるパックが自動で開く
@@ -492,6 +504,8 @@ export function useCardBattle({
     setGodOpened(god);
     toPackStep('opening');
     playSound('select');
+    // 2回 引っぱって じりっと さける(PackOpening.tsx の 引っぱりと 同じ時刻)→ ビリッ!
+    CARD_PACK_TUG_MS.forEach((at, step) => schedule(() => playSound('pack-rip', { step }), at));
     schedule(() => {
       playSound('pack-tear');
       // ゴッドパックは 破れたところで 登場の音を重ねる
@@ -527,12 +541,33 @@ export function useCardBattle({
   };
 
   // エンカウント:白く2回光る → 斜めの帯で 画面が割れる → 相手が あらわれる → 自分が出る → VS → 相手のターン。
-  // 段を進めるのは ここ(タイマー)。動きは EncounterIntro.tsx の GSAP(見た目だけ)
-  const beginEncounter = () => {
+  // 段を進めるのは ここ(タイマー)。動きは EncounterIntro.tsx の GSAP(見た目だけ)。
+  // ボスのラウンドは BossEncounter.tsx(警告 → ボスごとの登場 → 名前 → VS。段の時刻は card/bossIntro.ts。2026年12月13日)
+  const beginEncounter = (round: number) => {
     encounteringRef.current = true;
     setView('encounter');
     setEncounterStep('flash');
     playSound('start');
+    const bossStyle = roundBossStyles?.[round - 1] ?? null;
+    if (bossStyle) {
+      // flash の段 = 警告(wipe の段は ない)。音は まだ 通常戦と同じもの(ボス用の音は あとで)
+      const times = bossIntroTimes(bossStyle).ms;
+      schedule(() => {
+        setEncounterStep('cpu');
+        playSound('summon');
+      }, times.land);
+      schedule(() => {
+        setEncounterStep('player');
+        playSound('select');
+      }, times.player);
+      schedule(() => {
+        setEncounterStep('vs');
+        playSound('impact-big');
+      }, times.vs);
+      schedule(() => setEncounterStep('out'), times.out);
+      schedule(() => endEncounter(), times.end);
+      return;
+    }
     schedule(() => setEncounterStep('wipe'), CARD_ENCOUNTER_WIPE_MS);
     schedule(() => {
       setEncounterStep('cpu');
@@ -601,7 +636,7 @@ export function useCardBattle({
   // 演出を見る(demo)ときは 自分のターンから、少し置いて その演出を流す
   useEffect(() => {
     if (demo) schedule(() => runDemo(demo), CARD_DEV_DEMO_LEAD_MS);
-    else if (packIntro || encounter) beginEncounter();
+    else if (packIntro || encounter) beginEncounter(state.round);
     else startCpuTurn();
   }, []);
 
@@ -958,7 +993,7 @@ export function useCardBattle({
     setState(opened);
     placeCursor(opened);
     if (encounter) {
-      beginEncounter();
+      beginEncounter(opened.round);
       return;
     }
     playSound('start');
@@ -979,7 +1014,7 @@ export function useCardBattle({
       return;
     }
     if (encounter) {
-      beginEncounter();
+      beginEncounter(started.round);
       return;
     }
     playSound('start');

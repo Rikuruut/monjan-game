@@ -57,6 +57,7 @@ import type { Hand, Monster } from '../types';
 import { CardBattle, type CardBattleOutcome } from './CardBattle';
 import { demoSetup, sendCardDev } from './cardDev';
 import { drawDuration, packFlipAt, shownDrawCard } from './useCardBattle';
+import { bossIntroStyle, bossIntroTimes } from './bossIntro';
 
 // ♥4(HP 100)にしておく(HP の数字を 100 で書いているテストが多いので)。♥ と HP の読みかえは 下の「こうげき・HP の見せ方」で見る
 // テストの多くは 1ラウンドだけで見る(指南なし)。second:ふつうの敵(これまでの 2体目と同じ HP35〜45)・boss:ボス。
@@ -1129,13 +1130,102 @@ describe('カードバトル:エンカウント', () => {
     expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
   });
 
-  it.each([
-    [1, 'あいての ドライオン が あらわれた！'],
-    [2, 'ボスの ドライオン が あらわれた！'],
-  ])('相手の呼び方は ラウンドで変わる(%i たいめ。最後は ボス)', (round, text) => {
-    renderBattle({ encounter: true, round, config: { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 } });
+  it('1たいめは 通常戦の エンカウント(あいての ○○)', () => {
+    renderBattle({ encounter: true, round: 1, config: { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 } });
+    expect(document.querySelector('.cb-encounter')).not.toBeNull();
     wait(CARD_ENCOUNTER_CPU_MS);
-    expect(copy()).toBe(text);
+    expect(copy()).toBe('あいての ドライオン が あらわれた！');
+  });
+
+  // ボスの登場(2026年12月13日):最後のラウンドだけ。警告 → ボスごとの登場 → 名前 → さいしゅう けっせん → パック選び
+  describe('ボスの登場', () => {
+    const bossConfig = { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 };
+    function renderBoss(cpuId: string, props: { packIntro?: boolean } = {}) {
+      const playSound = vi.fn();
+      render(
+        <CardBattle
+          player={monster('p', 'ゴリザミ', 2000)}
+          cpu={{ ...monster(cpuId, 'ドライオン', 1000), id: cpuId }}
+          config={bossConfig}
+          playSound={playSound}
+          random={seededRandom(1)}
+          round={2}
+          encounter={!props.packIntro}
+          packIntro={props.packIntro}
+        />,
+      );
+      return { playSound };
+    }
+
+    it.each([
+      ['MON-0007', 'lion'],
+      ['MON-0008', 'dolphin'],
+      ['MON-0009', 'trex'],
+      ['MON-0013', 'common'],
+      ['ほかの ボス', 'common'],
+    ] as const)('ボスの id %s → 登場のしかた %s', (id, style) => {
+      renderBoss(id);
+      expect(document.querySelector('.cb-encounter')).toBeNull();
+      expect(screen.getByTestId('encounter').getAttribute('data-boss-style')).toBe(style);
+      expect(bossIntroStyle({ id })).toBe(style);
+    });
+
+    it('警告 → あらわれた(着地)→ いけっ! → ボスに いどもう! → パック選び(段の時刻は bossIntro.ts)', () => {
+      const { playSound } = renderBoss('MON-0007', { packIntro: true });
+      const times = bossIntroTimes('lion').ms;
+      expect(copy()).toBe('ボスが くるぞ！！');
+      expect(playSound).toHaveBeenCalledWith('start');
+      wait(times.land);
+      expect(copy()).toBe('ボスの ドライオン が あらわれた！');
+      expect(playSound).toHaveBeenCalledWith('summon');
+      wait(times.player - times.land);
+      expect(copy()).toBe('いけっ！ ゴリザミ！');
+      wait(times.vs - times.player);
+      expect(copy()).toBe('ボスに いどもう！');
+      expect(playSound).toHaveBeenCalledWith('impact-big');
+      // 通常戦の 長さでは まだ 終わらない
+      expect(times.end).toBeGreaterThan(CARD_ENCOUNTER_MS);
+      wait(times.end - times.vs - 1);
+      expect(screen.getByTestId('encounter')).toBeInTheDocument();
+      wait(1);
+      expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
+    });
+
+    it('ゆっくりめ:どのボスも 約8.5〜9.5秒(はじめの案より 間を のばした)', () => {
+      for (const style of ['lion', 'dolphin', 'trex', 'common'] as const) {
+        const { end } = bossIntroTimes(style).ms;
+        expect(end).toBeGreaterThanOrEqual(8500);
+        expect(end).toBeLessThanOrEqual(9500);
+      }
+    });
+
+    it.each(['Enter', 'ArrowLeft', 'ArrowRight'] as const)('%s で 飛ばすと すぐ パック選び(残りの予約で 二重に進まない・部品も 残らない)', (key) => {
+      renderBoss('MON-0009', { packIntro: true });
+      wait(bossIntroTimes('trex').ms.land);
+      press(key);
+      expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+      expect(document.querySelector('.bx')).toBeNull();
+      expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
+      wait(bossIntroTimes('trex').ms.end);
+      expect(screen.queryByText('あけるよ…！')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
+    });
+
+    it('1ラウンドだけの 試合は ボスと呼ばない(通常戦の エンカウント)', () => {
+      render(
+        <CardBattle
+          player={monster('p', 'ゴリザミ', 2000)}
+          cpu={{ ...monster('c', 'ドライオン', 1000), id: 'MON-0007' }}
+          config={config}
+          playSound={vi.fn()}
+          random={seededRandom(1)}
+          encounter
+        />,
+      );
+      expect(document.querySelector('.cb-encounter')).not.toBeNull();
+      expect(document.querySelector('.bx')).toBeNull();
+    });
   });
 
   it('パック選びも エンカウントも ないときは これまでどおり すぐ 相手のターン', () => {

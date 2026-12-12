@@ -52,7 +52,7 @@ function burst(sparks: Element[], distance: [number, number], duration: number) 
   });
 }
 
-function Fighter({ monster, side }: { monster: Monster; side: 'player' | 'cpu' }) {
+export function Fighter({ monster, side }: { monster: Monster; side: 'player' | 'cpu' }) {
   return (
     <div className={`cb-encounter__fighter cb-encounter__fighter--${side} cb-type-${getAttributeTheme(monster.attribute)}`}>
       <span className="cb-encounter__rays" />

@@ -49,6 +49,7 @@ const ALL_SOUNDS: GameSound[] = [
   'card-get',
   'heal',
   'pack-tear',
+  'pack-rip',
   'card-flip',
   'rare-draw',
   'toggle',
@@ -208,6 +209,7 @@ describe('会場用効果音', () => {
       ['card-get', 5],
       ['heal', 4],
       ['pack-tear', 3],
+      ['pack-rip', 2],
       ['card-flip', 1],
     ];
 

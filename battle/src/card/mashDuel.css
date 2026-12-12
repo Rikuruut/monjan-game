@@ -1,0 +1,149 @@
+/* ------------------------------------------------------------------ */
+/* 連打勝負「エネルギー対決」(2026年12月13日。styles/effects.css の .mash-duel の上に 重ねて 変える) */
+/*   --pos(ぶつかる所 0〜100)・--heat(本編の勢い)・--heat-p / --heat-c(なめらかな勢い)・--clash(接戦) */
+/*   は MashDuel.tsx が 毎フレーム 入れる。ビームと粒は canvas(mashEnergyRenderer.ts)            */
+/* ------------------------------------------------------------------ */
+.mash-duel--energy {
+  /* エネルギーを 目立たせるため、盤の まわりを 少し暗く・盤の中も 暗く */
+  background:
+    radial-gradient(ellipse 34% 60% at calc(var(--pos) * 1%) 60%, color-mix(in srgb, #fff4c8 calc(var(--clash) * 14%), transparent), transparent 70%),
+    radial-gradient(ellipse 80% 70% at 50% 60%, #12301f, #07130df7 75%);
+  box-shadow: 0 0 0 4px var(--sun), 0 12px 0 4px #061510, 0 30px 80px #000a, 0 0 0 2400px #0006;
+}
+
+/* エネルギーの段:[自分の絵] ビーム [相手の絵]。canvas は 段 全体の うしろ */
+.mash-duel--energy .mash-duel__arena {
+  position: relative;
+  grid-template-columns: 200px 1fr 200px;
+  gap: 0;
+  height: 300px;
+  margin-top: 0;
+}
+.mash-energy__canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.mash-duel--energy .mash-duel__side {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+}
+.mash-duel--energy .mash-duel__side--player { --aura-heat: var(--heat-p); }
+.mash-duel--energy .mash-duel__side--cpu { --aura-heat: var(--heat-c); }
+.mash-duel--energy .mash-duel__avatar { position: relative; z-index: 1; }
+.mash-duel--energy .mash-duel__label { position: relative; z-index: 1; }
+
+/* 絵のまわりの オーラ:勢いで 大きく・明るく。速く押すと うしろから 光が 放たれる(回る すじ) */
+.mash-energy__aura {
+  position: absolute;
+  z-index: 0;
+  top: 85px;
+  left: 50%;
+  width: 300px;
+  height: 300px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--type-color) 55%, #fff) 0 30%, var(--type-color) 48%, transparent 72%);
+  opacity: calc(0.22 + var(--aura-heat) * 0.7);
+  scale: calc(0.82 + var(--aura-heat) * 0.42);
+  pointer-events: none;
+}
+.mash-energy__aura i {
+  position: absolute;
+  inset: -28%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--type-color) 60%, #fff) 0deg 7deg, transparent 7deg 24deg);
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 66%);
+  mask-image: radial-gradient(circle, #000 18%, transparent 66%);
+  /* レベル3(勢い 0.6 より上)で 出てくる */
+  opacity: clamp(0, (var(--aura-heat) - 0.55) * 2.2, 0.8);
+  animation: mashEnergyRays 5s linear infinite;
+}
+.mash-duel__side--cpu .mash-energy__aura i { animation-direction: reverse; }
+@keyframes mashEnergyRays { to { transform: rotate(360deg); } }
+
+/* 押せる所(ビームの はば)。画面を クリックしても 数える */
+.mash-energy__lane {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  height: 240px;
+  margin: 0 -15px; /* 絵の はしから はしまで(ぶつかる所の 0〜100% と そろえる) */
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+.mash-energy__point {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pos) * 1%);
+  width: 0;
+  height: 0;
+}
+/* はげまし(本編と同じ字)は ぶつかる所の 上 */
+.mash-duel--energy .mash-energy__point .mash-duel__cheer {
+  left: 0;
+  bottom: 92px;
+}
+/* 形勢の 札:ぶつかる所の 下 */
+.mash-energy__lead {
+  position: absolute;
+  top: 78px;
+  left: 0;
+  translate: -50% 0;
+  font-family: var(--font-title);
+  font-size: 46px;
+  line-height: 1;
+  color: var(--white);
+  text-shadow: var(--ink-outline);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mash-energy__lead--cpu { color: #ff9aa8; animation: mashLeadIn 0.3s cubic-bezier(.2, 1.6, .4, 1) both, mashLeadBeat 0.5s ease-in-out 0.3s infinite alternate; }
+.mash-energy__lead--clash { color: #fff6c8; animation: mashLeadIn 0.3s cubic-bezier(.2, 1.6, .4, 1) both, mashLeadBeat 0.3s ease-in-out 0.3s infinite alternate; }
+.mash-energy__lead--turn { color: var(--sun); font-size: 58px; animation: mashLeadTurn 0.9s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes mashLeadIn { from { transform: scale(0.3); opacity: 0; } }
+@keyframes mashLeadBeat { to { transform: scale(1.08); } }
+@keyframes mashLeadTurn {
+  0%   { transform: scale(0.3) rotate(-6deg); opacity: 0; }
+  25%  { transform: scale(1.25) rotate(-3deg); opacity: 1; }
+  45%  { transform: scale(1) rotate(-3deg); }
+  85%  { opacity: 1; }
+  100% { transform: translateY(16px) rotate(-3deg); opacity: 0; }
+}
+
+/* ゴール(MAX):相手の絵の 左上 */
+.mash-energy__goal {
+  position: absolute;
+  z-index: 2;
+  top: -6px;
+  left: -14px;
+  padding: 2px 12px 4px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: var(--sun);
+  font-family: var(--font-title);
+  font-size: 26px;
+  line-height: 1;
+  color: var(--ink);
+  rotate: -8deg;
+}
+
+/* 終わり:ビームは canvas で 消える。オーラも 消す */
+.mash-duel--energy.mash-duel--done .mash-energy__aura { opacity: 0; transition: opacity 0.6s; }
+.mash-duel--energy.mash-duel--winner-player .mash-duel__side--player .mash-energy__aura,
+.mash-duel--energy.mash-duel--winner-cpu .mash-duel__side--cpu .mash-energy__aura { opacity: 0.9; scale: 1.2; }
+
+/* 動きを減らす:回る すじ・札の 脈を 止める(canvas 側は 揺らぎ・ふるえ・粒を 減らす) */
+.mash-energy--reduce .mash-energy__aura i,
+.mash-energy--reduce .mash-energy__lead { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mash-energy__aura i,
+  .mash-energy__lead { animation: none; }
+}

@@ -1,0 +1,209 @@
+/* ==================================================================
+   ボスの登場(BossEncounter.tsx。2026年12月13日。試作は design/boss-intro.html)
+   動きは GSAP。ここは 置き場所と、GSAP が動かす前の 見えない状態だけ。舞台は 1920×1080 の px
+   色:ボスの タイプの色 = .bx の cb-type-<タイプ> の --type-color(--boss)。自分の陣地は .bx-side--me の cb-type-<タイプ>
+   ================================================================== */
+.bx { position: absolute; z-index: 45; inset: 0; overflow: hidden; pointer-events: none; --boss: var(--type-color, #ff9f1c); }
+.bx-shaker { position: absolute; inset: 0; }
+.bx-dark { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #2a0a12, #070205 75%); opacity: 0; }
+.bx-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 45%, #e0102acc 100%); opacity: 0; }
+.bx-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.bx-fx, .bx-front, .bx-parts { position: absolute; inset: 0; }
+.bx-front { z-index: 8; }
+.bx-parts { z-index: 20; }
+/* 名前の発表は 出るまで 見せない */
+.bx-crownrow, .bx-name b, .bx-name i { opacity: 0; }
+/* 集中線(ゆっくり回る) */
+.bx-lines {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2400px;
+  height: 2400px;
+  margin: -1200px 0 0 -1200px;
+  background: repeating-conic-gradient(from 0deg, #ffe7a02a 0deg 2.5deg, transparent 2.5deg 10deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 14%, #000 42%);
+  mask-image: radial-gradient(circle, transparent 14%, #000 42%);
+  opacity: 0;
+}
+/* VS の 左右の陣地(ボス = 赤・黒・金、自分 = タイプの色) */
+.bx-side { position: absolute; inset: 0; opacity: 0; }
+.bx-side--boss { clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%); background: radial-gradient(ellipse at 76% 50%, #d4142ecc, #4a0610ee 55%, #0b0204 100%); }
+.bx-side--boss::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-60deg, transparent 0 60px, #f2c14e18 60px 66px); }
+.bx-side--me { clip-path: polygon(0 0, 56% 0, 44% 100%, 0 100%); background: radial-gradient(ellipse at 24% 50%, color-mix(in srgb, var(--type-color, #6cc04a) 70%, transparent), #0d2219ee 60%, #050c09 100%); }
+
+/* ボスの 絵(中央 840×630。右へ移ると 600×450 の大きさ) */
+.bx-hero { position: absolute; z-index: 6; left: 540px; top: 150px; width: 840px; height: 630px; opacity: 0; }
+.bx-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1700px;
+  height: 1700px;
+  margin: -850px 0 0 -850px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #ffd34dcc 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 62%);
+  mask-image: radial-gradient(circle, #000 18%, transparent 62%);
+  opacity: 0;
+}
+.bx-ring { position: absolute; left: 50%; top: 50%; width: 700px; height: 700px; margin: -350px 0 0 -350px; border-radius: 50%; border: 18px solid var(--boss); box-shadow: 0 0 40px var(--boss); opacity: 0; }
+.bx-ring--2 { border-color: #ffe9a8; border-width: 10px; }
+.bx-frame {
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  overflow: hidden;
+  border: 12px solid #ffd34d;
+  box-shadow: 0 0 0 6px #7a1a00, 0 0 0 14px #ffe9a8, 0 20px 0 14px #0009, 0 0 90px 20px color-mix(in srgb, var(--boss) 80%, transparent);
+}
+.bx-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bx-shade { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, #000c, #000 80%); opacity: 0; }
+/* 右へ移ったあとの 王冠の札(絵の上のふち) */
+.bx-badge { position: absolute; z-index: 3; left: 50%; top: -118px; translate: -50% 0; display: flex; align-items: center; gap: 10px; opacity: 0; }
+.bx-badge svg { width: 150px; height: 112px; filter: drop-shadow(0 6px 0 #0008); }
+.bx-badge b {
+  font: 400 92px/1 var(--font-title);
+  color: #ffd34d;
+  text-shadow: -5px -5px 0 #3a0a00, 5px -5px 0 #3a0a00, -5px 5px 0 #3a0a00, 5px 5px 0 #3a0a00, 0 9px 0 #3a0a00, 0 0 30px #ff9f1c;
+}
+
+/* 名前の発表(王冠・BOSS は 絵の上、名前は 絵の下。顔に かぶせない) */
+.bx-title { position: absolute; z-index: 10; inset: 0; }
+.bx-crownrow { position: absolute; left: 0; right: 0; top: 18px; display: flex; justify-content: center; align-items: center; gap: 18px; }
+.bx-crown { width: 170px; height: 128px; filter: drop-shadow(0 8px 0 #0009) drop-shadow(0 0 24px #ffb000); }
+.bx-bossword {
+  font: 400 118px/1 var(--font-title);
+  letter-spacing: .06em;
+  color: #ffd34d;
+  text-shadow: -6px -6px 0 #3a0a00, 6px -6px 0 #3a0a00, -6px 6px 0 #3a0a00, 6px 6px 0 #3a0a00, 0 11px 0 #3a0a00, 0 0 40px #ff7a00;
+}
+/* 名前(字の大きさは BossEncounter が 名前の長さで 決める) */
+.bx-name { position: absolute; left: 0; right: 0; top: 812px; display: grid; justify-items: center; font: 400 150px/1.1 var(--font-title); }
+.bx-name b, .bx-name i { grid-area: 1 / 1; font: inherit; font-style: normal; white-space: nowrap; }
+.bx-name b {
+  color: #fff;
+  text-shadow:
+    -6px -6px 0 #111, 6px -6px 0 #111, -6px 6px 0 #111, 6px 6px 0 #111, 0 -8px 0 #111, 0 8px 0 #111, -8px 0 0 #111, 8px 0 0 #111,
+    -13px -13px 0 #ffd34d, 13px -13px 0 #ffd34d, -13px 13px 0 #ffd34d, 13px 13px 0 #ffd34d, 0 -16px 0 #ffd34d, 0 16px 0 #ffd34d, -16px 0 0 #ffd34d, 16px 0 0 #ffd34d,
+    0 26px 0 #3a0a00, 0 0 60px #ff7a00;
+}
+/* 横切る 光沢(字の形に 切りぬいた 光の帯) */
+.bx-name i {
+  color: transparent;
+  background: linear-gradient(105deg, transparent 42%, #fffbe0 49%, #ffe066 51%, transparent 58%) 120% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* ① 警告 */
+.bx-warn { position: absolute; z-index: 30; inset: 0; }
+.bx-band { position: absolute; left: -200px; width: 2320px; height: 160px; overflow: hidden; rotate: -4deg; background: linear-gradient(#c8102e, #6a0012); box-shadow: 0 0 40px #ff1a3a99; }
+.bx-band::before, .bx-band::after { content: ""; position: absolute; left: 0; right: 0; height: 24px; background: repeating-linear-gradient(-45deg, #ffd400 0 30px, #151515 30px 60px); }
+.bx-band::before { top: 0; }
+.bx-band::after { bottom: 0; }
+.bx-band--top { top: 96px; transform: translateX(-105%); }
+.bx-band--bottom { top: 830px; transform: translateX(105%); }
+.bx-band span { position: absolute; top: 24px; left: 0; height: 112px; display: flex; align-items: center; white-space: nowrap; font: 400 74px/1 var(--font-title); letter-spacing: .08em; color: #ffd9de; }
+.bx-sign { position: absolute; left: 810px; top: 250px; width: 300px; height: 262px; filter: drop-shadow(0 10px 0 #000a) drop-shadow(0 0 30px #ffd400aa); transform: scale(0); }
+.bx-sign::before { content: ""; position: absolute; inset: 0; background: #151515; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.bx-sign::after { content: ""; position: absolute; left: 30px; right: 30px; top: 40px; bottom: 16px; background: #ffd400; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.bx-sign b { position: absolute; z-index: 1; left: 0; right: 0; top: 78px; text-align: center; font: 400 150px/1 var(--font-title); color: #151515; }
+.bx-warntext {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 560px;
+  text-align: center;
+  font: 400 170px/1 var(--font-title);
+  color: #ffe14a;
+  white-space: nowrap;
+  text-shadow: -7px -7px 0 #1a0004, 7px -7px 0 #1a0004, -7px 7px 0 #1a0004, 7px 7px 0 #1a0004, 0 14px 0 #1a0004, 0 0 50px #ff1a3a;
+  opacity: 0;
+}
+
+/* ⑤ VS */
+.bx-me { position: absolute; z-index: 7; left: 170px; top: 285px; width: 600px; height: 450px; opacity: 0; }
+.bx-vs { position: absolute; z-index: 12; left: 0; right: 0; top: 390px; display: flex; justify-content: center; font: 400 250px/1 var(--font-title); opacity: 0; }
+.bx-vs b {
+  font-weight: 400;
+  color: #ffe14a;
+  text-shadow: -7px -7px 0 #2a0006, 7px -7px 0 #2a0006, -7px 7px 0 #2a0006, 7px 7px 0 #2a0006, 0 13px 0 #2a0006, 0 0 60px #ff3a1a, 0 0 110px #ffb000;
+}
+.bx-shock { position: absolute; z-index: 11; left: 960px; top: 515px; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; border: 14px solid #ffe14a; box-shadow: 0 0 50px #ff9f1c, inset 0 0 30px #ff9f1c; opacity: 0; }
+.bx-bolt { position: absolute; z-index: 11; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; filter: drop-shadow(0 0 14px #fff36a) drop-shadow(0 0 30px #ffb000); }
+.bx-head { position: absolute; z-index: 14; left: 0; right: 0; top: 40px; display: flex; justify-content: center; opacity: 0; }
+.bx-head span {
+  padding: 14px 60px;
+  border-radius: 999px;
+  background: linear-gradient(#2a0006, #5a0010);
+  border: 6px solid #ffd34d;
+  font: 400 72px/1 var(--font-title);
+  letter-spacing: .12em;
+  color: #ffe9a8;
+  text-shadow: 0 5px 0 #000;
+  box-shadow: 0 0 40px #ff3a1a88;
+}
+.bx-copy-area { position: absolute; z-index: 14; left: 0; right: 0; bottom: 50px; display: flex; justify-content: center; }
+.bx-copy {
+  margin: 0;
+  padding: 22px 60px;
+  border-radius: 24px;
+  border: 6px solid #ffd34d;
+  background: #2a0610e6;
+  font: 400 64px/1.1 var(--font-title);
+  color: #fff;
+  text-shadow: var(--ink-outline);
+  box-shadow: 0 0 40px #ff3a1a88;
+  animation: bxCopyIn 0.45s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+@keyframes bxCopyIn { from { opacity: 0; scale: 0.4; translate: 0 40px; } }
+/* 警告・名前の段は 大きな字で見せるので、下の札は 読み上げだけ */
+.bx-copy--hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; border: 0; animation: none; }
+
+/* 粒(BossEncounter が 足して、終わると 片づける) */
+.bx-p { position: absolute; opacity: 0; will-change: transform; }
+.bx-p-star { margin: -30px 0 0 -24px; font: normal 60px/1 sans-serif; color: #fff3b0; text-shadow: 0 0 16px #ffb000, 0 0 4px #fff; }
+.bx-p-spark { width: 34px; height: 7px; margin: -3px 0 0 -17px; border-radius: 4px; background: linear-gradient(90deg, #fff, #ffd23f 50%, #ff6a00); }
+.bx-p-ember { width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: radial-gradient(circle, #fff6b0, #ff8a00 55%, #ff3b1f00 72%); }
+.bx-p-drop { width: 30px; height: 30px; margin: -15px; border-radius: 50% 50% 50% 0; rotate: -45deg; background: radial-gradient(circle at 35% 35%, #fff, #9fe6ff 40%, #1a8fe8); box-shadow: 0 0 10px #9fe6ff; }
+.bx-p-bubble { width: 40px; height: 40px; margin: -20px; border-radius: 50%; border: 4px solid #e8fbffcc; background: radial-gradient(circle at 35% 35%, #ffffffaa 0 12%, transparent 30%); }
+.bx-p-shard { width: 70px; height: 56px; margin: -28px 0 0 -35px; background: linear-gradient(135deg, #e9e2d6, #8c8173 60%, #3b342c); clip-path: polygon(10% 0, 100% 30%, 70% 100%, 0 75%); }
+.bx-p-dust { width: 16px; height: 16px; margin: -8px; background: #a08a6c; border-radius: 3px; }
+
+/* A. ライオン × 車 */
+.lx-glow { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 80%, #ff5a00aa, #7a0a00 45%, transparent 80%); opacity: 0; }
+.lx-light { position: absolute; top: 500px; width: 300px; height: 300px; margin: -150px; border-radius: 50%; background: radial-gradient(circle, #fff 0 10%, #fff7c0 22%, #ffd24088 40%, transparent 68%); opacity: 0; }
+.lx-speed { position: absolute; height: 8px; border-radius: 8px; background: linear-gradient(90deg, #fff, #ffd23f 20%, #ff6a00 60%, transparent); opacity: 0; }
+/* B. イルカ × 傘 */
+.dx-tint { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 70%, #1a5fa8dd, #06183a 70%); opacity: 0; }
+.dx-rain { position: absolute; width: 4px; height: 110px; border-radius: 4px; background: linear-gradient(transparent, #d8f3ffcc); rotate: 12deg; opacity: 0; }
+.dx-ripple { position: absolute; width: 360px; height: 90px; margin: -45px 0 0 -180px; border-radius: 50%; border: 5px solid #c9f0ffcc; opacity: 0; }
+.dx-pillar {
+  position: absolute;
+  left: 380px;
+  bottom: -40px;
+  width: 1160px;
+  height: 1160px;
+  transform-origin: 50% 100%;
+  background: linear-gradient(90deg, transparent, #5cc8ff66 14%, #c8f2ffdd 36%, #ffffff 50%, #c8f2ffdd 64%, #5cc8ff66 86%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 18%);
+  mask-image: linear-gradient(transparent, #000 18%);
+  opacity: 0;
+}
+.dx-wring { position: absolute; left: 960px; top: 790px; width: 600px; height: 140px; margin: -70px 0 0 -300px; border-radius: 50%; border: 10px solid #bff0ff; box-shadow: 0 0 30px #5cc8ff; opacity: 0; }
+/* C. ティラノ × はさみ */
+.tx-piece { position: absolute; inset: -20px; background: repeating-linear-gradient(35deg, #1c1612 0 40px, #231b15 40px 44px); opacity: 0; }
+.tx-piece--t { clip-path: polygon(0 0, 100% 0, 50% 50%); }
+.tx-piece--r { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
+.tx-piece--b { clip-path: polygon(0 100%, 100% 100%, 50% 50%); }
+.tx-piece--l { clip-path: polygon(0 0, 0 100%, 50% 50%); }
+.tx-slash { position: absolute; left: 960px; top: 540px; width: 2400px; height: 22px; margin: -11px 0 0 -1200px; }
+.tx-slash i { position: absolute; inset: 0; border-radius: 20px; opacity: 0; background: linear-gradient(90deg, transparent, #fff 8%, #fff 92%, transparent); box-shadow: 0 0 20px #fff, 0 0 50px #ffb000; }
+.tx-xflare { position: absolute; left: 960px; top: 540px; width: 420px; height: 420px; margin: -210px; border-radius: 50%; background: radial-gradient(circle, #fff, #ffe066 25%, #ff9f1c55 50%, transparent 70%); opacity: 0; }
+.tx-roar { position: absolute; z-index: 8; left: 960px; top: 465px; width: 500px; height: 500px; margin: -250px; border-radius: 50%; border: 12px solid #fff; box-shadow: 0 0 30px #ffb000; opacity: 0; }
+/* 共通(オオカミなど) */
+.cx-tint { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #4a2a7add, #0b0418 72%); opacity: 0; }
+.cx-ray { position: absolute; left: 960px; top: 465px; width: 0; height: 0; }
+.cx-ray i { position: absolute; left: 0; top: -4px; width: 700px; height: 8px; border-radius: 8px; background: linear-gradient(90deg, #fff6c0, #ffd34d 40%, transparent); opacity: 0; }
+.cx-orb { position: absolute; left: 960px; top: 465px; width: 300px; height: 300px; margin: -150px; border-radius: 50%; background: radial-gradient(circle, #fff, #ffe066 30%, #ffb00055 55%, transparent 70%); opacity: 0; }

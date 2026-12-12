@@ -1,0 +1,5 @@
+{
+  // 試作ページの 型チェック用(npx tsc -p preview)。本編の ビルドには 関わらない
+  "extends": "../tsconfig.app.json",
+  "include": [".", "../src/vite-env.d.ts"]
+}

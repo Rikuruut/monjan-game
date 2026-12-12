@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { AttributeTheme } from '../attributes';
+import { playLeadAccent, startEnergyHum, stopEnergyHum, updateEnergyHum } from '../audio/mashEnergyAudio';
 import { cx } from '../cx';
 import { TIERS } from '../fx/feedback';
 import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
@@ -8,13 +9,40 @@ import { createShaker, type Shaker } from '../fx/shake';
 import { MASH_MAX } from '../game/logic';
 import { MASH_DUEL_MS } from '../timings';
 import type { Winner } from '../types';
+import { EnergyRenderer, type EnergyIntensity } from './mashEnergyRenderer';
+import './mashDuel.css';
 
 /** 勝った側の ひとこと */
 export function winnerMessage(winner: Winner | null, tie: string): string {
   return winner === 'player' ? 'あなたの かち！' : winner === 'cpu' ? 'あいての かち！' : tie;
 }
 
-/** 回数が ここに来たら 玉のそばに ひとこと(はげまし) */
+/**
+ * つなひきの玉(= ぶつかる所)の位置(0 = 自分のはし 〜 100 = 相手のはし = MAX)。
+ * 自分の回数 p が CPU の今の回数 c より多いと 相手へ、少ないと 自分へ 押される。
+ * p が MAX に届くと かならず 100(ゴール)。CPU は MAX より少ないので 自分のはしまでは 行かない
+ */
+export function ropePosition(player: number, cpuNow: number): number {
+  const p = Math.min(player, MASH_MAX);
+  const c = Math.min(cpuNow, MASH_MAX - 1);
+  if (p >= c) return 50 + (50 * (p - c)) / (MASH_MAX - c);
+  return 50 - (50 * (c - p)) / MASH_MAX;
+}
+
+export interface MashFighter {
+  image: string;
+  name: string;
+  theme: AttributeTheme;
+}
+
+// 同じ手・同じ★の連打勝負「エネルギー対決」(2026年12月13日。それまでの つなひき版は generator/archive/20261213_before_mash_energy/)。
+// 会場の3つのボタンのどれでも1回(画面の ビームの段を 押しても 数える)。進行(いつ終わるか・MAX で すぐ終わる)は useCardBattle が決める。
+// 勝ち負け・回数・時間・MAX・いたみわけ・ropePosition は つなひき版と まったく同じ。ここは 見た目と 音だけ:
+// - つなひきの バーの かわりに、自分と相手の絵から タイプの エネルギーが 出て、ぶつかる所(= 玉の位置 --pos)で せめぎ合う
+// - 押すたびに 光の波が ぶつかる所へ走り、速く押すほど ビームが 太く・白く・粒が多くなる(--heat を なめらかにしたもの)
+// - 押し合いが はじまってから 40〜60%(とくに 45〜55%)に いると 接戦の演出。優勢が 入れかわると 衝撃波と アクセント音
+// 毎フレームの計算と描画は requestAnimationFrame の中だけ(React は 描き直さない)
+
 const CHEERS: ReadonlyArray<readonly [number, string]> = [
   [10, 'いいぞ！'],
   [20, 'すごい！'],
@@ -26,33 +54,25 @@ function cheerFor(count: number): readonly [number, string] | null {
   return found;
 }
 
-/**
- * つなひきの玉の位置(0 = 自分のはし 〜 100 = 相手のはし = MAX)。
- * 自分の回数 p が CPU の今の回数 c より多いと 相手へ、少ないと 自分へ 押される。
- * p が MAX に届くと かならず 100(ゴール)。CPU は MAX より少ないので 自分のはしまでは 行かない
- */
-export function ropePosition(player: number, cpuNow: number): number {
-  const p = Math.min(player, MASH_MAX);
-  const c = Math.min(cpuNow, MASH_MAX - 1);
-  if (p >= c) return 50 + (50 * (p - c)) / (MASH_MAX - c);
-  return 50 - (50 * (c - p)) / MASH_MAX;
-}
-
-/** 勢い(0〜1):直近 0.5秒に 何回押したか(5回で いっぱい) */
 const HEAT_WINDOW_MS = 500;
 const HEAT_FULL = 5;
 
-export interface MashFighter {
-  image: string;
-  name: string;
-  theme: AttributeTheme;
-}
+/** 接戦の調整(プレビューを見て 直す) */
+export const CLASH_TUNING = {
+  /** 中央から この はば(%)の内側は いちばん強い(45〜55%) */
+  peak: 5,
+  /** 中央から この はば(%)の外は 接戦なし(40〜60%) */
+  edge: 10,
+  /** 押し合いが はじまった と みなす:自分が この回数 押して、かつ この時間が たった */
+  engagePresses: 4,
+  engageMs: 900,
+  /** 優勢の入れかわり:この位置を こえたら(行き来で ちらつかないように 幅をもたせる) */
+  leadHigh: 56,
+  leadLow: 44,
+  /** 入れかわりの演出を 続けて出さない時間 */
+  leadCooldownMs: 700,
+};
 
-// 同じ手・同じ★の連打勝負(つなひき)。会場の3つのボタンのどれでも1回(画面のバーを押しても数える)。
-// 進行(いつ終わるか・MAX で すぐ終わる)は useCardBattle が決める。ここは見た目だけ:
-// - CPU の回数は 連打の時間をかけて 0 から目標まで増えていく(数字は 終わるまで ？)
-// - 玉の位置・勢いの光は requestAnimationFrame で毎フレーム 直接 CSS 変数へ(描き直さない)。玉は ばねで動くので 押すと少し行きすぎる
-// - 押すたび:火花・自分の絵が つぶれて伸びる・ボタンが沈む・5回ごとに 小さく揺れる。MAX は ヒットストップ・大きく揺れる・相手が のけぞる
 export function MashDuel({
   phase,
   playerCount,
@@ -62,6 +82,10 @@ export function MashDuel({
   player,
   cpu,
   onMash,
+  intensity = 'normal',
+  reduceMotion,
+  cpuCountAt,
+  hum = true,
 }: {
   phase: 'mash-duel' | 'mash-result';
   playerCount: number;
@@ -71,47 +95,212 @@ export function MashDuel({
   player: MashFighter;
   cpu: MashFighter;
   onMash: () => void;
+  /** 演出の強さ(本編は normal。試作ページ battle/preview/mash-duel.html で くらべる) */
+  intensity?: EnergyIntensity;
+  /** 動きを減らす を ためす(ふだんは OS の設定) */
+  reduceMotion?: boolean;
+  /** CPU の今の回数を 外から決める(試作ページの 時間なしモード)。なければ 5秒で 目標まで */
+  cpuCountAt?: (elapsedMs: number) => number;
+  /** 持続音・アクセント音を 鳴らすか(消音・音量は 効果音の設定に 従う) */
+  hum?: boolean;
 }) {
   const done = phase === 'mash-result';
+  const reduce = reduceMotion ?? prefersReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const leadRef = useRef<HTMLSpanElement>(null);
   const shakerRef = useRef<Shaker | null>(null);
-  // 毎フレームの計算に使う値(ref で持って、effect を作り直さない)
-  const live = useRef({ player: playerCount, cpuTarget: cpuCount, done, winner, presses: [] as number[] });
+  const rendererRef = useRef<EnergyRenderer | null>(null);
+  const prevCount = useRef(playerCount);
+  const live = useRef({
+    player: playerCount, cpuTarget: cpuCount, done, winner, byMax,
+    presses: [] as number[], cpuCountAt, hum, kick: 0,
+  });
   live.current.player = playerCount;
   live.current.cpuTarget = cpuCount;
   live.current.done = done;
   live.current.winner = winner;
+  live.current.byMax = byMax;
+  live.current.cpuCountAt = cpuCountAt;
+  live.current.hum = hum;
 
-  // 玉の ばね・CPU の今の回数・勢い を 毎フレーム
+  // 描き手を作って、毎フレーム 動かす
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || typeof requestAnimationFrame !== 'function') return;
+    const canvas = canvasRef.current;
+    if (!root || !canvas || typeof requestAnimationFrame !== 'function') return;
+    const arena = canvas.parentElement as HTMLElement;
+    const pAvatar = root.querySelector<HTMLElement>('.mash-duel__side--player .mash-duel__avatar');
+    const cAvatar = root.querySelector<HTMLElement>('.mash-duel__side--cpu .mash-duel__avatar');
+    if (!pAvatar || !cAvatar) return;
+    // 位置は offset で測る(舞台の縮小 transform の 影響を受けない)
+    const offsetIn = (el: HTMLElement) => {
+      let x = 0;
+      let y = 0;
+      let node: HTMLElement | null = el;
+      while (node && node !== arena) { x += node.offsetLeft; y += node.offsetTop; node = node.offsetParent as HTMLElement | null; }
+      return { x, y };
+    };
+    const p = offsetIn(pAvatar);
+    const c = offsetIn(cAvatar);
+    const layout = {
+      width: arena.offsetWidth,
+      height: arena.offsetHeight,
+      xL: p.x + pAvatar.offsetWidth - 4,
+      xR: c.x + 4,
+      y: p.y + pAvatar.offsetHeight / 2,
+    };
+    let renderer: EnergyRenderer;
+    try {
+      renderer = new EnergyRenderer(canvas, layout, { player: player.theme, cpu: cpu.theme }, intensity, reduce);
+    } catch {
+      return; // canvas が使えない(テストの jsdom など):見た目だけなので 何もしない
+    }
+    rendererRef.current = renderer;
+    if (live.current.hum) startEnergyHum();
+
     const start = performance.now();
+    let last = start;
     let x = 50;
     let velocity = 0;
     let cpuNow = 0;
+    const cpuPresses: number[] = [];
+    let heatP = 0;
+    let heatC = 0;
+    let clash = 0;
+    let engage = 0;
+    let boostP = 0;
+    let boostC = 0;
+    let fade = 1;
+    let lead: 'player' | 'cpu' | null = null;
+    let leadAt = -Infinity;
+    let tag = '';
+    let tagUntil = 0;
+    let finished = false;
     let frame = 0;
+    let lastVars = '';
+
+    const setTag = (text: string, kind: string) => {
+      const el = leadRef.current;
+      if (!el || tag === `${kind}:${text}`) return;
+      tag = `${kind}:${text}`;
+      el.textContent = text;
+      el.className = cx('mash-energy__lead', text && `mash-energy__lead--${kind}`);
+    };
+
     const tick = () => {
       const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       const state = live.current;
-      if (!state.done) cpuNow = Math.floor((state.cpuTarget * Math.min(1, (now - start) / MASH_DUEL_MS)));
-      // 終わったら:MAX・勝った側のはしへ 押し切る
+      const elapsed = now - start;
+
+      // CPU の今の回数(本編と同じ式。時間なしモードだけ 外から)
+      if (!state.done) {
+        const next = state.cpuCountAt
+          ? state.cpuCountAt(elapsed)
+          : Math.floor(state.cpuTarget * Math.min(1, elapsed / MASH_DUEL_MS));
+        if (next > cpuNow) {
+          for (let i = cpuNow; i < next; i++) cpuPresses.push(now);
+          renderer.pulse('cpu');
+        }
+        cpuNow = next;
+      }
+      // 玉(ぶつかる所)の ばね:本編と同じ
       const target = state.done
         ? state.winner === 'player' ? 100 : state.winner === 'cpu' ? 0 : 50
         : ropePosition(state.player, cpuNow);
       velocity = (velocity + (target - x) * 0.28) * 0.62;
       x = Math.max(0, Math.min(100, x + velocity));
+
+      // 勢い:本編の式(直近 0.5秒に 何回)を、上がるときは すばやく・下がるときは ゆっくり なめらかに
       state.presses = state.presses.filter((time) => now - time < HEAT_WINDOW_MS);
-      const heat = state.done ? 0 : Math.min(1, state.presses.length / HEAT_FULL);
-      root.style.setProperty('--pos', x.toFixed(2));
-      root.style.setProperty('--heat', heat.toFixed(2));
+      while (cpuPresses.length && now - cpuPresses[0] >= HEAT_WINDOW_MS) cpuPresses.shift();
+      const rawP = state.done ? 0 : Math.min(1, state.presses.length / HEAT_FULL);
+      const rawC = state.done ? 0 : Math.min(1, cpuPresses.length / HEAT_FULL);
+      const follow = (cur: number, to: number) => cur + (to - cur) * (1 - Math.exp(-dt / (to > cur ? 0.07 : 0.45)));
+      heatP = follow(heatP, Math.max(rawP, state.kick));
+      heatC = follow(heatC, rawC);
+      state.kick = Math.max(0, state.kick - dt * 3);
+
+      // 接戦:押し合いが はじまってから(はじめは かならず 中央なので すぐには 出さない)
+      const engaged = !state.done && state.player >= CLASH_TUNING.engagePresses && elapsed >= CLASH_TUNING.engageMs;
+      engage += ((engaged ? 1 : 0) - engage) * (1 - Math.exp(-dt / 0.35));
+      const d = Math.abs(x - 50);
+      const closeness = Math.max(0, Math.min(1, (CLASH_TUNING.edge - d) / (CLASH_TUNING.edge - CLASH_TUNING.peak)));
+      const clashTarget = engage * closeness * (0.55 + 0.45 * Math.max(heatP, heatC));
+      clash += (clashTarget - clash) * (1 - Math.exp(-dt / 0.25)); // なめらかに(境目で ちらつかない)
+
+      // 優勢の 入れかわり(幅をもたせて 行き来で ちらつかないように)
+      if (engaged) {
+        const nextLead = x >= CLASH_TUNING.leadHigh ? 'player' : x <= CLASH_TUNING.leadLow ? 'cpu' : lead;
+        if (nextLead && nextLead !== lead) {
+          const prev = lead;
+          lead = nextLead;
+          if (prev && now - leadAt >= CLASH_TUNING.leadCooldownMs) {
+            leadAt = now;
+            const pushback = nextLead === 'player';
+            renderer.shockwave(pushback ? 0.9 : 0.5);
+            renderer.burst(pushback ? 26 : 12, pushback ? 1 : -1, 1.2);
+            if (pushback) boostP = 1; else boostC = 0.8;
+            if (state.hum) playLeadAccent(pushback);
+            if (pushback) { setTag('おしかえした！', 'turn'); tagUntil = now + 900; }
+            if (!reduce && pushback) shakerRef.current?.add(TIERS.small.trauma[1]);
+          }
+        }
+      }
+      // 接戦は 衝撃波を くり返す
+      if (!state.done && clash > 0.55 && Math.random() < dt * (1.2 + clash * 1.6)) renderer.shockwave(0.25 + clash * 0.3);
+      boostP = Math.max(0, boostP - dt * 2.4);
+      boostC = Math.max(0, boostC - dt * 2.4);
+
+      // 札:押し返した!(少しのあいだ)> 接戦 > 押されている
+      if (state.done) setTag('', 'none');
+      else if (now < tagUntil) { /* おしかえした！ を 出したまま */ }
+      else if (clash > 0.6) setTag('ぎりぎり！', 'clash');
+      else if (engaged && x < 40) setTag('おしかえせ！', 'cpu');
+      else setTag('', 'none');
+
+      // 終わったら:MAX は ぶつかる所が 相手へ 届いて はじける。ビームは だんだん 消える
+      if (state.done && !finished) {
+        finished = true;
+        if (state.byMax) {
+          renderer.shockwave(1.3);
+          renderer.burst(60, 1, 1.5);
+        } else {
+          renderer.shockwave(0.7);
+          renderer.burst(24, 0, 1);
+        }
+        stopEnergyHum();
+      }
+      if (state.done) fade = Math.max(0, fade - dt / 1.4);
+
+      // CSS 変数(変わったときだけ 入れる)
+      const vars = `${x.toFixed(1)}|${rawP.toFixed(2)}|${heatP.toFixed(2)}|${heatC.toFixed(2)}|${clash.toFixed(2)}`;
+      if (vars !== lastVars) {
+        lastVars = vars;
+        root.style.setProperty('--pos', x.toFixed(2));
+        root.style.setProperty('--heat', rawP.toFixed(2));
+        root.style.setProperty('--heat-p', heatP.toFixed(3));
+        root.style.setProperty('--heat-c', heatC.toFixed(3));
+        root.style.setProperty('--clash', clash.toFixed(3));
+      }
+
+      renderer.render({ pos: x, heatP, heatC, clash, boostP, boostC, fade }, dt);
+      if (!state.done && state.hum) updateEnergyHum(heatP, clash);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    return () => {
+      cancelAnimationFrame(frame);
+      stopEnergyHum();
+      renderer.destroy();
+      rendererRef.current = null;
+    };
+    // 描き手は 1回の勝負に 1つ(タイプ・強さを変えたら 作り直す)
+  }, [player.theme, cpu.theme, intensity, reduce]);
 
-  // 揺らすのは つなひきの段だけ(見出しの字は ぶらさない)
+  // 揺らすのは エネルギーの段だけ(見出しの字は ぶらさない)。本編と同じ
   useGSAP(() => {
     const arena = rootRef.current?.querySelector('.mash-duel__arena');
     if (!arena) return;
@@ -122,10 +311,15 @@ export function MashDuel({
     };
   }, { scope: rootRef });
 
-  // 押した:自分の絵が つぶれて伸びる・5回ごとに 小さく揺れる
+  // 押した:光の波が走る・すぐ 少し 強くなる・自分の絵が つぶれて伸びる・5回ごとに 小さく揺れる(本編と同じ)
   useGSAP(() => {
-    if (playerCount === 0 || done) return;
-    live.current.presses.push(performance.now());
+    const prev = prevCount.current;
+    prevCount.current = playerCount;
+    if (playerCount <= prev || done) return; // 時間なしモードの 回数の まきもどし は 押したことに しない
+    const now = performance.now();
+    for (let i = prev; i < playerCount; i++) live.current.presses.push(now);
+    live.current.kick = Math.max(live.current.kick, 0.3); // 1回 押しただけでも すぐ 分かる
+    rendererRef.current?.pulse('player', 1);
     const avatar = rootRef.current?.querySelector('.mash-duel__side--player .mash-duel__avatar');
     if (avatar) {
       gsap.fromTo(avatar, { scaleX: 1.18, scaleY: 0.84 }, { scaleX: 1, scaleY: 1, duration: 0.28, ease: 'elastic.out(1, 0.4)', overwrite: true });
@@ -133,7 +327,7 @@ export function MashDuel({
     if (playerCount % 5 === 0) shakerRef.current?.add(TIERS.small.trauma[1]);
   }, { dependencies: [playerCount], scope: rootRef });
 
-  // 終わった:MAX は 止めて → 大きく揺れて → 相手が のけぞる。時間切れは 負けた側が 小さく押される
+  // 終わった:本編と同じ(MAX は 止めて → 大きく揺れて → 相手が のけぞる)
   useGSAP(() => {
     const root = rootRef.current;
     if (!done || !root) return;
@@ -143,9 +337,7 @@ export function MashDuel({
     } else {
       shakerRef.current?.add(TIERS.medium.trauma[0]);
     }
-    // のけぞる側:負けた側。いたみわけ(none)は 両方が 弱く
     const recoil: Array<'player' | 'cpu'> = winner === 'player' ? ['cpu'] : winner === 'cpu' ? ['player'] : ['player', 'cpu'];
-    const reduce = prefersReducedMotion();
     const push = reduce ? 10 : byMax ? 60 : winner === 'none' ? 20 : 30;
     for (const side of recoil) {
       const avatar = root.querySelector(`.mash-duel__side--${side} .mash-duel__avatar`);
@@ -163,60 +355,56 @@ export function MashDuel({
     <div
       ref={rootRef}
       className={cx(
-        'mash-duel',
+        'mash-duel mash-duel--energy',
+        `mash-energy--${intensity}`,
+        reduce && 'mash-energy--reduce',
         playerCount === 0 && !done && 'mash-duel--waiting',
         done && `mash-duel--done mash-duel--winner-${winner ?? 'none'}`,
         done && byMax && 'mash-duel--max',
       )}
-      style={{ '--pos': 50, '--heat': 0 } as CSSProperties}
+      style={{ '--pos': 50, '--heat': 0, '--heat-p': 0, '--heat-c': 0, '--clash': 0 } as CSSProperties}
       role="status"
       aria-live="polite"
     >
       <span className="mash-duel__same">おなじ て！</span>
       <strong className="mash-duel__title" key={done ? 'done' : 'go'}>{title}</strong>
-      {/* のこり時間:連打の時間をかけて 右から縮む(終わったら消す) */}
       {!done && (
         <span className="mash-duel__timer" aria-hidden="true">
-          <span className="mash-duel__timer-fill" style={{ animationDuration: `${MASH_DUEL_MS}ms` }} />
+          {/* 時間なしモード(試作ページ)は バーを 止めて いっぱいのまま */}
+          <span className="mash-duel__timer-fill" style={cpuCountAt ? { animation: 'none' } : { animationDuration: `${MASH_DUEL_MS}ms` }} />
         </span>
       )}
 
       <div className="mash-duel__arena">
+        <canvas ref={canvasRef} className="mash-energy__canvas" aria-hidden="true" />
         <div className={cx('mash-duel__side mash-duel__side--player', `cb-type-${player.theme}`)}>
+          <span className="mash-energy__aura" aria-hidden="true"><i /></span>
           <span className="mash-duel__avatar"><img src={player.image} alt="" /></span>
           <span className="mash-duel__label">あなた</span>
         </div>
-        <button type="button" className="mash-duel__rope" onClick={onMash} aria-label={`あなたの れんだ ${playerCount}かい`}>
-          <span className={cx('mash-duel__half mash-duel__half--cpu', `cb-type-${cpu.theme}`)} />
-          <span className={cx('mash-duel__half mash-duel__half--player', `cb-type-${player.theme}`)} />
-          <span className="mash-duel__goal" aria-hidden="true">MAX</span>
-          <span className="mash-duel__ball" aria-hidden="true">
-            {/* 押すたびに 火花(key を変えて やり直す) */}
-            {playerCount > 0 && !done && (
-              <span className="mash-duel__sparks" key={playerCount}>
-                <i /><i /><i /><i /><i />
-              </span>
-            )}
+        <button type="button" className="mash-energy__lane" onClick={onMash} aria-label={`あなたの れんだ ${playerCount}かい`}>
+          <span className="mash-energy__point" aria-hidden="true">
+            {cheer && <span className="mash-duel__cheer" key={cheer[0]}>{cheer[1]}</span>}
+            <span ref={leadRef} className="mash-energy__lead" />
           </span>
-          {cheer && <span className="mash-duel__cheer" key={cheer[0]} aria-hidden="true">{cheer[1]}</span>}
         </button>
         <div className={cx('mash-duel__side mash-duel__side--cpu', `cb-type-${cpu.theme}`)}>
+          <span className="mash-energy__aura" aria-hidden="true"><i /></span>
           <span className="mash-duel__avatar"><img src={cpu.image} alt="" /></span>
           <span className="mash-duel__label">あいて</span>
+          <span className="mash-energy__goal" aria-hidden="true">MAX</span>
         </div>
       </div>
 
       <div className="mash-duel__foot">
         {!done ? (
           <>
-            {/* 会場の3つのボタンをかたどる。押すたびに3つとも沈む(key で やり直す)。押す前は 呼ぶように はずむ */}
             <span className="mash-duel__buttons" key={playerCount} aria-hidden="true">
               <i className="mash-duel__key--left">◀</i><i className="mash-duel__key--center">●</i><i className="mash-duel__key--right">▶</i>
             </span>
             <span className="mash-duel__keys-text" aria-hidden="true">どれでも れんだ！</span>
           </>
         ) : (
-          // 回数は 出さない(メーターで見せる。2026年11月30日)。MAX と いたみわけだけ ひとこと
           (byMax || winner === 'none') && (
             <span className="mash-duel__score">
               {byMax ? 'パーフェクト！' : 'おたがいに はんぶん ダメージ'}
@@ -234,3 +422,4 @@ export function MashDuel({
     </div>
   );
 }
+
