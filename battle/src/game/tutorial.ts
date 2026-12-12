@@ -1,9 +1,9 @@
 // 1体目の はじめの指南(チュートリアル。2026年11月19日 依頼者と決めた)。
 // 1体目(RoundConfig の tutorial が true のラウンド)の はじめの数ターンだけ、相手の手・パック・ドローを決めておき、
-// 画面は 吹き出しで やることを教える(card/TutorialGuide.tsx)。そのあとは 同じ相手が ふつうの敵になる。
+// 画面は 案内役の モンモンが 短く話して やることを教える(card/TutorialGuide.tsx。2026年12月12日に 作り直した)。そのあとは 同じ相手が ふつうの敵になる。
 //   ターン1:相手は チョキ だけ → グー で かつ
-//   ターン1のドローで パー★1 が来て、パー★1 が2枚になる
-//   ターン2:相手は グー だけ → パー★1 を2枚 合体して パー★2 で かつ
+//   ターン1のドローで パー★1 が来て、パー★1 が2枚になる → 自分のターンの前に 自動で合体して パー★2
+//   ターン2:相手は グー だけ → パー★2 で かつ
 // パックに パーが2枚あると ターン1から合体できてしまうので、パーは1枚だけ(チョキは★がちがうので 合体できない)
 import type { Hand } from '../types';
 import type { CardFace, SkillName } from './cards';
@@ -13,7 +13,7 @@ export interface TutorialStep {
   cpu: Hand;
   /** 出させる手(相手の手に勝つ手) */
   play: Hand;
-  /** 出す前に 合体させる(出す手の ペアが あるとき) */
+  /** このターンの前に 出す手の ペアが 自動で合体する(モンモンが「がったい」を 話す・出す手を ★つきで言う) */
   merge: boolean;
 }
 
@@ -57,25 +57,17 @@ export interface TutorialTourStep {
 }
 
 // ルール・カードの種類・画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx。2026年11月30日)で見せる。
-// HP・こうげき・山札・★(合体)・スキルは、はじめて動いた・手札に来た その時に 1つずつ 見せる。
-// (カードバトル系の チュートリアルの調査で、説明は 必要になった その時に 短く が効くとわかったため。2026年11月24日)
-// (はじめの 部品の説明3つ TUTORIAL_TOUR は 2026年11月30日に 外して、あそびかた の 3枚目にした)
+// 試合を止める説明(スポットライト)は スキルだけ(はじめて手札に来た その時に 1つずつ)。
+// ⚔・HP・山札・合体の説明は 2026年12月12日に やめ、指南の モンモンの セリフ(TutorialGuide.tsx)で 止めずに 流す
+// (文化祭で 子供が 止める説明を 読まずに ● で 飛ばしていたため。依頼者と決めた)
 
-/** その時の説明(その物が はじめて動いた・手札に来た瞬間に 試合を止めて 1回だけ 見せる。useCardBattle.ts の pauseForTip) */
-export type TutorialTipId = 'power' | 'hp' | 'deck' | 'merge' | SkillTipId;
+/** その時の説明(スキルが はじめて手札に来た瞬間に 試合を止めて 1回だけ 見せる。useCardBattle.ts の pauseForTip) */
+export type TutorialTipId = SkillTipId;
 
 /** スキルの その時の説明:指南のあと、そのスキルが はじめて手札にあるターンの はじめ(1回に1つ) */
 export type SkillTipId = `skill-${SkillName}`;
 
 export const TUTORIAL_TIPS: Record<TutorialTipId, TutorialTourStep> = {
-  // じゃんけんに 勝って、攻撃する直前
-  power: { target: '.monster-panel--player .cb-power', text: 'かったら こうげき！ ⚔ が おおいほど つよい', place: 'right' },
-  // 命中して 相手の HP が へったあと
-  hp: { target: '.monster-panel--cpu .cb-hp', text: 'あいての HP が へった！ 0 に したら かち', place: 'left' },
-  // ターンの終わりに カードを引く直前
-  deck: { target: '.cb-deck', text: 'まいターン やまふだ から 1まい ひくよ', place: 'left' },
-  // ターン2 の 自分のターンに入る直前(パー★1 が2枚 そろった)
-  merge: { target: '.cb-hand__merge-panel', text: 'おなじ カード 2まいで がったい！ ★ が ふえる', place: 'right' },
   // スキル(指南のあと、はじめて手札にある その種類の カード。決定2回で つかう。ターンは すすまない)
   'skill-heal': { target: '.cb-hand__cell[data-skill="heal"]', text: 'かいふく：じぶんの HP が もどる！', place: 'above' },
   'skill-seal': { target: '.cb-hand__cell[data-skill="seal"]', text: 'ふうじて：あいての て を 1つ つかえなく する！', place: 'above' },

@@ -4,6 +4,8 @@ import { assetUrl } from '../integration';
 export type GameSound =
   | 'start'
   | 'select'
+  // 決定の1回目で カードが浮いた(「もういちど ● で だす」を 音でも知らせる。上がる2音。2026年12月12日)
+  | 'arm'
   | 'summon'
   | 'janken-jan'
   | 'janken-ken'
@@ -407,6 +409,11 @@ function scheduleGameSound(context: AudioContext, kind: GameSound, options: Game
       break;
     case 'select':
       scheduleTone(context, now, 720, 0.09, 0.05, 'sine', 920);
+      break;
+    case 'arm':
+      // ポン・ポン↑:浮いた(まだ 出していない)。2回目の だす音(じゃんけん)と 聞き分けられるように
+      scheduleTone(context, now, 659.25, 0.1, 0.05, 'triangle', 700);
+      scheduleTone(context, now + 0.09, 987.77, 0.16, 0.05, 'triangle', 1046.5);
       break;
     case 'summon':
       scheduleTone(context, now, 196, 0.48, 0.06, 'triangle', 392);

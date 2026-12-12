@@ -52,6 +52,7 @@ const ALL_SOUNDS: GameSound[] = [
   'card-flip',
   'rare-draw',
   'toggle',
+  'arm',
   'mash',
   'merge',
   'shuffle',

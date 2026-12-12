@@ -49,7 +49,6 @@ import {
   CARD_HEAL_MS,
   CARD_JANKEN_BEATS_MS,
   CARD_JANKEN_TOTAL_MS,
-  CARD_MERGE_HINT_MS,
   CARD_MERGE_MS,
   CARD_PACK_FLIP_MS,
   CARD_PACK_RARE_EXTRA_MS,
@@ -83,17 +82,19 @@ import {
 //
 // 見せる段階(view):
 //   encounter(相手と出会う。ラウンドのはじめに 1回)→ pack(パック選び・開封)→
-//   cpu-turn(相手のターン:カードを えらんで 裏向きで置く)→ player(手札をえらぶ。合成・スキルは ここで使い、notice で結果を少し見せて player にもどる)
+//   cpu-turn(相手のターン:カードを えらんで 裏向きで置く)→(合体:ペアがあれば 自動で。notice)→ player(手札をえらぶ。スキルは ここで使い、notice で結果を少し見せて player にもどる)
+//   合体は 2026年12月12日に 自動にした(依頼者と決めた。損がなく 迷う理由のない操作だったため。文化祭で 子供が 使わなかった):
+//   自分のターンに入る直前・3まい ひく / いれかえ のあと に、ペアを ぜんぶ(れんさ こみ)合体する(mergeThen)
 //   → place(出したカードが 裏向きで 場へ飛ぶ)→ janken(じゃん・けん・ぽん)→ reveal(めくる)→(rendan → rendan-result)→ attack(勝った側が前へ出て 飛び道具)→ damage(命中)
 //   → draw →(相手のスキルは notice)→ cpu-turn → player …
 //   必殺技は player → finisher(カットイン)→ attack → damage。攻撃と命中の見せ方は main のバトル(BattleScreen.tsx)と同じ
 //   どちらかの HP が 0 になったら round-end。次のラウンドがあれば「つぎへ」で encounter → pack(パック選びなしなら cpu-turn)から
-//   1体目の はじめの2ターンは 指南(game/tutorial.ts):決定は 指南の カード・がったいの枠 にしか効かない。終わると「ここからは じぶんで!」
+//   1体目の はじめの2ターンは 指南(game/tutorial.ts):決定は 指南の カード にしか効かない。終わると「ここからは じぶんで!」
 
 export type CardBattleView =
   | 'pack'
   | 'encounter'
-  // その物が はじめて動いた・手札に来た瞬間:1つだけ スポットライトで説明する(TUTORIAL_TIPS。TutorialSpotlight.tsx)。
+  // スキルが はじめて手札に来た瞬間:1つだけ スポットライトで説明する(TUTORIAL_TIPS。TutorialSpotlight.tsx)。
   // ルールと画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx。2026年11月30日に はじめの説明・部品の説明から移した)
   | 'tutorial-tip'
   | 'cpu-turn'
@@ -119,8 +120,8 @@ export type EncounterStep = 'flash' | 'wipe' | 'cpu' | 'player' | 'vs' | 'out';
 /** ゴッドパック(仮)の外装:虹(本番)/ 金(開発者メニューで見くらべる用) */
 export type GodPackLook = 'rainbow' | 'gold';
 
-/** 手札の並びの1つ:「がったい!」の枠(合成できるペアがあるときだけ左はし)か、カード */
-export type HandItem = { kind: 'merge' } | { kind: 'card'; card: Card };
+/** 手札の並びの1つ(2026年12月12日までは「がったい!」の枠も あった。合体は 自動になった) */
+export type HandItem = { kind: 'card'; card: Card };
 
 /** 場に出た2枚と、じゃんけんの結果(winner が rendan なら連打勝負へ) */
 export interface Clash {
@@ -204,27 +205,23 @@ export function packFlipAt(cards: CardFace[], index: number): number {
   return CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * index + CARD_PACK_RARE_EXTRA_MS * rareBefore;
 }
 
-/** 指南で いま えらばせる 手札の位置(合体するときは「がったい」の枠、ほかは 指南の手の カード)。指南でない・見つからないときは -1 */
+/** 指南で いま えらばせる 手札の位置(指南の手の カード。合体のターンは 合体してできた ★の多い カード)。指南でない・見つからないときは -1 */
 export function tutorialTarget(items: HandItem[], step: TutorialStep | null): number {
   if (!step) return -1;
-  if (step.merge) {
-    const merge = items.findIndex((item) => item.kind === 'merge');
-    if (merge >= 0) return merge;
-  }
-  return items.findIndex((item) => item.kind === 'card' && isJanken(item.card) && item.card.hand === step.play);
+  let best = -1;
+  items.forEach((item, index) => {
+    if (!isJanken(item.card) || item.card.hand !== step.play) return;
+    const current = items[best]?.card;
+    if (best < 0 || (current && isJanken(current) && item.card.star > current.star)) best = index;
+  });
+  return best;
 }
 
 type PlaySound =(sound: GameSound, options?: GameSoundOptions) => void;
 
-/** 手札の並び(合成できるペアがあれば、左はしに「がったい!」の枠) */
+/** 手札の並び */
 export function handItems(hand: Card[]): HandItem[] {
-  const cards = hand.map((card): HandItem => ({ kind: 'card', card }));
-  return mergeablePairs(hand).length > 0 ? [{ kind: 'merge' }, ...cards] : cards;
-}
-
-/** 「がったい」の枠・説明パネルに 見本として見せるペア(1組目。押すと ぜんぶ まとめて合体する) */
-export function shownPair(battle: { pairs: [JankenCard, JankenCard][] }): [JankenCard, JankenCard] | null {
-  return battle.pairs[0] ?? null;
+  return hand.map((card): HandItem => ({ kind: 'card', card }));
 }
 
 /** レアなカード(パックで めくる前から 裏のふちが光る):★3・スキル・必殺技 */
@@ -397,25 +394,6 @@ export function useCardBattle({
   const [handElapsed, setHandElapsed] = useState(0);
   const [handOpen, setHandOpen] = useState(false);
 
-  // 合体に気づかせる:自分のターンに入ったとき、前のターンにはなかったペアが できていたら、
-  // 少しのあいだ「がったい」の枠を はずませて、案内の1行を「がったい できるよ!」にする(操作は止めない)
-  const [mergeHint, setMergeHint] = useState(false);
-  const seenPairsRef = useRef<Set<string>>(new Set());
-  const prevViewRef = useRef<CardBattleView>(view);
-  useEffect(() => {
-    // スキルの その時の説明(tutorial-tip)を はさんで入ったときも 知らせる(指南の 合体のターンは 説明が 合体そのものなので 知らせない)
-    const from = prevViewRef.current;
-    const entered = view === 'player' && (from === 'cpu-turn' || (from === 'tutorial-tip' && !tutorialStep(stateRef.current)));
-    prevViewRef.current = view;
-    if (!entered) return;
-    const keys = new Set(pairs.map(([card]) => `${card.hand}-${card.star}`));
-    const fresh = [...keys].some((key) => !seenPairsRef.current.has(key));
-    seenPairsRef.current = keys;
-    if (!fresh) return;
-    setMergeHint(true);
-    schedule(() => setMergeHint(false), CARD_MERGE_HINT_MS);
-  }, [view]);
-
   // 手札が変わったあと:カーソルを id のカードに(なければ じゃんけんカードの先頭に)
   const placeCursor = (next: BattleState, cardId?: string) => {
     const nextItems = handItems(next.player.hand);
@@ -442,15 +420,13 @@ export function useCardBattle({
         setTurnBanner(true);
         schedule(() => setTurnBanner(false), CARD_PLAYER_TURN_BANNER_MS);
       };
-      const step = tutorialStep(stateRef.current);
-      // 指南の 合体のターン:自分のターンに入る前に「がったい」の説明(1回だけ)
-      if (step?.merge) {
-        pauseForTip('merge', toPlayer);
-        return;
-      }
-      // 指南のあと:はじめて手札にある スキルの説明(1回に1つ。種類ごとに 1回だけ。ボス戦でも)
-      const skillTip = step ? null : nextSkillTip(stateRef.current.player.hand, seenTipsRef.current);      if (skillTip) pauseForTip(skillTip, toPlayer);
-      else toPlayer();
+      // ペアがあれば 先に 自動で合体(れんさ こみ)→ はじめて手札にある スキルの説明 → 自分のターン
+      mergeThen(stateRef.current, (merged) => {
+        // 指南のあと:はじめて手札にある スキルの説明(1回に1つ。種類ごとに 1回だけ。ボス戦でも)
+        const skillTip = tutorialStep(merged) ? null : nextSkillTip(merged.player.hand, seenTipsRef.current);
+        if (skillTip) pauseForTip(skillTip, toPlayer);
+        else toPlayer();
+      });
     }, CARD_CPU_THINK_MS + CARD_CPU_PLACE_MS);
   };
 
@@ -574,7 +550,8 @@ export function useCardBattle({
     startCpuTurn();
   };
 
-  // その時の説明(game/tutorial.ts の TUTORIAL_TIPS):指南のターンで、その物が はじめて動いた瞬間に 試合を止めて 1回だけ 見せる。
+  // その時の説明(game/tutorial.ts の TUTORIAL_TIPS):スキルが はじめて手札に来たときに 試合を止めて 1回だけ 見せる。
+  // (⚔・HP・山札・合体の説明は 2026年12月12日に やめ、指南の モンモンの セリフで 止めずに 流す)
   // ● で つづき(next)へ。押すまで 待つ(自動送りは 2026年12月11日に なくした)。出さないときは すぐ next
   const [tipId, setTipId] = useState<TutorialTipId | null>(null);
   const tipsOnRef = useRef(false);
@@ -688,9 +665,7 @@ export function useCardBattle({
       // 攻撃の段の長さ = 命中まで(型ごと。必殺技は どの型でも同じ)
       schedule(() => showImpact(after, finisher, then), duration);
     };
-    // 指南で 自分が はじめて攻撃する:その前に「こうげき」の説明(1回だけ)
-    if (tutorialStep(stateRef.current) && target === 'cpu') pauseForTip('power', attack);
-    else attack();
+    attack();
   };
 
   // 命中:HP が減る → ラウンドが終わりなら round-end、続くなら 次のターン(お互い1枚引く)
@@ -712,38 +687,34 @@ export function useCardBattle({
       }
       setDamage(null);
       setClash(null);
-            setFinisherHit(false);
+      setFinisherHit(false);
       if (after.phase === 'round_end') {
         setView('round-end');
         playSound(after.roundResult === 'win' ? 'victory' : 'defeat');
         return;
       }
-      const drawNext = () => {
-        const step = beginNextTurn(after, random);
-        const next = step.state;
-        const cards = step.events.flatMap((event) => (event.type === 'draw' ? [event.card] : []));
-        // 説明パネルに出す1枚:必殺技が来たら それ、★3 が来たら それ、なければ 1枚目
-        const card = shownDrawCard(cards);
-        setState(next);
-        placeCursor(next);
-        setDrawn(card);
-        setDrawnCards(cards);
-        setView('draw');
-        // 必殺技のカードは 金色に光って来る(専用の音)
-        playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
-        playRareDraws(cards, 0, CARD_SKILL_DRAW_STAGGER_S * 1000);
-        // 指南が このターンで終わったら、相手のターンの前に「ここからは じぶんで!」
-        const notices = cpuNotices(step.events);
-        if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
-        schedule(() => {
-          setDrawn(null);
-          setDrawnCards([]);
-          showCpuNotices(notices);
-        }, drawDuration(cards));
-      };
-      // 指南:相手の HP が はじめて へったら「HP」の説明 → 引く前に「やまふだ」の説明(それぞれ1回だけ)
-      if (tutorialStep(after) && after.cpu.hp < after.cpu.maxHp) pauseForTip('hp', () => pauseForTip('deck', drawNext));
-      else drawNext();
+      // 次のターン:お互い 引く(手札が すくなければ 補充)
+      const step = beginNextTurn(after, random);
+      const next = step.state;
+      const cards = step.events.flatMap((event) => (event.type === 'draw' ? [event.card] : []));
+      // 説明パネルに出す1枚:必殺技が来たら それ、★3 が来たら それ、なければ 1枚目
+      const card = shownDrawCard(cards);
+      setState(next);
+      placeCursor(next);
+      setDrawn(card);
+      setDrawnCards(cards);
+      setView('draw');
+      // 必殺技のカードは 金色に光って来る(専用の音)
+      playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
+      playRareDraws(cards, 0, CARD_SKILL_DRAW_STAGGER_S * 1000);
+      // 指南が このターンで終わったら、相手のターンの前に「ここからは じぶんで!」
+      const notices = cpuNotices(step.events);
+      if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
+      schedule(() => {
+        setDrawn(null);
+        setDrawnCards([]);
+        showCpuNotices(notices);
+      }, drawDuration(cards));
     }, CARD_DAMAGE_MS);
   };
 
@@ -854,20 +825,24 @@ export function useCardBattle({
     }, noticeMs(shown));
   };
 
-  // 合成:「がったい」を押すと、合成できるペアを ぜんぶ同時に合成する(スキルの枠は使わない)。
-  // できたカードで また ペアができたら(★1×2 + ★2 → ★2×2 など)、見せ終わってから 次の段も 続けて合成する
-  const mergeAll = (from: BattleState) => {
+  // 自動の合体(2026年12月12日):ペアがあれば ぜんぶ同時に合体して notice で見せ、
+  // できたカードで また ペアができたら(★1×2 + ★2 → ★2×2 など)、見せ終わってから 次の段も 続けて合体する。
+  // ペアが なくなったら then(合体した あとの state)。はじめから ペアが なければ すぐ then
+  const mergeThen = (from: BattleState, then: (merged: BattleState) => void) => {
+    if (from.phase !== 'player' || mergeablePairs(from.player.hand).length === 0) {
+      then(from);
+      return;
+    }
     const step = mergeAllPairs(from);
     const events = step.events.flatMap((item) => (item.type === 'merge' ? [item] : []));
-    if (events.length === 0) return;
     playSound('merge');
-    setMergeHint(false);
     // 合体の演出(ペアの2枚が できたカードへ寄って重なる)が どの2枚かを知るため
     setMergedFrom(events.map((event) => event.from.map((card) => card.id) as [string, string]));
     const cards = events.map((event) => event.card);
-    const more = mergeablePairs(step.state.player.hand).length > 0;
-    showNotice(step.state, { type: 'merge', cards }, cards[0].id, more ? () => mergeAll(step.state) : undefined);
+    showNotice(step.state, { type: 'merge', cards }, cards[0].id, () => mergeThen(step.state, then));
   };
+  // 自分のターンの途中(スキル・開発者メニューで 手札が変わった)の 合体:終わったら 手札えらびへ もどる
+  const mergeThenPlayer = (from: BattleState) => mergeThen(from, () => setView('player'));
 
   // スキルを使う(回復:HP が満タンに / 封じ手:相手の手を1つ封じ、相手は出し直す /
   // ドロー:山札から 何枚か引く / リセット:手札を全部すてて 引きなおす)
@@ -884,12 +859,13 @@ export function useCardBattle({
     } else if (event?.type === 'skill-draw') {
       playSound('shuffle');
       playRareDraws(event.cards, 0, CARD_SKILL_DRAW_STAGGER_S * 1000);
-      // カーソルは 引いた じゃんけんカードの1枚目に(スキルは このターン もう使えないので。なければ いつもの位置)
-      showNotice(step.state, { type: 'skill-draw', cards: event.cards }, event.cards.find(isJanken)?.id);
+      // カーソルは 引いた じゃんけんカードの1枚目に(スキルは このターン もう使えないので。なければ いつもの位置)。
+      // 引いたカードで ペアが できたら 合体してから もどる
+      showNotice(step.state, { type: 'skill-draw', cards: event.cards }, event.cards.find(isJanken)?.id, () => mergeThenPlayer(step.state));
     } else if (event?.type === 'reset') {
       playSound('shuffle');
       playRareDraws(event.cards, CARD_RESET_DISCARD_S * 1000, CARD_RESET_STAGGER_S * 1000);
-      showNotice(step.state, { type: 'reset', discarded: event.discarded, cards: event.cards });
+      showNotice(step.state, { type: 'reset', discarded: event.discarded, cards: event.cards }, undefined, () => mergeThenPlayer(step.state));
     }
   };
 
@@ -911,14 +887,12 @@ export function useCardBattle({
     setDamage(null);
     setDrawn(null);
     setDrawnCards([]);
-        setFinisherHit(false);
+    setFinisherHit(false);
     setBeat(0);
     setTurnBanner(false);
-    setMergeHint(false);
     setMergedFrom(null);
     setTutorialNudge(0);
     setHandOpen(false);
-    seenPairsRef.current = new Set();
   };
 
   /** 次のラウンド(ボス)へ:HP は全回復・手札は すてて、パック選びから(パック選びなしなら すぐ 相手のターン) */
@@ -1027,7 +1001,7 @@ export function useCardBattle({
       return;
     }
 
-    // 指南:えらばせる カード・枠 のほかで 決定を押しても 何も起きない(吹き出しが はずむ)
+    // 指南:えらばせる カード のほかで 決定を押しても 何も起きない(モンモンの吹き出しが ゆれる)
     if (guideIndex >= 0 && cursor !== guideIndex) {
       setArmed(false);
       setTutorialNudge((count) => count + 1);
@@ -1037,19 +1011,14 @@ export function useCardBattle({
     const item = items[cursor];
     if (!item) return;
     // 使えないスキルは 浮かない(理由は 手札の上に出ている)
-    if (item.kind === 'card' && skillBlockedReason(state, item.card)) {
+    if (skillBlockedReason(state, item.card)) {
       playSound('toggle');
       return;
     }
-    // 決定:1回目で浮いて説明が出る、2回目で使う
+    // 決定:1回目で浮いて説明が出る(「● もういちど!」の札と 専用の音 arm)、2回目で使う
     if (!armed) {
       setArmed(true);
-      playSound('select');
-      return;
-    }
-    if (item.kind === 'merge') {
-      // ペアが何組あっても、れんさも ふくめて まとめて合体
-      mergeAll(state);
+      playSound('arm');
       return;
     }
     if (item.card.kind === 'skill') castSkill(item.card);
@@ -1070,6 +1039,8 @@ export function useCardBattle({
     setArmed(false);
     placeCursor(next, focusId);
     playSound('toggle');
+    // 合体ペアを足したときなど:ペアが できたら その場で 自動の合体
+    if (mergeablePairs(next.player.hand).length > 0) mergeThenPlayer(next);
   };
   useCardDev((command: CardDevCommand) => {
     if (view === 'player') applyDev([command]);
@@ -1086,7 +1057,7 @@ export function useCardBattle({
   const runDemo = (kind: CardDemoKind) => {
     const card = state.player.hand.find((item) => item.id === DEMO_CARD_ID);
     if (kind === 'merge') {
-      if (pairs[0]) mergeAll(state);
+      mergeThenPlayer(state);
       return;
     }
     if (!card) return;
@@ -1143,7 +1114,7 @@ export function useCardBattle({
   // 押しても 何も変わらなかったら(受け付けない瞬間だった など)、AUTOPLAY_RETRY_MS で 決め直す
   const autoMemoRef = useRef(newAutoMemo());
   const [autoRetry, setAutoRetry] = useState(0);
-  const handKey = items.map((item) => (item.kind === 'merge' ? 'merge' : item.card.id)).join(',');
+  const handKey = items.map((item) => item.card.id).join(',');
   useEffect(() => {
     if (!autoplay) return;
     const next = nextAutoKey({
@@ -1153,7 +1124,7 @@ export function useCardBattle({
       packChoices: config.packChoices,
       cursor,
       armed,
-      usable: items.map((item) => item.kind === 'merge' || !skillBlockedReason(state, item.card)),
+      usable: items.map((item) => !skillBlockedReason(state, item.card)),
       guideIndex,
       turnKey: `${state.round}-${state.turn}`,
       handKey,
@@ -1203,7 +1174,6 @@ export function useCardBattle({
     drawn,
     drawnCards,
     turnBanner,
-    mergeHint,
     mergedFrom,
     cpuStep,
     finisherHit,

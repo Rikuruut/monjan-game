@@ -27,6 +27,10 @@
   --white:  #FFFFFF;
   --heart:  #ff4d6d;      /* ♥ */
   --gold:   #F2C14E;      /* ★・⚔ */
+  /* 指南の色(2026年12月12日):モンモンの吹き出し・押させるカード・▼・スポットライト。カーソルの 金と 分ける */
+  --guide:      #38c6f4;
+  --guide-hi:   #bdefff;
+  --guide-deep: #1b7fa6;
   --font-title: "Dela Gothic One", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Meiryo", sans-serif;
   --font-body:  "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Meiryo", sans-serif;
   /* 見出しの文字のふち(fusion の .headline と同じ) */

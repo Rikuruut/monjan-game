@@ -1,0 +1,52 @@
+/* 透過済みの素材A。カード中央・左右反転は既存の型と共通。 */
+.style-strike.impact-a {
+  transform: none;
+}
+.impact-a > span, .impact-a > img {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  left: calc(var(--size) / -2);
+  top: calc(var(--size) / -2);
+}
+.impact-a > span {
+  background: var(--sheet) no-repeat 0 0 / 200% 200%;
+  clip-path: inset(0.7%);
+}
+.impact-a.impact-a--field { z-index: -1; }
+.impact-a--field img { animation: impactField 800ms ease-out both; }
+.impact-a__wind { animation: impactWind 160ms steps(1) forwards; opacity: 0; }
+.impact-a__hit { animation: impactHit 520ms steps(1) both, impactFade 520ms ease-out both; }
+.impact-a__tap { animation: impactTap 285ms steps(1) forwards; opacity: 0; }
+
+@keyframes impactWind {
+  0% { opacity: .65; background-position: 0 0; }
+  50%,100% { opacity: .9; background-position: 100% 0; }
+}
+@keyframes impactHit {
+  0% { background-position: 0 100%; }
+  35%,100% { background-position: 100% 100%; }
+}
+@keyframes impactFade {
+  0% { opacity: 1; transform: scale(1); }
+  35% { opacity: .88; }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+@keyframes impactTap {
+  0% { opacity: .55; transform: scale(.55); background-position: 0 0; }
+  17% { background-position: 100% 0; }
+  33% { opacity: .85; transform: scale(.7); background-position: 0 100%; }
+  65% { opacity: .42; background-position: 100% 100%; }
+  88% { opacity: .2; }
+  100% { opacity: 0; }
+}
+@keyframes impactField {
+  0% { opacity: .45; transform: scale(.85); }
+  25% { opacity: .95; transform: scale(1.32); }
+  100% { opacity: 0; transform: scale(1.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .impact-a__tap, .impact-a__wind, .impact-a--field { display: none; }
+  .impact-a__hit { animation: impactStill 320ms ease-out both; background-position: 0 100%; }
+}
+@keyframes impactStill { from { opacity: .8; } to { opacity: 0; } }

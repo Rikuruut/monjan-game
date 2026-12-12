@@ -23,7 +23,7 @@ export interface AutoSnapshot {
   cursor: number;
   /** 決定の1回目で カードが浮いているか */
   armed: boolean;
-  /** 手札の並び(がったいの枠もふくむ)ごとに、押して使えるか(使えないスキルは false) */
+  /** 手札の並びごとに、押して使えるか(使えないスキルは false。合体は 2026年12月12日から 自動) */
   usable: boolean[];
   /** 指南で えらばせる位置(指南でなければ -1) */
   guideIndex: number;
@@ -124,7 +124,7 @@ export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => nu
         memo.idle = !snap.slow && snap.guideIndex < 0 && snap.timeLimit && random() >= 1 - AUTO_IDLE_RATE;
       }
       if (memo.idle) return null;
-      // 指南:光っている カード・がったいの枠 だけ
+      // 指南:光っている カード だけ
       if (snap.guideIndex >= 0) return toward(snap.cursor, snap.guideIndex, snap.armed, ms);
       if (snap.handKey !== memo.handKey || memo.target === null || !snap.usable[memo.target]) {
         memo.handKey = snap.handKey;

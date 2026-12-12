@@ -1,8 +1,8 @@
 import { cx } from '../cx';
-import { mergedFace, type CardFace, type JankenCard, type JankenFace } from '../game/cards';
+import type { CardFace, JankenCard, JankenFace } from '../game/cards';
 import { cardDamage, healAmount, skillDrawCount } from '../game/engine';
 import { cardLabel, CardView } from './CardView';
-import { isStar3, shownPair, skillBlockedReason, type CardBattleApi } from './useCardBattle';
+import { isStar3, skillBlockedReason, type CardBattleApi } from './useCardBattle';
 
 // 説明(手札のゾーンの上のふちの1行の左。箱で囲まない。見た目は cardbattle.css の .cb-info)。
 // カーソルのあるものの 名前(見出しの字)・効果(説明の字)を いつも出す。決定の1回目は色を変える。
@@ -11,15 +11,15 @@ import { isStar3, shownPair, skillBlockedReason, type CardBattleApi } from './us
 type Tone = 'normal' | 'armed' | 'blocked' | 'special' | 'rare';
 
 export interface CardInfo {
-  /** 左に出す見本のカード(「がったい!」の枠は 'merge') */
-  card?: CardFace | 'merge';
+  /** 左に出す見本のカード */
+  card?: CardFace;
   title: string;
   /** 効果(1〜2行) */
   lines: string[];
   /** 操作の案内 */
   action: string;
   tone: Tone;
-  /** 合体の式([カード] ＋ [カード] → [できあがり])。合体の枠のときだけ */
+  /** 合体の式([カード] ＋ [カード] → [できあがり])。自動の合体を 見せているときだけ */
   equation?: { from: JankenCard; result: JankenFace };
 }
 
@@ -52,37 +52,32 @@ export function cardInfo(battle: CardBattleApi): CardInfo | null {
     }
     return drawn ? { card: drawn, title: `${cardLabel(drawn)} を ひいた！`, lines: [], action: '', tone: 'normal' } : null;
   }
-  if (view !== 'player') return null;
-  // 合体:何と何で 何になるかを 式で見せ、ダメージが どれだけ上がるかを くらべる
-  // ペアが2組以上なら「まとめて」(1回で ぜんぶ合体する。式は 1組目を見本に)
-  const mergeInfo = (action: string, tone: Tone): CardInfo | null => {
-    const pair = shownPair(battle);
-    if (!pair) return null;
-    const result = mergedFace(pair[0]);
-    const before = cardDamage(state.config, pair[0], state.player.attack);
-    const after = cardDamage(state.config, { ...pair[0], ...result }, state.player.attack);
-    const many = battle.pairs.length > 1;
+  // 自動の合体(2026年12月12日):何と何で 何になったかを 式で見せ、ダメージが どれだけ上がったかを くらべる
+  if (view === 'notice' && battle.notice?.type === 'merge') {
+    const made = battle.notice.cards[0];
+    const from = { ...made, star: Math.max(1, made.star - 1) as JankenCard['star'] };
+    const before = cardDamage(state.config, from, state.player.attack);
+    const after = cardDamage(state.config, made, state.player.attack);
+    const many = battle.notice.cards.length > 1;
     return {
-      card: 'merge',
+      card: made,
       title: many ? 'まとめて がったい！' : 'がったい！',
-      lines: [many ? `${battle.pairs.length}くみ が いっきに ★アップ！` : `勝つと ${before} → ${after} ダメージ！`],
-      action,
-      tone,
-      equation: { from: pair[0], result },
+      lines: [many ? `${battle.notice.cards.length}くみ が いっきに ★アップ！` : `おなじ 2まいで ★アップ！ ${before} → ${after} ダメージ`],
+      action: '',
+      tone: 'rare',
+      equation: { from, result: made },
     };
-  };
+  }
+  if (view !== 'player') return null;
   const item = items[cursor];
   if (!item) return null;
   const action = armed ? ACTION_ARMED : ACTION_PICK;
   const tone: Tone = armed ? 'armed' : 'normal';
-  if (item.kind === 'merge') return mergeInfo(action, tone);
   const { card } = item;
   const blocked = skillBlockedReason(state, card);
   if (blocked) return { card, title: cardLabel(card), lines: [blocked], action: 'いまは つかえない', tone: 'blocked' };
   if (card.kind === 'janken') {
     const lines = [`勝つと ${cardDamage(state.config, card, state.player.attack)} ダメージ！`];
-    // 合体できるカード:左はしの「がったい」で ★を ふやせることを知らせる
-    if (battle.pairs.some((pair) => pair.some((paired) => paired.id === card.id))) lines.push('✨ 左の がったい で ★アップ！');
     return { card, title: cardLabel(card), lines, action, tone };
   }
   if (card.kind === 'skill' && card.skill === 'heal') {
@@ -130,7 +125,7 @@ export function HandInfo({ battle }: { battle: CardBattleApi }) {
   }
   return (
     <aside className={cx('cb-info', `cb-info--${info.tone}`)} data-testid="hand-info" aria-live="polite">
-      {info.card && info.card !== 'merge' && (
+      {info.card && (
         <span className="cb-info__card" aria-hidden="true">
           <CardView card={info.card} size="tiny" />
         </span>

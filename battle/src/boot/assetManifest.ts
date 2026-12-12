@@ -5,7 +5,7 @@ import { JANKEN_VOICE_PATH, SAMPLES } from '../audio/gameAudio';
 import { HAND_META } from '../components/HandIcon';
 import { SCHOOL_LOGO_PATH, TITLE_LOGO_PATH } from '../components/Scenery';
 import { assetUrl } from '../integration';
-import { GUIDE_IMAGE_PATHS } from '../screens/IntroScreen';
+import { GUIDE_IMAGE_PATHS } from '../components/GuideMascot';
 
 // 起動のスプラッシュ(screens/SplashScreen.tsx)で 先に読むものの一覧(2026年11月30日)。
 // ページが変わると(タイトル → 撮影 → バトル)、展開した絵・音・字体は捨てられ、のこるのは ブラウザの HTTP キャッシュだけ。
@@ -28,6 +28,9 @@ export const BATTLE_IMAGES = [
   assetUrl('/backgrounds/card-table-battle.png'),
   assetUrl('/assets/card-mark.png'),
   assetUrl('/assets/packs/pack-mascot.webp'),
+  // 指南の 案内役(1体目の はじめの2ターン・スキルの説明で モンモンが話す。2026年12月12日)
+  GUIDE_IMAGE_PATHS.idle,
+  GUIDE_IMAGE_PATHS.talk,
   ...FX_ART_PATHS,
   ...Object.values(HAND_META).map((meta) => meta.image),
   // バトルの見本のモンスター(battle/public/data/monsters/ の image。CPU は ここから選ぶ)

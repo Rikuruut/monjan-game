@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react';
 import { HandInfo } from './HandInfo';
-import { tutorialGuideLine } from './TutorialGuide';
 import { isStar3, skillBlockedReason, type CardBattleApi } from './useCardBattle';
 import { PadText } from '../components/PadMark';
 
@@ -10,6 +9,8 @@ import { PadText } from '../components/PadMark';
 /** 案内の1行の文言(出さないときは null) */
 export function handGuide(battle: CardBattleApi): string | null {
   const { state, view, items, cursor, armed } = battle;
+  // 指南のターンは 出さない(字は モンモンの吹き出し 1か所だけ。TutorialGuide.tsx。2026年12月12日)
+  if (battle.tutorial) return null;
   switch (view) {
     case 'cpu-turn':
       return 'あいての ばん… まってね';
@@ -30,16 +31,12 @@ export function handGuide(battle: CardBattleApi): string | null {
     default:
       return 'しょうぶ！';
   }
-  // 指南で えらばせているあいだは 出さない(押し方は 光るカードの真上の吹き出し。TutorialGuide.tsx の TutorialPressTip)
-  if (tutorialGuideLine(battle)) return null;
   const item = items[cursor];
-  if (item?.kind === 'card' && skillBlockedReason(state, item.card)) return 'この カードは いま つかえないよ';
-  // 新しくペアができたターンの はじめ:合体できることを 知らせる(少しのあいだ)
-  if (!armed && battle.mergeHint && item?.kind !== 'merge') return '✨ がったい できるよ！ ひだりはしを みてね';
+  if (item && skillBlockedReason(state, item.card)) return 'この カードは いま つかえないよ';
   if (!armed) return '◀ ▶ で えらんで ● で けってい';
-  if (item?.kind === 'merge') return '● もういちど で がったい！ ターンは つづくよ';
-  if (item?.kind === 'card' && item.card.kind === 'skill') return '● を もういちど おすと つかうよ！';
-  return '● を もういちど おすと だすよ！';
+  // 決定の1回目:浮いた カードの真上の札(CardBattle.tsx の ArmedTag)が「もういちど ● で だす!」を出すので、ここは 出さない
+  // (2026年12月12日。帯の右はしと 札の 2か所に 同じ字が 出ていた)
+  return null;
 }
 
 /**
@@ -75,8 +72,8 @@ function HandTimer({ battle }: { battle: CardBattleApi }) {
 /** 手札のゾーン(暗いトレイ)と、その上のふちの1行:左に 説明(HandInfo)、右に 案内。右はしに 山札 */
 export function HandZone({ battle }: { battle: CardBattleApi }) {
   const guide = handGuide(battle);
-  // 指南で えらばせているあいだは、説明パネルを出さず 押すボタンだけを 真ん中に大きく(読むところを1つにする)
-  const tutorial = battle.guideIndex >= 0;
+  // 指南のターンは、説明パネルも出さない(読むところを モンモンの吹き出し 1つにする)
+  const tutorial = battle.tutorial !== null;
   return (
     <div className={`cb-hand-zone${battle.armed && battle.view === 'player' ? ' cb-hand-zone--armed' : ''}${tutorial ? ' cb-hand-zone--tutorial' : ''}`}>
       <div className="cb-hand-zone__bar">

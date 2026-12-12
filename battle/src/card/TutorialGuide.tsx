@@ -1,103 +1,91 @@
 import { HAND_META } from '../components/HandIcon';
+import { GUIDE_NAME, GuideMascot, plainText, TypedText, useTypewriter } from '../components/GuideMascot';
 import { isJanken } from '../game/cards';
 import { TUTORIAL_TURNS } from '../game/tutorial';
 import type { CardBattleApi } from './useCardBattle';
-import { PadText } from '../components/PadMark';
+import { TUTORIAL_CHAR_MS } from '../timings';
 
-// 指南(1体目の はじめの2ターン。game/tutorial.ts)の 実況の札と 案内の1行。
-// 実況の札:場の下の ひとこと の欄(高さ 66px)に収まる 1行。左に「れんしゅう 1/2」、右に いま何をしているか。
-//   操作しない場面(相手のターン・こうげき・ドロー・合体)でも 何が起きているかを言う。じゃんけんの見せ場のあいだは 出さない。
-//   見た目は cardbattle.css の .cb-tutorial
-// 案内の1行:手札のゾーンの上のふちに、押すボタンだけを 大きく出す(指南のあいだは 説明パネルを出さない。HandGuide.tsx)
-// 相手の手札の札:「▲ チョキ だけ!」(CardBattle.tsx の CpuHand の 右下の角。tutorialCpuTip)
+// 指南(1体目の はじめの2ターン。game/tutorial.ts)の 画面。2026年12月12日に 作り直した(依頼者と決めた):
+// 文化祭で 子供が 指南の字を 読まずに スタッフの口の説明で 遊んでいた(字が 3か所に分かれ・ふだんの札と 同じ見た目・金が 多すぎた)。
+// そこで 導入の 案内役 モンモンが 左下から 短く話す(字は この吹き出し 1か所だけ)。押させる カードは 水色の ▼ で さす。
+// 指南の色は 水色(--guide。カーソルの 金と 分ける):吹き出しの ふち・押させるカードの光・矢印・相手の手札の ふち・スキルの スポットライト。
+// 見た目は cardbattle.css の .cb-monmon*
 
-/** 実況の札の文言(指南でないとき・出さない場面は null。そのときは これまでの 場の ひとこと) */
-export function tutorialCaption(battle: CardBattleApi): string | null {
-  const { tutorial, view, cpuStep, items, guideIndex, notice, clash, pairs, turnBanner } = battle;
+/** モンモンの セリフ(指南でないとき・話さない場面は null)。[ ] の語は 色を変える・\n で 改行・◀ ● ▶ は ボタンの しるし */
+export function tutorialLine(battle: CardBattleApi): string | null {
+  const { tutorial, view, cpuStep, items, guideIndex, cursor, armed, notice, clash } = battle;
+  // 指南が終わった ターンの はじめ(state は もう 指南の外)
+  if (view === 'notice' && notice?.type === 'tutorial-end') return 'ここからは じぶんで\nやってみよう！';
   if (!tutorial) return null;
   const play = HAND_META[tutorial.play].label;
   const cpu = HAND_META[tutorial.cpu].label;
   switch (view) {
     case 'cpu-turn':
-      return cpuStep === 'think' ? 'あいてが カードを えらんでいるよ' : 'あいては カードを ふせたよ';
+      return cpuStep === 'think' ? 'あいてが カードを\nえらんでいるよ…' : `あいての てふだは\n[${cpu}] だけ！`;
     case 'player': {
-      // 「あなたの ターン!」の あいだは これまでの ひとこと
-      if (turnBanner || guideIndex < 0) return null;
-      const target = items[guideIndex];
-      if (target?.kind === 'merge') return `${play} 2まいを がったい しよう！`;
+      const target = guideIndex >= 0 ? items[guideIndex]?.card : undefined;
       // 合体したあとのターン:★の ついた名前で(つよく なったのが わかる)
-      if (tutorial.merge && target?.kind === 'card' && isJanken(target.card)) return `${play}★${target.card.star} で ${cpu} に かとう！`;
-      return `${play} で ${cpu} に かとう！`;
+      const name = tutorial.merge && target && isJanken(target) ? `${play}★${target.star}` : play;
+      if (guideIndex >= 0 && cursor !== guideIndex) return `[${cpu}] には [${name}] で かてる！\n${guideIndex < cursor ? '◀' : '▶'} で [${name}] へ`;
+      if (!armed) return `[${name}] で かとう！\n● を おしてね`;
+      return 'カードが うかんだ！\nもういちど ● で だすよ';
     }
     case 'notice':
-      return notice?.type === 'merge' ? 'がったい！ つよく なった！' : null;
+      return notice?.type === 'merge' ? 'おなじ カードが 2まい！\n[がったい] して ★が ふえた！' : null;
     case 'attack':
+      return clash?.winner === 'player' ? 'かった！\n⚔ の かずだけ つよい こうげき！' : null;
     case 'damage':
-      return clash?.winner === 'player' ? 'かった！ あいてに こうげき！' : null;
+      return clash?.winner === 'player' ? 'あいての HP が へった！\n0 に したら かち！' : null;
     case 'draw':
-      return pairs.length > 0 ? 'おなじ カードが 2まい に なった！' : 'カードを 1まい ひいたよ';
+      return 'まいターン やまふだから\nカードを ひくよ';
     default:
+      // じゃんけんの見せ場・カットインの あいだは 話さない(画面の まんなかを 見てほしい)
       return null;
   }
 }
 
-/** 相手の手札の よこの札(指南のあいだ:「チョキ だけ!」。出さないときは null) */
-export function tutorialCpuTip(battle: CardBattleApi): string | null {
-  const { tutorial, view } = battle;
-  if (!tutorial || !['cpu-turn', 'player', 'notice'].includes(view)) return null;
-  return `${HAND_META[tutorial.cpu].label} だけ！`;
+/** 相手の手札を 水色の ふちで 示すか(指南の 相手のターン・自分のターン) */
+export function tutorialCpuFocus(battle: CardBattleApi): boolean {
+  return battle.tutorial !== null && ['cpu-turn', 'player'].includes(battle.view);
 }
 
-/** 押し方の吹き出し(光るカードの真上)の文言。指南でないときは null */
-export function tutorialGuideLine(battle: CardBattleApi): string | null {
-  const { tutorial, guideIndex, items, cursor, armed, view } = battle;
-  if (!tutorial || view !== 'player' || guideIndex < 0) return null;
-  const target = items[guideIndex];
-  // カーソルが ほかにあるとき:カーソルから見て どちらへ動かすか
-  if (cursor !== guideIndex) return `${guideIndex < cursor ? '◀' : '▶'} で ここへ！`;
-  if (!armed) return '● を おしてね';
-  return target?.kind === 'merge' ? 'もういちど ● で がったい！' : 'もういちど ● で だす！';
+/** 押させる カードの真上の 水色の ▼(決定の1回目のあとは「● もういちど!」の札に かわるので 出さない) */
+export function TutorialPointer({ battle }: { battle: CardBattleApi }) {
+  const { guideIndex, cursor, armed, view } = battle;
+  if (view !== 'player' || guideIndex < 0 || (armed && cursor === guideIndex)) return null;
+  return <span className="cb-monmon-pointer" aria-hidden="true" data-testid="tutorial-pointer">▼</span>;
+}
+
+/** モンモンを出すか(指南の ターン と、指南が終わった ひとこと) */
+export function tutorialGuideShown(battle: CardBattleApi): boolean {
+  return battle.tutorial !== null || (battle.view === 'notice' && battle.notice?.type === 'tutorial-end');
 }
 
 /**
- * 押し方の吹き出し:指南で えらばせる カード・がったいの枠 の 真上に出す(しっぽが カードを指す)。
- * カードの中の要素なので、浮く・傾く ときも 一緒に動く。違うところで 決定を押すと ゆれる
+ * モンモンと 吹き出し(左下)。モンモンは 指南のあいだ ずっと出し、吹き出しは 話す場面だけ。セリフは 1文字ずつ。
+ * 違うところで 決定を押すと 吹き出しが ゆれる(key に nudge)。吹き出しの 上のふちに「れんしゅう 1/2」
  */
-export function TutorialPressTip({ battle }: { battle: CardBattleApi }) {
-  const text = tutorialGuideLine(battle);
-  if (!text) return null;
-  const armed = battle.armed && battle.cursor === battle.guideIndex;
-  return (
-    <span
-      key={`${text}-${battle.tutorialNudge}`}
-      className={`cb-press-tip${armed ? ' cb-press-tip--armed' : ''}${battle.tutorialNudge > 0 ? ' cb-press-tip--nudge' : ''}`}
-      role="status"
-      aria-live="polite"
-      data-testid="tutorial-press-tip"
-    >
-      <PadText text={text} />
-    </span>
-  );
-}
-
-// 実況の字の大きさ:札が 場の列(幅 700px。札の左の「れんしゅう」と 余白で 約 200px)に1行で収まる大きさ(上限 30px)
-function captionSize(text: string): number {
-  return Math.min(30, Math.floor(480 / Math.max(1, [...text].length)));
-}
-
-/** 実況の札(違うところで 決定を押すと ゆれる:key に nudge を入れて 出しなおす) */
-export function TutorialBubble({ battle, text }: { battle: CardBattleApi; text: string }) {
+export function TutorialGuideSpeech({ battle }: { battle: CardBattleApi }) {
+  const line = tutorialLine(battle);
+  // 戦闘の場面は 短い(命中 約1秒・合体 1.5秒)ので、導入より 速く 出す
+  const typer = useTypewriter(line ?? '', TUTORIAL_CHAR_MS);
+  if (!tutorialGuideShown(battle)) return null;
   const step = Math.min(TUTORIAL_TURNS, Math.max(1, battle.state.turn));
   return (
-    <div
-      key={`${text}-${battle.tutorialNudge}`}
-      className={`cb-tutorial${battle.tutorialNudge > 0 ? ' cb-tutorial--nudge' : ''}`}
-      role="status"
-      aria-live="assertive"
-      data-testid="tutorial-bubble"
-    >
-      <span className="cb-tutorial__badge">れんしゅう {step}/{TUTORIAL_TURNS}</span>
-      <strong className="cb-tutorial__main" style={{ fontSize: `${captionSize(text)}px` }}>{text}</strong>
+    <div className="cb-monmon" data-testid="tutorial-guide">
+      <GuideMascot talking={Boolean(line) && typer.typing} className="cb-monmon__mascot" testId="tutorial-guide-mascot" />
+      {line && <div
+        key={battle.tutorialNudge}
+        className={`cb-monmon__speech${battle.tutorialNudge > 0 ? ' cb-monmon__speech--nudge' : ''}`}
+        role="status"
+        aria-live="polite"
+        aria-label={plainText(line).replace('\n', ' ')}
+      >
+        <span className="cb-monmon__name">{GUIDE_NAME}{battle.tutorial && <small>れんしゅう {step}/{TUTORIAL_TURNS}</small>}</span>
+        <p className="cb-monmon__text" data-testid="tutorial-line">
+          <TypedText text={line} shown={typer.shown} />
+        </p>
+      </div>}
     </div>
   );
 }

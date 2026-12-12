@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { TutorialTourStep } from '../game/tutorial';
 import { PadText } from '../components/PadMark';
+import { GuideMascot } from '../components/GuideMascot';
 
 // 指南の その時の説明(2026年11月24日 依頼者と決めた):
-// 画面を暗くして、説明する部品だけを 金のふちの穴で 明るく切りぬき、そばに 吹き出しを出す。
+// 画面を暗くして、説明する部品だけを 水色(指南の色。2026年12月12日に 金から)のふちの穴で 明るく切りぬき、
+// そばに モンモンの 吹き出しを出す(いまは スキルが はじめて手札に来たときだけ。game/tutorial.ts の TUTORIAL_TIPS)。
 // 進めるのは useCardBattle.ts の pauseForTip(● で つづきへ。押すまで 待つ)。
 // 文言は game/tutorial.ts の TUTORIAL_TIPS。見た目は cardbattle.css の .cb-tour。
 // (はじめの 部品の説明3つ(TutorialTour)は 2026年11月30日に 外して、バトルの前の あそびかた(screens/HowToScreen.tsx)の 3枚目にした)
@@ -102,11 +104,15 @@ export function TutorialSpotlight({
     <div ref={ref} className={`cb-tour${box ? '' : ' cb-tour--dim'}`} role="dialog" aria-label="がめんの せつめい" data-testid="tutorial-tour">
       {box && <div className="cb-tour__hole" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} aria-hidden="true" />}
       <div key={stepKey} className={`cb-tour__tip cb-tour__tip--${box ? step.place : 'center'}`} style={tipStyle(box, step.place)}>
-        <strong className="cb-tour__text" data-testid="tutorial-tour-tip">{step.text}</strong>
-        <span className="cb-tour__foot">
-          {back && <span className="cb-tour__back"><PadText text="◀ もどる" /></span>}
-          <span className="cb-tour__next"><PadText text={nextLabel} /></span>
-          {count && <span className="cb-tour__count">{count}</span>}
+        {/* 案内役の モンモンが 話す(指南と同じ) */}
+        <GuideMascot talking={false} className="cb-tour__mascot" testId="tutorial-tour-mascot" />
+        <span className="cb-tour__body">
+          <strong className="cb-tour__text" data-testid="tutorial-tour-tip">{step.text}</strong>
+          <span className="cb-tour__foot">
+            {back && <span className="cb-tour__back"><PadText text="◀ もどる" /></span>}
+            <span className="cb-tour__next"><PadText text={nextLabel} /></span>
+            {count && <span className="cb-tour__count">{count}</span>}
+          </span>
         </span>
       </div>
     </div>

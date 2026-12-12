@@ -25,7 +25,6 @@ import {
   CARD_JANKEN_BEATS_MS,
   CARD_JANKEN_POP_TO_REVEAL_MS,
   CARD_JANKEN_TOTAL_MS,
-  CARD_MERGE_HINT_MS,
   CARD_MERGE_MS,
   CARD_PACK_FLIP_MS,
   CARD_PACK_RARE_EXTRA_MS,
@@ -97,8 +96,6 @@ const cursorIndex = () => handItems().findIndex((item) => item.getAttribute('ari
 const info = () => screen.queryByTestId('hand-info')?.textContent ?? '';
 /** 手札の上の 案内の1行(出ていなければ 空) */
 const guide = () => screen.queryByTestId('hand-guide')?.textContent ?? '';
-// 指南の 押し方の吹き出し(光るカードの真上)
-const pressTip = () => screen.queryByTestId('tutorial-press-tip')?.textContent ?? '';
 const GUIDE_PICK = '◀ ▶ で えらんで ● で けってい';
 const hpOf = (side: 0 | 1) => screen.getAllByLabelText(/^HP \d+ \/ \d+$/)[side].getAttribute('aria-label');
 
@@ -194,7 +191,9 @@ describe('カードバトル:手札と じゃんけん', () => {
     press('Enter');
     expect(info()).toContain('チョキ ★2');
     expect(info()).toContain('勝つと 35 ダメージ！');
-    expect(guide()).toBe('● を もういちど おすと だすよ！');
+    // 浮いた カードの真上に「もういちど ● で だす!」(帯の 案内の1行は 出さない。字は 1か所)
+    expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もういちど ● で だす！');
+    expect(guide()).toBe('');
     expect(handItems()[1].className).toContain('cb-hand__slot--armed');
     press('ArrowRight');
     expect(guide()).toBe(GUIDE_PICK);
@@ -381,82 +380,69 @@ describe('カードバトル:手札と じゃんけん', () => {
   });
 });
 
-describe('カードバトル:合成', () => {
+describe('カードバトル:合成(自動。2026年12月12日)', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
   const cpu = [janken('x', 'rock', 1), janken('y', 'paper', 2), janken('z', 'scissors', 1)];
+  // 合体の場の ひとこと(見出しは 説明パネルにも 出るので 2つ)
+  const merged = (text: string) => screen.queryAllByText(text).length > 0;
 
-  it('ペアがあると 左はしに「がったい!」の枠が出る。カーソルは じゃんけんカードの先頭から', () => {
-    renderBattle({ setup: withHands([janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 1)], cpu) });
-    expect(handItems()).toHaveLength(4);
-    expect(screen.getByLabelText('がったい')).toBeInTheDocument();
-    expect(cursorIndex()).toBe(1);
-  });
-
-  it('ペアがなければ 枠は出ない', () => {
-    renderBattle({ setup: withHands([janken('a', 'rock', 1), janken('b', 'rock', 2), janken('c', 'rock', 3), janken('d', 'rock', 3)], cpu) });
-    expect(screen.queryByLabelText('がったい')).not.toBeInTheDocument();
-  });
-
-  it('枠をえらぶと ペアが光り、決定2回で ★が1つ上の1枚になる(スキルの枠は使わない)', () => {
+  it('ペアがあると 自分のターンの前に 自動で合体する(「がったい!」の枠も 操作も ない。スキルの枠は使わない)', () => {
     renderBattle({ setup: withHands([seal, janken('a', 'rock', 2), janken('b', 'rock', 2), janken('c', 'paper', 1)], cpu) });
-    // 並び:[がったい!, ふうじて, グー★2, グー★2, パー★1]
-    press('ArrowLeft');
-    press('ArrowLeft');
-    expect(cursorIndex()).toBe(0);
-    // 枠には できあがり(グー★3)と ★2 → ★3、説明パネルには 式と ダメージの くらべ
-    expect(within(screen.getByLabelText('がったい')).getByLabelText('グー ★3')).toBeInTheDocument();
-    expect(screen.getByLabelText('がったい')).toHaveTextContent('★2 → ★3');
-    expect(screen.getByRole('img', { name: 'グー ★2 2まいで グー ★3' })).toBeInTheDocument();
-    expect(info()).toMatch(/勝つと \d+ → \d+ ダメージ！/);
-    expect(handItems().filter((item) => item.className.includes('cb-hand__slot--pair'))).toHaveLength(2);
-    press('Enter');
-    expect(guide()).toBe('● もういちど で がったい！ ターンは つづくよ');
-    press('Enter');
-    expect(screen.getByText('がったい！')).toBeInTheDocument();
+    // 相手のターンが終わったところで 合体の演出:場の ひとこと・説明パネルの 式と ダメージの くらべ
+    expect(merged('がったい！')).toBe(true);
     expect(screen.getByText('グー ★3 に なった')).toBeInTheDocument();
-    wait(CARD_MERGE_MS);
-    // ペアがなくなったので 枠も消える。合成したカードに カーソル
+    expect(screen.getByRole('img', { name: 'グー ★2 2まいで グー ★3' })).toBeInTheDocument();
+    expect(info()).toMatch(/おなじ 2まいで ★アップ！ \d+ → \d+ ダメージ/);
     expect(screen.queryByLabelText('がったい')).not.toBeInTheDocument();
+    wait(CARD_MERGE_MS);
+    // 手札えらびへ。合成したカードに カーソル
     expect(handItems()).toHaveLength(3);
     expect(handItems()[cursorIndex()].querySelector('[aria-label="グー ★3"]')).not.toBeNull();
+    expect(guide()).toBe(GUIDE_PICK);
     // スキルは まだ使える
     expect(screen.queryByLabelText('スキルは しようずみ')).not.toBeInTheDocument();
   });
 
-  it('ペアが2組あっても 決定2回で まとめて合体し、れんさで できたペアも 続けて合体する', () => {
+  it('ペアがなければ 合体しないで すぐ 手札えらび', () => {
+    renderBattle({ setup: withHands([janken('a', 'rock', 1), janken('b', 'rock', 2), janken('c', 'rock', 3), janken('d', 'rock', 3)], cpu) });
+    expect(merged('がったい！')).toBe(false);
+    expect(guide()).toBe(GUIDE_PICK);
+    expect(handItems()).toHaveLength(4);
+  });
+
+  it('ペアが2組あっても まとめて合体し、れんさで できたペアも 続けて合体する', () => {
     // グー★1×2・パー★1×2・パー★2:1段目で グー★2・パー★2 → 2段目で パー★2×2 が パー★3
     const hand = [janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 1), janken('d', 'paper', 1), janken('e', 'paper', 2)];
     renderBattle({ setup: withHands(hand, cpu) });
-    press('ArrowLeft');
-    expect(info()).toContain('まとめて がったい！');
-    expect(info()).toContain('2くみ が いっきに ★アップ！');
-    expect(screen.getByLabelText('がったい')).toHaveTextContent('まとめて 2くみ');
-    expect(handItems().filter((item) => item.className.includes('cb-hand__slot--pair'))).toHaveLength(4);
-    press('Enter');
-    press('Enter');
     // 1段目:2組を 同時に
-    expect(screen.getByText('まとめて がったい！')).toBeInTheDocument();
+    expect(merged('まとめて がったい！')).toBe(true);
     expect(screen.getByText('2まい つよく なった')).toBeInTheDocument();
+    expect(info()).toContain('2くみ が いっきに ★アップ！');
     wait(CARD_MERGE_MS);
-    // 2段目(れんさ):押さなくても 続けて合体
+    // 2段目(れんさ):続けて合体
     expect(screen.getByText('パー ★3 に なった')).toBeInTheDocument();
     wait(CARD_MERGE_MS);
-    // ペアがなくなったので 枠も消えて 手札えらびへ。グー★2・パー★3 の2枚
-    expect(screen.queryByLabelText('がったい')).not.toBeInTheDocument();
+    // ペアがなくなったので 手札えらびへ。グー★2・パー★3 の2枚
     expect(handItems()).toHaveLength(2);
     expect(handItems()[cursorIndex()].querySelector('[aria-label="パー ★3"]')).not.toBeNull();
-    expect(guide()).toBe('◀ ▶ で えらんで ● で けってい');
+    expect(guide()).toBe(GUIDE_PICK);
   });
 
-  it('新しいペアができたターンの はじめは「がったい できるよ!」と知らせ、合体できるカードには ✨ の札', () => {
-    renderBattle({ setup: withHands([janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 1)], cpu) });
-    expect(guide()).toBe('✨ がったい できるよ！ ひだりはしを みてね');
+  it('ペアが そろった カードには 合体するまで ✨ の札(相手のターンの あいだも)', () => {
+    renderBattle({ setup: withHands([janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 1)], cpu), keepCpuTurn: true });
     expect(screen.getAllByLabelText('がったい できる')).toHaveLength(2);
-    // ペアのカードの説明にも 合体できることを出す
-    expect(info()).toContain('✨ 左の がったい で ★アップ！');
-    wait(CARD_MERGE_HINT_MS);
+    wait(CARD_CPU_TURN_MS + CARD_MERGE_MS);
+    expect(screen.queryAllByLabelText('がったい できる')).toHaveLength(0);
+  });
+
+  it('自分のターンの途中で ペアが できても(開発者メニューの 合体ペア など)その場で 合体して 手札えらびに もどる', () => {
+    renderBattle({ setup: withHands([janken('a', 'paper', 1), janken('c', 'scissors', 1)], cpu) });
+    act(() => sendCardDev('add-pair'));
+    expect(merged('がったい！')).toBe(true);
+    wait(CARD_MERGE_MS);
+    expect(handItems().some((item) => item.querySelector('[aria-label="グー ★2"]'))).toBe(true);
     expect(guide()).toBe(GUIDE_PICK);
   });
 });
@@ -507,7 +493,7 @@ describe('カードバトル:スキル', () => {
   it('3まい ひく:説明に 引く枚数、決定2回で 手札が 3枚ふえる。ターンは つづく', () => {
     const draw3: Card = { id: 'draw3', kind: 'skill', skill: 'draw3' };
     const hand = [draw3, janken('a', 'rock', 1), janken('b', 'scissors', 2), janken('c', 'paper', 3)];
-    const cards = () => handItems().filter((item) => item.querySelector('.cb-card') && !item.classList.contains('cb-hand__slot--merge'));
+    const cards = () => handItems().filter((item) => item.querySelector('.cb-card'));
     renderBattle({ setup: withHands(hand, [janken('x', 'rock', 1), janken('y', 'paper', 2)]) });
     // 絵:裏向きの小さなカード3枚 +「+3」(手札のカード)
     const icon = handItems()[0].querySelector('.cb-draw-icon');
@@ -530,7 +516,7 @@ describe('カードバトル:スキル', () => {
   it('いれかえ:必殺技を持っていると 説明で知らせ、決定2回で 手札が 全部 入れかわる', () => {
     const reset: Card = { id: 'reset', kind: 'skill', skill: 'reset' };
     const hand = [reset, janken('a', 'rock', 1), janken('b', 'scissors', 2), { id: 'fin', kind: 'finisher' } as Card];
-    const cards = () => handItems().filter((item) => item.querySelector('.cb-card') && !item.classList.contains('cb-hand__slot--merge'));
+    const cards = () => handItems().filter((item) => item.querySelector('.cb-card'));
     renderBattle({ setup: withHands(hand, [janken('x', 'rock', 1), janken('y', 'paper', 2)]) });
     press('ArrowLeft');
     expect(info()).toContain('いれかえ');
@@ -548,6 +534,8 @@ describe('カードバトル:スキル', () => {
     expect(document.querySelectorAll('.cb-reset-fx__card')).toHaveLength(3);
     wait(CARD_RESET_MS);
     expect(document.querySelector('.cb-reset-fx')).toBeNull();
+    // 引きなおした5枚に ペアが あれば 自動で 合体してから もどる(れんさ こみ)
+    for (let stage = 0; stage < 3 && guide() !== GUIDE_PICK; stage += 1) wait(CARD_MERGE_MS);
     expect(guide()).toBe(GUIDE_PICK);
     expect(screen.queryByLabelText('必殺技')).not.toBeInTheDocument();
   });
@@ -965,9 +953,11 @@ describe('カードバトル:パック選び・開封', () => {
     expect(screen.getAllByLabelText('がったい できる')).toHaveLength(2);
     press('Enter');
     expect(screen.queryByTestId('pack-guide')).not.toBeInTheDocument();
-    // 相手のターン → 自分のターン。手札は パックの5枚
+    // 相手のターン → パー★1 の ペアが 自動で 合体 → 自分のターン。手札は パックの5枚が 4枚(パー★2)に
     wait(CARD_CPU_TURN_MS);
-    expect(screen.getAllByTestId(/^hand-item-/).length).toBeGreaterThanOrEqual(5);
+    expect(screen.getByText('パー ★2 に なった')).toBeInTheDocument();
+    wait(CARD_MERGE_MS);
+    expect(screen.getAllByTestId(/^hand-item-/)).toHaveLength(4);
     expect(guide()).not.toBe('');
   });
 
@@ -1483,7 +1473,10 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
   afterEach(() => { vi.useRealTimers(); });
 
   const config: BattleConfig = { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 };
-  const bubble = () => screen.queryByTestId('tutorial-bubble')?.textContent ?? '';
+  // モンモンの 吹き出し(名前・「れんしゅう 1/2」こみ)と セリフだけ(字送りの まだ出ていない字も 場所を取るので 全文が入る)
+  const speech = () => screen.queryByTestId('tutorial-guide')?.textContent ?? '';
+  const line = () => (screen.queryByTestId('tutorial-line')?.textContent ?? '').replace(/\n/g, ' ');
+  const pointerAt = (index: number) => handItems()[index].querySelector('[data-testid="tutorial-pointer"]') !== null;
   const first = monster('c1', 'ドライオン', 1000);
   const boss = monster('c2', 'ティラノ', 3000);
 
@@ -1506,70 +1499,73 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     return { playSound };
   }
 
-  it('ターン1:グー で チョキ に かつ。ほかのカードで 決定しても 何も起きない', () => {
+  it('ターン1:モンモンが「グー で かとう!」。ほかのカードで 決定しても 何も起きない。決定の1回目で「もういちど」', () => {
     renderReal();
-    // 「あなたの ターン!」の あと 吹き出し
     wait(1000);
-    expect(bubble()).toContain('れんしゅう 1/2');
-    expect(bubble()).toContain('グー で チョキ に かとう！');
-    // 相手の手札の角に「チョキ だけ!」
-    expect(screen.getByTestId('cpu-hand-tip').textContent).toContain('チョキ だけ！');
-    // はじめの カーソルは グー(じゃんけんカードの先頭)。グーに 目印
+    expect(speech()).toContain('モンモン');
+    expect(speech()).toContain('れんしゅう 1/2');
+    expect(line()).toContain('グー で かとう！');
+    expect(line()).toContain('● を おしてね');
+    // 相手の手札は 水色の ふち(字は 吹き出しだけ)
+    expect(document.querySelector('.cb-cpu-hand--tutorial')).not.toBeNull();
+    // はじめの カーソルは グー(じゃんけんカードの先頭)。グーに 目印と 水色の ▼
     expect(cursorIndex()).toBe(1);
     expect(handItems()[1].className).toContain('cb-hand__slot--guide');
-    expect(pressTip()).toBe('● を おしてね');
-    // 吹き出しは 光るカードの中(真上)。右はしの 案内の1行は 出さない
-    expect(handItems()[1].querySelector('.cb-press-tip')).not.toBeNull();
+    expect(pointerAt(1)).toBe(true);
+    // 手札の上の 案内の1行・説明パネル・場の ひとこと は 出さない(字は モンモンの 吹き出し 1か所)
     expect(guide()).toBe('');
-    // チョキへ 動かして 決定 → 浮かない・吹き出しが はずむ
+    expect(screen.queryByTestId('hand-info')).toBeNull();
+    expect(document.querySelector('.cb-copy')).toBeNull();
+    // チョキへ 動かすと「◀ で グー へ」。決定 → 浮かない・吹き出しが ゆれる
     press('ArrowRight');
-    expect(pressTip()).toBe('◀ で ここへ！');
-    expect(handItems()[1].querySelector('.cb-press-tip')).not.toBeNull();
+    expect(line()).toContain('◀ で グー へ');
+    expect(pointerAt(1)).toBe(true);
     press('Enter');
     expect(document.querySelector('.cb-hand__slot--armed')).toBeNull();
-    expect(document.querySelector('.cb-tutorial--nudge')).not.toBeNull();
-    expect(document.querySelector('.cb-press-tip--nudge')).not.toBeNull();
-    // グーにもどして 2回 → 出す
+    expect(document.querySelector('.cb-monmon__speech--nudge')).not.toBeNull();
+    // グーにもどして 1回目:浮いて 真上に「もういちど ● で だす!」(▼ は 消える)
     press('ArrowLeft');
     press('Enter');
-    expect(pressTip()).toBe('もういちど ● で だす！');
-    expect(document.querySelector('.cb-press-tip--armed')).not.toBeNull();
+    expect(line()).toContain('もういちど ● で だすよ');
+    expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もういちど ● で だす！');
+    expect(pointerAt(1)).toBe(false);
     press('Enter');
     expect(document.querySelector('.cb-screen--place')).not.toBeNull();
   });
 
-  it('ターン2:パー★1 を引いて がったい → パー★2 で グーに かつ →「ここからは じぶんで!」→ ふつうの 相手', () => {
+  it('ターン2:パー★1 を引くと 自動で がったい → パー★2 で グーに かつ →「ここからは じぶんで!」→ ふつうの 相手', () => {
     renderReal();
     press('Enter');
     press('Enter');
-    wait(TURN_MS);
-    // ターン2:相手は グーだけ。がったいの枠(左はし)に 目印
-    expect(bubble()).toContain('れんしゅう 2/2');
-    expect(bubble()).toContain('パー 2まいを がったい しよう！');
-    expect(screen.getByTestId('cpu-hand-tip').textContent).toContain('グー だけ！');
-    expect(handItems()[0].className).toContain('cb-hand__slot--guide');
-    expect(pressTip()).toBe('◀ で ここへ！');
-    while (cursorIndex() > 0) press('ArrowLeft');
-    press('Enter');
-    press('Enter');
+    // 命中 → ドロー(パー★1)→ 相手のターン → 自分のターンの前に 自動で 合体(モンモンが 話す。場の ひとこと は 出さない)
+    let mergedLine = '';
+    for (let time = 0; time < TURN_MS && !mergedLine; time += 100) {
+      wait(100);
+      if (document.querySelector('.cb-screen--notice')) mergedLine = line();
+    }
+    expect(mergedLine).toContain('がったい して ★が ふえた！');
+    expect(document.querySelector('.cb-copy')).toBeNull();
     wait(CARD_MERGE_MS);
-    // 合体のあとは パー★2 を出す
-    expect(bubble()).toContain('パー★2 で グー に かとう！');
-    expect(screen.getAllByTestId(/^hand-item-/).some((item) => item.className.includes('cb-hand__slot--guide') && item.textContent?.includes('パー'))).toBe(true);
+    // ターン2:相手は グーだけ。パー★2 に 目印
+    expect(speech()).toContain('れんしゅう 2/2');
+    expect(line()).toContain('パー★2 で かとう！');
     const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
+    expect(handItems()[target].querySelector('[aria-label="パー ★2"]')).not.toBeNull();
     while (cursorIndex() > target) press('ArrowLeft');
     while (cursorIndex() < target) press('ArrowRight');
     press('Enter');
     press('Enter');
-    // 命中 → ドロー のあと「ここからは じぶんで!」
+    // 命中 → ドロー のあと モンモンが「ここからは じぶんで!」
     wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
-    expect(screen.getByText('ここからは じぶんで！')).toBeInTheDocument();
-    wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS + 1000);
-    // ターン3:吹き出しは 出ない。ふつうの案内
+    expect(line()).toContain('ここからは じぶんで');
+    expect(speech()).not.toContain('れんしゅう');
+    wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS + CARD_MERGE_MS * 2 + 1000);
+    // ターン3:モンモンは いない。ふつうの案内
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
-    expect(bubble()).toBe('');
+    expect(speech()).toBe('');
     expect(document.querySelector('.cb-hand__slot--guide')).toBeNull();
-    expect(screen.queryByTestId('cpu-hand-tip')).toBeNull();
+    expect(document.querySelector('.cb-cpu-hand--tutorial')).toBeNull();
+    expect(guide()).not.toBe('');
   });
 
   // 指南の はじめ:エンカウント → すぐ 相手のターン(ルール・画面の見方は バトルの前の あそびかた(HowToScreen)で 説明ずみ)
@@ -1591,71 +1587,23 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     wait(CARD_ENCOUNTER_MS + CARD_CPU_TURN_MS + 1000);
   }
 
-  it('その時の説明:勝つと 攻撃の前に こうげき → 命中のあと HP → 引く前に やまふだ → ターン2 の前に がったい', () => {
+  it('指南では 試合を止めない:こうげき・HP・やまふだ・がったい は モンモンが 話すだけ(2026年12月12日)', () => {
     toTutorialTurn1();
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
-    // グー(カーソル)を出す → じゃんけん → めくったあと「こうげき」の説明で止まる
     press('Enter');
     press('Enter');
+    // めくったあと すぐ 攻撃(止まらない)
     wait(TO_REVEAL);
-    expect(document.querySelector('.cb-screen--tutorial-tip')).not.toBeNull();
-    expect(tourTip()).toBe(TUTORIAL_TIPS.power.text);
-    // ● は 緑の丸の しるし(PadMark)で 描くので、字は 要素に分かれる
-    expect(document.querySelector('.cb-tour__next')?.textContent).toBe('● OK');
-    // ←→ では 進まない。● で 攻撃
-    press('ArrowRight');
-    expect(tourTip()).toBe(TUTORIAL_TIPS.power.text);
-    press('Enter');
     expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
-    // 命中のあと「HP」→ ●「やまふだ」→ ● ドロー
-    wait(CARD_ATTACK_MS + CARD_DAMAGE_MS);
-    expect(tourTip()).toBe(TUTORIAL_TIPS.hp.text);
-    press('Enter');
-    expect(tourTip()).toBe(TUTORIAL_TIPS.deck.text);
-    press('Enter');
+    expect(line()).toContain('かった！');
+    wait(CARD_ATTACK_MS);
+    expect(line()).toContain('あいての HP が へった！');
+    wait(CARD_DAMAGE_MS);
     expect(document.querySelector('.cb-screen--draw')).not.toBeNull();
-    // ターン2:相手のターンのあと、自分のターンの前に「がったい」(枠は 出ている)
-    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS);
-    expect(tourTip()).toBe(TUTORIAL_TIPS.merge.text);
-    expect(document.querySelector('.cb-hand__merge-panel')).not.toBeNull();
-    press('Enter');
+    expect(line()).toContain('やまふだから');
+    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS + CARD_MERGE_MS);
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
-  });
-
-  it('その時の説明は 押すまで 止まったまま(自動送りは なし)で、同じ説明は 2回 出ない', () => {
-    toTutorialTurn1();
-    press('Enter');
-    press('Enter');
-    wait(TO_REVEAL);
-    expect(tourTip()).toBe(TUTORIAL_TIPS.power.text);
-    wait(60000);
-    expect(tourTip()).toBe(TUTORIAL_TIPS.power.text);
-    expect(document.querySelector('.cb-screen--tutorial-tip')).not.toBeNull();
-    press('Enter');
-    expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
-    wait(CARD_ATTACK_MS + CARD_DAMAGE_MS);
-    expect(tourTip()).toBe(TUTORIAL_TIPS.hp.text);
-    press('Enter');
-    expect(tourTip()).toBe(TUTORIAL_TIPS.deck.text);
-    press('Enter');
-    expect(document.querySelector('.cb-screen--draw')).not.toBeNull();
-    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS);
-    expect(tourTip()).toBe(TUTORIAL_TIPS.merge.text);
-    press('Enter');
-    // ターン2:がったい → パー★2 で勝っても、こうげき・HP・やまふだ は もう出ない
-    while (cursorIndex() > 0) press('ArrowLeft');
-    press('Enter');
-    press('Enter');
-    wait(CARD_MERGE_MS);
-    const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
-    while (cursorIndex() > target) press('ArrowLeft');
-    while (cursorIndex() < target) press('ArrowRight');
-    press('Enter');
-    press('Enter');
-    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
-    expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
-    expect(screen.getByText('ここからは じぶんで！')).toBeInTheDocument();
   });
 
   it('エンカウントのない はじめ方(テスト・?pack=0)では その時の説明は 出ない', () => {
@@ -1667,41 +1615,37 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(document.querySelector('.cb-screen--attack')).not.toBeNull();
   });
 
-  it('スキルの その時の説明:指南のあと はじめて手札にある スキル(回復)を 照らし、● で 自分のターン', () => {
+  it('スキルの その時の説明:指南のあと はじめて手札にある スキル(回復)を 照らして モンモンが 話す。● を押すまで 止まる', () => {
     toTutorialTurn1();
-    // ターン1・2 を すすめる(その時の説明は ● で つづける)
     press('Enter');
     press('Enter');
-    wait(TO_REVEAL);
-    press('Enter');
-    wait(CARD_ATTACK_MS + CARD_DAMAGE_MS);
-    press('Enter');
-    press('Enter');
-    wait(CARD_DRAW_MS + CARD_CPU_TURN_MS);
-    press('Enter');
-    while (cursorIndex() > 0) press('ArrowLeft');
-    press('Enter');
-    press('Enter');
-    wait(CARD_MERGE_MS);
+    wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS + CARD_CPU_TURN_MS + CARD_MERGE_MS);
     const target = handItems().findIndex((item) => item.className.includes('cb-hand__slot--guide'));
     while (cursorIndex() > target) press('ArrowLeft');
     while (cursorIndex() < target) press('ArrowRight');
     press('Enter');
     press('Enter');
     wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS);
-    expect(screen.getByText('ここからは じぶんで！')).toBeInTheDocument();
-    wait(CARD_TUTORIAL_END_MS);
-    wait(CARD_CPU_TURN_MS);
-    // ターン3 の 自分のターンの前:指南のパックの 回復 を 照らす
+    expect(line()).toContain('ここからは じぶんで');
+    wait(CARD_TUTORIAL_END_MS + CARD_CPU_TURN_MS);
+    // 引いたカードで ペアが できていれば 先に 合体
+    for (let stage = 0; stage < 3 && !document.querySelector('.cb-screen--tutorial-tip'); stage += 1) wait(CARD_MERGE_MS);
+    // ターン3 の 自分のターンの前:指南のパックの 回復 を 照らす(モンモンつき)
     expect(document.querySelector('.cb-screen--tutorial-tip')).not.toBeNull();
     expect(tourTip()).toBe(TUTORIAL_TIPS['skill-heal'].text);
+    expect(screen.getByTestId('tutorial-tour-mascot')).toBeInTheDocument();
     expect(document.querySelector('.cb-hand__cell[data-skill="heal"]')).not.toBeNull();
+    expect(document.querySelector('.cb-tour__next')?.textContent).toBe('● OK');
+    // 自動送りは なし。←→ でも 進まない
+    wait(60000);
+    press('ArrowRight');
+    expect(tourTip()).toBe(TUTORIAL_TIPS['skill-heal'].text);
     press('Enter');
     expect(document.querySelector('.cb-screen--player')).not.toBeNull();
     expect(screen.queryByTestId('tutorial-tour')).not.toBeInTheDocument();
   });
 
-  it('実況:相手のターン → えらぶ → こうげき で いま何をしているかが かわる', () => {
+  it('モンモンの セリフ:相手のターン → えらぶ → こうげき で いま何をしているかが かわる', () => {
     render(
       <CardBattle
         player={monster('p', 'ゴリザミ', 2000)}
@@ -1712,19 +1656,24 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
         random={seededRandom(1)}
       />,
     );
-    expect(bubble()).toBe('れんしゅう 1/2あいてが カードを えらんでいるよ');
+    expect(speech()).toContain('れんしゅう 1/2');
+    expect(line()).toBe('あいてが カードを えらんでいるよ…');
     wait(CARD_CPU_THINK_MS);
-    expect(bubble()).toContain('あいては カードを ふせたよ');
+    expect(line()).toBe('あいての てふだは チョキ だけ！');
     wait(CARD_CPU_PLACE_MS + 1000);
-    expect(bubble()).toContain('グー で チョキ に かとう！');
-    // 指南で えらばせているあいだは 説明パネルを出さず、押すボタンだけ
+    expect(line()).toContain('グー で かとう！');
+    // 指南で えらばせているあいだは 説明パネルを出さず、▼ は 1つだけ
     expect(document.querySelector('.cb-hand-zone--tutorial')).not.toBeNull();
     expect(document.querySelector('.cb-hand--tutorial')).not.toBeNull();
-    expect(document.querySelectorAll('.cb-press-tip')).toHaveLength(1);
+    expect(screen.getAllByTestId('tutorial-pointer')).toHaveLength(1);
     press('Enter');
     press('Enter');
-    wait(TO_IMPACT);
-    expect(bubble()).toContain('かった！ あいてに こうげき！');
+    // じゃんけんの 見せ場の あいだは 話さない(モンモンは いる)
+    wait(TO_PON);
+    expect(screen.queryByTestId('tutorial-line')).toBeNull();
+    expect(screen.getByTestId('tutorial-guide-mascot')).toBeInTheDocument();
+    wait(TO_REVEAL - TO_PON);
+    expect(line()).toContain('かった！');
   });
 
   it('1体目に勝つと「ボスへ すすむ」→ ボス(相手が かわる)→ 勝つと 結果(倒した数・合計ターン)', () => {
@@ -1770,21 +1719,21 @@ describe('カードバトル:手札えらびの 時間制限', () => {
 
   const LIMIT = DEFAULT_BATTLE_CONFIG.handTimeLimitMs;
   const hands = withHands(
-    [janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'scissors', 1), janken('d', 'paper', 1), heal],
+    [janken('a', 'rock', 1), janken('b', 'rock', 2), janken('c', 'scissors', 1), janken('d', 'paper', 1), seal],
     [janken('x', 'rock', 1), janken('y', 'paper', 2), janken('z', 'scissors', 1)],
   );
 
   it('自分のターンに 細いバーが出て、時間切れで じゃんけんカードが 1枚 自動で出る(スキルは 出さない)', () => {
     renderBattle({ setup: hands });
     expect(screen.getByTestId('hand-timer')).toBeInTheDocument();
-    expect(handItems()).toHaveLength(6);
+    expect(handItems()).toHaveLength(5);
     wait(LIMIT - 100);
     expect(guide()).toBe(GUIDE_PICK);
     wait(200);
     expect(screen.queryByTestId('hand-timer')).toBeNull();
     expect(guide()).toBe('しょうぶ！');
-    // 出たのは じゃんけんカード(回復は 手札に残る)
-    expect(handItems().some((item) => item.textContent?.includes('回復'))).toBe(true);
+    // 出たのは じゃんけんカード(ふうじては 手札に残る)
+    expect(handItems().some((item) => item.textContent?.includes('ふうじて'))).toBe(true);
   });
 
   it('カードを浮かせたままでも 時間切れで 出る', () => {
@@ -1794,17 +1743,27 @@ describe('カードバトル:手札えらびの 時間制限', () => {
     expect(guide()).toBe('しょうぶ！');
   });
 
-  it('合体の演出の あいだは 数えない(もどったら つづきから)', () => {
+  it('スキルの演出の あいだは 数えない(もどったら つづきから)', () => {
     renderBattle({ setup: hands });
     wait(10000);
-    // 左はしの「がったい」へ → 決定2回
-    press('ArrowLeft');
-    press('ArrowLeft');
+    // 右はしの ふうじて → 決定2回
+    for (let index = 0; index < 5; index += 1) press('ArrowRight');
     press('Enter');
     press('Enter');
-    wait(CARD_MERGE_MS);
+    wait(CARD_SKILL_MS);
     expect(guide()).toBe(GUIDE_PICK);
     wait(LIMIT - 10000 - 100);
+    expect(guide()).toBe(GUIDE_PICK);
+    wait(200);
+    expect(guide()).toBe('しょうぶ！');
+  });
+
+  it('自動の合体の あいだは 数えない(合体が 終わってから 0 から 数える)', () => {
+    renderBattle({ setup: withHands([janken('a', 'rock', 1), janken('b', 'rock', 1), janken('c', 'paper', 1)], [janken('x', 'rock', 1), janken('y', 'paper', 2)]) });
+    expect(screen.queryByTestId('hand-timer')).toBeNull();
+    wait(CARD_MERGE_MS);
+    expect(screen.getByTestId('hand-timer')).toBeInTheDocument();
+    wait(LIMIT - 100);
     expect(guide()).toBe(GUIDE_PICK);
     wait(200);
     expect(guide()).toBe('しょうぶ！');

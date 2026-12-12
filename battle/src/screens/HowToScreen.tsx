@@ -79,7 +79,8 @@ function CardsSlide() {
             <b aria-hidden="true">→</b>
             <CardView card={card('paper', 2)} size="small" />
           </div>
-          <p>おなじ 2まいで<br />★ アップ！</p>
+          {/* 2026年12月12日から 自動(おなじ 2まいが そろうと 自分のターンの前に がったい) */}
+          <p>おなじ 2まいが そろうと<br />じどうで ★ アップ！</p>
         </section>
         <section className="howto__kind howto__pop">
           <h3>スキル</h3>

@@ -10,7 +10,7 @@ import { attackDurationMs, attackStyleOf, leadHits } from './attackStyle';
 import { HAND_META } from '../components/HandIcon';
 import { Backdrop, Logo } from '../components/Scenery';
 import { cx } from '../cx';
-import { mergedFace, type JankenCard } from '../game/cards';
+import type { JankenCard } from '../game/cards';
 import { attackFromLegacy, attackIcons, hpFromLegacy, loadBattleConfig, type BattleConfig } from '../game/config';
 import { isLastRound, type BattleState, type Side } from '../game/engine';
 import type { RandomSource } from '../game/logic';
@@ -22,7 +22,7 @@ import { FighterPanel } from './FighterPanel';
 import { HandZone } from './HandGuide';
 import { PackOpening } from './PackOpening';
 import { EncounterIntro } from './EncounterIntro';
-import { TutorialBubble, tutorialCaption, tutorialCpuTip, TutorialPressTip } from './TutorialGuide';
+import { TutorialGuideSpeech, tutorialCpuFocus, tutorialLine, TutorialPointer } from './TutorialGuide';
 import { TutorialSpotlight } from './TutorialSpotlight';
 import { TUTORIAL_TIPS } from '../game/tutorial';
 import { useCardFx } from './useCardFx';
@@ -32,7 +32,6 @@ import { CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, 
 import { star3Burst } from './star3Fx';
 import { PadText } from '../components/PadMark';
 import {
-  shownPair,
   skillBlockedReason,
   useCardBattle,
   type CardBattleApi,
@@ -136,14 +135,6 @@ function FieldCopyBand({ copy }: { copy: FieldCopy }) {
 
 // ---- 手札 ----
 
-// 合成のペアに入っているカード(カーソルが「がったい!」の枠にあるときは全部。押すと ぜんぶ まとめて合体する)
-function pairCardIds(battle: CardBattleApi): Set<string> {
-  const { items, cursor, pairs, view } = battle;
-  if (view !== 'player') return new Set();
-  if (items[cursor]?.kind !== 'merge') return new Set();
-  return new Set(pairs.flat().map((card) => card.id));
-}
-
 // 扇形の手札:1枚あたりの傾き(度)と、はしほど下げる量(真ん中からの枚数の2乗 × px)
 const FAN_ANGLE = 6;
 const FAN_DROP = 3;
@@ -152,7 +143,7 @@ const FAN_ROOMY_SLOTS = 6;
 // 手札のカードの幅・となりとの重なり(cardbattle.css の .cb-card--hand・.cb-hand__cell と そろえる)
 const HAND_CARD_W = 168;
 const HAND_OVERLAP = 28;
-// 詰めるときの 並び全体の幅の上限(真ん中 960 から左右に。左の「がったい」の枠 x 330〜500 に かからない)
+// 詰めるときの 並び全体の幅の上限(真ん中 960 から左右に。左下の モンモン(指南)・音量の調整に かからない)
 const HAND_MAX_W = 880;
 
 // 舞台は 画面に合わせて縮めて映しているので、見た目の px(getBoundingClientRect)を 要素の px に直す倍率
@@ -161,42 +152,12 @@ function stageScale(el: HTMLElement): number {
   return el.offsetWidth > 0 && box.width > 0 ? box.width / el.offsetWidth : 1;
 }
 
-/**
- * 「がったい」の枠:手札の左はしに、扇形とは別に まっすぐ立てる(cardbattle.css の .cb-hand__merge-panel)。
- * 上に「がったい!」の帯、真ん中に できあがりのカード(★が1つ上)、下に「★1 → ★2」。ペアが2組以上なら「まとめて 2くみ」
- */
-function MergePanel({ battle, index }: { battle: CardBattleApi; index: number }) {
-  const { view, cursor, armed, pairs } = battle;
-  const pair = shownPair(battle);
-  if (!pair) return null;
-  const result = mergedFace(pair[0]);
-  const choosing = view === 'player';
-  const selected = choosing && index === cursor;
+/** 決定の1回目で 浮いた カードの真上の札(つぎの ● で だす・つかう) */
+function ArmedTag({ skill }: { skill: boolean }) {
   return (
-    <div className="cb-hand__merge-panel">
-      <div
-        className={cx(
-          'cb-hand__slot',
-          'cb-hand__slot--merge',
-          selected && 'cb-hand__slot--selected',
-          selected && armed && 'cb-hand__slot--armed',
-          index === battle.guideIndex && 'cb-hand__slot--guide',
-        )}
-        data-testid={`hand-item-${index}`}
-        aria-current={selected ? 'true' : undefined}
-      >
-        <div className="cb-merge" role="img" aria-label="がったい">
-          <span className="cb-merge__label">がったい！</span>
-          <span className="cb-merge__result" aria-hidden="true">
-            <CardView card={result} size="small" />
-            <span className="cb-merge__sparkle">✨</span>
-          </span>
-          <span className="cb-merge__stars" aria-hidden="true">★{pair[0].star} → ★{result.star}</span>
-          {pairs.length > 1 && <span className="cb-merge__count">まとめて {pairs.length}くみ</span>}
-        </div>
-        {index === battle.guideIndex && <TutorialPressTip battle={battle} />}
-      </div>
-    </div>
+    <span className="cb-armed-tag" role="status" data-testid="armed-tag">
+      <PadText text={skill ? 'もういちど ● で つかう！' : 'もういちど ● で だす！'} />
+    </span>
   );
 }
 
@@ -204,24 +165,20 @@ function MergePanel({ battle, index }: { battle: CardBattleApi; index: number })
 type Sparkle = { fire: RefObject<ParticleFire | null>; canvas: RefObject<HTMLCanvasElement | null> };
 
 function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle }) {
-  const { state, view, items, cursor, armed, pairs, clash, notice, mergeHint, mergedFrom, drawnCards } = battle;
+  const { state, view, items, cursor, armed, pairs, clash, notice, mergedFrom, drawnCards } = battle;
   const choosing = view === 'player';
   // 場に出したカードは、手札からは消して見せる(状態は 命中のところで入れかわる)
   const shown = items
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.kind === 'card' && item.card.id !== clash?.playerCard.id);
-  // 「がったい」の枠(扇形とは別)。じゃんけんのあいだは出さない
-  const mergeIndex = items.findIndex((item) => item.kind === 'merge');
-  // (指南の その時の説明「がったい」のあいだも 出す。照らすため)
-  const showMerge = mergeIndex >= 0 && (choosing || view === 'notice' || view === 'cpu-turn' || view === 'tutorial-tip');
-  const highlighted = pairCardIds(battle);
+    .filter(({ item }) => item.card.id !== clash?.playerCard.id);
+  // ペアが そろった カード(自分のターンの前に 自動で 合体する。そろってから 合体するまで ✨ の札で 知らせる)
   const mergeable = new Set(pairs.flat().map((card) => card.id));
   const skillUsed = state.player.skillsUsed >= state.config.skillPerTurn;
   // 合体で できたカード(同時に合成した全ペアの分)
   const newCardIds = new Set(notice?.type === 'merge' ? notice.cards.map((card) => card.id) : []);
 
   // 扇形:手札の並び(「しようずみ」の置き場も ふくむ)の真ん中からの位置で、少しずつ傾けて、はしほど下げる。
-  // 6枠をこえたら(スキルの ドローで 7枚 など)、重なりを ふやして 傾きを へらし、左の「がったい」の枠に かからない幅に おさめる
+  // 6枠をこえたら(スキルの ドローで 7枚 など)、重なりを ふやして 傾きを へらし、HAND_MAX_W に おさめる
   const count = shown.length + (skillUsed ? 1 : 0);
   const crowded = count > FAN_ROOMY_SLOTS;
   const fanAngle = crowded ? (FAN_ANGLE * (FAN_ROOMY_SLOTS - 1)) / (count - 1) : FAN_ANGLE;
@@ -238,9 +195,9 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
 
   // ---- 動き(GSAP の Flip):並びが変わったら(出した・ドロー・合成)、のこりのカードが すべって つめる。
   // 新しく来たカードは 右下(山札のほう)から飛んでくる。最初の手札は 1枚ずつ配る。
-  // 合体は:ペアの2枚(の写し)が 枠のほうへ浮いて 回りながら重なる → 光る → できたカードが ポンと出て ★が はずむ ----
+  // 合体は:ペアの2枚(の写し)が 浮いて 回りながら重なる → 光る → できたカードが ポンと出て ★が はずむ ----
   const sectionRef = useRef<HTMLElement>(null);
-  const layoutKey = [skillUsed ? 'used' : '', ...shown.map(({ item }) => (item.kind === 'card' ? item.card.id : ''))].join('|');
+  const layoutKey = [skillUsed ? 'used' : '', ...shown.map(({ item }) => item.card.id)].join('|');
   const committedKeyRef = useRef<string | null>(null);
   const flipStateRef = useRef<Flip.FlipState | null>(null);
   // 並びが変わる前の、カードごとの位置(合体した2枚の写しを 元の場所から飛ばすため)
@@ -431,25 +388,13 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
   // カーソルを動かした・決定の1回目:えらんだカードが 少し つぶれて はずむ(small の段。揺れは なし)
   useGSAP(() => {
     if (!choosing) return;
-    const card = sectionRef.current?.querySelector('.cb-hand__slot--selected .cb-card, .cb-hand__slot--selected .cb-merge');
+    const card = sectionRef.current?.querySelector('.cb-hand__slot--selected .cb-card');
     if (!card) return;
     const squash = armed ? { scaleX: 1.12, scaleY: 0.86 } : { scaleX: 1.06, scaleY: 0.94 };
     gsap.fromTo(card, squash, { scaleX: 1, scaleY: 1, duration: armed ? 0.5 : 0.35, ease: 'elastic.out(1, 0.4)' });
   }, { scope: sectionRef, dependencies: [cursor, armed, choosing] });
 
-  // 合体に気づかせる:新しいペアができたターンの はじめ、枠が ぴょんぴょん はねる
-  useGSAP(() => {
-    if (!mergeHint) return;
-    const panel = sectionRef.current?.querySelector('.cb-merge');
-    if (!panel) return;
-    gsap.timeline({ delay: 0.2 })
-      .to(panel, { y: -34, scaleX: 0.94, scaleY: 1.06, duration: 0.2, ease: 'power2.out', repeat: 3, yoyo: true })
-      .to(panel, { scaleX: 1.08, scaleY: 0.92, duration: 0.06 })
-      .to(panel, { y: 0, scaleX: 1, scaleY: 1, duration: 0.4, ease: 'elastic.out(1, 0.4)' });
-  }, { scope: sectionRef, dependencies: [mergeHint] });
-
   const slotFor = ({ item, index }: { item: HandItem; index: number }, position: number) => {
-    if (item.kind !== 'card') return null;
     const { card } = item;
     const selected = choosing && index === cursor;
     return (
@@ -464,7 +409,6 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
             selected && armed && 'cb-hand__slot--armed',
             // 指南で えらばせる カード(光って 目印になる)
             index === battle.guideIndex && 'cb-hand__slot--guide',
-            highlighted.has(card.id) && 'cb-hand__slot--pair',
             newCardIds.has(card.id) && 'cb-hand__slot--new',
             skillBlockedReason(state, card) && 'cb-hand__slot--blocked',
           )}
@@ -472,10 +416,12 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
           aria-current={selected ? 'true' : undefined}
         >
           <CardView card={card} />
-          {/* 指南:押し方の吹き出し(カードの真上。カーソルの光の ::before / ::after と 取り合わないよう 別の要素) */}
-          {index === battle.guideIndex && <TutorialPressTip battle={battle} />}
-          {/* 合体できるカードには いつも小さな札(どれと どれが がったいできるかが わかる) */}
-          {choosing && mergeable.has(card.id) && <span className="cb-pair-tag" aria-label="がったい できる">✨</span>}
+          {/* 指南:押させる カードの真上の 水色の ▼(カーソルの光の ::before / ::after と 取り合わないよう 別の要素) */}
+          {index === battle.guideIndex && <TutorialPointer battle={battle} />}
+          {/* 決定の1回目:浮いた カードの真上に「● もういちど!」(2026年12月12日。決定2回が 伝わらなかったので) */}
+          {selected && armed && <ArmedTag skill={card.kind === 'skill'} />}
+          {/* ペアが そろった カード:合体するまで 小さな札(どれと どれが がったいするかが わかる) */}
+          {mergeable.has(card.id) && <span className="cb-pair-tag" aria-label="がったい できる">✨</span>}
         </div>
       </div>
     );
@@ -488,7 +434,6 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
 
   return (
     <section ref={sectionRef} className={cx('cb-hand', choosing ? 'cb-hand--choosing' : 'cb-hand--locked', battle.guideIndex >= 0 && 'cb-hand--tutorial')} style={handStyle} aria-label="じぶんの てふだ">
-      {showMerge && <MergePanel battle={battle} index={mergeIndex} />}
       {/* スキルを使ったターンは、置き場所が「しようずみ」になる */}
       {skillUsed && (
         <div className="cb-hand__cell" data-flip-id="used">
@@ -526,14 +471,14 @@ function CpuHand({
   clash,
   revealed,
   view,
-  tip,
+  focus,
 }: {
   state: BattleState;
   clash: CardBattleApi['clash'];
   revealed: boolean;
   view: CardBattleApi['view'];
-  /** 指南のあいだ、よこに出す札(「チョキ だけ!」) */
-  tip: string | null;
+  /** 指南のあいだ、水色の ふちで 示す(相手の手が 1つだけ なのを モンモンが 話す) */
+  focus: boolean;
 }) {
   const sealed = state.cpu.sealedHand;
   // 封じ手は 命中のところで解ける(engine の closeTurn)。鎖は ターンの終わり(ドロー)まで残して、そこで パキッと割る(設計書8章)
@@ -555,11 +500,9 @@ function CpuHand({
   }, [leftover, view]);
   const chained = sealed ?? leftover;
   return (
-    <div className={cx('cb-cpu-hand', tip && 'cb-cpu-hand--tutorial')} aria-label="あいての てふだ">
+    <div className={cx('cb-cpu-hand', focus && 'cb-cpu-hand--tutorial')} aria-label="あいての てふだ">
       {/* うっすら桃色の暗い板。見出しは 板の上のふち(読み上げは 上の aria-label) */}
       <p className="cb-cpu-hand__title" aria-hidden="true">あいての てふだ</p>
-      {/* 指南:相手の手が 1つだけ なのを、手札の よこで 知らせる */}
-      {tip && <span className="cb-cpu-hand__tip" data-testid="cpu-hand-tip">▲ {tip}</span>}
       <div className="cb-cpu-hand__cards">
         {state.cpu.hand.map((card: JankenCard, index) => (
           // --i:相手のターンに 1枚ずつ ずらして ゆらす
@@ -735,8 +678,8 @@ export function CardBattle({
     ? clash.winner
     : ['rendan-result', 'attack', 'damage'].includes(view) && rendanWinner !== 'none' ? rendanWinner : null;
   const copy = fieldCopy(battle);
-  // 指南の 実況の札(いま何をしているか。場の ひとこと の欄に、ひとこと の代わりに出す)
-  const caption = tutorialCaption(battle);
+  // 指南の モンモンの セリフ(話しているあいだは 場の ひとこと を出さない)
+  const guideLine = tutorialLine(battle);
   // 手札を出すか(パック選び・エンカウント・はじめの説明 のあいだは出さない。終わったら 配る)
   const handShown = view !== 'pack' && view !== 'encounter';
   // 立て札の横の ターンの札(相手のターン:考えている・相手のスキル / 自分のターン:えらぶ・自分のスキル)
@@ -861,7 +804,7 @@ export function CardBattle({
 
       {/* 真ん中:相手の手札(箱なし)・場の円の中の2枚(自分の出したカード・相手の ふせたカード)・場の ひとこと */}
       <section className="cb-center">
-        <CpuHand state={state} clash={clash} revealed={revealed} view={view} tip={tutorialCpuTip(battle)} />
+        <CpuHand state={state} clash={clash} revealed={revealed} view={view} focus={tutorialCpuFocus(battle)} />
         {/* 場:自分(緑の枠)と 相手(ピンクの枠)。上に「あなた」「あいて」の札 */}
         <div className={cx('cb-field', staging && 'cb-field--staging')}>
           <div className="cb-field__side cb-field__side--player">
@@ -916,7 +859,8 @@ export function CardBattle({
           </div>
         </div>
         <div className="cb-copy-area">
-          {caption ? <TutorialBubble battle={battle} text={caption} /> : copy && <FieldCopyBand copy={copy} />}
+          {/* 指南で モンモンが 話しているあいだは 出さない(字を 1か所に) */}
+          {!guideLine && copy && <FieldCopyBand copy={copy} />}
         </div>
       </section>
 
@@ -924,11 +868,13 @@ export function CardBattle({
       {/* パック選び・エンカウントのあいだは出さない(終わったら 1枚ずつ配られる) */}
       {handShown && <HandZone battle={battle} />}
       {handShown && <HandRow battle={battle} sparkle={{ fire: fireRef, canvas: canvasRef }} />}
+      {/* 指南:案内役の モンモンが 左下から 話す(手札の ゾーンより 手前) */}
+      {handShown && <TutorialGuideSpeech battle={battle} />}
       {/* ラウンドのはじめ:パック選び・開封(手札は バトル スタートで 配られる) */}
       {view === 'pack' && <PackOpening battle={battle} />}
       {/* バトル スタートのあと:相手と出会う(ワイプ + 登場) */}
       {view === 'encounter' && <EncounterIntro key={state.round} player={player} cpu={opponent} step={battle.encounterStep} boss={boss} />}
-      {/* その物が はじめて動いた・手札に来た瞬間:1つだけ 照らして説明(● で つづき)。ルールは バトルの前の あそびかた で */}
+      {/* スキルが はじめて手札に来た瞬間:1つだけ 照らして モンモンが 説明(● で つづき)。ルールは バトルの前の あそびかた で */}
       {view === 'tutorial-tip' && battle.tipId && <TutorialSpotlight step={TUTORIAL_TIPS[battle.tipId]} stepKey={battle.tipId} nextLabel="● OK" />}
 
       {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} />}

@@ -25,6 +25,8 @@ export const SPLASH_MAX_MS = 6500;
 export const SPLASH_FADE_MS = 500;
 // 導入(screens/IntroScreen.tsx。2026年12月12日):吹き出しの字を 1文字ずつ出す間かく
 export const INTRO_CHAR_MS = 45;
+// 戦闘の指南で モンモンが話す 1文字の間かく(場面が 短いので 導入より 速い。2026年12月12日)
+export const TUTORIAL_CHAR_MS = 30;
 // 通しの自動プレイ(開発者メニュー):タイトル・リザルト・カードゲットで 中ボタンを押すまで / バトルで ボタンを1つ押す間かく
 export const AUTOPLAY_TITLE_MS = 2000;
 export const AUTOPLAY_WAIT_MS = 3000;
@@ -105,10 +107,9 @@ export const CARD_RESET_STAGGER_S = 0.3;
 export const CARD_HEAL_MS = 1800;
 // 回復で HP の数字が 数え上がる時間
 export const CARD_HP_COUNT_MS = 800;
-// 合体:ペアの2枚が 枠へ寄って 回りながら重なる → できたカードが ポンと出る(設計書8章「合成 約1.5秒」)
+// 合体:ペアの2枚が 寄って 回りながら重なる → できたカードが ポンと出る(設計書8章「合成 約1.5秒」)。
+// 2026年12月12日から 自動(自分のターンの前・3まい ひく / いれかえ のあと)。気づかせる「がったい できるよ!」は 要らなくなった
 export const CARD_MERGE_MS = 1500;
-// 合体に気づかせる:新しいペアができたターンの はじめ、枠が はずんで 案内の1行が「がったい できるよ!」になる時間
-export const CARD_MERGE_HINT_MS = 2200;
 // 指南(1体目の はじめの2ターン)が終わったあと、相手のターンの前に「ここからは じぶんで!」を出す時間
 export const CARD_TUTORIAL_END_MS = 2200;
 // パック開封:あける(えらばなかったパックが消える → ため → 袋が破れる → カードが せり上がる)・

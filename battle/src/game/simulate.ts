@@ -77,7 +77,7 @@ function pick<T>(items: T[], random: RandomSource): T {
   return items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 }
 
-// 「がったい」を1回押したとき:合成できるペアが なくなるまで 1段ずつ まとめて合成する(画面と同じ)
+// 自動の合体(2026年12月12日から):合成できるペアが なくなるまで 1段ずつ まとめて合成する(画面と同じ)
 function mergeAll(start: BattleState): BattleState {
   let state = start;
   while (mergeablePairs(state.player.hand).length > 0) state = mergeAllPairs(state).state;
@@ -86,18 +86,15 @@ function mergeAll(start: BattleState): BattleState {
 
 // 自分のターン:合成 → スキル → カードを出す(→ 連打)。出したあとの状態を返す
 function playTurn(start: BattleState, policy: Policy, random: RandomSource, mashWinRate: number): BattleState {
-  let state = start;
+  // 合体は 自分のターンに入る前に 自動で起きる(どの子も同じ)
+  let state = mergeAll(start);
 
-  // 指南のターン:画面は 指南の手しか出させないので、どちらの子も 指南どおり(合体 → 指南の手を出す)
+  // 指南のターン:画面は 指南の手しか出させないので、どちらの子も 指南どおり
   const step = tutorialStep(state);
   if (step) {
-    if (step.merge) state = mergeAll(state);
     const card = state.player.hand.find((item) => isJanken(item) && item.hand === step.play);
     if (card) return playCard(state, card.id).state;
   }
-
-  // 合成:「がったい」は 1回押すと れんさまで ぜんぶ合成する。考えて遊ぶ子は いつも押す。なんとなく選ぶ子は 半々
-  if (policy === 'smart' || random() >= 0.5) state = mergeAll(state);
 
   // スキル:考えて遊ぶ子は HP が減ったら回復 → 封じ手 → ドロー → 得になるカードがないときだけ リセット(必殺技があれば リセットしない)。
   // なんとなく選ぶ子は 持っていれば半々で使う
@@ -113,7 +110,8 @@ function playTurn(start: BattleState, policy: Policy, random: RandomSource, mash
   } else if (usable.length > 0 && random() < 0.5) {
     skill = pick(usable, random);
   }
-  if (skill) state = useSkill(state, skill.id, random).state;
+  // 3まい ひく・いれかえ で ペアが できたら また 自動で合体
+  if (skill) state = mergeAll(useSkill(state, skill.id, random).state);
 
   // 出すカード:必殺技があれば必殺技。考えて遊ぶ子は 得の見込みが一番大きいカード
   const finisher = state.player.hand.find((card) => card.kind === 'finisher');
