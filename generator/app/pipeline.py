@@ -215,6 +215,8 @@ async def _generate_split(run: _Run) -> JSONResponse:
     # タイプを 物 → 動物 → くじ の順で決める(2026年12月3日。element_rule)。どの段で決まったかを残す
     run.settings["element_source"] = apply_element(check, run.animal)
     run.settings["object_element"] = (check.raw or {}).get("object_element", "")
+    # 物の当たり方(バトルの 腕の型の攻撃に使う。battle.attack_style_of。2026年12月12日)
+    run.settings["object_strike"] = (check.raw or {}).get("object_strike", "")
 
     # 撮り直しかどうかは、すぐ要る判定だけで決まる
     first, first_notes = combine(run.animal, plan, check, None)

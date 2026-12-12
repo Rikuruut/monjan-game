@@ -7,7 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app.battle import ATTACK_CHOICES, HP_CHOICES, make_battle_stats, to_battle_monster
+from app.battle import ATTACK_CHOICES, HP_CHOICES, attack_style_of, make_battle_stats, to_battle_monster
+from app.prompts import QUICK_CHECK_INSTRUCTIONS, QUICK_CHECK_PROMPT
+from app.recognizer import QuickCheck
 from app import config, session
 from tests.helpers import make_output, upload
 
@@ -42,8 +44,35 @@ def test_to_battle_monster_has_the_battle_format():
         "hp": 4000,
         "description": "はさみの うでで なんでも きっちゃう",
         "special_move": "",   # 技名がない古い outputs/ は 空(バトルが いつもの名前にする)
+        "attack_style": "",   # 融合パターンがない古い outputs/ は 空(バトルが これまでの突進にする)
         "image": "/api/monster-image/" + "a" * 32,
     }
+
+
+@pytest.mark.parametrize("part, strike, style", [
+    ("jaw", "", "bite"),
+    ("tail", "", "sweep"),
+    ("head", "", "headbutt"),
+    ("back", "", "dive"),
+    ("armor", "", "tackle"),
+    ("arm", "cut", "slash"),
+    ("arm", "hit", "punch"),
+    ("arm", "thrust", "thrust"),
+    ("arm", "", "punch"),          # 当たり方の記録がない古い outputs/ は なぐり
+    ("silhouette", "cut", ""),     # シルエット型は 型なし
+])
+def test_attack_style_from_fusion_part(part, strike, style):
+    # 物を合体させた場所で 攻撃の型を決める(design/attack-style.md)。腕だけは 物の当たり方で分ける
+    result = {"monster": {"design_plan": {"fusion_part": part}}, "settings": {"object_strike": strike}}
+    assert attack_style_of(result) == style
+    assert to_battle_monster("c" * 32, result)["attack_style"] == style
+
+
+def test_quick_check_asks_object_strike():
+    # 物の当たり方は すぐ要る判定で 写真から答えさせる(料金は ほぼ増えない)
+    assert QuickCheck.model_fields["object_strike"]
+    assert "物の当たり方(object_strike)" in QUICK_CHECK_INSTRUCTIONS
+    assert "object_strike" in QUICK_CHECK_PROMPT
 
 
 def test_to_battle_monster_fills_missing_values():
@@ -82,6 +111,7 @@ def test_battle_monster_api_demo(client):
     assert m["name"] == "ゴリシザー"
     assert m["source"] == {"animal": "ゴリラ", "object": "はさみ"}
     assert m["attack"] in ATTACK_CHOICES and m["hp"] in HP_CHOICES
+    assert m["attack_style"] == "slash"   # 見本の絵は 両腕が はさみの刃
     assert client.get(m["image"]).status_code == 200
     # 名前がなければ見本の名前。長すぎる名前は切る
     assert client.get("/api/battle-monster/demo").json()["name"] == "ゴリザミ"

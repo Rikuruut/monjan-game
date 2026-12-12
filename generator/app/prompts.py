@@ -120,6 +120,13 @@ _RULE_OBJECT_ELEMENT = f"""物のタイプ(object_element)は、次の8つのど
    草 = 植物そのもの・植物を育てる物 / 光 = 光を出すのが役目の物 / 風 = 風を起こす物 / 土 = 石・砂・土そのもの / 闇 = 暗くする・夜に使う物
    色・素材・形(金属・黒い・とがった・かたい など)だけを理由に選ばない。どれにも はっきり当てはまらない・迷ったときは none にする。"""
 
+# 物の当たり方(2026年12月12日。依頼者と決めた。design/attack-style.md)
+# ※ バトルで 腕の型(arm)のモンスターが どう攻撃するか(きりさき / なぐり / つき)を決めるのに使う。腕の回だけ使うが、毎回答えさせる。
+#   写真の物の形で決める(キャラの物・台の物でも 写っている物の形)。具体的な物の例は書かない(写されやすい)
+_RULE_OBJECT_STRIKE = """物の当たり方(object_strike)は、cut / hit / thrust のどれか1つを書く。写真の物の形で決める。
+   cut = 切るのが役目の物、または ふちが うすく するどい物 / thrust = 細長く 先が とがっていて、先で 突く形の物 /
+   hit = それ以外(丸い・かたまり・平たい・やわらかい物 など)。迷ったときは hit にする。"""
+
 _RULE_NAMES = """モンスター名は、下の【モンスター名のつけ方】に従って、name_candidates に候補を3つ、良い順に書く。
    monster_name には、3つの中でいちばん良いと思うもの(1つ目)を書く。"""
 
@@ -315,8 +322,10 @@ _RULE_CHARACTER = """character は、写真の物が 実在のキャラクター
 #   絵に タイプごとのエフェクトを描くため(element_effect_line)、絵を描き始める前に タイプが要る。
 #   判定が答えるのは 物のタイプ(object_element)だけで、動物・くじの段は element_rule.decide_element。
 #   ほかの規則の番号がずれないよう いちばん最後に足す
+# ※ 2026年12月12日:物の当たり方(_RULE_OBJECT_STRIKE)も 同じ理由で 最後に足した
 _QUICK_CHECK_RULES = [_RULE_OBJECT_NAME, _RULE_OBJECT_PART, _RULE_RETAKE, _RULE_RETAKE_FILL,
-                      _RULE_RETAKE_REASON_EMPTY, _RULE_HAS_PERSON, _RULE_CHARACTER, _RULE_OBJECT_ELEMENT]
+                      _RULE_RETAKE_REASON_EMPTY, _RULE_HAS_PERSON, _RULE_CHARACTER, _RULE_OBJECT_ELEMENT,
+                      _RULE_OBJECT_STRIKE]
 QUICK_CHECK_INSTRUCTIONS = (
     _ASSISTANT
     + "写真に写っている「身の回りの物」の名前・物のタイプと、写真を撮り直す必要があるかを、すばやく判定します。\n"
@@ -749,7 +758,7 @@ def build_recognize_prompt(
 
 
 # すぐ要る判定(短いプロンプト用)の依頼文
-QUICK_CHECK_PROMPT = "添付した写真に写っている物の名前(object_name)と目立つパーツ2つ(object_part・object_sub_part)、物のタイプ(object_element)、撮り直しが必要か(needs_retake)、実在のキャラクターに関わるか(character・generic_look・generic_power・generic_creature・signature_mark・carrier_object)を判定してください。"
+QUICK_CHECK_PROMPT = "添付した写真に写っている物の名前(object_name)と目立つパーツ2つ(object_part・object_sub_part)、物のタイプ(object_element)、物の当たり方(object_strike)、撮り直しが必要か(needs_retake)、実在のキャラクターに関わるか(character・generic_look・generic_power・generic_creature・signature_mark・carrier_object)を判定してください。"
 
 
 def build_describe_prompt(

@@ -454,6 +454,8 @@ class QuickCheck(BaseModel):
     carrier_sub_part: str   # 台の物の 2番目のパーツ
     # 物のタイプ(2026年12月3日。はっきりしなければ none。タイプは 物 → 動物 → くじ の順で決める:element_rule)
     object_element: Literal["火", "水", "草", "光", "雷", "闇", "風", "土", "none"]
+    # 物の当たり方(2026年12月12日。バトルで 腕の型の攻撃を きりさき / なぐり / つき に分ける。battle.attack_style_of)
+    object_strike: Literal["cut", "hit", "thrust"]
 
 
 class MonsterDetails(BaseModel):
@@ -475,7 +477,7 @@ _DRY_CHECK = {"needs_retake": False, "retake_reason": "", "has_person": False, "
               "character": "none", "character_names": [], "generic_look": "", "generic_feature": "", "feature_place": "none",
               "generic_power": "none", "generic_creature": "", "signature_mark": "",
               "signature_from": "none", "carrier_object": "", "carrier_part": "",
-              "carrier_sub_part": "", "object_element": "none"}
+              "carrier_sub_part": "", "object_element": "none", "object_strike": "cut"}
 _DRY_DETAILS = {
     "monster_name": "ダミーモン",
     "name_candidates": ["ダミーモン", "ダミガオン", "モノドラ"],

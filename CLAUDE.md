@@ -68,6 +68,7 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
     名前・説明の AI の依頼(`describe`)で いっしょに作る カタカナ2語を「・」で(1つめ = 物の動き・働き・取り込んだパーツの言いかえ、2つめ = タイプか動物の ことば。追加の料金は ほぼ0円)。
     ことばの辞書は `generator/app/move_parts.py`(依頼者が直せる表)、チェックは `validator.check_special_move`(撮った物の名前そのまま・キャラの名前は はじく)。
     **出すのは カットインだけ**(2行に分ける。`attributes.ts` の `specialMoveParts`)。手札の必殺技カード・印刷カード・スマホは これまでどおり。ない・不合格のとき(古い outputs/・見本)は これまでの名前。確かめは `tools/try_names.py`(技名の候補も出る)
+  - `attack_style` は 攻撃の型(2026年12月12日〜。作っている途中。枝 `feature/attack-style`・仕様は `design/attack-style.md`):物を合体させた場所から bite / slash / punch / thrust / sweep / headbutt / dive / tackle。空なら これまでの突進(`generator/CLAUDE.md` の 6.)
   - ⚔(attack)は 1〜3、♡(hp)は 3〜5 をランダム。絵ができたときに決めて `result.json` の `battle` に残す(カード印刷と数字をそろえるため)
   - id は photo_id のほか、`outputs/` のフォルダ名(絵は `/api/output-image/<フォルダ名>`)と `demo`(見本のゴリラ × はさみ。`?name=` で名前)も受け付ける
   - カード印刷(試作。誕生の「いんさつ」ボタンは 2026年11月30日に外した):`/card?id=<photo_id>`(同じ id の形。⚔♡は `result.json` の `battle` を個数で載せる)。くわしくは `generator/CLAUDE.md` の 1.

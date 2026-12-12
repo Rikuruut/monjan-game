@@ -481,6 +481,8 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 - **必殺技の名前**(2026年12月8日。依頼者と決めた:AI + ことばの辞書・カタカナ・出すのは バトルのカットインだけ):名前・説明の依頼(`build_describe_prompt` の最後の `special_move_paragraph`)で 説明文の わざ に 名前を3つ付けてもらう(`special_move_candidates`)。
   形は カタカナ2語を「・」で。1つめ = 物の動き・働き・音 か 取り込んだパーツを 英語・外来語に(物の名前を そのまま・一部を切って 使わない。思いつかなければ `move_parts.ACTION_WORDS`)、2つめ = タイプのことば(`ELEMENT_MOVE_WORDS`)か 動物を英語にした ことば(`name_parts.ANIMAL_PARTS` も渡す)。完成例は書かない。
   `result.json` の `monster.special_move`(と 候補ごとの チェック結果 `special_move_candidates`)、バトルへは `/api/battle-monster` の `special_move`。detailed では作らない(空 → バトルの これまでの名前)。テストは `tests/test_move_parts.py`。**まだ 実際の AI では 試していない**
+- **物の当たり方**(2026年12月12日。依頼者と決めた。`design/attack-style.md`。枝 `feature/attack-style`):すぐ要る判定の `object_strike`(cut = 切る物・ふちが するどい / thrust = 細長く 先で突く / hit = それ以外。迷ったら hit。`prompts._RULE_OBJECT_STRIKE`)を `settings.object_strike` に残す。
+  バトルの 攻撃の型は `battle.attack_style_of` が `design_plan.fusion_part` から決め(jaw かみつき・tail なぎはらい・head ずつき・back きゅうこうか・armor たいあたり・arm は 当たり方で きりさき / なぐり / つき。記録なしは なぐり)、`/api/battle-monster` の `attack_style` で渡す(シルエット型・古い outputs/ は 空)。**まだ 実際の AI では 試していない**
 - 判定に考えさせる項目を増やすと時間が伸びる(30秒を超えてタイムアウトしたことがある)
 
 ### チェック(`validator.py`。テストあり)
