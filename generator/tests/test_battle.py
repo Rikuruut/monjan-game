@@ -68,6 +68,34 @@ def test_attack_style_from_fusion_part(part, strike, style):
     assert to_battle_monster("c" * 32, result)["attack_style"] == style
 
 
+@pytest.mark.parametrize("animal, part, strike, style", [
+    ("ゾウ", "jaw", "", "sweep"),          # 鼻・牙で かみつき は 不自然
+    ("タカ", "jaw", "", "thrust"),         # くちばしで つつく
+    ("サメ", "back", "", "slash"),         # 背びれで切る
+    ("ハチ", "tail", "", "thrust"),        # 針で刺す
+    ("カマキリ", "arm", "hit", "slash"),   # 鎌は 物の当たり方より先
+    ("サソリ", "arm", "thrust", "bite"),   # はさみで はさむ
+    ("サメ", "jaw", "", "bite"),           # 表に書いていない場所は ふつうの決め方
+    ("ライオン", "arm", "cut", "slash"),   # 表にない動物は 物の当たり方
+])
+def test_attack_style_animal_overrides(animal, part, strike, style):
+    result = {"animal": animal, "monster": {"design_plan": {"fusion_part": part}},
+              "settings": {"object_strike": strike}}
+    assert attack_style_of(result) == style
+
+
+def test_attack_style_override_table_is_valid():
+    # 依頼者が直す表なので、動物の名前・場所・型の書きまちがいを ここで見つける
+    from app.battle import ANIMAL_ATTACK_STYLES, ARM_ATTACK_STYLES, FUSION_ATTACK_STYLES
+    from app.prompts import ANIMAL_FUSION_PARTS
+    styles = set(FUSION_ATTACK_STYLES.values()) | set(ARM_ATTACK_STYLES.values())
+    for animal, parts in ANIMAL_ATTACK_STYLES.items():
+        assert animal in ANIMAL_FUSION_PARTS, animal
+        for part, style in parts.items():
+            assert part in ANIMAL_FUSION_PARTS[animal], (animal, part)   # その動物で 選ばれる場所だけ
+            assert style in styles, (animal, style)
+
+
 def test_quick_check_asks_object_strike():
     # 物の当たり方は すぐ要る判定で 写真から答えさせる(料金は ほぼ増えない)
     assert QuickCheck.model_fields["object_strike"]

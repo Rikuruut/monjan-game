@@ -15,6 +15,16 @@ export interface Monster {
   image: string;
   /** 必殺技の名前(撮影側が作る。カタカナ2語を「・」で。なければ 撮った物 + タイプの言葉。2026年12月8日) */
   special_move?: string;
+  /** 攻撃の型(物を合体させた場所から 撮影側が決める。なければ これまでの突進と飛び道具。2026年12月12日。design/attack-style.md) */
+  attack_style?: AttackStyle;
+}
+
+/** 攻撃の型:かみつき・きりさき・なぐり・つき・なぎはらい・ずつき・きゅうこうか・たいあたり */
+export const ATTACK_STYLES = ['bite', 'slash', 'punch', 'thrust', 'sweep', 'headbutt', 'dive', 'tackle'] as const;
+export type AttackStyle = (typeof ATTACK_STYLES)[number];
+
+export function isAttackStyle(value: unknown): value is AttackStyle {
+  return typeof value === 'string' && (ATTACK_STYLES as readonly string[]).includes(value);
 }
 
 export interface RoundResult {

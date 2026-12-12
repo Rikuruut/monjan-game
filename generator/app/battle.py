@@ -38,11 +38,44 @@ ARM_ATTACK_STYLES: dict[str, str] = {
 }
 ARM_DEFAULT_STYLE = "punch"
 
+# 動物ごとの言いかえ(2026年12月12日。依頼者と決めた。**依頼者が直せる表**)。
+# 場所の名前だけで決めると 不自然な組み合わせ(ゾウの「鼻・牙」で かみつき・くちばしで かみつき・ハチの針で なぎはらい)を、
+# 動物 → {場所: 型} で上書きする。腕(arm)も ここにあれば 物の当たり方より先(カマキリの鎌は 物が何でも きりさき)。
+# 書いていない組み合わせ・一覧にない動物は FUSION_ATTACK_STYLES と 物の当たり方のまま
+_BEAK = {"jaw": "thrust"}   # くちばしには歯がないので つつく
+ANIMAL_ATTACK_STYLES: dict[str, dict[str, str]] = {
+    "ゾウ": {"jaw": "sweep"},                       # 鼻を振る
+    "ブタ": {"jaw": "headbutt"},                    # 鼻で突き上げる
+    "ペンギン": _BEAK,
+    "タカ": _BEAK,
+    "フクロウ": _BEAK,
+    "フラミンゴ": {"jaw": "thrust", "head": "thrust"},   # 首をのばして つつく
+    "オウム": _BEAK,
+    "プテラノドン": _BEAK,
+    "イルカ": {"head": "thrust"},                   # とがった口先で突く
+    "キリン": {"back": "sweep"},                    # 長い首を振る
+    "ブラキオサウルス": {"back": "sweep"},
+    "サメ": {"back": "slash"},                      # 背びれで切る
+    "シャチ": {"back": "slash"},
+    "リュウグウノツカイ": {"back": "sweep"},        # 長い体ごと振る
+    "イカ": {"back": "sweep"},
+    "ハリネズミ": {"back": "tackle"},               # 丸まって ぶつかる
+    "クラゲ": {"head": "dive", "arm": "sweep"},     # かさで 上から かぶさる・触手で はらう
+    "ハチ": {"tail": "thrust"},                     # 針で刺す
+    "サソリ": {"tail": "thrust", "arm": "bite"},    # 針で刺す・はさみは 上下から はさむ
+    "カマキリ": {"arm": "slash"},                   # 鎌
+    "トノサマバッタ": {"arm": "dive"},              # 跳んで 上から けりこむ
+}
+
 
 def attack_style_of(result: dict[str, Any]) -> str:
     """result.json から 攻撃の型を決める。決まらない(シルエット型・記録なし)ときは 空(バトルは これまでの突進)。"""
     plan = (result.get("monster") or {}).get("design_plan") or {}
     part = plan.get("fusion_part") or ""
+    animal = (result.get("animal") or (result.get("settings") or {}).get("animal") or "").strip()
+    override = ANIMAL_ATTACK_STYLES.get(animal, {}).get(part)
+    if override:
+        return override
     if part == "arm":
         strike = (result.get("settings") or {}).get("object_strike") or ""
         return ARM_ATTACK_STYLES.get(strike, ARM_DEFAULT_STYLE)

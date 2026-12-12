@@ -1,5 +1,5 @@
 import { assetUrl, battleMonsterUrl } from '../integration';
-import type { Monster } from '../types';
+import { isAttackStyle, type AttackStyle, type Monster } from '../types';
 
 interface GameConfig {
   samplePlayerMonsterId: string;
@@ -46,7 +46,18 @@ export function parseMonster(value: unknown): Monster {
     throw new Error('モンスターデータに不足または不正な値があります。');
   }
 
-  return value as unknown as Monster;
+  // 攻撃の型は なくてもよい。知らない値・空なら 外す(これまでの突進になる)
+  const { attack_style: style, ...rest } = value;
+  return (isAttackStyle(style) ? { ...rest, attack_style: style } : rest) as unknown as Monster;
+}
+
+// 一覧(bosses.json・round1.json)の「パス → 攻撃の型」(2026年12月12日)。モンスターの JSON は変えず、一覧の側に書く。
+// 読めない・知らない型の行は 無視する
+type StyleMap = Record<string, AttackStyle>;
+
+function parseStyleMap(value: unknown): StyleMap {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, style]) => isAttackStyle(style))) as StyleMap;
 }
 
 function parseConfig(value: unknown): GameConfig {
@@ -106,6 +117,7 @@ async function pickPracticeCpu(
 interface BossList {
   bosses: string[];
   fallback: string[];
+  styles: StyleMap;
 }
 
 function parseBossList(value: unknown): BossList {
@@ -114,14 +126,16 @@ function parseBossList(value: unknown): BossList {
   if (!isRecord(value) || !isPathList(value.bosses) || !isPathList(value.fallback)) {
     throw new Error('ボスの一覧が正しくありません。');
   }
-  return { bosses: value.bosses, fallback: value.fallback };
+  return { bosses: value.bosses, fallback: value.fallback, styles: parseStyleMap(value.attack_styles) };
 }
 
-// JSON と絵の両方が読めるモンスターだけを返す(読めないものは とばす)
-async function loadAvailableMonsters(fetcher: Fetcher, paths: string[]): Promise<Monster[]> {
+// JSON と絵の両方が読めるモンスターだけを返す(読めないものは とばす)。一覧に型があれば 付ける
+async function loadAvailableMonsters(fetcher: Fetcher, paths: string[], styles: StyleMap = {}): Promise<Monster[]> {
   const checked = await Promise.all(paths.map(async (path) => {
     try {
-      const monster = withAssetImage(parseMonster(await fetchJson(fetcher, assetUrl(path))));
+      const parsed = withAssetImage(parseMonster(await fetchJson(fetcher, assetUrl(path))));
+      const style = styles[path];
+      const monster = style ? { ...parsed, attack_style: style } : parsed;
       return (await imageAvailable(fetcher, monster)) ? monster : null;
     } catch {
       return null;
@@ -133,14 +147,16 @@ async function loadAvailableMonsters(fetcher: Fetcher, paths: string[]): Promise
 // 1体目の相手の一覧(data/round1.json)。読めなければ 空
 async function loadRound1Opponents(fetcher: Fetcher): Promise<Monster[]> {
   let paths: unknown;
+  let styles: StyleMap = {};
   try {
     const value = await fetchJson(fetcher, assetUrl('/data/round1.json'));
     paths = isRecord(value) ? value.opponents : undefined;
+    styles = isRecord(value) ? parseStyleMap(value.attack_styles) : {};
   } catch {
     return [];
   }
   if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && path.startsWith('/'))) return [];
-  return loadAvailableMonsters(fetcher, paths as string[]);
+  return loadAvailableMonsters(fetcher, paths as string[], styles);
 }
 
 // ボス(本番の CPU)は 看板モンスター3体(data/bosses.json の bosses)からランダム(2026年12月3日)。
@@ -154,7 +170,7 @@ async function pickBoss(fetcher: Fetcher, pickIndex: (length: number) => number)
     return null;
   }
   for (const paths of [list.bosses, list.fallback]) {
-    const available = await loadAvailableMonsters(fetcher, paths);
+    const available = await loadAvailableMonsters(fetcher, paths, list.styles);
     if (available.length > 0) return available[pickIndex(available.length)] ?? available[0];
   }
   return null;

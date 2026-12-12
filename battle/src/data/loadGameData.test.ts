@@ -135,6 +135,8 @@ describe('モンスターデータ検証', () => {
         '/data/bosses.json': {
           bosses: ['/boss_a.json', '/boss_b.json'],
           fallback: ['/pack_a.json', '/pack_b.json'],
+          // 攻撃の型は 一覧の側に書く(モンスターの JSON は変えない)。知らない型は 無視
+          attack_styles: { '/boss_a.json': 'bite', '/boss_b.json': 'kick' },
         },
         '/boss_a.json': bossA,
         '/boss_b.json': bossB,
@@ -161,6 +163,21 @@ describe('モンスターデータ検証', () => {
     it('看板が ぜんぶ読めるときは その中からランダム', async () => {
       const data = await loadGameData(fetcherFor(), { pickIndex: (length) => length - 1 });
       expect(data.cpu.id).toBe('MON-0008');
+    });
+
+    it('一覧の attack_styles の型を付ける(知らない型・書いていないものは 型なし)', async () => {
+      const a = await loadGameData(fetcherFor(), { pickIndex: () => 0 });
+      expect(a.cpu.attack_style).toBe('bite');
+      const b = await loadGameData(fetcherFor(), { pickIndex: (length) => length - 1 });
+      expect(b.cpu.attack_style).toBeUndefined();
+      const fallback = await loadGameData(fetcherFor([bossA.image, bossB.image]), { pickIndex: () => 0 });
+      expect(fallback.cpu.attack_style).toBeUndefined();
+    });
+
+    it('モンスターの JSON の attack_style は 知っている型だけ残す', async () => {
+      expect(parseMonster({ ...player, attack_style: 'dive' }).attack_style).toBe('dive');
+      expect('attack_style' in parseMonster({ ...player, attack_style: '' })).toBe(false);
+      expect('attack_style' in parseMonster({ ...player, attack_style: 'kick' })).toBe(false);
     });
 
     it('看板の絵が1つもなければ fallback(パックの3体)から選ぶ', async () => {

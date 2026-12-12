@@ -19,8 +19,11 @@ export interface Monster {
   description: string;
   image: string;
   special_move?: string;   // なくてもよい(2026年12月8日)
+  attack_style?: 'bite' | 'slash' | 'punch' | 'thrust' | 'sweep' | 'headbutt' | 'dive' | 'tackle';   // なくてもよい(2026年12月12日)
 }
 ```
+- `attack_style`:攻撃の型(かみつき・きりさき・なぐり・つき・なぎはらい・ずつき・きゅうこうか・たいあたり)。撮影側(`generator/app/battle.py` の `attack_style_of`)が 物を合体させた場所から決める。ない・空・知らない値のときは これまでの突進と飛び道具。仕様は `design/attack-style.md`。
+  ボス・1体目は モンスターの JSON に書かず、一覧(`bosses.json`・`round1.json`)の `attack_styles`(パス → 型)に書く。`fallback`・見本は 型なし
 - `special_move`:必殺技の名前。撮影側(`generator/app/move_parts.py`)が AI で作る カタカナ2語を「・」でつないだもの(例の形「ピーコック・スマッシュ」)。カットインで2行に分けて出し、最後に「!」を付ける。ない・空・1語だけのときは これまでどおり「撮った物 + タイプの言葉」(`attributes.ts` の `specialMoveParts`)。見本の JSON には入れていない
 
 ## 数値とUIの変換
