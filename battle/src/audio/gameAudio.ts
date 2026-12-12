@@ -15,6 +15,7 @@ export type GameSound =
   | 'star-showdown'
   | 'attack'
   | 'impact'
+  | 'combo-tap' // 最後の命中より短く軽い連撃音
   | 'hp-loss'
   | 'victory'
   | 'defeat'
@@ -434,6 +435,13 @@ function scheduleGameSound(context: AudioContext, kind: GameSound, options: Game
       break;
     case 'attack':
       playAttributeAttack(context, now, options.attribute);
+      break;
+    case 'combo-tap':
+      if (getAttributeTheme(options.attribute) === 'fire') {
+        scheduleTone(context, now, 1040, 0.075, 0.024, 'triangle', 230);
+      } else {
+        scheduleTone(context, now, 190, 0.09, 0.05, 'triangle', 65);
+      }
       break;
     case 'impact':
       scheduleTone(context, now, 115, 0.19, 0.1, 'triangle', 42);

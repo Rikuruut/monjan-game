@@ -118,13 +118,27 @@ function styleArtUrls(style: AttackStyle, theme: AttributeTheme): string[] {
  */
 export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme): void {
   if (!style) return;
-  for (const url of styleArtUrls(style, theme)) {
+  const extra = impactUrls(style, theme);
+  for (const url of [...styleArtUrls(style, theme), ...extra]) {
     if (styleArtRequested.has(url)) continue;
     styleArtRequested.add(url);
     const img = new Image();
     img.onload = () => styleArtLoaded.add(url);
     img.src = url;
   }
+}
+
+// 素材Aはこの3組だけ。型と属性が違う組では既存の絵を使う。
+function impactUrls(style: AttackStyle, theme: AttributeTheme): string[] {
+  if (!((style === 'slash' && theme === 'fire') || (style === 'punch' && theme === 'thunder')
+    || (style === 'dive' && theme === 'water'))) return [];
+  return ['1', 'field'].map(part => assetUrl(`/assets/fx/impact-a/${theme}-${part}.webp`));
+}
+
+export function impactArt(style: AttackStyle | null, theme: AttributeTheme) {
+  if (!style || !fxArt(theme, 'impact')) return null;
+  const [sheet, field] = impactUrls(style, theme);
+  return sheet && styleArtLoaded.has(sheet) ? { sheet, field: styleArtLoaded.has(field) ? field : null } : null;
 }
 
 /** 出せる型の絵(ぜんぶ読めていて、開発者メニューで 絵を消していないときだけ) */

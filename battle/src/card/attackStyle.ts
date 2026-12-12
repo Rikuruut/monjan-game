@@ -35,6 +35,12 @@ export function attackStyleOf(monster: Monster | null | undefined): AttackStyle 
   return monster?.attack_style ?? null;
 }
 
+/** 最後の一撃より何ms前に小さく当てるか。HPの変更は最後だけ。 */
+export function leadHits(style: AttackStyle, power: 1 | 2 | 3): number[] {
+  if (style !== 'slash' && style !== 'punch') return [];
+  return power === 3 ? [300, 150] : power === 2 ? [150] : [];
+}
+
 /** 攻撃の段の長さ(= 命中まで)。必殺技は どの型でも同じ */
 export function attackDurationMs(style: AttackStyle | null, finisher: boolean): number {
   if (finisher) return CARD_FINISHER_ATTACK_MS;

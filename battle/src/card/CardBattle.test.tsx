@@ -1203,11 +1203,11 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     vi.useRealTimers();
     window.localStorage.clear();
   });
-  const renderStyled = (kind: 'attack-win' | 'attack-lose', playerStyle?: Monster['attack_style'], cpuStyle?: Monster['attack_style']) =>
+  const renderStyled = (kind: 'attack-win' | 'attack-lose', playerStyle?: Monster['attack_style'], cpuStyle?: Monster['attack_style'], cpuAttribute = '火') =>
     render(
       <CardBattle
         player={{ ...monster('p', 'ゴリザミ', 2000), attribute: '風', attack_style: playerStyle }}
-        cpu={{ ...monster('c', 'ドライオン', 1000), attribute: '火', attack_style: cpuStyle }}
+        cpu={{ ...monster('c', 'ドライオン', 1000), attribute: cpuAttribute, attack_style: cpuStyle }}
         config={oneRound()}
         playSound={vi.fn()}
         random={seededRandom(1)}
@@ -1266,6 +1266,28 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     renderStyled('attack-win', 'dive');
     wait(CARD_DEV_DEMO_LEAD_MS);
     expect(document.querySelector('.projectile--from-player')).not.toBeNull();
+  });
+
+  it('雷のなぐり★2は予備の1発ではHPを減らさず、最終命中で素材Aの下段と背景に切り替える', () => {
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null;
+      set src(_value: string) { this.onload?.(); }
+    });
+    try {
+      renderStyled('attack-lose', undefined, 'punch', '雷');
+      wait(CARD_DEV_DEMO_LEAD_MS);
+      expect(document.querySelectorAll('.style-strike--at-player .impact-a__tap')).toHaveLength(1);
+      wait(CARD_ATTACK_STYLE_MS.punch - 1);
+      expect(screen.queryByLabelText(/^[0-9]+ダメージ$/)).toBeNull();
+      wait(1);
+      expect(screen.getAllByLabelText(/^[0-9]+ダメージ$/)).toHaveLength(1);
+      expect(document.querySelector('.impact-a__hit')).not.toBeNull();
+      expect(document.querySelector('.impact-a--field img')).toHaveAttribute('src', expect.stringMatching(/thunder-field\.webp$/));
+      expect(document.querySelector('.impact-a__tap')).toBeNull();
+      expect(document.querySelector('.impact-effect')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('型の AI の絵:戦いのはじめに読み、読めたら 仮の形の代わりに出す(開発者メニューで 消せる)', () => {

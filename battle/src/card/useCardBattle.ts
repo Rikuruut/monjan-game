@@ -26,7 +26,9 @@ import { useTimers } from '../hooks/useTimers';
 import { AUTOPLAY_RETRY_MS } from '../timings';
 import type { PadButton } from '../integration';
 import type { AttackStyle, Hand } from '../types';
-import { attackDurationMs } from './attackStyle';
+import { impactArt } from '../BattleEffects';
+import { getAttributeTheme } from '../attributes';
+import { attackDurationMs, leadHits } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
 import { readAutoplay } from '../devTools';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
@@ -670,9 +672,17 @@ export function useCardBattle({
     const attack = () => {
       setView('attack');
       const attacker: Side = target === 'cpu' ? 'player' : 'cpu';
-      playSound('attack', { attribute: attributeOf(attacker, after.round) });
+      const attribute = attributeOf(attacker, after.round);
+      playSound('attack', { attribute });
+      const style = shown.style ?? null;
+      const duration = attackDurationMs(style, finisher);
+      if (!finisher && style && impactArt(style, getAttributeTheme(attribute))) {
+        for (const before of leadHits(style, shown.power)) {
+          schedule(() => playSound('combo-tap', { attribute }), duration - before);
+        }
+      }
       // 攻撃の段の長さ = 命中まで(型ごと。必殺技は どの型でも同じ)
-      schedule(() => showImpact(after, finisher, then), attackDurationMs(attackStyleFor(attacker, after.round), finisher));
+      schedule(() => showImpact(after, finisher, then), duration);
     };
     // 指南で 自分が はじめて攻撃する:その前に「こうげき」の説明(1回だけ)
     if (tutorialStep(stateRef.current) && target === 'cpu') pauseForTip('power', attack);

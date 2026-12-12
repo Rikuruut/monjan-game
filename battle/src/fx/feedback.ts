@@ -29,6 +29,7 @@ const NORMAL_DAMAGE: readonly [number, number] = [6, 14];
 const LARGE_DAMAGE: readonly [number, number] = [12, 28];
 
 export interface Impact {
+  power?: 1 | 2 | 3;
   amount: number;
   finisher: boolean;
   final: boolean;
@@ -54,6 +55,14 @@ export function impactFeedback(impact: Impact): ImpactFeedback {
   const spec = TIERS[tier];
   if (impact.finisher) {
     return { tier, trauma: spec.trauma[1], hitStop: spec.hitStop[1], zoom: spec.zoom * 1.02, knockback: 90 };
+  }
+  // カードの通常攻撃は★1でも16以上。以前の6〜14で丸めると全て最大になる。
+  if (impact.power && tier === 'medium') {
+    const index = impact.power - 1;
+    return {
+      tier, trauma: [0.32, 0.46, 0.6][index], hitStop: [0.045, 0.075, 0.11][index],
+      zoom: [1, 1.015, 1.03][index], knockback: [28, 45, 65][index],
+    };
   }
   const from = tier === 'large' ? LARGE_DAMAGE : NORMAL_DAMAGE;
   return {

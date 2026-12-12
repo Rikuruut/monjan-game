@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from 'react';
 import { impactFeedback, TIERS } from '../fx/feedback';
-import { gsap, useGSAP } from '../fx/gsap';
+import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
 import { cancelHitStop, hitStop } from '../fx/hitStop';
 import { createShaker, type Shaker } from '../fx/shake';
 import { SPECIAL_CUTIN_SLAM_MS } from '../timings';
@@ -47,11 +47,11 @@ export function useCardFx(
   const { view, damage, cpuStep, notice } = battle;
   const shakerRef = useRef<Shaker | null>(null);
 
-  // 揺らすのは 左右のモンスターと 真ん中の列(手札は 揺らさない:読んでいる字が ぶれないように)
+  // 揺らすのは 左右のモンスターだけ(手札は 揺らさない:読んでいる字が ぶれないように)
   useGSAP(() => {
     const root = rootRef.current;
     if (!root) return;
-    shakerRef.current = createShaker([...root.querySelectorAll('.battlefield, .cb-center')]);
+    shakerRef.current = createShaker([...root.querySelectorAll('.battlefield')], { maxRotation: 0, maxX: 16, maxY: 10 });
     return () => {
       shakerRef.current?.stop();
       shakerRef.current = null;
@@ -109,7 +109,7 @@ export function useCardFx(
 
     // 画面を少し寄せて もどす(大きな当たりほど)
     const field = root.querySelector('.battlefield');
-    if (field && feedback.zoom > 1) gsap.fromTo(field, { scale: feedback.zoom }, { scale: 1, duration: 0.45, ease: 'power3.out' });
+    if (field && !prefersReducedMotion() && feedback.zoom > 1) gsap.fromTo(field, { scale: feedback.zoom }, { scale: 1, duration: 0.45, ease: 'power3.out' });
 
     // 必殺技のとどめ(設計書8章):HP が0になったのを見せてから、相手が 回りながら 画面の外へ 吹き飛ぶ
     if (damage.finisher && panel) {
@@ -121,7 +121,7 @@ export function useCardFx(
     shakerRef.current?.add(Math.min(1, feedback.trauma * reaction.shake));
     // さいごに 止める:ここまでで作った動きは 当たった瞬間の形のまま 止まって、少しして一気に動き出す
     // (重い型は 少し長く止める。上限は large の いちばん長い止め)
-    hitStop(root, Math.min(TIERS.large.hitStop[1], feedback.hitStop * reaction.stop));
+    hitStop(root, Math.min(TIERS.large.hitStop[1], feedback.hitStop * (feedback.tier === 'large' ? reaction.stop : 1)));
   }, { scope: rootRef, dependencies: [view, damage] });
 
   // ---- やり直し(相手のターンから):吹き飛ばした・のけぞった モンスターを もとの位置へ ----

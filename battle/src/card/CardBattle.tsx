@@ -4,7 +4,8 @@ import { getAttributeTheme, specialWord, type AttributeTheme } from '../attribut
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import { SpecialCutin } from './SpecialCutin';
 import { MashDuel } from './MashDuel';
-import { AttackProjectile, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
+import { AttackProjectile, impactArt, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
+import { ImpactSequence } from './ImpactSequence';
 import { attackDurationMs, attackStyleOf } from './attackStyle';
 import { HAND_META } from '../components/HandIcon';
 import { Backdrop, Logo } from '../components/Scenery';
@@ -724,6 +725,7 @@ export function CardBattle({
     preloadStyleArt(styles.cpu, themes.cpu);
   }, [styles.player, styles.cpu, themes.player, themes.cpu]);
   const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false);
+  const art = striking && attacker && damage && !damage.finisher ? impactArt(attackStyle, themes[attacker]) : null;
   // 相手のカードが おもてになっている(ぽん!のあと)
   const revealed = clash !== null && view !== 'place' && view !== 'janken';
   const decided = revealed && clash.winner !== 'rendan'
@@ -804,6 +806,10 @@ export function CardBattle({
           view === 'finisher' && 'battlefield--shake-special',
         )}
       >
+        {art && damage && attackStyle && (
+          <ImpactSequence art={art} target={damage.target} style={attackStyle} power={damage.power}
+            duration={attackMs} hit={view === 'damage'} />
+        )}
         <FighterPanel
           monster={player}
           side="player"
@@ -839,8 +845,8 @@ export function CardBattle({
         {view === 'attack' && damage && attacker && attackStyle && (
           <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="wind" durationMs={attackMs} />
         )}
-        {view === 'damage' && damage && attacker && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
-        {view === 'damage' && damage && attacker && attackStyle && (
+        {view === 'damage' && damage && attacker && !art && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
+        {view === 'damage' && damage && attacker && attackStyle && !art && (
           <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit" big={damage.finisher} />
         )}
       </div>

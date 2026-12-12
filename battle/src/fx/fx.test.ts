@@ -18,6 +18,15 @@ describe('強さの段(feedback.ts)', () => {
     expect(hit(99).trauma).toBe(TIERS.medium.trauma[1]);
   });
 
+  it('カードの通常攻撃は★1でも最大にならず、★の順に強まる', () => {
+    const values = [hit(24, { power: 1 }), hit(31, { power: 2 }), hit(56, { power: 3 })];
+    expect(values.map(value => value.hitStop)).toEqual([0.045, 0.075, 0.11]);
+    for (const key of ['zoom', 'trauma', 'knockback'] as const) {
+      expect(values[0][key]).toBeLessThan(values[1][key]);
+      expect(values[1][key]).toBeLessThan(values[2][key]);
+    }
+  });
+
   it('とどめ・必殺技は large で、ふつうより強い', () => {
     for (const more of [{ final: true }, { finisher: true }]) {
       const feedback = hit(20, more);
