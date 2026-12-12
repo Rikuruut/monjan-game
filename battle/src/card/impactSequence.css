@@ -14,10 +14,10 @@
   clip-path: inset(0.7%);
 }
 .impact-a.impact-a--field { z-index: -1; }
-.impact-a--field img { animation: impactField 920ms ease-out both; }
-.impact-a__wind { animation: impactWind 200ms steps(1) forwards; opacity: 0; }
-.impact-a__hit { animation: impactHit 600ms steps(1) both, impactFade 600ms ease-out both; }
-.impact-a__tap { animation: impactTap 360ms steps(1) forwards; opacity: 0; }
+.impact-a--field img { animation: impactField 800ms ease-out both; }
+.impact-a__wind { animation: impactWind 160ms steps(1) forwards; opacity: 0; }
+.impact-a__hit { animation: impactHit 520ms steps(1) both, impactFade 520ms ease-out both; }
+.impact-a__tap { animation: impactTap 285ms steps(1) forwards; opacity: 0; }
 
 @keyframes impactWind {
   0% { opacity: .65; background-position: 0 0; }

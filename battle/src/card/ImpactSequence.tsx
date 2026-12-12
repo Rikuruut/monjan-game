@@ -32,7 +32,7 @@ export function ImpactSequence({ art, style, power, duration, hit, target }: Pro
       <div className={anchor} style={vars} aria-hidden="true">
         {!hit && lead.map((before, index) => (
           <span className="impact-a__tap" key={before} style={{
-            animationDelay: `${duration - before - 120}ms`,
+            animationDelay: `${duration - before - 95}ms`,
             scale: style === 'slash' && index === 1 ? '-1 1' : '1',
             translate: index === 1 ? '36px 15px' : '-36px -15px',
           }} />
@@ -40,7 +40,7 @@ export function ImpactSequence({ art, style, power, duration, hit, target }: Pro
         <span key={hit ? 'hit' : 'wind'}
           className={hit ? 'impact-a__hit' : 'impact-a__wind'}
           style={{
-            animationDelay: hit ? undefined : `${duration - 200}ms`,
+            animationDelay: hit ? undefined : `${duration - 160}ms`,
             scale: style === 'slash' && power === 2 ? '-1 1' : '1',
           }} />
       </div>

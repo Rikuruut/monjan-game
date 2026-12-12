@@ -32,11 +32,11 @@ const out = gsap.parseEase('power2.out');
 const smooth = gsap.parseEase('power1.inOut');
 let pos=0, last=0, frame=0, started=0, count=0, ready=false;
 const kind = () => el('kind').value;
-const impact = () => state.mode ? (kind()==='water'?1400:850+state.stars*450) : (kind()==='water'?1000:700);
+const impact = () => state.mode ? (kind()==='water'?1250:800+state.stars*350) : (kind()==='water'?1000:700);
 const end = () => impact()+920;
 function hits() {
   const n = state.mode && kind()!=='water' ? state.stars+1 : 1;
-  return Array.from({length:n},(_,i)=>impact()-(n-i-1)*450);
+  return Array.from({length:n},(_,i)=>impact()-(n-i-1)*350);
 }
 function rect(x,y,w,h,color,r=16) {
   ctx.fillStyle=color; ctx.beginPath(); ctx.roundRect(x,y,w,h,r); ctx.fill();
@@ -86,7 +86,7 @@ function draw() {
   rect(-12,-12,1304,744,'rgba(8,18,44,'+(.25+(modern ? .09*i:0)*charge)+')',0);
   if(modern && el('field').checked) {
     const u=clamp((t+60)/250);
-    sprite(k+'field',B,wet?400:372,(370+95*i)*(.45+.8*out(u)),(.45+.23*i)*u*clamp(1-t/920));
+    sprite(k+'field',B,wet?400:372,(370+95*i)*(.45+.8*out(u)),(.45+.23*i)*u*clamp(1-t/800));
     if(wet && t<0) {
       ctx.strokeStyle='#b2faff';ctx.lineWidth=5;ctx.globalAlpha=charge;
       ctx.beginPath();ctx.ellipse(B,535,150*charge,32*charge,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
@@ -99,7 +99,7 @@ function draw() {
     dir*recoil*(k==='fire' ? .16:.08),1+squash*(wet ? .17:-.16),1+squash*(wet?-.28:.1),types[other][3]);
   if(wet) {
     const up=smooth(clamp((pos-h*.18)/(h*.27))), back=out(clamp(t/320));
-    const fall=modern?540:340;
+    const fall=modern?480:340;
     card(k,A,380-620*up*(1-back),0,1,1,tone);
     if(t>-fall && t<55) sprite(k+'-style',B,285-620*(1-clamp((t+fall)/fall)**2),310*power,clamp(1-t/55));
   } else {
@@ -114,11 +114,11 @@ function draw() {
     const final=when===h, d=final?t:pos-when;
     const flip=!!(state.side ^ (k==='fire' && idx===1));
     if(modern && art[sheet]) {
-      const u=final?(d+200)/800:(d+120)/360;
+      const u=final?(d+160)/680:(d+95)/285;
       if(u<0 || u>=1) continue;
-      const cell=final?(d< -100?0:d<0?1:d<210?2:3):d< -60?0:d<0?1:d<114?2:3;
+      const cell=final?(d< -80?0:d<0?1:d<182?2:3):d< -47?0:d<0?1:d<90?2:3;
       const w=(final?450*power:305)*(.82+.32*out(u));
-      sprite(sheet,B+(final?0:(idx?42:-42)*dir),368+(idx%2?20:-12),w,clamp((1-u)*3.5)*(final && d>210 ? .72:1),cell,flip);
+      sprite(sheet,B+(final?0:(idx?42:-42)*dir),368+(idx%2?20:-12),w,clamp((1-u)*3.5)*(final && d>182 ? .72:1),cell,flip);
     } else if(d>=0) sprite(k+'-style',B,360,420*power*(.8+.28*out(clamp(d/115))),1-d/(final?520:135),null,flip);
   }
   ctx.restore();

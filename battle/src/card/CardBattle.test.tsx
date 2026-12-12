@@ -1269,13 +1269,13 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
     expect(document.querySelector('.projectile--from-player')).not.toBeNull();
   });
 
-  it.each(['slash', 'punch'] as const)('%sは★ごとに450ms間隔で打撃を増やし、水の落下は一撃のまま', style => {
+  it.each(['slash', 'punch'] as const)('%sは★ごとに350ms間隔で打撃を増やし、水の落下は一撃のまま', style => {
     for (const power of [1, 2, 3] as const) {
       const end = sequenceDurationMs(style, power);
       const beats = [...leadHits(style, power), 0].map(before => end - before);
-      expect(beats).toEqual([850, 1300, 1750].slice(0, power));
+      expect(beats).toEqual([800, 1150, 1500].slice(0, power));
       expect(leadHits('dive', power)).toEqual([]);
-      expect(sequenceDurationMs('dive', power)).toBe(1400);
+      expect(sequenceDurationMs('dive', power)).toBe(1250);
     }
   });
 
@@ -1288,9 +1288,9 @@ describe('攻撃の型(2026年12月12日。design/attack-style.md)', () => {
       renderStyled('attack-lose', undefined, 'punch', '雷');
       wait(CARD_DEV_DEMO_LEAD_MS);
       expect(document.querySelectorAll('.style-strike--at-player .impact-a__tap')).toHaveLength(1);
-      expect(document.querySelector<HTMLElement>('.impact-a__tap')!.style.animationDelay).toBe('730ms');
-      expect(document.querySelector<HTMLElement>('.impact-a__wind')!.style.animationDelay).toBe('1100ms');
-      wait(1299);
+      expect(document.querySelector<HTMLElement>('.impact-a__tap')!.style.animationDelay).toBe('705ms');
+      expect(document.querySelector<HTMLElement>('.impact-a__wind')!.style.animationDelay).toBe('990ms');
+      wait(1149);
       expect(screen.queryByLabelText(/^[0-9]+ダメージ$/)).toBeNull();
       wait(1);
       expect(screen.getAllByLabelText(/^[0-9]+ダメージ$/)).toHaveLength(1);

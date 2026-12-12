@@ -38,12 +38,12 @@ export function attackStyleOf(monster: Monster | null | undefined): AttackStyle 
 /** 最後の一撃より何ms前に小さく当てるか。HPの変更は最後だけ。 */
 export function leadHits(style: AttackStyle, power: 1 | 2 | 3): number[] {
   if (style !== 'slash' && style !== 'punch') return [];
-  return power === 3 ? [900, 450] : power === 2 ? [450] : [];
+  return power === 3 ? [700, 350] : power === 2 ? [350] : [];
 }
 
-/** 素材Aは1発目までに構えを見せ、続く打撃ごとに450msを足す。 */
+/** 素材Aは1発目までに構えを見せ、続く打撃ごとに350msを足す。 */
 export function sequenceDurationMs(style: AttackStyle, power: 1 | 2 | 3): number {
-  return style === 'dive' ? 1400 : 850 + (leadHits(style, power)[0] ?? 0);
+  return style === 'dive' ? 1250 : 800 + (leadHits(style, power)[0] ?? 0);
 }
 
 /** 攻撃の段の長さ(= 命中まで)。必殺技は どの型でも同じ */
