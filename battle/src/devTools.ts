@@ -1,15 +1,8 @@
 // 開発者メニュー(D キー・⚙)で使う決まりごと。
-// 撮影・合体の画面(generator/static/common/dev.js の開発者メニュー)と同じ中身にそろえている。
+// メニューの パネル・ページの一覧・モンスターの一覧は 共通(generator/static/common/dev-menu/。2026年12月14日)。
+// ここは React の側が 読み書きする 通しの自動プレイの 状態だけ(撮影側 dev.js・共通パネル services.js と 同じ形)。
 
-import { BASE_URL, GENERATOR_URL } from './integration';
-
-// ページ(どちらの画面のメニューにも同じものを出す)
-export const DEV_PAGES = [
-  { label: 'タイトル', url: BASE_URL },
-  { label: '撮影', url: GENERATOR_URL },
-  { label: 'テストプレイ', url: `${GENERATOR_URL}?autotest=1` },
-  { label: '見本でバトル', url: `${BASE_URL}?play=demo` },
-] as const;
+import { BASE_URL } from './integration';
 
 // 通しの自動プレイ。/ と /battle/ は同じサーバーなので、sessionStorage で受け渡せる
 export const AUTOPLAY_KEY = 'monjan-autoplay';
@@ -51,26 +44,6 @@ export function writeAutoplay(autoplay: Autoplay, storage: Storage | null = sess
   } catch {
     // 保存できなくても、このページの中では動く
   }
-}
-
-// 作ったモンスター(generator の GET /api/recent-monsters。outputs/ のフォルダ)
-export interface RecentMonster {
-  id: string;
-  name: string;
-  animal: string;
-  object: string;
-  element: string;
-  created_at: string;
-  image: string;
-}
-
-export const RECENT_MONSTERS_URL = '/api/recent-monsters';
-
-export async function loadRecentMonsters(fetcher: typeof fetch = fetch): Promise<RecentMonster[]> {
-  const response = await fetcher(RECENT_MONSTERS_URL);
-  if (!response.ok) throw new Error('一覧を読めませんでした');
-  const data = await response.json() as { monsters?: RecentMonster[] };
-  return Array.isArray(data.monsters) ? data.monsters : [];
 }
 
 /** 作ったモンスターで戦うページ */

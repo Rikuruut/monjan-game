@@ -5,6 +5,9 @@
 //   ?dev=1:大きく見せたとき 横に 作り方の記録(/api/gallery-detail/<フォルダ>。画像のプロンプトなど)
 //   ?open=<フォルダ名>:そのカードを 大きく見せた状態から
 //   ?from=title:PC のタイトルの → から来た(「もどる」で /battle/ へ。90秒 押されなければ 自動で もどる)
+//   ?from=dev:開発者メニューから来た(もどるは 出さない)
+//   開発者メニュー(D キー・⚙。共通パネル common/dev-menu/)は ?from=title・?from=dev・?dev=1 のときだけ 読む。
+//   スマホ・一般の人が見る 素の /gallery では 読まない(2026年12月14日。design/dev-menu.md)
 // 操作は タップ・クリックと、会場の3つのボタン(← / Enter・Space / →)だけで できる
 "use strict";
 
@@ -40,7 +43,7 @@ let loading = null;
 // ---- キオスク・スマホで 選択・長押しのメニュー・ドラッグを止める(開発者向けの欄の中は ふつう) ----
 for (const type of ["contextmenu", "dragstart", "selectstart"]) {
   document.addEventListener(type, (e) => {
-    if (!(e.target instanceof Element && e.target.closest(".g-dev"))) e.preventDefault();
+    if (!(e.target instanceof Element && e.target.closest(".g-dev, .mdm"))) e.preventDefault();
   });
 }
 
@@ -223,7 +226,11 @@ let idleTimer = 0;
 function resetIdle() {
   if (FROM !== "title") return;
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(goBack, IDLE_BACK_MS);
+  idleTimer = setTimeout(() => {
+    // 開発者メニューを 操作しているあいだは もどらない(閉じてから 数え直す)
+    if (devMenuOpen()) { resetIdle(); return; }
+    goBack();
+  }, IDLE_BACK_MS);
 }
 for (const type of ["keydown", "pointerdown", "wheel", "touchmove"]) {
   document.addEventListener(type, resetIdle, { passive: true });
@@ -231,8 +238,9 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchmove"]) {
 resetIdle();
 
 // ---- 会場の3つのボタン(キー)----
+// (開発者メニューは D キーと、開いているあいだの キーを 先に受けて ここへ渡さない。common/dev-menu/shell.js)
 document.addEventListener("keydown", (e) => {
-  if (e.target instanceof Element && e.target.closest(".g-dev")) return;
+  if (e.target instanceof Element && e.target.closest(".g-dev, .mdm, .mdm-preview")) return;
   const key = e.key;
   let handled = true;
   if (key === "ArrowLeft") moveCursor(-1);
@@ -254,6 +262,47 @@ document.addEventListener("pointerdown", () => {
   document.body.classList.remove("keys");
   if (viewing < 0) document.querySelector(".is-cursor")?.classList.remove("is-cursor");
 });
+
+// ---- 開発者メニュー(共通パネル)----
+// 会場の PC の一覧(タイトルから・開発者メニューから)だけに 付ける。カードを 大きく見せているときも この画面(親)で開く
+const WITH_DEV_MENU = FROM === "title" || FROM === "dev" || DEV;
+function devMenuOpen() {
+  return !!(window.monjanDev && window.monjanDev.shell && window.monjanDev.shell.isOpen());
+}
+function loadDevMenu() {
+  const dir = "/static/common/dev-menu/";
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = dir + "menu.css";
+  document.head.append(css);
+  const files = ["catalog.js", "navigation.js", "services.js", "shell.js"];
+  const next = (i) => {
+    if (i >= files.length) { attachDevMenu(); return; }
+    const script = document.createElement("script");
+    script.src = dir + files[i];
+    script.addEventListener("load", () => next(i + 1));
+    document.head.append(script);
+  };
+  next(0);
+}
+function attachDevMenu() {
+  const dev = window.monjanDev;
+  dev.services.ensurePerf(() => dev.shell.refresh());
+  dev.shell.attach({
+    page: "gallery",
+    location: () => (DEV ? "カード + 記録" : "みんなのカード") + (viewing >= 0 && monsters[viewing] ? " › " + monsters[viewing].name : ""),
+    status: () => ({ data: total ? "実データ(" + total + " たい)" : "データ なし" }),
+    leaveRisk: () => null,
+    // いま 大きく見せている カード(なければ カーソルの カード)
+    cardTarget: () => {
+      const m = monsters[viewing >= 0 ? viewing : cursor];
+      return m ? { id: m.id, label: m.name + "(" + noLabel(m) + ")", viewUrl: "/card?id=" + encodeURIComponent(m.id) + "&embed=1" } : null;
+    },
+    onOpenChange: () => resetIdle(),
+  });
+  dev.shell.receive();   // ほかのページから「このカテゴリーを開く」で 来たとき
+}
+if (WITH_DEV_MENU) loadDevMenu();
 
 // ?open=<フォルダ名>:そのカードを 大きく見せた状態から はじめる(はじめの60件の中にあるときだけ)
 loadMore().then(() => {

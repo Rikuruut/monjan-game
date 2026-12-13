@@ -1,8 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+// 開発者メニューの 共通パネル(撮影・一覧と 同じソース。2026年12月14日。design/dev-menu.md)。
+// フレームワークなしの JS・CSS を Vite が そのまま取りこむ(window.monjanDev に のる)。読む順は この順
+import '../../generator/static/common/dev-menu/catalog.js';
+import '../../generator/static/common/dev-menu/navigation.js';
+import '../../generator/static/common/dev-menu/services.js';
+import '../../generator/static/common/dev-menu/shell.js';
+import '../../generator/static/common/dev-menu/menu.css';
 import { lastBootReport } from './boot/bootLoader';
 import { clearTurnLog, turnLogText } from './card/turnLog';
 import type { AppScreen } from './App';
-import { ELEMENTS } from './attributes';
 import { FX_ART_KEY } from './BattleEffects';
 import { ATTACK_STYLE_DEV_KEY, ATTACK_STYLE_LABELS } from './card/attackStyle';
 import { ATTACK_STYLES } from './types';
@@ -10,175 +16,74 @@ import type { Star } from './game/cards';
 import type { CardDemoKind, CardDevCommand, ForcedResult } from './card/cardDev';
 import type { GodPackLook } from './card/useCardBattle';
 import type { GameData } from './data/loadGameData';
-import { battleUrlFor, DEV_PAGES, loadRecentMonsters, type Autoplay, type RecentMonster } from './devTools';
+import type { Autoplay } from './devTools';
 import { navigateTo } from './integration';
 
-// 開発者メニュー(D キー・⚙)。タブで分ける。見た目と「よく使う」のタブは、撮影・合体の画面のメニューと同じ。
-// 画面・演出・操作のボタンは 押すと メニューが閉じ、画面いっぱいで見られる。演出は 画面の左下の「▶ もう一度」で くり返せる
+// 開発者メニュー(D キー・⚙)。パネルは 共通(generator/static/common/dev-menu/)で、React の外の 専用の要素に 取り付ける。
+// ここは バトルの 現在地・データ・できる操作を パネルへ渡す(host)だけ。React の状態が 変わっても パネルは 作り直さない(表示の更新だけ)。
+// 画面・演出・操作のボタンは 押すと パネルが閉じ、画面いっぱいで見られる。演出は 画面の左下の「▶ もう一度」で くり返せる
 
 export type DevJump = 'splash' | 'title' | 'intro' | 'howto' | 'pack' | 'battle' | 'result-win' | 'result-lose' | 'card';
 
-type DevTab = 'common' | 'screens' | 'fx' | 'control' | 'data';
+type Args = Record<string, unknown>;
+interface DevOption { value: unknown; label: string }
+interface DevHost {
+  page: 'battle';
+  location(): string;
+  status(): { data: string; manual?: string };
+  run(id: string, args: Args): void;
+  can(id: string): string | null;
+  get(id: string): unknown;
+  set(id: string, value: unknown): void;
+  options(id: string): DevOption[] | null;
+  text(id: string): string;
+  leaveRisk(): string | null;
+  navigate(url: string): void;
+  autoplay: { start(): void; stop(): void; setSlow(slow: boolean): void };
+  cardTarget(): { id: string | null; label: string; viewUrl: string | null } | null;
+  onOpenChange(open: boolean): void;
+}
+interface DevShell {
+  attach(host: DevHost): () => void;
+  receive(): boolean;
+  refresh(): void;
+}
+function devShell(): DevShell | undefined {
+  return (window as Window & { monjanDev?: { shell?: DevShell } }).monjanDev?.shell;
+}
 
-const TABS: { tab: DevTab; label: string }[] = [
-  { tab: 'common', label: 'よく使う' },
-  { tab: 'screens', label: '画面へとぶ' },
-  { tab: 'fx', label: '演出を見る' },
-  { tab: 'control', label: 'バトルを操作' },
-  { tab: 'data', label: 'データ' },
-];
+const JUMPS: Record<string, DevJump> = {
+  'jump-splash': 'splash', 'jump-title': 'title', 'jump-intro': 'intro', 'jump-howto': 'howto', 'jump-pack': 'pack',
+  'jump-battle': 'battle', 'jump-result-win': 'result-win', 'jump-result-lose': 'result-lose', 'jump-card': 'card', 'demo-pack': 'pack',
+};
+const DEMO_LABELS: Record<string, string> = {
+  merge: '合体', heal: '回復', seal: '封じ手', draw3: '3まい ひく', reset: 'いれかえ', finisher: '必殺技',
+  star3: '★3 を ひく', 'star3-many': '★3 を 3まい', win: '勝ち', lose: '負け', rendan: '連打勝負',
+};
+const COMMANDS: CardDevCommand[] = ['add-finisher', 'add-heal', 'add-seal', 'add-draw3', 'add-reset', 'add-pair', 'player-pinch', 'cpu-half', 'cpu-one'];
+const SCREEN_LABELS: Record<AppScreen, string> = {
+  splash: '起動', title: 'タイトル', intro: '導入', howto: '遊び方', battle: '対戦', result: '結果', card: 'カードゲット',
+};
 
-// はじめる相手(2026年11月19日に 練習・2体目・ボス の3体から 2体にした。1体目は はじめの2ターンが 指南)
-const ROUNDS: { round: number; label: string }[] = [
-  { round: 1, label: '1体目' },
-  { round: 2, label: 'ボス' },
-];
-
-const JUMPS: { target: DevJump; icon: string; label: string; note: string }[] = [
-  { target: 'splash', icon: '🌑', label: 'スプラッシュ', note: '起動の画面(先読みも 測りなおす)' },
-  { target: 'title', icon: '🏠', label: 'タイトル', note: 'スタート! の画面' },
-  { target: 'intro', icon: '💬', label: '導入', note: 'マスコットの説明4枚 → 撮影へ' },
-  { target: 'howto', icon: '📖', label: 'あそびかた', note: 'スライド3枚 → 1体目の パック選び' },
-  { target: 'pack', icon: '🎁', label: 'パック選び', note: 'パックを開けてから戦う' },
-  { target: 'battle', icon: '⚔', label: 'バトル', note: 'パックを飛ばして すぐ戦う' },
-  { target: 'result-win', icon: '🏆', label: 'リザルト かち', note: '見本の数字' },
-  { target: 'result-lose', icon: '💧', label: 'リザルト まけ', note: '見本の数字' },
-  { target: 'card', icon: '🃏', label: 'カードゲット', note: '刷るカードと「ゲット!」' },
-];
-
-const CARD_DEMOS: { kind: CardDemoKind; icon: string; label: string; note: string }[] = [
-  { kind: 'merge', icon: '✨', label: '合体', note: '2組が同時に → れんさで ★3 まで' },
-  { kind: 'heal', icon: '💚', label: '回復', note: 'HP 4割 → まんたん' },
-  { kind: 'seal', icon: '⛓', label: '封じ手', note: '相手の手に鎖' },
-  { kind: 'draw3', icon: '🃏', label: '3まい ひく', note: '山札から 3枚 つづけて' },
-  { kind: 'reset', icon: '🔄', label: 'いれかえ', note: '手札を すてて 5枚 引きなおす' },
-  { kind: 'finisher', icon: '⚡', label: '必殺技', note: 'カットイン → ● で発動' },
-  { kind: 'star3', icon: '🌟', label: '★3 を ひく', note: '山札から ★3 が 1枚' },
-  { kind: 'star3-many', icon: '🌟', label: '★3 を 3まい', note: 'つづけて ★3 が 3枚' },
-];
-
-const CLASH_DEMOS: { kind: CardDemoKind; icon: string; label: string; note: string }[] = [
-  { kind: 'win', icon: '✊', label: 'かつ', note: 'じゃんけん → 自分の攻撃' },
-  { kind: 'lose', icon: '✋', label: 'まける', note: 'じゃんけん → 相手の攻撃' },
-  { kind: 'rendan', icon: '👊', label: '連打勝負', note: '同じ手・同じ★' },
-];
-
-const FORCED: { mode: ForcedResult; label: string }[] = [
-  { mode: 'normal', label: 'ふつう' },
-  { mode: 'win', label: 'かつ' },
-  { mode: 'lose', label: 'まける' },
-  { mode: 'tie', label: 'あいこ(連打)' },
-];
-
-const ADD_CARDS: { command: CardDevCommand; icon: string; label: string }[] = [
-  { command: 'add-finisher', icon: '⚡', label: '必殺技' },
-  { command: 'add-heal', icon: '💚', label: '回復' },
-  { command: 'add-seal', icon: '⛓', label: '封じ手' },
-  { command: 'add-draw3', icon: '🃏', label: '3まい ひく' },
-  { command: 'add-reset', icon: '🔄', label: 'いれかえ' },
-  { command: 'add-pair', icon: '✨', label: '合体ペア' },
-];
-
-const HP_COMMANDS: { command: CardDevCommand; label: string }[] = [
-  { command: 'player-pinch', label: '自分の HP を3割に' },
-  { command: 'cpu-half', label: '相手の HP を半分に' },
-  { command: 'cpu-one', label: '相手の HP を1に' },
-];
-
-// 最後に開いたタブを覚えておく(読めなければ「よく使う」)
-const TAB_KEY = 'monjan-dev-tab-battle';
-
-function readTab(): DevTab {
+function readStorage(key: string): string | null {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+function writeStorage(key: string, value: string | null) {
   try {
-    const saved = window.localStorage.getItem(TAB_KEY);
-    return TABS.some((item) => item.tab === saved) ? (saved as DevTab) : 'common';
-  } catch {
-    return 'common';
-  }
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch { /* 覚えられなくても動く */ }
 }
 
-function writeTab(tab: DevTab) {
-  try {
-    window.localStorage.setItem(TAB_KEY, tab);
-  } catch {
-    // 覚えられなくても動く
-  }
-}
-
-function Section({ title, free, desc, children }: { title: string; free?: boolean; desc?: string; children: ReactNode }) {
-  return (
-    <section>
-      <h4>
-        {title}
-        {free && <span className="dev-badge dev-free">無料</span>}
-      </h4>
-      {desc && <p className="dev-desc">{desc}</p>}
-      {children}
-    </section>
-  );
-}
-
-/** アイコン + 名前 + 1行の説明 のボタン(3列に並ぶ) */
-function Tile({ icon, label, note, onClick }: { icon: string; label: string; note?: string; onClick: () => void }) {
-  return (
-    <button type="button" className="dev-tile" onClick={onClick} title={note}>
-      <span className="dev-tile__icon" aria-hidden="true">{icon}</span>
-      <strong>{label}</strong>
-      {note && <small>{note}</small>}
-    </button>
-  );
-}
-
-/** どの相手と戦うか(画面へとぶ・演出を見る で共通) */
-function RoundPicker({ round, onChange }: { round: number; onChange: (round: number) => void }) {
-  return (
-    <p className="dev-segment" role="radiogroup" aria-label="相手">
-      <span className="dev-segment__label">相手</span>
-      {ROUNDS.map((item) => (
-        <button
-          type="button"
-          role="radio"
-          key={item.round}
-          aria-checked={round === item.round}
-          onClick={() => onChange(item.round)}
-        >
-          {item.label}
-        </button>
-      ))}
-    </p>
-  );
-}
-
-function RecentMonsters() {
-  const [monsters, setMonsters] = useState<RecentMonster[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    loadRecentMonsters()
-      .then((list) => { if (alive) setMonsters(list); })
-      .catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
-  }, []);
-
-  if (failed) return <p className="dev-muted">サーバー(generator)につないだときだけ使えます。</p>;
-  if (!monsters) return <p className="dev-muted">読みこみ中…</p>;
-  if (monsters.length === 0) return <p className="dev-muted">まだ ありません(outputs/ が空)。</p>;
-  return (
-    <ul className="dev-monsters">
-      {monsters.map((monster) => (
-        <li key={monster.id}>
-          <button type="button" title="このモンスターでバトルへ" onClick={() => navigateTo(battleUrlFor(monster.id))}>
-            <img src={monster.image} alt="" width={56} height={56} loading="lazy" />
-            <span>
-              <strong>{monster.name}</strong>
-              <small>{monster.animal} × {monster.object}・{monster.created_at.replace('T', ' ')}</small>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
+/** 起動のスプラッシュで 先に読んだものと 時間(boot/bootLoader.ts)。長いものから */
+function bootReportText(): string {
+  const report = lastBootReport();
+  if (!report) return 'スプラッシュを出していないので まだ ありません(「画面移動」→「起動」で 測れます)。';
+  const failed = report.entries.filter((entry) => entry.ms !== null && !entry.ok).length;
+  const pending = report.entries.filter((entry) => entry.ms === null).length;
+  const sorted = [...report.entries].sort((a, b) => (b.ms ?? Infinity) - (a.ms ?? Infinity));
+  const head = `${report.totalMs}ms${report.timedOut ? '(上限で打ち切り)' : ''}・${report.entries.length}件${failed ? `・読めなかった ${failed}件` : ''}${pending ? `・まだ ${pending}件` : ''}`;
+  return [head, ...sorted.map((entry) => `${entry.ms === null ? '  …  ' : String(entry.ms).padStart(5)}ms ${entry.ok ? ' ' : '✗'} [${entry.kind}] ${entry.label}`)].join('\n');
 }
 
 // 最後に流した演出(画面の左下の「▶ もう一度」で くり返す)
@@ -187,34 +92,20 @@ interface LastDemo {
   replay: () => void;
 }
 
-export function DevMenu({
-  open,
-  data,
-  screen,
-  round: currentRound,
-  autoplay,
-  forced,
-  onClose,
-  onToggle,
-  onJump,
-  onDemo,
-  onGodPack,
-  onEncounter,
-  onBgmSeam,
-  onCommand,
-  onForced,
-  onAutoplay,
-  onAutoplaySlow,
-}: {
-  open: boolean;
+interface DevMenuProps {
   data: GameData;
   screen: AppScreen;
   /** はじめるラウンド(1 = 1体目・2 = ボス) */
   round: number;
   autoplay: Autoplay;
   forced: ForcedResult;
-  onClose: () => void;
-  onToggle: () => void;
+  /** 撮影で作った モンスターで 遊んでいる(見本ではない) */
+  realData: boolean;
+  /** いまのカード:刷るときの id(見本は null)と、重ねて見る ページ */
+  cardId: string | null;
+  cardUrl: string | null;
+  /** パネルが 開いた・閉じた(開いているあいだは 通しの自動プレイを 止める) */
+  onOpenChange: (open: boolean) => void;
   onJump: (target: DevJump, round: number) => void;
   onDemo: (kind: CardDemoKind, round: number, attribute?: string | null, star?: Star) => void;
   /** ゴッドパック(仮)を かならず出して パック選びから(外装は 虹 / 金) */
@@ -227,47 +118,127 @@ export function DevMenu({
   onForced: (mode: ForcedResult) => void;
   onAutoplay: (on: boolean) => void;
   onAutoplaySlow: (slow: boolean) => void;
-}) {
-  const [tab, setTab] = useState<DevTab>(readTab);
-  const [round, setRound] = useState(currentRound);
-  const [fxStar, setFxStar] = useState<Star>(2);
-  const [fxFrom, setFxFrom] = useState<'win' | 'lose'>('win');
-  // 攻撃の AI の絵の あり / なし。見くらべ用(BattleEffects.tsx の FX_ART_KEY)
-  const [fxArt, setFxArtState] = useState(() => window.localStorage.getItem(FX_ART_KEY) !== 'off');
-  const setFxArt = (on: boolean) => {
-    if (on) window.localStorage.removeItem(FX_ART_KEY);
-    else window.localStorage.setItem(FX_ART_KEY, 'off');
-    setFxArtState(on);
-  };
-  // 攻撃の型の 見くらべ(card/attackStyle.ts の ATTACK_STYLE_DEV_KEY)。'' = モンスターのまま / 'none' = いつも型なし / 型 = 両方を その型に
-  const [attackStyleDev, setAttackStyleDevState] = useState(() => window.localStorage.getItem(ATTACK_STYLE_DEV_KEY) ?? '');
-  const setAttackStyleDev = (value: string) => {
-    if (value) window.localStorage.setItem(ATTACK_STYLE_DEV_KEY, value);
-    else window.localStorage.removeItem(ATTACK_STYLE_DEV_KEY);
-    setAttackStyleDevState(value);
-  };
-  const [lastDemo, setLastDemo] = useState<LastDemo | null>(null);
-  const selectTab = (next: DevTab) => {
-    setTab(next);
-    writeTab(next);
-  };
-  const demo = (label: string, kind: CardDemoKind, attribute: string | null = null, star?: Star) => {
-    const replay = () => onDemo(kind, round, attribute, star);
-    setLastDemo({ label, replay });
-    replay();
-  };
-  const godPack = (label: string, look: GodPackLook) => {
-    const replay = () => onGodPack(look, round);
-    setLastDemo({ label, replay });
-    replay();
-  };
-  const encounter = () => {
-    const replay = () => onEncounter(round);
-    setLastDemo({ label: 'エンカウント', replay });
-    replay();
-  };
-  const inBattle = screen === 'battle';
+}
 
+export function DevMenu(props: DevMenuProps) {
+  // パネルは 1回だけ 取り付け、中からは いつも 最新の props を読む
+  const latest = useRef(props);
+  latest.current = props;
+  const [open, setOpen] = useState(false);
+  const [lastDemo, setLastDemo] = useState<LastDemo | null>(null);
+
+  // 取り付けは 描画と 同時に(useEffect だと 描画の 少しあとになり、その間の D キーを 取りこぼす)
+  useLayoutEffect(() => {
+    const shell = devShell();
+    if (!shell) return undefined;
+    const p = () => latest.current;
+    const roundOf = (args: Args) => (args.round === 1 || args.round === 2 ? args.round : p().round);
+    const replayable = (label: string, replay: () => void) => {
+      setLastDemo({ label, replay });
+      replay();
+    };
+    const host: DevHost = {
+      page: 'battle',
+      location: () => {
+        const { screen, round } = p();
+        return `バトル › ${screen === 'battle' ? (round >= 2 ? 'ボス' : '1体目から') : SCREEN_LABELS[screen]}`;
+      },
+      status: () => ({ data: p().realData ? '実データ' : '見本を使用中' }),
+      leaveRisk: () => (p().screen === 'battle' ? '進行中の対戦' : null),
+      navigate: navigateTo,
+      cardTarget: () => {
+        const { cardId, cardUrl, data } = p();
+        return { id: cardId, label: `${cardId ? 'いまのモンスター' : '見本'}(${data.player.name})`, viewUrl: cardUrl };
+      },
+      autoplay: {
+        start: () => p().onAutoplay(true),
+        stop: () => p().onAutoplay(false),
+        setSlow: (slow) => p().onAutoplaySlow(slow),
+      },
+      onOpenChange: (next) => {
+        setOpen(next);
+        p().onOpenChange(next);
+      },
+      run(id, args) {
+        const round = roundOf(args);
+        const jump = JUMPS[id];
+        if (jump) { p().onJump(jump, round); return; }
+        if (id === 'demo-tutorial') { p().onJump('battle', 1); return; }
+        if (id === 'demo-encounter') { replayable('エンカウント', () => p().onEncounter(round)); return; }
+        if (id === 'bgm-seam') { p().onBgmSeam(round); return; }
+        if (id === 'turn-log-refresh') return;   // 押したあとの 表示の更新で 読み直す
+        if (id === 'turn-log-clear') { clearTurnLog(); return; }
+        if (id.startsWith('godpack:')) {
+          const look: GodPackLook = id === 'godpack:gold' ? 'gold' : 'rainbow';
+          replayable(look === 'gold' ? 'ゴッドパック(きん)' : 'ゴッドパック(にじ)', () => p().onGodPack(look, round));
+          return;
+        }
+        if (id.startsWith('demo:')) {
+          const kind = id.slice(5) as CardDemoKind;
+          if (!(kind in DEMO_LABELS)) throw new Error(`この演出は ありません(${kind})`);
+          replayable(DEMO_LABELS[kind], () => p().onDemo(kind, round));
+          return;
+        }
+        if (id.startsWith('attack:')) {
+          const attribute = id.slice(7);
+          const star = (args['fx-star'] === 1 || args['fx-star'] === 3 ? args['fx-star'] : 2) as Star;
+          const kind: CardDemoKind = args['fx-from'] === 'lose' ? 'attack-lose' : 'attack-win';
+          replayable(`${attribute}タイプの攻撃 ★${star}`, () => p().onDemo(kind, round, attribute, star));
+          return;
+        }
+        if ((COMMANDS as string[]).includes(id)) { p().onCommand(id as CardDevCommand); return; }
+        throw new Error(`この操作は バトルに ありません(${id})`);
+      },
+      // 手札・HP は 対戦の画面でだけ(勝敗指定は 対戦の前から 決めておける)
+      can: (id) => ((COMMANDS as string[]).includes(id) && p().screen !== 'battle' ? '対戦中のみ 変更できます。' : null),
+      get(id) {
+        if (id === 'round') return p().round >= 2 ? 2 : 1;
+        if (id === 'forced') return p().forced;
+        // 攻撃の AI の絵の あり / なし(BattleEffects.tsx の FX_ART_KEY)
+        if (id === 'fx-art') return readStorage(FX_ART_KEY) === 'off' ? 'off' : 'on';
+        // 攻撃の型の 見くらべ(card/attackStyle.ts)。'' = モンスターのまま / 'none' = いつも型なし / 型 = 両方を その型に
+        if (id === 'attack-style') return readStorage(ATTACK_STYLE_DEV_KEY) ?? '';
+        return undefined;
+      },
+      set(id, value) {
+        if (id === 'forced') p().onForced(value as ForcedResult);
+        else if (id === 'fx-art') writeStorage(FX_ART_KEY, value === 'off' ? 'off' : null);
+        else if (id === 'attack-style') writeStorage(ATTACK_STYLE_DEV_KEY, value ? String(value) : null);
+      },
+      options(id) {
+        if (id !== 'attack-style') return null;
+        return [
+          { value: '', label: 'モンスターのまま' },
+          { value: 'none', label: 'なし(突進)' },
+          ...ATTACK_STYLES.map((style) => ({ value: style, label: ATTACK_STYLE_LABELS[style] })),
+        ];
+      },
+      text(id) {
+        const { data } = p();
+        if (id === 'turn-log') return turnLogText();
+        if (id === 'boot-report') return bootReportText();
+        if (id === 'data-player') return JSON.stringify(data.player, null, 2);
+        if (id === 'data-cpu') return JSON.stringify(data.cpu, null, 2);
+        if (id === 'data-practice') return JSON.stringify(data.practiceCpu, null, 2);
+        return '';
+      },
+    };
+    const detach = shell.attach(host);
+    // ほかのページの 開発者メニューから 引き継いだ 見本の表示・演出を 1回だけ(データを読んだあと。再マウントでは もう走らない)
+    const timer = window.setTimeout(() => shell.receive(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      detach();
+    };
+  }, []);
+
+  // React の状態が 変わったら、開いている パネルの 表示だけ 更新する
+  const { screen, round, autoplay, forced, data } = props;
+  useEffect(() => {
+    devShell()?.refresh();
+  }, [screen, round, autoplay, forced, data]);
+
+  const inBattle = screen === 'battle';
   return (
     <>
       {autoplay.on && <p className="dev-autoplay-badge">自動プレイ中 {autoplay.loops}周(D でメニュー → 停止)</p>}
@@ -278,266 +249,6 @@ export function DevMenu({
           <button type="button" className="dev-replay__close" aria-label="消す" onClick={() => setLastDemo(null)}>×</button>
         </p>
       )}
-      <button type="button" className="dev-toggle" title="開発者メニュー(D キー)" aria-label="開発者メニュー" onClick={onToggle}>⚙</button>
-      {open && (
-        <aside className="dev" aria-label="開発者メニュー">
-          <div className="dev-top">
-            <header className="dev-head">
-              <strong>開発者メニュー <small>バトル</small></strong>
-              <button type="button" className="dev-close" aria-label="とじる" title="とじる(D キー)" onClick={onClose}>×</button>
-            </header>
-            <nav className="dev-tabs" role="tablist" aria-label="開発者メニューのタブ">
-              {TABS.map((item) => (
-                <button
-                  type="button"
-                  role="tab"
-                  key={item.tab}
-                  aria-selected={tab === item.tab}
-                  onClick={() => selectTab(item.tab)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          <div className="dev-panel" role="tabpanel" aria-label={TABS.find((item) => item.tab === tab)?.label}>
-            {tab === 'common' && (
-              <>
-                <Section title="ページを開く" free desc="そのページへ移ります。">
-                  <p className="dev-row">
-                    {DEV_PAGES.map((page) => (
-                      <button type="button" className="dev-link" key={page.label} onClick={() => navigateTo(page.url)}>{page.label}</button>
-                    ))}
-                  </p>
-                </Section>
-                <Section
-                  title="通しの自動プレイ"
-                  free
-                  desc="タイトル → テストプレイ → カードバトル(ボタンはランダム)→ リザルト → カードゲット → タイトル を、止めるまでくり返します。展示前の耐久テスト用。メニューを開いているあいだは止まります。"
-                >
-                  <p className="dev-row">
-                    {autoplay.on
-                      ? <button type="button" onClick={() => onAutoplay(false)}>■ 停止</button>
-                      : <button type="button" className="dev-primary" onClick={() => onAutoplay(true)}>▶ 開始</button>}
-                    <span className="dev-state">{autoplay.on ? `動いています(${autoplay.loops}周)` : '止まっています'}</span>
-                  </p>
-                  <p className="dev-row">
-                    <label>
-                      <input type="checkbox" checked={autoplay.slow} onChange={(event) => onAutoplaySlow(event.target.checked)} />
-                      {' '}ゆっくり(子供の速さで決定・時間切れなし。全体の時間を測るとき)
-                    </label>
-                  </p>
-                </Section>
-                <PerfSection />
-                <Section title="作ったモンスターで戦う" desc="outputs/ の新しい順に30件。押すとそのモンスターでバトルへ。">
-                  <RecentMonsters />
-                </Section>
-              </>
-            )}
-
-            {tab === 'screens' && (
-              <Section title="画面へとぶ" free desc="いまのモンスターのまま、その画面を出します。バトルは えらんだ相手と はじめから。">
-                <RoundPicker round={round} onChange={setRound} />
-                <div className="dev-grid">
-                  {JUMPS.map((jump) => (
-                    <Tile key={jump.target} icon={jump.icon} label={jump.label} note={jump.note} onClick={() => onJump(jump.target, round)} />
-                  ))}
-                </div>
-              </Section>
-            )}
-
-            {tab === 'fx' && (
-              <>
-                <p className="dev-hint">押すと メニューが閉じ、その演出が 最初から最後まで 流れます(手札と 相手のカードは 演出に合わせて用意)。画面の左下の「▶ もう一度」で くり返せます。</p>
-                <RoundPicker round={round} onChange={setRound} />
-                <Section title="カード" free>
-                  <div className="dev-grid dev-grid--4">
-                    {CARD_DEMOS.map((item) => (
-                      <Tile key={item.kind} icon={item.icon} label={item.label} note={item.note} onClick={() => demo(item.label, item.kind)} />
-                    ))}
-                  </div>
-                </Section>
-                <Section title="じゃんけん・攻撃" free>
-                  <div className="dev-grid dev-grid--4">
-                    {CLASH_DEMOS.map((item) => (
-                      <Tile key={item.kind} icon={item.icon} label={item.label} note={item.note} onClick={() => demo(item.label, item.kind)} />
-                    ))}
-                  </div>
-                </Section>
-                <Section title="攻撃のタイプ" free desc="えらんだタイプで すぐ 攻撃 → 命中 を流します(じゃんけんは 飛ばす。両方のモンスターを そのタイプにする)。">
-                  <p className="dev-segment" role="radiogroup" aria-label="攻撃の向き">
-                    <span className="dev-segment__label">向き</span>
-                    <button type="button" role="radio" aria-checked={fxFrom === 'win'} onClick={() => setFxFrom('win')}>自分 → 相手</button>
-                    <button type="button" role="radio" aria-checked={fxFrom === 'lose'} onClick={() => setFxFrom('lose')}>相手 → 自分</button>
-                  </p>
-                  <p className="dev-segment" role="radiogroup" aria-label="攻撃カードの★">
-                    <span className="dev-segment__label">カード</span>
-                    {([1, 2, 3] as const).map(star => (
-                      <button key={star} type="button" role="radio" aria-checked={fxStar === star} onClick={() => setFxStar(star)}>
-                        ★{star}
-                      </button>
-                    ))}
-                  </p>
-                  <p className="dev-segment" role="radiogroup" aria-label="AI の絵">
-                    <span className="dev-segment__label">AI の絵</span>
-                    <button type="button" role="radio" aria-checked={fxArt} onClick={() => setFxArt(true)}>あり</button>
-                    <button type="button" role="radio" aria-checked={!fxArt} onClick={() => setFxArt(false)}>なし(前の CSS)</button>
-                  </p>
-                  <p className="dev-segment" role="radiogroup" aria-label="攻撃の型">
-                    <span className="dev-segment__label">型</span>
-                    <button type="button" role="radio" aria-checked={attackStyleDev === ''} onClick={() => setAttackStyleDev('')}>モンスターのまま</button>
-                    <button type="button" role="radio" aria-checked={attackStyleDev === 'none'} onClick={() => setAttackStyleDev('none')}>なし(突進)</button>
-                    {ATTACK_STYLES.map((style) => (
-                      <button key={style} type="button" role="radio" aria-checked={attackStyleDev === style} onClick={() => setAttackStyleDev(style)}>
-                        {ATTACK_STYLE_LABELS[style]}
-                      </button>
-                    ))}
-                  </p>
-                  <p className="dev-row">
-                    {ELEMENTS.map((element) => (
-                      <button
-                        type="button"
-                        key={element.attribute}
-                        className={`dev-fx el-${element.theme}`}
-                        title={`${element.attribute}タイプの攻撃`}
-                        onClick={() => demo(`${element.attribute}タイプの攻撃 ★${fxStar}`, fxFrom === 'win' ? 'attack-win' : 'attack-lose', element.attribute, fxStar)}
-                      >
-                        {element.attribute}
-                      </button>
-                    ))}
-                  </p>
-                </Section>
-                <Section title="パック" free>
-                  <div className="dev-grid">
-                    <Tile icon="🎁" label="パック開封" note="えらぶ → 破れる → めくる" onClick={() => onJump('pack', round)} />
-                    <Tile icon="🧭" label="チュートリアル" note="1体目の はじめの2ターン(パックなし)" onClick={() => onJump('battle', 1)} />
-                    <Tile icon="⚔️" label="エンカウント" note="光る → 割れる → あらわれた! → VS" onClick={encounter} />
-                    <Tile icon="🌈" label="ゴッドパック(にじ)" note="本番の外装。どこかに1つ 出る" onClick={() => godPack('ゴッドパック(にじ)', 'rainbow')} />
-                    <Tile icon="👑" label="ゴッドパック(きん)" note="見くらべ用の 金の外装" onClick={() => godPack('ゴッドパック(きん)', 'gold')} />
-                  </div>
-                </Section>
-                <Section title="音" free>
-                  <div className="dev-grid">
-                    <Tile icon="🎵" label="BGM のつなぎ目" note="戦闘 BGM を ループの4秒前から(切れずに つながるか)" onClick={() => onBgmSeam(round)} />
-                  </div>
-                </Section>
-              </>
-            )}
-
-            {tab === 'control' && (
-              <>
-                {!inBattle && <p className="dev-hint dev-hint--warn">いまは バトルの画面では ありません。「画面へとぶ」で バトルを開いてから 使います。</p>}
-                <Section title="勝ち負けを決める" free desc="これから出す じゃんけんカードの結果を決めます(相手の ふせたカードを その手に差しかえる)。ふつう に もどすまで 続きます。">
-                  <p className="dev-segment" role="radiogroup" aria-label="これからの勝負">
-                    {FORCED.map((item) => (
-                      <button type="button" role="radio" key={item.mode} aria-checked={forced === item.mode} onClick={() => onForced(item.mode)}>
-                        {item.label}
-                      </button>
-                    ))}
-                  </p>
-                </Section>
-                <Section title="手札に足す" free desc="押すと メニューが閉じて 手札に入ります(自分のターンで。ほかの場面なら 次の自分のターンに入る)。手札の上限(5枚)は こえます。">
-                  <div className="dev-grid dev-grid--4">
-                    {ADD_CARDS.map((item) => (
-                      <Tile key={item.command} icon={item.icon} label={item.label} onClick={() => onCommand(item.command)} />
-                    ))}
-                  </div>
-                </Section>
-                <Section title="HP" free desc="相手の HP を半分にすると、ボスは 次のドローで必殺技が来ます。">
-                  <p className="dev-row">
-                    {HP_COMMANDS.map((item) => (
-                      <button type="button" key={item.command} onClick={() => onCommand(item.command)}>{item.label}</button>
-                    ))}
-                  </p>
-                </Section>
-              </>
-            )}
-
-            {tab === 'data' && <TurnLogSection />}
-            {tab === 'data' && <BootReportSection />}
-            {tab === 'data' && (
-              <Section title="モンスターの中身" desc="バトルが読みこんだ JSON(battle/docs/DATA_SPEC.md の形)。">
-                <p className="dev-json-title">自分:{data.player.name}</p>
-                <pre>{JSON.stringify(data.player, null, 2)}</pre>
-                <p className="dev-json-title">相手:{data.cpu.name}</p>
-                <pre>{JSON.stringify(data.cpu, null, 2)}</pre>
-                <p className="dev-json-title">1体目の相手:{data.practiceCpu.name}</p>
-                <pre>{JSON.stringify(data.practiceCpu, null, 2)}</pre>
-              </Section>
-            )}
-          </div>
-        </aside>
-      )}
     </>
-  );
-}
-
-/** ターンの時間(card/turnLog.ts)。段階ごとの平均と、子供が えらぶ時間・操作できない時間 */
-function TurnLogSection() {
-  const [, setTick] = useState(0);
-  const refresh = () => setTick((tick) => tick + 1);
-  return (
-    <Section
-      title="ターンの時間"
-      free
-      desc="カードバトルの 1ターン(相手のターン → 次の相手のターン)で、段階ごとに 何秒かかったか。ページをまたいでも つづきます。通しの自動プレイ(ゆっくり)と いっしょに使うと、テンポの見直しに使えます。"
-    >
-      <p className="dev-row">
-        <button type="button" onClick={refresh}>更新</button>
-        <button type="button" onClick={() => { clearTurnLog(); refresh(); }}>集計を消す</button>
-      </p>
-      <pre>{turnLogText()}</pre>
-    </Section>
-  );
-}
-
-/** 起動のスプラッシュで 先に読んだものと 時間(boot/bootLoader.ts)。長いものから */
-function BootReportSection() {
-  const report = lastBootReport();
-  if (!report) {
-    return <Section title="起動の読みこみ" desc="スプラッシュを出していないので まだない(「画面へとぶ」→ スプラッシュ で測れる)。">{null}</Section>;
-  }
-  const failed = report.entries.filter((entry) => entry.ms !== null && !entry.ok).length;
-  const pending = report.entries.filter((entry) => entry.ms === null).length;
-  const sorted = [...report.entries].sort((a, b) => (b.ms ?? Infinity) - (a.ms ?? Infinity));
-  return (
-    <Section
-      title="起動の読みこみ"
-      desc={`${report.totalMs}ms${report.timedOut ? '(上限で打ち切り)' : ''}・${report.entries.length}件${failed ? `・読めなかった ${failed}件` : ''}${pending ? `・まだ ${pending}件` : ''}`}
-    >
-      <pre>{sorted.map((entry) => `${entry.ms === null ? '  …  ' : String(entry.ms).padStart(5)}ms ${entry.ok ? ' ' : '✗'} [${entry.kind}] ${entry.label}`).join('\n')}</pre>
-    </Section>
-  );
-}
-
-/** 重さの計器(generator/static/common/perf-meter.js。main.tsx が読む。撮影側のメニューと共通) */
-interface PerfMeter {
-  isOn(): boolean;
-  toggle(): boolean;
-  clear(): void;
-  summaryText(): string;
-}
-function perfMeter(): PerfMeter | undefined {
-  return (window as Window & { monjanPerf?: PerfMeter }).monjanPerf;
-}
-function PerfSection() {
-  const [, setTick] = useState(0);
-  const perf = perfMeter();
-  const refresh = () => setTick((tick) => tick + 1);
-  return (
-    <Section
-      title="重さを測る"
-      free
-      desc="左上に FPS と「長いコマ」(50ms 以上)の数を出し、場面ごとに集計します。ページをまたいでも つづきます(撮影のメニューと共通)。通しの自動プレイと いっしょに使うと、どの場面が重いか分かります。"
-    >
-      <p className="dev-row">
-        <button type="button" className={perf?.isOn() ? undefined : 'dev-primary'} disabled={!perf} onClick={() => { perf?.toggle(); refresh(); }}>
-          {perf?.isOn() ? '■ 止める' : '▶ 測る'}
-        </button>
-        <button type="button" disabled={!perf} onClick={() => { perf?.clear(); refresh(); }}>集計を消す</button>
-      </p>
-      <pre>{perf ? perf.summaryText() : '(計器を読みこめませんでした。サーバーから開いたときだけ使えます)'}</pre>
-    </Section>
   );
 }

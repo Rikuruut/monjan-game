@@ -64,6 +64,7 @@ const state = {
   scene: "s1",
   photoId: null,
   animal: "",
+  mood: "",            // スマホで選んだ 系統の英字(cool / cute / scary。写真が届くたびに 上書き。たまごの性格に使う)
   generating: false,   // がったい中か(この間に届いた写真は無視する)
   nameChoices: [],
   chosenName: "",
@@ -92,7 +93,19 @@ function headlineFor(scene) {
   if (scene === "s1") return "スマホで しゃしんを とってね";
   if (scene === "s2") return "しゃしん × " + (state.animal || "どうぶつ") + " = ?";
   if (scene === "s3") {
-    return state.generating ? "ボタンを れんだ! パワーを ためよう" : "なにが うまれるかな...?";
+    if (!state.generating) return "なにが うまれるかな...?";
+    if (limitBreak.active) {
+      if (limitBreak.level === 5) return "ちょうかくせい！ さらに れんだ！";
+      return limitBreak.level ? "げんかい とっぱ！ Lv." + limitBreak.level : "まだまだ パワーが たまるぞ！";
+    }
+    if (eggCall.phase === "rush") return "あとすこし！ どのいろでも れんだ！";
+    // 色連打の あいだ(下の EGG_MASH):色が 出ている・色の あいだは「おなじ いろを れんだ!」、卵を 待つ・変身の あいだは 問いだけ
+    if (mashActive()) return eggCallShowing() ? "おなじ いろを れんだ!" : "なにが うまれるかな...?";
+    // たまごの色あそびの あいだ(下の「たまごの色あそび」)。最初の成功までだけ 問いを出し、あとは 吹き出しと「おして!」だけ。
+    // 空でも 見出しの高さは保つ( )
+    if (eggCallShowing()) return eggCall.phase === "ask" && !eggCall.solved ? "おなじ いろを おして!" : " ";
+    if (state.power >= POWER_MAX) return "なにが うまれるかな...?";   // 満タンのあとは「パワーを ためよう」を おわる
+    return "ボタンを れんだ! パワーを ためよう";
   }
   if (naming.active) return "なまえを きめよう!";
   return "たんじょう!";
@@ -551,17 +564,51 @@ let lastPowerTap = 0;
 let powerDecayTimer = null;
 
 function powerButtons() {
-  const tap = (pos) => ({ label: "⚡ れんだ!", action: () => tapPower(pos), quiet: true });
+  // 色あそびの あいだは 対象だけ「おして!」・ほかは 字なし(押したら ボタンの面だけ 反応する。press が 分ける)。
+  // 満タンのあとは ふつうの しるし(◀ ● ▶)。押せば これまでの 連打の反応。
+  // ⑤:面に 同じ記号が あるので 満タンのあとの 字は 空(次の 呼びかけで「おして!」は もどる)
+  // 色連打(下の EGG_MASH):対象だけ「れんだ!」。色が 出ていない あいだ(卵を 待つ・変身・色の あいだ)は 字なし(⑤)か しるし
+  const full = state.power >= POWER_MAX;
+  const MARKS = { left: "◀", center: "●", right: "▶" };
+  const label = (pos) => {
+    if (limitBreak.active || eggCall.phase === "rush") return "れんだ!";
+    if (eggCallShowing()) {
+      const asked = (eggCall.phase === "ask" || eggCall.phase === "mash") && eggCall.target === pos;
+      return asked ? (eggCall.phase === "mash" ? "れんだ!" : "おして!") : "";
+    }
+    if (full || mashActive()) return pad5Active() ? "" : MARKS[pos];
+    return "⚡ れんだ!";
+  };
+  // 色連打の あいだの 色の外の 押下(卵を 待つ・変身の あいだ):反応だけ(パワーは 増えない)
+  const tap = (pos) => ({
+    label: label(pos), quiet: true,
+    action: () => {
+      if (eggCall.phase === "rush") rushHit(pos);
+      else if (limitBreak.active || limitBreak.pending) limitHit(pos);
+      else tapPower(pos, mashActive() ? 0 : undefined);
+    },
+  });
   return { left: tap("left"), center: tap("center"), right: tap("right") };
 }
 
 // ※ 軽くするため(2026年11月16日):--power は ゲージ(#power-meter)に書く。#stage に書くと 連打のたび・減るたびに
 //   舞台ぜんたいのスタイルを計算し直して重かった。#stage の data-power-step・data-power-full と「45%」は 変わったときだけ書く
 let shownPower = { ratio: null, step: null, full: null, percent: null };
+let earnedCount = 0;
 function showPower() {
   const ratio = state.power / POWER_MAX;
   if (ratio !== shownPower.ratio) {
-    (el("power-meter") || stage).style.setProperty("--power", ratio);
+    const meter = el("power-meter") || stage;
+    meter.classList.toggle("has-charge", ratio > 0);
+    meter.style.setProperty("--power", ratio);
+    const count = Math.floor(ratio * EGG_MASH.COLORS);
+    if (count !== earnedCount) {
+      meter.classList.toggle("banking", count > earnedCount);
+      meter.style.setProperty("--banked", (100 * count / EGG_MASH.COLORS) + "%");
+      // 画面のふちの影は区画が埋まったときだけ進める。
+      stage.dataset.powerSections = count;
+      earnedCount = count;
+    }
     shownPower.ratio = ratio;
   }
   // 段:0 〜1/3 / 1 〜2/3 / 2 〜満タン前 / 3 満タン(テーマが ゲージの色・目盛りを変える)
@@ -578,16 +625,34 @@ function showPower() {
   if (percentEl && percent !== shownPower.percent) { percentEl.textContent = percent + "%"; shownPower.percent = percent; }
 }
 
-function tapPower(pos) {
+// add:増やす量(省くと これまでの +1。色連打は 1打 = POWER_MAX ÷ 全部の回数・色の外は 0)。
+// onlyMax:区切りの ひとことは MAX だけ(色連打。1色ごとの よろこびが ほめる)
+function tapPower(pos, add, onlyMax = eggCall.mashOn) {
   lastPowerTap = Date.now();
-  state.power = Math.min(POWER_MAX, Math.floor(state.power) + 1);
+  const previousPower = state.power;
+  const wasFull = state.power >= POWER_MAX;
+  state.power = Math.min(POWER_MAX, add === undefined ? Math.floor(state.power) + 1 : state.power + add);
+  if (POWER_MAX - state.power < 1e-6) state.power = POWER_MAX;   // 2.5 ずつの 足し算の はしたを 満タンに
   state.powerPeak = Math.max(state.powerPeak, state.power);
   showPower();
-  // ビリッ:たまるほど 高く
-  sound("zap", { rate: 0.85 + 0.5 * (state.power / POWER_MAX) });
+  // 満タンになった瞬間:見出しと ボタンを 満タンのあとの形にする(1回だけ)
+  if (!wasFull && state.power >= POWER_MAX && state.scene === "s3") renderControls();
+  // ビリッ:たまるほど 高く。④B は 短い打音 tap(読めていなければ これまでの zap。遅れて まとめて 鳴らさない)
+  sound(eggPressOn && window.sfx && window.sfx.ready && window.sfx.ready("tap") ? "tap" : "zap",
+    { rate: 0.85 + 0.5 * (state.power / POWER_MAX) });
+  // 演出のための間だけを共有。入力や満タン判定は待たせない。
+  const gained = state.power > previousPower;
+  const releaseMs = gained && state.power === POWER_MAX && pos && !matchMedia("(prefers-reduced-motion: reduce)").matches ? 100 : 0;
+  // 13打目は通常の上音を休み、区切り専用のSEを鳴らす。MAXは翼が開く瞬間に合わせる。
+  const full = state.power === POWER_MAX;
+  const colorClear = eggCall.phase === "mash" && eggCall.mashCount === EGG_MASH.PER_COLOR;
+  const jingle = gained && (full || colorClear) &&
+    window.sfx?.mashClear?.(full ? "max" : eggCall.mashDone + 1, releaseMs);
+  if (gained && !jingle && eggPressOn) window.sfx?.chargeHit?.(state.power / POWER_MAX, releaseMs);
+  if (gained && colorClear && !full && !jingle) sound("press", { rate: 1 + .08 * (eggCall.mashDone + 1) });
   // peak:この回で いちばん たまった値(テーマは 区切りを こえた「はじめての1回」だけ ほめる)
-  stage.dispatchEvent(new CustomEvent("powertap", { detail: { power: state.power, peak: state.powerPeak, max: POWER_MAX, pos } }));
-  startPowerDecay();
+  stage.dispatchEvent(new CustomEvent("powertap", { detail: { power: state.power, peak: state.powerPeak, max: POWER_MAX, pos, gained, releaseMs, onlyMax: !!onlyMax } }));
+  if (!eggCall.mashOn) startPowerDecay();   // 色連打は 減らさない(がんばった分を 消さない)
 }
 
 // 手を止めると 少しずつ減る(満タンは減らない)。0 になったら タイマーを止める
@@ -596,6 +661,7 @@ function startPowerDecay() {
   powerDecayTimer = setInterval(() => {
     if (state.scene !== "s3" || !state.generating || state.power <= 0) { stopPowerDecay(); return; }
     if (state.power >= POWER_MAX || Date.now() - lastPowerTap < POWER_DECAY_DELAY_MS) return;
+    if (eggCallShowing()) return;   // 色あそびの 予告から 自由連打に もどるまでは 減らさない
     state.power = Math.max(0, state.power - POWER_DECAY_PER_SEC * POWER_DECAY_TICK_MS / 1000);
     showPower();
   }, POWER_DECAY_TICK_MS);
@@ -607,11 +673,538 @@ function stopPowerDecay() {
 }
 
 function resetPower() {
+  resetLimit();
+  window.sfx?.stopCharge?.();
   state.power = 0;
   state.powerPeak = 0;
   lastPowerTap = 0;
   stopPowerDecay();
   showPower();
+}
+
+// ----------------------------------------------------------------------
+// たまごの色あそび(2026年12月13日。design/fusion-wait-01.md の ①。文化祭で 生成が長い回に 満タンのあと 退屈する子がいたため)
+// たまごが 1色を おねがいする(たまごの上の 吹き出しに 色の丸 + ◀ ● ▶)→ 子供が 同じ色のボタン → たまごが すぐ 跳ねて よろこぶ。
+//   free(自由連打)→ notice(予告。卵が 小さく2回 はずむ。色は まだ出さない)→ ask(返事待ち。吹き出しと 対象のボタンを 同じ瞬間に)
+//   → joy(正解。すぐ よろこぶ)/ skip(時間切れ。合図だけ 静かに消す。失敗の表示・音・減点なし)→ free
+// ・予約は 取り消せる setTimeout 1本だけ(毎フレームの監視は しない。遅れた回を まとめて出さない)
+// ・呼びかけ専用の押下は 連打(tapPower)に 数えない。予告から free に もどるまで パワーは 減らない。加点も ペナルティも なし
+// ・完了の知らせ・誕生・撮り直し・エラー・リセット・場面の移動で すぐ止める(stopEggCall。見出しは 書かない = 次の画面を 上書きしない)
+// ・タイプの変身が 始まったら 中断して free(問題は 再開しない)。次は 変身が おわって 2秒以上あと
+// ・見た目は テーマ(window.themeFx の callNotice・callJoy・callTilt・callEnd・callCancel・callBlockMs)。なければ 吹き出しと ボタンだけ。
+//   テーマに 吹き出し(#egg-call)が なければ 何もしない(これまでどおり)
+// ・?eggcall=0 で 止める(負荷の比較・切り分け用)
+// ② たまごの性格と もう一度の呼びかけ(2026年12月14日。design/fusion-wait-02.md。足した表示は なし):
+// ・②A しぐさ:自由連打で 手を止めて 見ている子に、卵が 無音の 小さな動き(takeEggGesture が 時間の条件を見て、テーマの 跳ねるループが 1回分を 置きかえる)
+// ・②B 性格:スマホで選んだ 系統(state.mood。cool / cute / scary)で しぐさと 最後の よろこび方が 変わる(属性・数値・生成には 関係しない)
+// ・②C 2色:1色に 答えられたら 次の回は 1色ずつ 続けて 2回(hop = 1色目の 小ジャンプ。着地で 2色目)。時間切れで 1色に もどる
+// ・?eggpart2=0 で ② を ぜんぶ、?eggchain=0 で ②C だけ 切る(①と 比べる 開発用)。?eggcall=0 は ①② とも 止める
+// ----------------------------------------------------------------------
+const EGG_CALL = {
+  FIRST_MS: 8000,              // がったい開始から 最初の予告まで(卵の登場・大きな演出が 済んでいなければ 待つ)
+  NOTICE_MS: 400,              // 予告(卵が 2回 はずむ)
+  ANSWER_MS: 5000,             // 返事を待つ いちばん長い時間
+  JOY_MS: 650,                 // よろこぶ(この あいだの 押下は ボタンの面だけ 反応)
+  SKIP_MS: 200,                // 時間切れで 合図を 消す
+  NEXT_MS: [7000, 10000],      // free に もどってから 次の予告まで(満タン前)
+  NEXT_FULL_MS: [5000, 8000],  // 同じ(満タンのあと)
+  AFTER_TRANSFORM_MS: 2000,    // 変身で 中断したあと、少なくとも これだけ あける(テーマの callBlockMs も 同じ考え)
+  RECENT_PRESS_MS: 600,        // 色を出す前の この時間に 押した色は、ほかに 候補があれば 出さない
+  WRONG_GAP_MS: 350,           // ちがう色での 首かしげは この間隔に 1回まで
+  RETRY_MS: 300,               // 予告できなかった(卵の登場中など)ときの 見直しの いちばん短い間隔
+  // ② 2色の呼びかけ(2026年12月14日。design/fusion-wait-02.md の ②C)
+  HOP_MS: 280,                 // 1色目の正解の 小ジャンプ(着地と 同時に 2色目を出す)
+  CHAIN_MAX: 2,                // 1回に呼ぶ 色の数の 上限
+  LAST_PRESS_RATE: 1.12,       // 2色の回の 最後の正解の press の 速さ(音程)
+  // ② しぐさ(②A)
+  GESTURE_IDLE_MS: 2500,       // 最後の操作(まだ押していなければ 自由連打に入った時)から これだけ たったら
+  GESTURE_LEAD_MS: 1500,       // 次の予告まで これだけ 残っていなければ 見送る
+  GESTURE_GAP_MS: 8000,        // 前の しぐさから 少なくとも これだけ あける(自由連打の 一区間に 1回まで)
+};
+// ④ 一打ずつ 手応えが返る ボタン・卵・打音(2026年12月14日。design/fusion-wait-04.md)。?eggpress=0 で ④の前(①〜③の スイッチとは 別)。
+// 開発者メニューの「④ 押し心地」は window.monjanEggPress(on) で その場で 切りかえる
+let eggPressOn = params.get("eggpress") !== "0";
+function setEggPress(on) {
+  eggPressOn = !!on;
+  stage.classList.toggle("press4", eggPressOn);
+  if (window.themeFx && window.themeFx.setPressOn) window.themeFx.setPressOn(eggPressOn);
+}
+window.monjanEggPress = (on) => { if (on === undefined) return eggPressOn; setEggPress(on); return eggPressOn; };
+stage.classList.toggle("press4", eggPressOn);
+// ⑤ ひと目で分かる 3色の ボタン(2026年12月14日。design/fusion-wait-05.md)。見た目は テーマの CSS(#stage の pad5 × がったい中)。
+// ?eggpad=0 で ⑤だけ 切る(ラベル・吹き出しも ④までに もどる)。④の スイッチとは 別(?eggpress=0 でも 大きさ・記号は ⑤のまま)
+const EGG_PAD_ON = params.get("eggpad") !== "0";
+stage.classList.toggle("pad5", EGG_PAD_ON);
+const pad5Active = () => EGG_PAD_ON && state.scene === "s3";
+// ⑤の あいだの ボタンの 読み上げ名(記号・ラベルが 空でも 残す)。s3 を 離れたら 外して 字のとおりに もどす
+const PAD_NAMES = { left: "左・きいろ", center: "まんなか・みどり", right: "右・あか" };
+const EGG_CALL_ON = params.get("eggcall") !== "0";                       // ?eggcall=0:①②とも 止める(いちばん強い)
+const EGG_PART2_ON = EGG_CALL_ON && params.get("eggpart2") !== "0";      // ?eggpart2=0:②を ぜんぶ 切る(①だけ)
+const EGG_CHAIN_ON = EGG_PART2_ON && params.get("eggchain") !== "0";     // ?eggchain=0:②C(2色)だけ 切る
+// 色連打(2026年12月14日。依頼者と決めた):自由連打を やめ、がったいの はじめから たまごが 言った色を 決まった回数 連打 → 次の色 →
+// COLORS 色で パワー MAX(③ 大)。色の 切りかえは 回数で(時間では 切りかえない。時間切れ・失敗の表示・減点なし)。
+//   1色目は いつも まんなか(緑)・次の色は 前の色と ちがう色。1色 おわるごとに よろこぶ(③ 小)・最後の色は MAX が 主役(よろこびは 重ねない)。
+//   色の外の 押下は ボタンと 卵の 反応だけ(パワーは 増えない)・ちがう色は 首かしげ。パワーは 減らない。区切りの ひとことは MAX だけ。
+//   変身(タイプが 分かった)で 中断したら、同じ色・同じ回数の つづきから(テーマの callBlockMs の mash で 約3秒)。
+//   MAXより先に絵ができたら、ラストスパートで満タンにしてから割る。
+//   MAX の あとは 色の 呼びかけなし(① の 1回 押しも 出さない。依頼者と決めた。2026年12月14日)。生成が続く間は色自由の限界突破へ。
+// ?eggmash=0 で これまでの 自由連打 + 色あそびに もどす(?eggcall=0 でも 切れる)
+const EGG_MASH = {
+  PER_COLOR: 13,        // 1色の 連打の回数
+  COLORS: 5,           // この 色の数で パワー MAX(13 × 5 = 65回)
+  FIRST: "center",     // 1色目(まんなか = 緑。はじめに 覚えやすい)
+  JOY_MS: 360,         // 着地を次の色の合図にする。間にもう一度予告を挟まない
+  NOTICE_MS: 400,      // 初回・変身からの再開時の予告
+  RUSH_MS: 4000,       // 完成後はどのボタンでも加速。操作がなくても自動で満タンにする
+  MAX_BEAT_MS: 1100,   // ラストスパート後にMAXを見せる時間
+};
+const EGG_MASH_ON = EGG_CALL_ON && params.get("eggmash") !== "0";
+const EGG_CALL_MARKS = { left: "◀", center: "●", right: "▶" };
+const EGG_MOODS = ["cool", "cute", "scary"];
+// phase:off / free / notice / ask / hop(2色の回の 1色目と 2色目の あいだの 小ジャンプ)/ joy / skip。
+// solved:この回で 1回でも 正解したか(最初の問いの見出しを 出すのは それまで)。
+// len:いまの回の 色の数・step:いま 何色目か(0 から)・nextLen:次の回の 色の数(回を 終えたときだけ 決める。中断では 変えない)。
+// 時刻:lastAt は Date.now(① の 色えらび)、freeSince・lastPerf・dueAt・gestureAt は performance.now(しぐさ。同じ時計で くらべる)
+// 色連打:mashOn = この回は 色連打か(がったいの はじめに 決める)・mashCount = いまの色の 回数・mashDone = おわった色の数・
+// mashKeep = 変身で 中断した色(つづきから)
+const eggCall = {
+  phase: "off", target: null, prev: null, solved: false, timer: null, lastPos: null, lastAt: 0, wrongAt: 0,
+  len: 1, step: 0, nextLen: 1,
+  freeSince: 0, lastPerf: 0, dueAt: 0, gestured: false, gestureAt: -Infinity,
+  mashOn: false, mashCount: 0, mashDone: 0, mashKeep: null,
+};
+
+// 呼びかけの あいだか(予告・返事待ち・色連打・小ジャンプ・よろこぶ・見送り)
+function eggCallShowing() {
+  return eggCall.phase === "notice" || eggCall.phase === "ask" || eggCall.phase === "mash" || eggCall.phase === "hop" || eggCall.phase === "joy" || eggCall.phase === "skip";
+}
+// 色連打の とちゅうか(MAX の あとは これまでの 色あそび)
+function mashActive() { return eggCall.mashOn && state.power < POWER_MAX; }
+function eggCallLive() { return eggCall.phase !== "off" && state.scene === "s3" && state.generating; }
+
+// たまごの性格(②B):スマホで選んだ 系統。未指定・知らない値・?eggpart2=0 は ""(① の ふつうの動き)
+function eggMood() {
+  return EGG_PART2_ON && EGG_MOODS.includes(state.mood) ? state.mood : "";
+}
+
+// テーマの 見せ方を呼ぶ(なければ 何もしない。失敗しても 進行は 止めない)。arg は そのまま 渡す
+function eggCallFx(name, arg) {
+  const fx = window.themeFx;
+  if (!fx || typeof fx[name] !== "function") return undefined;
+  try { return fx[name](arg); } catch (e) { console.error("たまごの色あそびの演出に失敗しました", e); return undefined; }
+}
+
+function eggCallAfter(ms, fn) {
+  clearTimeout(eggCall.timer);
+  eggCall.dueAt = performance.now() + ms;   // しぐさが「次の予告まで」を 見る(予約は この 1本だけ)
+  eggCall.timer = setTimeout(() => { eggCall.timer = null; fn(); }, ms);
+}
+
+// 自由連打に 入った(しぐさの 余白と 一区間の 数えを 取り直す)
+function enterEggFree() {
+  eggCall.phase = "free";
+  eggCall.target = null;
+  eggCall.freeSince = performance.now();
+  eggCall.gestured = false;
+}
+
+// しぐさ(②A)を してよいか。よければ 系統を返して「した」と 記録する(テーマの 跳ねるループが 次のジャンプの前に 1回だけ 聞く)。
+// 卵の側の 事情(登場・変身・節目の文字・ヒビの 強い ゆれ)は テーマが 先に 見る。だめなら ""(ふつうの ジャンプ)
+function takeEggGesture() {
+  const mood = eggMood();
+  // 色連打の MAX の あとは 呼びかけが ないので、予約が なくても よい(一区間に 1回では なく GESTURE_GAP_MS ごと)
+  const afterMax = eggCall.mashOn && !mashActive();
+  if (!mood || !eggCallLive() || eggCall.phase !== "free") return "";
+  if (!afterMax && (eggCall.gestured || !eggCall.timer)) return "";
+  const now = performance.now();
+  if (now - Math.max(eggCall.freeSince, eggCall.lastPerf) < EGG_CALL.GESTURE_IDLE_MS) return "";
+  if (!afterMax && eggCall.dueAt - now < EGG_CALL.GESTURE_LEAD_MS) return "";   // 呼びかけを 遅らせない
+  if (now - eggCall.gestureAt < EGG_CALL.GESTURE_GAP_MS) return "";
+  eggCall.gestured = true;
+  eggCall.gestureAt = now;
+  return mood;
+}
+window.eggCallTakeGesture = takeEggGesture;
+
+// がったいの はじめ(beginFusion)。再プレイでは 最初の問いの見出しも 1色からも もどる
+function startEggCall() {
+  stopEggCall();
+  eggCall.prev = null;
+  eggCall.solved = false;
+  eggCall.lastPos = null;
+  eggCall.lastAt = 0;
+  eggCall.lastPerf = 0;
+  eggCall.nextLen = 1;
+  eggCall.gestureAt = -Infinity;
+  eggCall.mashCount = 0;
+  eggCall.mashDone = 0;
+  eggCall.mashKeep = null;
+  cancelFinish();
+  if (!EGG_CALL_ON || !el("egg-call")) return;
+  eggCall.mashOn = EGG_MASH_ON;
+  enterEggFree();
+  // 色連打は 卵が 出おわったら すぐ 1色目(tryEggNotice が 卵を 待つ)。それまでの 見出し・ボタンも 色連打の形に
+  if (eggCall.mashOn) {
+    if (state.scene === "s3" && state.generating) renderControls();
+    tryEggNotice();
+  }
+  else eggCallAfter(EGG_CALL.FIRST_MS, tryEggNotice);
+}
+
+// 予告を はじめられるなら はじめる。卵が まだ・登場中・変身中・節目の文字の表示中なら 見直しを 1本だけ 予約する
+function tryEggNotice(afterMashJoy = false) {
+  if (!eggCallLive() || eggCall.phase !== "free") return;
+  if (Number(stage.dataset.level || 0) < 2) { eggCallAfter(EGG_CALL.RETRY_MS * 2, tryEggNotice); return; }
+  const mash = mashActive();
+  const block = Number(eggCallFx("callBlockMs", { mash })) || 0;
+  if (block > 0) {
+    eggCallAfter(Math.max(EGG_CALL.RETRY_MS, Number.isFinite(block) ? block : 1000), tryEggNotice);
+    return;
+  }
+  eggCall.phase = "notice";
+  eggCall.len = mash ? 1 : eggCall.nextLen;   // 前の回の 結果で 決まった 色の数(合体の はじめ・時間切れの あとは 1)
+  eggCall.step = 0;
+  const direct = mash && afterMashJoy;
+  eggCallFx("callNotice", { direct });
+  if (direct) { startEggAsk(); return; }
+  renderEggCall();
+  eggCallAfter(mash ? EGG_MASH.NOTICE_MS : EGG_CALL.NOTICE_MS, startEggAsk);
+}
+
+// 返事待ち:色を決めて、吹き出しと 対象のボタンを 同じ瞬間に出す(予告のあと・2色の回の 小ジャンプの 着地から)
+function startEggAsk() {
+  if (!eggCallLive() || (eggCall.phase !== "notice" && eggCall.phase !== "hop")) return;
+  // 色連打:変身で 中断した色は 同じ色の つづき・1色目は まんなか。返事の 時間切れは ない(回数で 次の色へ)
+  if (mashActive() && (eggCall.mashKeep || eggCall.mashDone === 0)) {
+    eggCall.target = eggCall.mashKeep || EGG_MASH.FIRST;
+    if (!eggCall.mashKeep) eggCall.mashCount = 0;
+    eggCall.mashKeep = null;
+    eggCall.prev = eggCall.target;
+    startMashColor();
+    return;
+  }
+  // 前回と 同じ色は 続けない。直前に押していた色も、ほかに 候補が残れば 出さない(押しっぱなし・連打の 持ちこしで 当たらないように)
+  let picks = ["left", "center", "right"].filter((p) => p !== eggCall.prev);
+  if (eggCall.lastPos && Date.now() - eggCall.lastAt <= EGG_CALL.RECENT_PRESS_MS) {
+    const fewer = picks.filter((p) => p !== eggCall.lastPos);
+    if (fewer.length) picks = fewer;
+  }
+  eggCall.target = picks[Math.floor(Math.random() * picks.length)];
+  eggCall.prev = eggCall.target;
+  if (mashActive()) {
+    eggCall.mashCount = 0;
+    startMashColor();
+    return;
+  }
+  eggCall.phase = "ask";
+  renderEggCall();
+  eggCallAfter(EGG_CALL.ANSWER_MS, () => endEggAsk(false));
+}
+
+// 返事待ちを おえる(ok:正解 / 時間切れ)。正解は 押した処理の中で すぐ 音と 変形を はじめる
+// 2色の回(②C):1色目の正解は 小ジャンプ → 着地と 同時に 2色目。最後の正解で 系統ごとに よろこぶ。
+// 回の 成功は 最後の色で 決まる(次は 2色。上限 CHAIN_MAX)・時間切れは 次を 1色に(1色目の 反応は 取り消さない)
+function endEggAsk(ok) {
+  if (eggCall.phase !== "ask") return;
+  if (ok) eggCall.solved = true;
+  if (ok && eggCall.step < eggCall.len - 1) {
+    eggCall.phase = "hop";   // ここで 受付を閉じる(小ジャンプ中の 押下は 面だけ・予約しない)
+    eggCall.step += 1;
+    sound("press");
+    eggCallFx("callHop", { ms: EGG_CALL.HOP_MS });
+    renderEggCall();
+    eggCallAfter(EGG_CALL.HOP_MS, startEggAsk);   // 着地と 同時に 次の色を出し 受付も はじめる(追加の 入力禁止は なし)
+    return;
+  }
+  eggCall.phase = ok ? "joy" : "skip";   // ここで 受付を閉じる(同時押し・連打でも 成功は 1回だけ)
+  if (ok) {
+    eggCall.nextLen = EGG_CHAIN_ON ? Math.min(EGG_CALL.CHAIN_MAX, eggCall.len + 1) : 1;
+    sound("press", eggCall.len > 1 ? { rate: EGG_CALL.LAST_PRESS_RATE } : undefined);
+    eggCallFx("callJoy", { mood: eggMood() });   // 1色の回も 2色の回も 同じ よろこび方(2色の回は 音程で ちがいを出す)
+  } else {
+    eggCall.nextLen = 1;
+  }
+  renderEggCall();
+  eggCallAfter(ok ? EGG_CALL.JOY_MS : EGG_CALL.SKIP_MS, backToFreePlay);
+}
+
+function backToFreePlay() {
+  if (!eggCallLive()) return;
+  enterEggFree();
+  lastPowerTap = Date.now();   // 減りはじめるまでの 猶予(POWER_DECAY_DELAY_MS)を 取り直す
+  eggCallFx("callEnd");
+  renderEggCall();
+  const [a, b] = state.power >= POWER_MAX ? EGG_CALL.NEXT_FULL_MS : EGG_CALL.NEXT_MS;
+  eggCallAfter(a + Math.random() * (b - a), tryEggNotice);
+}
+
+// ----- 色連打(上の EGG_MASH)-----
+// 色を 出す:吹き出しと 対象の ボタンを 同じ瞬間に(返事の 時間切れは なし。予約も しない)
+function startMashColor() {
+  clearTimeout(eggCall.timer);
+  eggCall.timer = null;
+  eggCall.phase = "mash";
+  renderEggCall();
+  renderMashProgress();
+}
+
+// 対象の色を 1回 押した。最後の色の 最後の1回で MAX(テーマの popPower の 大 = ③ 大)
+function mashHit(pos) {
+  eggCall.mashCount += 1;
+  const colorDone = eggCall.mashCount >= EGG_MASH.PER_COLOR;
+  const last = colorDone && eggCall.mashDone + 1 >= EGG_MASH.COLORS;
+  // 累積誤差で宝石の発光や音の切り替えが1打ずれないよう、総打数から到達値を求める。
+  const hits = eggCall.mashDone * EGG_MASH.PER_COLOR + eggCall.mashCount;
+  const targetPower = POWER_MAX * hits / (EGG_MASH.PER_COLOR * EGG_MASH.COLORS);
+  tapPower(pos, targetPower - state.power);
+  renderMashProgress();
+  if (colorDone) endMashColor(last);
+}
+
+// 限界突破は表示専用。通常のパワーと生成結果には触れず、完成したら即終了する。
+const LIMIT_HITS = 20;
+const limitBreak = { pending: false, active: false, level: 0, hits: 0 };
+
+function resetLimit() {
+  limitBreak.active = limitBreak.pending = false;
+  limitBreak.level = limitBreak.hits = 0;
+  delete stage.dataset.limit;
+  stage.classList.remove("limit-playing");
+  el("power-meter")?.style.removeProperty("--bonus");
+  el("power-meter")?.classList.remove("limit-flow", "has-bonus");
+}
+
+function showLimitGauge(newRound = false) {
+  const ratio = limitBreak.hits / LIMIT_HITS;
+  const meter = el("power-meter");
+  meter?.classList.toggle("has-bonus", ratio > 0);
+  // 満タン直後の連打では、前の周から逆向きに波が戻らないようにする。
+  meter?.classList.toggle("limit-flow", !newRound && limitBreak.hits > 0 && limitBreak.hits < LIMIT_HITS);
+  meter?.style.setProperty("--bonus", ratio);
+}
+
+function startLimit() {
+  if (!limitBreak.pending || finishGate || !eggCallLive()) return;
+  limitBreak.pending = false;
+  limitBreak.active = true;
+  stage.classList.add("limit-playing");
+  stage.dataset.limit = "0";
+  showLimitGauge();
+  renderControls();
+}
+
+function limitHit(pos) {
+  if (limitBreak.pending) startLimit();
+  if (!limitBreak.active || finishGate) return;
+  const newRound = limitBreak.hits === LIMIT_HITS;
+  if (newRound) {
+    clearTimeout(eggCall.timer);
+    limitBreak.hits = 0;
+  }
+  limitBreak.hits++;
+  // 通常MAXのまま、押し心地と粒だけを共用する。
+  tapPower(pos, 0, true);
+  showLimitGauge(newRound);
+  if (limitBreak.hits !== LIMIT_HITS) return;
+  const repeat = limitBreak.level === 5;
+  limitBreak.level = Math.min(5, limitBreak.level + 1);
+  stage.dataset.limit = String(limitBreak.level);
+  renderControls();
+  const rate = [1, .96, 1, 1.05, 1.1, 1.16][limitBreak.level];
+  if (window.sfx?.ready("limitBreak")) sound("limitBreak", { rate });
+  else sound("tick", { rate });
+  eggCallFx("limitBurst", { level: limitBreak.level, repeat });
+  // 次の一打はすぐ受け付け、休んだ場合だけ満タンの余韻を残して次の周へ。
+  eggCallAfter(650, () => {
+    if (!limitBreak.active) return;
+    limitBreak.hits = 0;
+    showLimitGauge();
+  });
+}
+
+// 1色 おわった:よろこぶ(③ 小)→ 次の色の 予告。最後の色は MAX が 主役なので よろこびは 重ねず、
+// そのあとは画像生成が続いている間だけ、色自由の限界突破へ。
+function endMashColor(last) {
+  eggCall.mashDone += 1;
+  eggCall.solved = true;
+  if (last) {
+    enterEggFree();
+    eggCallFx("callEnd");
+    // MAXの見せ場を残す。連打を続けた場合は次の一打からすぐに数える。
+    limitBreak.pending = true;
+    eggCallAfter(1350, startLimit);
+    renderEggCall();
+    return;
+  }
+  eggCall.phase = "joy";   // ここで 受付を閉じる(よろこびの あいだの 押下は 数えない)
+  eggCallFx("callJoy", { mood: eggMood(), durationMs: EGG_MASH.JOY_MS });
+  renderEggCall();
+  eggCallAfter(EGG_MASH.JOY_MS, () => {
+    if (!eggCallLive()) return;
+    enterEggFree();
+    eggCallFx("callEnd");
+    renderEggCall();
+    tryEggNotice(true);   // 変身などで待つ場合は通常の予告から再開
+  });
+}
+
+// いまの色の すすみ具合(吹き出しの まわりの 輪。--mash 0〜1)。吹き出しだけに 書く
+function renderMashProgress() {
+  const box = el("egg-call");
+  if (box) box.style.setProperty("--mash", eggCall.phase === "mash" ? eggCall.mashCount / EGG_MASH.PER_COLOR : 0);
+}
+
+// 完了通知と生成結果はどちらが先でも同じ待ち時間を共有する。
+let finishGate = null;
+function cancelFinish() {
+  if (!finishGate) return;
+  clearTimeout(finishGate.timer);
+  finishGate.resolve(false);
+  finishGate = null;
+  stage.classList.remove("last-spurt");
+}
+
+function finishPower() {
+  if (finishGate) return finishGate.ready;
+  clearInterval(drawTimer);
+  const gate = { timer: null };
+  gate.ready = new Promise(resolve => { gate.resolve = resolve; });
+  finishGate = gate;
+  if (!eggCall.mashOn || state.power >= POWER_MAX || !state.generating) {
+    finishProgress();
+    return gate.ready;
+  }
+
+  // 登場中の卵に対していきなり連打を求めない。登場後に4秒を計り始める。
+  clearTimeout(eggCall.timer);
+  if (Number(stage.dataset.level || 0) < 2) setProgress(.3);
+  setSteps("soon");
+  function startRush() {
+    if (gate !== finishGate) return;
+    if (eggCallFx("rushBlocked")) {
+      gate.timer = setTimeout(startRush, 80);
+      return;
+    }
+    eggCallFx("callCancel");
+    eggCall.phase = "rush";
+    eggCall.target = null;
+    gate.start = state.power;
+    const ratio = gate.start / POWER_MAX;
+    const remaining = Math.ceil((1 - ratio) * EGG_MASH.COLORS * EGG_MASH.PER_COLOR - 1e-8);
+    gate.total = Math.min(Math.max(1, remaining), ratio < .4 ? 10 : ratio < .8 ? 7 : 5);
+    gate.hits = 0;
+    stage.classList.add("last-spurt");
+    renderEggCall();
+    renderMashProgress();
+    gate.timer = setTimeout(() => rushHit(null), EGG_MASH.RUSH_MS);
+  }
+  startRush();
+  return gate.ready;
+}
+
+function rushHit(pos) {
+  const gate = finishGate;
+  if (!gate || eggCall.phase !== "rush") return;
+  const last = !pos || ++gate.hits >= gate.total;
+  const goal = last ? POWER_MAX : gate.start + (POWER_MAX - gate.start) * gate.hits / gate.total;
+  if (last) {
+    clearTimeout(gate.timer);
+    eggCall.phase = "free";
+    stage.classList.remove("last-spurt");
+  }
+  tapPower(pos, goal - state.power, true);
+  if (last) {
+    stopEggCall();
+    gate.timer = setTimeout(finishProgress, EGG_MASH.MAX_BEAT_MS);
+  }
+}
+
+function finishProgress() {
+  if (!finishGate) return;
+  if (eggCall.phase !== "off") { stopEggCall(); renderControls(); }
+  setProgress(1);
+  finishGate.resolve(true);
+}
+
+// 呼びかけの あいだの 押下(press から)。ボタンは どれも すぐ 反応する
+function pressDuringEggCall(pos) {
+  if (eggCall.phase === "mash") {
+    flashButton(pos, { quiet: true });
+    if (pos === eggCall.target) { mashHit(pos); return; }
+    const now = Date.now();
+    if (now - eggCall.wrongAt < EGG_CALL.WRONG_GAP_MS) return;
+    eggCall.wrongAt = now;
+    eggCallFx("callTilt");   // ちがう色:首を かしげる(進まないだけ)
+    return;
+  }
+  if (eggCall.phase === "ask" && pos === eggCall.target) {
+    endEggAsk(true);
+    flashButton(pos, { quiet: true });
+    return;
+  }
+  flashButton(pos, { quiet: true });
+  if (eggCall.phase !== "ask") return;   // 予告・よろこぶ・見送りの あいだは 面だけ(予約もしない)
+  const now = Date.now();
+  if (now - eggCall.wrongAt < EGG_CALL.WRONG_GAP_MS) return;
+  eggCall.wrongAt = now;
+  eggCallFx("callTilt");   // ちがう色:卵が 小さく 首を かしげる(合図は そのまま・受付時間は のばさない)
+}
+
+// タイプの変身が はじまる(setEggType から):呼びかけ中なら 静かに 中断して free へ
+function interruptEggCall() {
+  if (!eggCallLive() || !eggCallShowing()) return;   // しぐさ(free)は テーマの 変身が 自分で 止める
+  // 色連打:連打中の色は 回数ごと 取っておき、変身の あとに つづきから(よろこび・予告の とちゅうなら 次の色から)
+  const mash = mashActive();
+  if (mash && eggCall.phase === "mash") eggCall.mashKeep = eggCall.target;
+  enterEggFree();   // 途中の色・順番は すてる(次の 色の数 nextLen は 中断前に 終えた回の まま)
+  lastPowerTap = Date.now();
+  eggCallFx("callEnd");
+  renderEggCall();
+  renderMashProgress();
+  // テーマの callBlockMs が 変身の おわりまで のばす(色連打は 約3秒)
+  eggCallAfter(mash ? EGG_CALL.RETRY_MS : EGG_CALL.AFTER_TRANSFORM_MS, tryEggNotice);
+}
+
+// すぐ止める(何度 呼んでも よい)。合図・予約・専用の動き・遅れて鳴る音を 解く。見出しは 書かない
+function stopEggCall() {
+  limitBreak.active = limitBreak.pending = false;
+  stage.classList.remove("limit-playing", "show-mash-guide");
+  clearTimeout(eggCall.timer);
+  eggCall.timer = null;
+  const was = eggCall.phase;
+  eggCall.phase = "off";
+  eggCall.target = null;
+  eggCall.mashOn = false;   // 色連打も おわり(次の がったいで startEggCall が 決め直す)
+  renderEggCall();
+  renderMashProgress();
+  if (was !== "off") eggCallFx("callCancel");
+}
+
+// 吹き出し・操作盤・ひとことを いまの段に合わせる(段が変わるときだけ 呼ぶ。#stage には 書かない)
+function renderEggCall() {
+  const box = el("egg-call");
+  if (!box) return;
+  const asking = eggCall.phase === "ask" || eggCall.phase === "mash";
+  box.classList.toggle("mash", eggCall.phase === "mash");   // 色連打は 吹き出しの まわりに すすみ具合の 輪
+  if (asking) {
+    const mark = box.querySelector(".pad-mark");
+    mark.className = "pad-mark pad-mark--" + eggCall.target;
+    mark.querySelector(".pad-mark__glyph").textContent = EGG_CALL_MARKS[eggCall.target];
+    // ⑤:下の ボタンの面と 同じ 記号(要素は 作らない。href だけ 差しかえる。?eggpad=0 では CSS が 隠す)
+    const use = mark.querySelector(".knob-mark use");
+    if (use) use.setAttribute("href", "#knob-glyph-" + eggCall.target);
+  }
+  box.dataset.out = eggCall.phase === "joy" || eggCall.phase === "hop" ? "fast" : "";   // 正解は すぐ消す・時間切れは 静かに
+  box.classList.toggle("show", asking);
+  const deck = document.querySelector(".deck");
+  if (deck) {
+    if (eggCallShowing()) deck.dataset.call = eggCall.phase === "mash" ? "ask" : eggCall.phase;   // 色連打も ほかの ボタンを 弱める
+    else delete deck.dataset.call;
+  }
+  ["left", "center", "right"].forEach((p) => el("btn-" + p).classList.toggle("call-target", asking && p === eggCall.target));
+  const caption = stage.querySelector(".peek-caption");
+  if (caption) caption.classList.toggle("call-hide", eggCallShowing());
+  if (eggCall.phase !== "off" && state.scene === "s3" && state.generating) renderControls();
 }
 
 // ボタンの中身。null は「ボタンを出さない」、disabled は「出すが押せない」
@@ -746,7 +1339,9 @@ let currentButtons = buttonsFor("s1");
 function renderScene(scene) {
   state.scene = scene;
   stage.dataset.scene = scene;
-  fusionBgm(scene === "s3");   // がったい中の BGM(sound.js)
+  if (scene !== "s3") { cancelFinish(); stopEggCall(); resetLimit(); }
+  // 手動・本番とも、お手本を出す回は卵の登場まで合体曲を待つ。見本の直接表示はすぐ鳴らす。
+  fusionBgm(scene === "s3" && !(state.generating && useMashGuide()));
 
   // 段階のランプ
   const index = SCENES.indexOf(scene);
@@ -784,12 +1379,16 @@ function renderControls() {
   const scene = state.scene;
   el("headline").textContent = headlineFor(scene);
   currentButtons = buttonsFor(scene);
+  const padNamed = pad5Active();
   ["left", "center", "right"].forEach((pos) => {
     const btn = el("btn-" + pos);
     const conf = currentButtons[pos];
     btn.classList.toggle("empty", !conf);
     btn.disabled = !conf || !!conf.disabled;
     setPadText(btn.querySelector(".knob-label"), conf ? conf.label : "");
+    // ⑤:読み上げ名に 位置と色を 残す(字が 空でも)。ほかの場面は 字のとおり
+    if (padNamed) btn.setAttribute("aria-label", PAD_NAMES[pos] + (conf && conf.label ? " " + conf.label : ""));
+    else btn.removeAttribute("aria-label");
   });
 }
 
@@ -830,7 +1429,13 @@ function setScene(scene, { instant = false } = {}) {
 // ----------------------------------------------------------------------
 // ボタンを押した見た目と音(テストプレイで「押したことにする」ときも使う)
 // quiet:押した音(press)を鳴らさない(連打のボタン。かわりに それぞれの音を鳴らす)
+// ④(design/fusion-wait-04.md):がったい中は テーマの knobPress が 押した面だけを 沈めて はね返す(.pressed と 160ms の タイマーは 使わない)。
+//   ほかの場面・?eggpress=0・テーマに knobPress が ないときは これまでどおり
 function flashButton(pos, { quiet = false } = {}) {
+  if (eggPressOn && state.scene === "s3" && state.generating && window.themeFx && window.themeFx.knobPress && window.themeFx.knobPress(pos)) {
+    if (!quiet) sound("press");
+    return;
+  }
   const btn = el("btn-" + pos);
   btn.classList.add("pressed");
   setTimeout(() => btn.classList.remove("pressed"), 160);
@@ -859,6 +1464,13 @@ function press(pos) {
     naming.hold = false;
     renderControls();   // 守りが明けた直後(描き直す前)に押されても 効くように
   }
+  // がったい中の たまごの色あそび:押した色と時刻を控え(次の色えらび)、呼びかけの あいだは 専用の扱い(連打に 数えない)
+  if (state.scene === "s3" && state.generating && eggCall.phase !== "off") {
+    eggCall.lastPos = pos;
+    eggCall.lastAt = now;
+    eggCall.lastPerf = performance.now();   // しぐさの「最後の操作から」
+    if (eggCallShowing()) { pressDuringEggCall(pos); return; }
+  }
   const btn = el("btn-" + pos);
   const conf = currentButtons[pos];
   if (!conf || conf.disabled || btn.disabled) return;
@@ -876,7 +1488,7 @@ function press(pos) {
   document.addEventListener(type, (ev) => {
     // selectstart は 文字(テキストノード)が対象になることがあるので、そのときは 親の要素で見る
     const t = ev.target && ev.target.nodeType === Node.TEXT_NODE ? ev.target.parentElement : ev.target;
-    if (t && t.closest && t.closest("input, textarea, select, [contenteditable='true'], .dev")) return;
+    if (t && t.closest && t.closest("input, textarea, select, [contenteditable='true'], .mdm")) return;
     ev.preventDefault();
   });
 });
@@ -892,15 +1504,13 @@ document.addEventListener("keydown", (ev) => {
     closeCardPreview();
     return;
   }
-  // 開発者メニューのボタンを押したあとは、そこにフォーカスが残る。
-  // そのまま Enter・Space を押すと、メニューのボタンと大きなボタンの両方が動くので、D キーだけを受け付ける
-  const inDev = ev.target.closest && ev.target.closest("#dev");
-  if (inDev && ev.key !== "d" && ev.key !== "D") return;
+  // 開発者メニュー(共通パネル common/dev-menu/shell.js)は D キーと、開いているあいだの キーを 先に受けて ここへ渡さない。
+  // 念のため、パネルの中から来たキーは ボタンの操作にしない
+  if (ev.target.closest && ev.target.closest(".mdm, .mdm-preview")) return;
 
   if (ev.key === "ArrowLeft") press("left");
   else if (ev.key === "ArrowRight") press("right");
   else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); press("center"); }
-  else if (ev.key === "d" || ev.key === "D") toggleDev();
 });
 
 // ----------------------------------------------------------------------
@@ -944,6 +1554,7 @@ function onPhotoReceived(msg) {
   clearTimeout(endTimer);         // 撮り直し・失敗のあとに s1 へ戻る予定があれば取り消す(届いた写真を消さないように)
   state.photoId = msg.photo_id;
   state.animal = msg.animal || "";
+  state.mood = msg.mood || "";   // 英字のまま(表示の mood_label・動物から 推しはからない。前の子の値を 残さない)
   el("photo").src = msg.photo_url + "?t=" + Date.now();
   showAnimalIcon(state.animal);
   // スマホで選んだ系統(2026年12月12日。app/moods.py)を 動物の名前の前に「かわいい ウサギ」
@@ -993,11 +1604,23 @@ function failFusion(devMessage) {
 }
 
 // がったい中(s3)にして、ローディングを始める(本番とテストプレイで共通)
+const MASH_GUIDE_MS = 5000;
+let guideUntil = 0;
+function useMashGuide() {
+  return EGG_MASH_ON && !!el("egg-call") && !!stage.querySelector(".mash-guide");
+}
+
 async function beginFusion() {
   state.generating = true;
   resetMachine();
   await setScene("s3");
   startTips();
+  startEggCall();
+  if (useMashGuide()) {
+    stage.style.setProperty("--guide-time", MASH_GUIDE_MS + "ms");
+    stage.classList.add("show-mash-guide");
+    guideUntil = performance.now() + MASH_GUIDE_MS;
+  }
   startNaming();
 }
 
@@ -1019,8 +1642,9 @@ function endWithMessage(headline, detail) {
 
 // たんじょう:カードを用意し、画像を読みこんでから、誕生の演出で見せる
 async function birth(data) {
+  const beatRun = fusionRun;
+  if (!(await finishPower()) || beatRun !== fusionRun) return;
   stopTimers();
-  setProgress(1);
   fillCard(data);
   state.generating = false;
   if (state.scene === "s3") renderControls();   // 連打のボタンを「まってね」に戻す(誕生の演出中は ためない)
@@ -1068,7 +1692,7 @@ async function playBirth() {
   let shown = false;
   const showCard = () => { if (!shown) { shown = true; renderScene("s4"); } };
   try {
-    await fx.birth(showCard);
+    await fx.birth(showCard, limitBreak.level);
   } catch (e) {
     console.error("テーマの演出に失敗しました", e);
   }
@@ -1158,6 +1782,10 @@ function setProgress(ratio) {
   }
   const prev = Number(stage.dataset.level || 0);
   const level = r <= 0 ? 0 : r < 0.3 ? 1 : r < 0.5 ? 2 : r < 0.7 ? 3 : r < 1 ? 4 : 5;
+  if (level !== 1 && stage.classList.contains("show-mash-guide")) {
+    stage.classList.remove("show-mash-guide");
+    if (level >= 2 && state.generating && state.scene === "s3") fusionBgm(true);
+  }
   if (stage.dataset.level !== String(level)) stage.dataset.level = level;
   if (level !== prev) stage.dispatchEvent(new CustomEvent("levelchange", { detail: { level, prev } }));
   if (state.scene === "s3" && level > prev && level < 5) sound("tick");
@@ -1182,9 +1810,10 @@ function startNaming() {
   setSteps("naming");
   setProgress(0.12);
   const started = Date.now();
+  const duration = stage.classList.contains("show-mash-guide") ? MASH_GUIDE_MS : EGG_EARLY_MS;
   clearInterval(drawTimer);
   drawTimer = setInterval(() => {
-    const r = (Date.now() - started) / EGG_EARLY_MS;
+    const r = (Date.now() - started) / duration;
     if (r >= 1) { setProgress(0.3); clearInterval(drawTimer); return; }
     setProgress(0.12 + r * 0.18);
   }, 200);
@@ -1212,6 +1841,8 @@ function onProgress(msg) {
     const started = Date.now();
     clearInterval(drawTimer);
     drawTimer = setInterval(() => {
+      // 判定が早くても説明を途中で切らない。生成完了時の finishPower はそのまま優先。
+      if (stage.classList.contains("show-mash-guide") && performance.now() < guideUntil) return;
       const r = (Date.now() - started) / 1000 / expected;
       setProgress(0.3 + Math.min(r, 1) * 0.65);
       if (r >= SOON_RATIO) setSteps("soon");
@@ -1223,9 +1854,8 @@ function onProgress(msg) {
     if (msg.element) setEggType(msg.element);
   } else if (msg.stage === "partial") {
     showPartial(msg.image_url, msg.index);
-  } else if (msg.stage === "done") {
-    clearInterval(drawTimer);
-    setProgress(1);
+  } else if (msg.stage === "done" && state.generating) {
+    finishPower();
   }
 }
 
@@ -1270,6 +1900,7 @@ function setEggType(element) {
   if (!st) return;
   const key = st.cls.replace(/^el-/, "");
   if (stage.dataset.eggType === key) return;
+  interruptEggCall();   // 変身を 優先(呼びかけ中なら 中断)
   stage.dataset.eggType = key;
   eggTypeAt = Date.now();
   stage.dispatchEvent(new CustomEvent("eggtypechange", { detail: { element, key } }));
@@ -1398,8 +2029,10 @@ function startTips() {
 }
 
 function stopTimers() {
+  cancelFinish();
   clearInterval(drawTimer);
   clearInterval(tipTimer);
+  stopEggCall();   // たまごの色あそび(誕生・撮り直し・エラー・リセットは ここを通る)
 }
 
 function resetMachine() {
@@ -1457,7 +2090,7 @@ function connectPc() {
   }, () => setPhoneStatus(false));
 }
 
-// スマホの接続の表示(開発者メニューの「スマホ」タブ。dev.js が画面に足す)
+// スマホの接続の表示(開発者メニューの「スマホ接続」。共通パネル dev-menu/services.js が 同じ ID で 画面に足す)
 function setPhoneStatus(connected) {
   const s = el("phone-status");
   s.textContent = connected ? "接続中" : "未接続";

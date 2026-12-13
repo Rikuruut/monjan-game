@@ -9,6 +9,8 @@
   <!-- フォントは手元に置いてある(ガチャのテーマと同じ。SIL Open Font License。ネットが切れても字体が変わらないように) -->
   <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
   <link rel="stylesheet" href="/static/common/common.css">
+  <link rel="stylesheet" href="/static/common/monmon.css">
+  <link rel="preload" as="image" href="/static/battle/backgrounds/fantasy-title-soft.webp">
   <link rel="stylesheet" href="/static/themes/fusion/style.css">
 </head>
 <body>
@@ -139,6 +141,194 @@
       <!-- 吸いこまれる 葉・花びら・光の粒・風の筋(effects.js が足す) -->
       <div class="inflow" aria-hidden="true"></div>
       </div>
+      <!-- たまごから あふれる 属性の力(2026年12月14日。design/fusion-wait-03.md の ③。動きは effects.js の「属性の力」の節)。
+           卵(.egg)と 同じ箱で 卵の うしろ・背景の手前(卵の 跳ねる・つぶれる・魔法陣の はずみを 受けない)。
+           絵は 下の記号(静的な SVG)を 4つの枠の <use> が 差しかえて 使うだけ(成功のたびに 要素を作らない)。
+           左右の枠(.aura-l は .aura-r の 鏡)・うしろの枠2つ。ふだんは 見えない(visibility: hidden) -->
+      <div class="egg-aura" aria-hidden="true">
+        <svg class="aura-defs" width="0" height="0" focusable="false">
+          <defs>
+            <linearGradient id="af-fire" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff6c8"/><stop offset=".35" stop-color="#ffc24a"/><stop offset=".75" stop-color="#ff7a2e"/><stop offset="1" stop-color="#e8401f"/></linearGradient>
+            <linearGradient id="af-water" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2a8fd8"/><stop offset=".55" stop-color="#7fd3ff"/><stop offset="1" stop-color="#e8fbff"/></linearGradient>
+            <linearGradient id="af-nature" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7ad04e"/><stop offset=".6" stop-color="#c8ff8a"/><stop offset="1" stop-color="#f6ffe0"/></linearGradient>
+            <linearGradient id="af-wind" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8ff0d8" stop-opacity=".7"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#e6fff8" stop-opacity=".85"/></linearGradient>
+            <linearGradient id="af-earth" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c8bba8"/><stop offset=".5" stop-color="#8e7f6c"/><stop offset="1" stop-color="#5a4e42"/></linearGradient>
+            <radialGradient id="af-light"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#fff3a8"/><stop offset="1" stop-color="#ffd24a"/></radialGradient>
+            <linearGradient id="af-dark" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2a1850"/><stop offset=".6" stop-color="#7a4ad0"/><stop offset="1" stop-color="#c9a6ff"/></linearGradient>
+            <linearGradient id="af-neutral" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c8d4dc"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#c8d4dc"/></linearGradient>
+            <!-- ===== 小(正解の着地):右側の絵。160×140。根もとは 左下(魔法陣の 右はし)===== -->
+            <symbol id="aura-fire-s" viewBox="0 0 160 140">
+              <path d="M4 140 C10 118 14 100 12 78 C24 92 30 104 32 112 C36 84 48 56 72 26 C68 60 76 84 88 100 C94 88 98 74 96 58 C118 84 128 116 116 140 Z" fill="url(#af-fire)" stroke="#a72d2d" stroke-width="4" stroke-linejoin="round"/>
+              <path d="M20 140 C24 124 28 116 30 108 C38 118 42 126 44 132 C50 110 58 92 70 76 C70 96 76 112 84 124 C90 116 94 108 96 98 C104 116 106 130 100 140 Z" fill="#fff6c8" opacity=".85"/>
+            </symbol>
+            <symbol id="aura-water-s" viewBox="0 0 160 140">
+              <path d="M14 134 C22 62 96 26 136 90" fill="none" stroke="#176aa1" stroke-width="32" stroke-linecap="round"/>
+              <path d="M14 134 C22 62 96 26 136 90" fill="none" stroke="url(#af-water)" stroke-width="23" stroke-linecap="round"/>
+              <path d="M26 112 C38 70 84 46 114 72" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity=".85"/>
+              <path d="M146 100 C152 110 156 116 156 123 A10 10 0 0 1 136 123 C136 116 140 110 146 100 Z" fill="#7fd3ff" stroke="#176aa1" stroke-width="4"/>
+              <circle cx="128" cy="132" r="6" fill="#bfeaff" stroke="#176aa1" stroke-width="3"/>
+            </symbol>
+            <symbol id="aura-nature-s" viewBox="0 0 160 140">
+              <path d="M16 140 C20 124 28 112 40 104" fill="none" stroke="#33743e" stroke-width="7" stroke-linecap="round"/>
+              <path d="M40 104 C22 84 26 52 52 36 C66 58 62 88 40 104 Z" fill="url(#af-nature)" stroke="#1f5228" stroke-width="5" stroke-linejoin="round"/>
+              <path d="M40 104 C62 80 104 76 132 92 C112 116 72 122 40 104 Z" fill="url(#af-nature)" stroke="#1f5228" stroke-width="5" stroke-linejoin="round"/>
+              <path d="M40 104 L50 52 M40 104 L120 94" fill="none" stroke="#33743e" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+              <path d="M44 106 C60 122 84 126 92 114 C96 106 88 100 82 106" fill="none" stroke="#8fe07a" stroke-width="4" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="aura-thunder-s" viewBox="0 0 160 140">
+              <polyline points="2,126 46,104 36,122 92,94 82,112 156,78" fill="none" stroke="#5e5200" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+              <polyline points="2,126 46,104 36,122 92,94 82,112 156,78" fill="none" stroke="#fff06a" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+              <polyline points="2,126 46,104 36,122 92,94 82,112 156,78" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="aura-wind-s" viewBox="0 0 160 140">
+              <path d="M2 122 C40 76 104 58 158 70 C108 72 52 92 2 122 Z" fill="url(#af-wind)" stroke="#1c5a4e" stroke-width="4" stroke-linejoin="round"/>
+              <path d="M20 138 C56 112 100 100 140 104 C98 110 60 120 20 138 Z" fill="#e8fff8" stroke="#1c5a4e" stroke-width="3.5" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="aura-earth-s" viewBox="0 0 160 140">
+              <g fill="url(#af-earth)" stroke="#5a3a1c" stroke-width="4" stroke-linejoin="round">
+                <path d="M6 140 L12 104 L34 90 L52 108 L48 140 Z"/>
+                <path d="M58 140 L66 96 L92 78 L110 112 L102 140 Z"/>
+                <path d="M114 140 L120 116 L142 106 L154 140 Z"/>
+              </g>
+              <g fill="#fbe2b8" opacity=".8"><path d="M12 104 L34 90 L30 108 Z"/><path d="M66 96 L92 78 L84 100 Z"/><path d="M120 116 L142 106 L134 120 Z"/></g>
+            </symbol>
+            <symbol id="aura-light-s" viewBox="0 0 160 140">
+              <path d="M0 108 L62 99 L76 58 L90 99 L160 108 L90 117 L76 140 L62 117 Z" fill="url(#af-light)" stroke="#8a6410" stroke-width="4" stroke-linejoin="round"/>
+              <path d="M130 62 L134 76 L148 80 L134 84 L130 98 L126 84 L112 80 L126 76 Z" fill="#fffbe0" stroke="#a77c1d" stroke-width="2.5" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="aura-dark-s" viewBox="0 0 160 140">
+              <path d="M110 140 C140 110 140 60 96 42 C64 30 34 44 26 70 C46 58 72 58 88 72 C102 86 100 112 80 140 Z" fill="url(#af-dark)" stroke="#2a1850" stroke-width="4" stroke-linejoin="round"/>
+              <path d="M96 42 C64 30 34 44 26 70" fill="none" stroke="#e0ccff" stroke-width="3.5" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="aura-neutral-s" viewBox="0 0 160 140">
+              <ellipse cx="74" cy="122" rx="74" ry="14" fill="none" stroke="#3e5666" stroke-width="13" opacity=".7"/>
+              <ellipse cx="74" cy="122" rx="74" ry="14" fill="none" stroke="url(#af-neutral)" stroke-width="8"/>
+              <ellipse cx="62" cy="126" rx="42" ry="8" fill="none" stroke="#3e5666" stroke-width="9" opacity=".6"/>
+              <ellipse cx="62" cy="126" rx="42" ry="8" fill="none" stroke="#ffffff" stroke-width="5"/>
+            </symbol>
+            <!-- ===== 大(はじめての 満タン)・左右の絵:右側。400×400。根もとは 左下(卵の 足もとの まんなか)===== -->
+            <symbol id="aura-fire-b" viewBox="0 0 400 400">
+              <path d="M0 400 C30 320 60 240 96 170 L112 214 C138 150 176 92 236 40 L226 128 C262 96 312 72 372 64 L320 150 C350 144 380 150 400 162 L332 228 C306 300 214 360 120 400 Z" fill="url(#af-fire)" stroke="#a72d2d" stroke-width="6" stroke-linejoin="round"/>
+              <path d="M40 400 C64 336 92 280 124 236 L136 266 C164 214 196 176 236 146 L232 196 C262 178 296 168 330 168 L292 232 C260 300 196 356 130 400 Z" fill="#fff6c8" opacity=".8"/>
+            </symbol>
+            <symbol id="aura-water-b" viewBox="0 0 400 400">
+              <path d="M400 400 C404 270 372 150 282 92 C214 48 136 58 104 108 C96 122 100 140 112 150 C126 120 166 110 196 128 C228 148 232 190 206 212 C250 230 300 300 300 400 Z" fill="url(#af-water)" stroke="#176aa1" stroke-width="6" stroke-linejoin="round"/>
+              <path d="M372 372 C366 246 330 156 262 112" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity=".7"/>
+              <g fill="#bfeaff" stroke="#176aa1" stroke-width="4"><circle cx="96" cy="88" r="11"/><circle cx="76" cy="118" r="7"/><circle cx="122" cy="68" r="6"/></g>
+            </symbol>
+            <symbol id="aura-earth-b" viewBox="0 0 400 400">
+              <g fill="url(#af-earth)" stroke="#5a3a1c" stroke-width="5" stroke-linejoin="round">
+                <path d="M34 400 L44 230 L36 196 L58 150 L80 168 L102 156 L96 214 L108 400 Z"/>
+                <path d="M118 400 L124 160 L112 118 L140 62 L160 92 L184 84 L176 150 L190 400 Z"/>
+                <path d="M204 400 L210 236 L200 206 L226 168 L244 190 L266 182 L258 250 L268 400 Z"/>
+                <path d="M282 400 L288 300 L280 278 L304 250 L322 268 L338 262 L332 320 L340 400 Z"/>
+              </g>
+              <g fill="#ece4d6" opacity=".75"><path d="M36 196 L58 150 L64 200 L44 230 Z"/><path d="M112 118 L140 62 L146 128 L124 160 Z"/><path d="M200 206 L226 168 L230 214 L210 236 Z"/><path d="M280 278 L304 250 L306 288 L288 300 Z"/></g>
+              <g fill="none" stroke="#3a2a1e" stroke-width="3" stroke-linecap="round" opacity=".6"><path d="M70 230 L82 270 L74 300"/><path d="M150 170 L162 220 L152 260"/><path d="M234 250 L242 290"/></g>
+            </symbol>
+            <symbol id="aura-dark-b" viewBox="0 0 400 400">
+              <path d="M20 400 C30 280 120 120 330 40 C270 110 236 200 236 300 C236 340 250 372 270 400 Z" fill="url(#af-dark)" stroke="#2a1850" stroke-width="6" stroke-linejoin="round"/>
+              <path d="M60 400 C76 300 150 170 280 92 C240 160 214 240 220 320 C222 352 230 380 240 400 Z" fill="#2a1850" opacity=".55"/>
+              <path d="M330 40 C270 110 236 200 236 300 C236 340 250 372 270 400" fill="none" stroke="#e0ccff" stroke-width="7" stroke-linecap="round"/>
+            </symbol>
+            <!-- ===== 大・うしろの絵。800×400。まんなか(400)が 卵の中心・下(400)が 足もと ===== -->
+            <symbol id="aura-nature-b" viewBox="0 0 800 400">
+              <g transform="translate(400 210) scale(1.45 1)" stroke="#1f5228" stroke-width="5" stroke-linejoin="round">
+                <g fill="url(#af-nature)">
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z"/>
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z" transform="rotate(45)"/>
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z" transform="rotate(90)"/>
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z" transform="rotate(135)"/>
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z" transform="rotate(180)"/>
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z" transform="rotate(225)"/>
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z" transform="rotate(270)"/>
+                  <path d="M0 -40 C40 -90 40 -165 0 -188 C-40 -165 -40 -90 0 -40Z" transform="rotate(315)"/>
+                </g>
+                <g fill="#ffe8f0" stroke="#b8577a" stroke-width="3">
+                  <path d="M0 -30 C24 -70 24 -120 0 -138 C-24 -120 -24 -70 0 -30Z" transform="rotate(22.5)"/>
+                  <path d="M0 -30 C24 -70 24 -120 0 -138 C-24 -120 -24 -70 0 -30Z" transform="rotate(112.5)"/>
+                  <path d="M0 -30 C24 -70 24 -120 0 -138 C-24 -120 -24 -70 0 -30Z" transform="rotate(202.5)"/>
+                  <path d="M0 -30 C24 -70 24 -120 0 -138 C-24 -120 -24 -70 0 -30Z" transform="rotate(292.5)"/>
+                </g>
+              </g>
+            </symbol>
+            <symbol id="aura-thunder-b" viewBox="0 0 800 400">
+              <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M660 0 L604 88 L636 98 L566 196 L598 206 L506 316 L420 368 M420 368 L310 380 L170 398 M420 368 L560 382 L700 398" stroke="#5e5200" stroke-width="32"/>
+                <path d="M660 0 L604 88 L636 98 L566 196 L598 206 L506 316 L420 368 M420 368 L310 380 L170 398 M420 368 L560 382 L700 398" stroke="#fff06a" stroke-width="20"/>
+                <path d="M660 0 L604 88 L636 98 L566 196 L598 206 L506 316 L420 368 M420 368 L310 380 L170 398 M420 368 L560 382 L700 398" stroke="#ffffff" stroke-width="8"/>
+              </g>
+            </symbol>
+            <symbol id="aura-wind-b" viewBox="0 0 800 400">
+              <path d="M40 400 C180 340 300 260 420 190 C520 130 640 70 790 24 C660 96 548 168 444 230 C320 300 200 364 120 400 Z" fill="url(#af-wind)" stroke="#1c5a4e" stroke-width="5" stroke-linejoin="round"/>
+              <path d="M150 400 C270 350 380 290 480 236 C580 184 680 140 780 120 C690 160 590 206 494 256 C390 310 280 362 220 400 Z" fill="#f4fffb" stroke="#1c5a4e" stroke-width="4" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="aura-light-b" viewBox="0 0 800 400">
+              <circle cx="400" cy="200" r="160" fill="none" stroke="#a77c1d" stroke-width="26" opacity=".7"/>
+              <circle cx="400" cy="200" r="160" fill="none" stroke="#ffe27a" stroke-width="17"/>
+              <circle cx="400" cy="200" r="160" fill="none" stroke="#ffffff" stroke-width="5"/>
+            </symbol>
+            <symbol id="aura-light-b2" viewBox="0 0 800 400">
+              <g transform="translate(400 200) scale(1.7 1)" fill="url(#af-light)" stroke="#a77c1d" stroke-width="2" stroke-linejoin="round">
+                <path d="M-9 -172 L0 -198 L9 -172 Z"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(30)"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(60)"/>
+                <path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(90)"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(120)"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(150)"/>
+                <path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(180)"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(210)"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(240)"/>
+                <path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(270)"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(300)"/><path d="M-9 -172 L0 -198 L9 -172 Z" transform="rotate(330)"/>
+              </g>
+            </symbol>
+            <symbol id="aura-neutral-b" viewBox="0 0 800 400">
+              <g fill="none">
+                <ellipse cx="400" cy="340" rx="320" ry="52" stroke="#3e5666" stroke-width="16" opacity=".65"/>
+                <ellipse cx="400" cy="340" rx="320" ry="52" stroke="url(#af-neutral)" stroke-width="10"/>
+                <ellipse cx="400" cy="268" rx="236" ry="38" stroke="#3e5666" stroke-width="14" opacity=".65"/>
+                <ellipse cx="400" cy="268" rx="236" ry="38" stroke="url(#af-neutral)" stroke-width="9"/>
+                <ellipse cx="400" cy="208" rx="156" ry="25" stroke="#3e5666" stroke-width="11" opacity=".6"/>
+                <ellipse cx="400" cy="208" rx="156" ry="25" stroke="#ffffff" stroke-width="6"/>
+              </g>
+            </symbol>
+          </defs>
+        </svg>
+        <span class="aura-slot aura-side aura-l"><span class="aura-move"><svg><use width="100%" height="100%"/></svg></span></span>
+        <span class="aura-slot aura-side aura-r"><span class="aura-move"><svg><use width="100%" height="100%"/></svg></span></span>
+        <span class="aura-slot aura-back"><span class="aura-move"><svg><use width="100%" height="100%"/></svg></span></span>
+        <span class="aura-slot aura-back aura-back2"><span class="aura-move"><svg><use width="100%" height="100%"/></svg></span></span>
+      </div>
+      <!-- パワー MAX の 属性の絵(2026年12月14日。依頼者と決めた:③ 大の 線だけでは 地味)。卵の うしろで はじけて、そのあと うすく 残る。
+           絵は aura/<タイプ>.webp(tools/make_egg_max_fx.py)。タイプが 分かったら 先に 読み、MAX で effects.js が 動かす(transform と opacity だけ)。
+           .egg-maxart-flash は はじける瞬間の タイプの色の 光。ふだんは 見えない -->
+      <!-- 限界突破。卵の後ろに属性色の光、回転する紋章、虹の光を重ねる。 -->
+      <div class="limit-aura" aria-hidden="true"></div>
+      <svg class="limit-seal" viewBox="-320 -320 640 640" aria-hidden="true">
+        <defs>
+          <linearGradient id="limit-prism" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#ff8a9b"/><stop offset=".2" stop-color="#ffdb48"/>
+            <stop offset=".4" stop-color="#a6ff76"/><stop offset=".6" stop-color="#53fffd"/>
+            <stop offset=".8" stop-color="#818dff"/><stop offset="1" stop-color="#ff8ce5"/>
+          </linearGradient>
+          <g id="seal-petal">
+            <path d="M0 -304 L21 -269 0 -234 -21 -269Z" fill="#fff2a1" stroke-width="5"/>
+            <path d="M-51 -261 Q0 -202 51 -261 M-54 -238 Q0 -179 54 -238"/>
+          </g>
+        </defs>
+        <circle r="273" stroke-width="8"/><circle r="259"/>
+        <circle r="249" stroke-dasharray="3 12" stroke-width="9"/>
+        <circle r="207"/><circle r="196"/>
+        <path d="M0 -240L208 120H-208Z M0 240L208 -120H-208Z"/>
+        <use href="#seal-petal" transform="rotate(0)"/>
+        <use href="#seal-petal" transform="rotate(30)"/>
+        <use href="#seal-petal" transform="rotate(60)"/>
+        <use href="#seal-petal" transform="rotate(90)"/>
+        <use href="#seal-petal" transform="rotate(120)"/>
+        <use href="#seal-petal" transform="rotate(150)"/>
+        <use href="#seal-petal" transform="rotate(180)"/>
+        <use href="#seal-petal" transform="rotate(210)"/>
+        <use href="#seal-petal" transform="rotate(240)"/>
+        <use href="#seal-petal" transform="rotate(270)"/>
+        <use href="#seal-petal" transform="rotate(300)"/>
+        <use href="#seal-petal" transform="rotate(330)"/>
+      </svg>
+      <span class="limit-burst" aria-hidden="true"></span>
+      <div class="egg-maxart" aria-hidden="true"><span class="egg-maxart-flash"></span><img class="egg-maxart-img" alt="" decoding="async"></div>
       <!-- モンスターのたまご(2026年11月26日。途中の絵の丸い窓の代わり。元は archive/20261126_before_egg/、大きさ・ヒビ・跳ねるの調整の前は archive/20261126_before_egg_tune/)。
            がったい中の段2(絵をかき始めた)から うずの中心に 光から生まれ、進むほど 高く速く ぴょこぴょこ跳ねる。
            ヒビは まんなかを 縦に1本(+ 小さな枝3本)、進捗どおりに 上から下へ伸び、そこから 光の筋が もれる → 誕生で 縦のヒビで 左右に割れる(2026年11月27日。
@@ -147,37 +337,73 @@
            動かす要素を分けてある:.egg = 出る・鼓動(scale・opacity)/ .egg-hop = 跳ねる(y・scale)/ .egg-body = ゆれる(rotation・x) -->
       <div class="egg" aria-hidden="true">
         <span class="egg-glow"></span>
+        <svg class="rush-ring" viewBox="-240 -240 480 480">
+          <path d="M-207 0 Q-209 -148 -55 -200 Q-193 -124 -207 0 M207 0 Q209 148 55 200 Q193 124 207 0"/>
+          <circle r="220" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 18 5 48 18 90"/>
+        </svg>
         <!-- 出るときに 地面から立つ 光の柱(effects.js の eggAppear。ふだんは見えない) -->
         <span class="egg-pillar"></span>
         <span class="egg-shadow"></span>
-        <!-- 連打のパワー:たまごの足もとの 魔法陣(2026年11月30日。依頼者と決めた。その前の 線が満ちる 光の輪は archive/20261130_before_magic_circle/)。
-             core.js が この入れ物に --power(0〜1)を書き、style.css が その分だけ 葉の紋を光らせる。色は #stage の data-power-step で 緑 → 黄 → 橙 → 金。
-             外の入れ物(#power-meter)は effects.js が はずませる・消す。中の SVG は 真上から見た円を style.css が 縦につぶして 地面に置く(GSAP の scale と取り合わないよう 分けてある) -->
+        <!-- --power を共有。台座とゲージを一緒に弾ませる。 -->
         <div id="power-meter" class="egg-power">
-          <!-- 満タンで 陣から立つ 光の柱(たまごの うしろ) -->
           <span class="egg-power-beam"></span>
-          <svg class="egg-power-disc" viewBox="-200 -200 400 400">
-            <!-- 外の二重の輪と、その あいだを 回る 光の点 -->
-            <circle class="ring" r="194"/>
-            <circle class="ring ring-thin" r="176"/>
-            <g class="egg-power-spin"><circle class="ring-dots" r="185"/></g>
-            <!-- 葉の紋 12枚(手前の まんなかから 左右へ 交互に --i = 0〜11)。--power × 12 が --i をこえた分だけ 光る -->
-            <g transform="rotate(75) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:0" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(105) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:1" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(45) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:2" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(135) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:3" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(15) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:4" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(165) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:5" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(-15) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:6" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(195) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:7" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(-45) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:8" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(225) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:9" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(-75) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:10" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <g transform="rotate(255) translate(150 0)"><path class="rune-base" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/><path class="rune" style="--i:11" d="M-30 0 Q0 -18 30 0 Q0 18 -30 0Z"/></g>
-            <!-- 内の輪と 六芒星(--power の分だけ うすく光る。六芒星は 外の点と 逆に ゆっくり回る) -->
-            <circle class="ring ring-inner" r="118"/>
-            <g class="egg-power-spin egg-power-spin-rev"><path class="star" d="M0 -112 L97 56 L-97 56Z M97 -56 L0 112 L-97 -56Z"/></g>
-            <circle class="ring ring-inner" r="56"/>
+          <span class="charge-wave"></span>
+          <!-- 森の宝石。絵のくぼみに合わせた5区画のゲージ。翼のある満タン版も先に読み込む。 -->
+          <div class="egg-floor">
+            <div class="egg-charge dais-normal">
+              <img src="/static/themes/fusion/forest-dais.png" alt="" width="2172" height="724">
+              <svg viewBox="386 406 1400 184">
+                <path id="forest-meter" d="M510 489 Q1086 551 1662 489" pathLength="100" fill="none"/>
+                <!-- 先端の波は縦に1周期ずつ移動。横方向だけを実際の進捗に追従させる。 -->
+                <clipPath id="forest-wave">
+                  <path class="wave-front" d="M-1400 260 H0 q30 30 0 60 t0 60 t0 60 t0 60 t0 60 t0 60 t0 60 t0 60 H-1400Z"/>
+                </clipPath>
+                <g class="charge-fill" clip-path="url(#forest-wave)">
+                  <use href="#forest-meter"/>
+                  <use href="#forest-meter" class="charge-shine" y="-20"/>
+                  <use href="#forest-meter" class="charge-current"/>
+                </g>
+                <!-- クリアした区画は金色に固定。進行中の帯と別に描く。 -->
+                <g class="charge-banked" stroke-linecap="round">
+                  <use href="#forest-meter" stroke="#ffa617" stroke-width="90"/>
+                  <use href="#forest-meter" stroke="#fff182" stroke-width="44" y="-12"/>
+                </g>
+                <use href="#forest-meter" class="charge-ticks"/>
+              </svg>
+            </div>
+            <span class="meter-tip"></span>
+            <span class="gem-light left"></span><span class="gem-light right"></span>
+            <div class="egg-charge dais-max">
+              <img src="/static/themes/fusion/forest-dais-max.png" alt="" width="2172" height="724">
+              <svg viewBox="386 500 1400 184">
+                <path id="forest-full" d="M550 579 Q1086 637 1622 579" pathLength="100" fill="none"/>
+                <g class="charge-fill">
+                  <use href="#forest-full"/>
+                  <use href="#forest-full" class="charge-shine" y="-18"/>
+                </g>
+                <clipPath id="limit-wave">
+                  <path class="limit-front" d="M-1400 360 H0 q34 30 0 60 t0 60 t0 60 t0 60 t0 60 t0 60 t0 60 t0 60 H-1400Z"/>
+                </clipPath>
+                <g class="limit-meter" stroke-linecap="round">
+                  <use href="#forest-full" stroke="#322944" stroke-width="72"/>
+                  <g class="limit-fill" clip-path="url(#limit-wave)">
+                    <use href="#forest-full" stroke="var(--limit-color)" stroke-width="70"/>
+                    <use href="#forest-full" stroke="#fffbd0" stroke-width="12" y="-15"/>
+                    <use href="#forest-full" class="charge-current"/>
+                  </g>
+                </g>
+                <use href="#forest-full" class="charge-ticks"/>
+              </svg>
+            </div>
+          </div>
+          <svg class="charge-sparks" viewBox="-360 -440 720 480">
+            <defs><path id="charge-spark" d="M0 -24 Q3 -3 16 0 Q3 3 0 24 Q-3 3 -16 0 Q-3 -3 0 -24Z"/></defs>
+            <use href="#charge-spark" x="-223" y="-55"/>
+            <use href="#charge-spark" x="158" y="-90"/>
+            <use href="#charge-spark" x="-154" y="-128"/>
+            <use href="#charge-spark" x="236" y="-35"/>
+            <use href="#charge-spark" x="-284" y="-8"/>
+            <use href="#charge-spark" x="297" y="-106"/>
           </svg>
         </div>
         <div class="egg-hop">
@@ -264,6 +490,11 @@
       </div>
       <!-- タイプが分かって 卵が変わったときの ひとこと(「🔥 ほのおタイプの たまご!」。effects.js が 文を入れて 出して消す) -->
       <p class="egg-type-pop" aria-hidden="true"></p>
+      <!-- たまごの色あそび(2026年12月13日。design/fusion-wait-01.md の ①):たまごが 1色を おねがいする 吹き出し(1個を 使い回す)。
+           core.js が 色の丸(.pad-mark--left / center / right)と ◀ ● ▶ を入れ、返事待ちのあいだ show を付ける。
+           卵の外に置く(卵の 変形で 記号が つぶれないように)。押せる場所を ふさがない。
+           ⑤:中の丸を 下の ボタンの面と そろえる(.knob-mark。core.js が use の href を 対象の色へ 差しかえる。?eggpad=0 では 隠して これまでの 字) -->
+      <div id="egg-call" class="egg-call" aria-hidden="true"><span class="pad-mark pad-mark--center"><span class="pad-mark__glyph">●</span><svg class="knob-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><use href="#knob-glyph-center"/></svg></span></div>
       <p id="center-mark" class="center-mark">?</p>
       <!-- 誕生:中心の一点の光、はじける風(白い風の三日月8枚。--i で向きを変える)、衝撃波の輪 -->
       <span class="vortex-point" aria-hidden="true"></span>
@@ -327,7 +558,7 @@
       <g class="bolt"><path class="bolt-glow" d="" /><path class="bolt-core" d="" /></g>
     </svg>
     <!-- がったい中の連打の 区切りの ひとこと(「いいぞ!」「もっと!」「パワー MAX!」)。たまごの 右上に はねて出る。
-         たまり具合は たまごの足もとの 魔法陣(#power-meter) -->
+         たまり具合は 台座の手前の 光の帯(#power-meter) -->
     <p class="power-pop" aria-hidden="true"></p>
     <!-- 誕生:嵐が晴れて、上から差しこむ光の筋 -->
     <span class="sun-break" aria-hidden="true"></span>
@@ -358,11 +589,61 @@
   </section>
 
   <!-- 下:操作盤(3つのボタン。キーボードの ← / Enter / → でも押せる) -->
+  <!-- ボタン:.knob-base = 動かない台座(④。がったい中だけ 見せる)・.knob-face = 押すと沈む面・.knob-shine = 押した瞬間の 面の光 -->
+  <!-- ⑤(design/fusion-wait-05.md。がったい中だけ):.knob-ring = 呼びかけの 白い縁(台座の うしろ・動かない)・
+       .knob-mark = 面の 白い記号(◀ ● ▶。面と いっしょに 沈む)。記号の形は 下の symbol 1か所(卵の 吹き出しも 同じものを使う)。
+       記号の大きさ:三角の高さ = 面の直径の 42%・丸 = 36%(viewBox 100 = 面の直径)。三角は 先の向きへ 3 ずらして 見た目の まんなかに。
+       ふち・影の色は CSS 変数 --glyph-edge、記号の色は --glyph(use の 外から 受けつぐ) -->
+  <svg class="knob-glyphs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="knob-glyph-left" viewBox="0 0 100 100">
+        <g style="fill: var(--glyph-edge, #173a2e); stroke: var(--glyph-edge, #173a2e); stroke-width: 10; stroke-linejoin: round">
+          <path d="M63 31.5V68.5L31 50Z" transform="translate(0 3)" opacity="0.6"/>
+          <path d="M63 31.5V68.5L31 50Z"/>
+        </g>
+        <path d="M63 31.5V68.5L31 50Z" style="fill: var(--glyph, #fff); stroke: var(--glyph, #fff); stroke-width: 5; stroke-linejoin: round"/>
+      </symbol>
+      <symbol id="knob-glyph-center" viewBox="0 0 100 100">
+        <g style="fill: var(--glyph-edge, #173a2e)">
+          <circle cx="50" cy="53" r="20.5" opacity="0.6"/>
+          <circle cx="50" cy="50" r="20.5"/>
+        </g>
+        <circle cx="50" cy="50" r="18" style="fill: var(--glyph, #fff)"/>
+      </symbol>
+      <symbol id="knob-glyph-right" viewBox="0 0 100 100">
+        <g style="fill: var(--glyph-edge, #173a2e); stroke: var(--glyph-edge, #173a2e); stroke-width: 10; stroke-linejoin: round">
+          <path d="M37 31.5V68.5L69 50Z" transform="translate(0 3)" opacity="0.6"/>
+          <path d="M37 31.5V68.5L69 50Z"/>
+        </g>
+        <path d="M37 31.5V68.5L69 50Z" style="fill: var(--glyph, #fff); stroke: var(--glyph, #fff); stroke-width: 5; stroke-linejoin: round"/>
+      </symbol>
+    </defs>
+  </svg>
   <footer class="deck">
-    <button id="btn-left" class="knob knob-side" data-pos="left"><span class="knob-face"></span><span class="knob-label"></span></button>
-    <button id="btn-center" class="knob knob-main" data-pos="center"><span class="knob-face"></span><span class="knob-label"></span></button>
-    <button id="btn-right" class="knob knob-side" data-pos="right"><span class="knob-face"></span><span class="knob-label"></span></button>
+    <button id="btn-left" class="knob knob-side" data-pos="left"><span class="knob-ring"></span><span class="knob-base"></span><span class="knob-face"><span class="knob-shine"></span><svg class="knob-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><use href="#knob-glyph-left"/></svg></span><span class="knob-label"></span></button>
+    <button id="btn-center" class="knob knob-main" data-pos="center"><span class="knob-ring"></span><span class="knob-base"></span><span class="knob-face"><span class="knob-shine"></span><svg class="knob-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><use href="#knob-glyph-center"/></svg></span><span class="knob-label"></span></button>
+    <button id="btn-right" class="knob knob-side" data-pos="right"><span class="knob-ring"></span><span class="knob-base"></span><span class="knob-face"><span class="knob-shine"></span><svg class="knob-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><use href="#knob-glyph-right"/></svg></span><span class="knob-label"></span></button>
   </footer>
+
+  <aside class="mash-guide" aria-label="れんだの おてほん">
+    <div class="mash-example" aria-hidden="true">
+      <span class="pad-mark pad-mark--left"><svg viewBox="0 0 100 100"><use href="#knob-glyph-left"/></svg></span>
+      <span class="pad-mark pad-mark--center"><svg viewBox="0 0 100 100"><use href="#knob-glyph-center"/></svg></span>
+      <span class="pad-mark pad-mark--right"><svg viewBox="0 0 100 100"><use href="#knob-glyph-right"/></svg></span>
+      <svg class="mash-finger" viewBox="0 0 150 180" fill="#fffbea" stroke="#173a2e" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M53 159C47 137 29 125 10 96Q0 75 19 76Q26 77 42 93V22C42 0 70 0 70 22V68C70 48 94 48 94 68V74C94 57 117 58 117 77V84C119 70 140 73 140 91V110Q140 134 123 156Z"/>
+        <rect x="47" y="149" width="82" height="24" rx="10" fill="#f2c14e"/>
+      </svg>
+    </div>
+    <div class="intro__guide intro__guide--talk" aria-hidden="true">
+      <img class="intro__guide-art intro__guide-art--idle" src="/static/battle/assets/guide/mascot.webp" alt="">
+      <img class="intro__guide-art intro__guide-art--talk" src="/static/battle/assets/guide/mascot-talk.webp" alt="">
+    </div>
+    <div class="intro__speech">
+      <span class="intro__name">モンモン</span>
+      <p class="intro__text"><span><span class="intro__mark">ひかった ボタン</span>を れんだして</span><br><span>たまごに <span class="intro__mark">パワー</span>を おくろう！</span></p>
+    </div>
+  </aside>
 
   <!-- 短いお知らせ -->
   <p id="toast" class="toast" role="status" aria-live="polite"></p>
@@ -385,6 +666,12 @@
 <script src="/static/themes/fusion/effects.js"></script>
 <script src="/static/common/shared.js"></script>
 <script src="/static/common/core.js"></script>
+<!-- 開発者メニューの 共通パネル(バトル・一覧と 同じもの。2026年12月14日。design/dev-menu.md)。dev.js の前に この順で -->
+<link rel="stylesheet" href="/static/common/dev-menu/menu.css">
+<script src="/static/common/dev-menu/catalog.js"></script>
+<script src="/static/common/dev-menu/navigation.js"></script>
+<script src="/static/common/dev-menu/services.js"></script>
+<script src="/static/common/dev-menu/shell.js"></script>
 <script src="/static/common/dev.js"></script>
 <script src="/static/common/boot.js"></script>
 </body>

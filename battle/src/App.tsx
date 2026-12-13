@@ -12,6 +12,7 @@ import { readAutoplay, writeAutoplay, type Autoplay } from './devTools';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import {
   BASE_URL,
+  DEMO_PHOTO_ID,
   GALLERY_URL,
   GENERATOR_URL,
   navigateTo,
@@ -111,7 +112,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
   // 決着の演出で 流しはじめた 勝ち・負けの曲(リザルトで 頭から かけ直さずに つづける)
   const [endingBgm, setEndingBgm] = useState<CeremonyBgm | null>(null);
-  // 開発者メニュー(D キー・⚙)
+  // 開発者メニュー(D キー・⚙)。開く・閉じるは 共通パネル(DevMenu.tsx → common/dev-menu/shell.js)が受け、ここは 開いているかを 知るだけ
   const [devOpen, setDevOpen] = useState(false);
   const [forced, setForced] = useState<ForcedResult>('normal');
   const [autoplay, setAutoplayState] = useState<Autoplay>(() => readAutoplay());
@@ -240,19 +241,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   };
   usePadButtons(pressPad);
 
-  // 開発者メニュー:D キーで開く・閉じる(会場の3つのボタンでは開かない)
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.key === 'd' || event.key === 'D') && !event.repeat) setDevOpen((current) => !current);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  // ---- 開発者メニューから(押したら メニューを閉じて、画面いっぱいで見せる) ----
+  // ---- 開発者メニューから(押したら パネルが 自分で閉じて、画面いっぱいで見せる) ----
   const jumpTo = (target: DevJump, round: number) => {
     if (!data) return;
-    setDevOpen(false);
     if (target === 'title') returnToTitle();
     else if (target === 'splash') {
       setOutcome(null);
@@ -273,28 +264,21 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     } else showCardGet();
   };
   const showDemo = (kind: CardDemoKind, round: number, attribute: string | null = null, demoStar?: Star) => {
-    setDevOpen(false);
     startBattle({ round, packIntro: false, demo: kind, attribute, demoStar });
   };
   // ゴッドパックは 指南のある1体目には出ないので、相手が 1体目のときも ボスの パック選びで見せる
   const showGodPack = (look: GodPackLook, round: number) => {
-    setDevOpen(false);
     startBattle({ round: Math.max(2, round), packIntro: true, godPack: look });
   };
   const showEncounter = (round: number) => {
-    setDevOpen(false);
     startBattle({ round, packIntro: false, encounter: true });
   };
   // 戦闘 BGM の つなぎ目を聴く(バトルの画面でなければ バトルを開いてから)
   const showBgmSeam = (round: number) => {
-    setDevOpen(false);
     if (screen !== 'battle') startBattle({ round, packIntro: false });
     sound.previewBgmSeam();
   };
-  const sendCommand = (command: CardDevCommand) => {
-    setDevOpen(false);
-    sendCardDev(command);
-  };
+  const sendCommand = (command: CardDevCommand) => sendCardDev(command);
 
   // 通しの自動プレイ:タイトル → 導入(展示)→ 撮影(撮影側のメニューが続ける)→ あそびかた → バトル → リザルト → カードゲット → タイトル。
   // あそびかた は 会場の ● を 少しずつ送って 3枚を めくる。バトルは カードバトルが 画面の状態を見て 自分で押す(card/autoplay.ts)。
@@ -402,14 +386,15 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         />
       </Stage>
       <DevMenu
-        open={devOpen}
         data={data}
         screen={screen}
         round={run.round}
         autoplay={autoplay}
         forced={forced}
-        onClose={() => setDevOpen(false)}
-        onToggle={() => setDevOpen((current) => !current)}
+        realData={launch.photoId !== null && launch.photoId !== DEMO_PHOTO_ID}
+        cardId={launch.toGenerator && launch.photoId !== null && launch.photoId !== DEMO_PHOTO_ID ? launch.photoId : null}
+        cardUrl={cardPreviewUrl(launch, data.player)}
+        onOpenChange={setDevOpen}
         onJump={jumpTo}
         onDemo={showDemo}
         onGodPack={showGodPack}

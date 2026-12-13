@@ -357,6 +357,59 @@ body {
 .stage[data-egg-type="wind"]    { --egg-color: #8ff0d8; }
 .stage[data-egg-type="earth"]   { --egg-color: #e8b070; }
 .stage[data-egg-type="neutral"] { --egg-color: #e6eef2; }
+/* たまごから あふれる 属性の力(2026年12月14日。design/fusion-wait-03.md の ③。動きは effects.js の「属性の力」の節)。
+   卵と 同じ箱(280×358)で 卵の うしろ。座標は 卵の左上から(卵の底 ≒ 346・魔法陣の中心 (140, 350))。
+   ふだんは visibility: hidden(描かない)。effects.js が on を付け、使う枠だけ use を付ける。data-size:s = 小(正解)/ b = 大(満タン)。
+   左右の枠は 右の絵を 左に 鏡うつし(.aura-l)。土は data-clip で 地面より下を 切る(せり上がる・沈む)。大きさ・位置は ここ */
+.egg-aura {
+  position: absolute;
+  z-index: 3;
+  left: 160px;
+  top: 121px;
+  width: 280px;
+  height: 358px;
+  pointer-events: none;
+  visibility: hidden;
+}
+.egg-aura.on { visibility: visible; }
+.aura-defs { position: absolute; width: 0; height: 0; }
+.aura-defs symbol { overflow: visible; }
+.aura-slot { position: absolute; display: none; }
+.egg-aura.on .aura-slot.use { display: block; }
+.aura-move, .aura-slot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.aura-l { transform: scaleX(-1); }
+/* 小:魔法陣の 左右から(卵の 横幅の 約1.9倍・卵の 下 半分まで)。160×140 の絵を 190×166 で */
+.egg-aura[data-size="s"] .aura-r { left: 215px; top: 190px; width: 190px; height: 166px; }
+.egg-aura[data-size="s"] .aura-l { left: -125px; top: 190px; width: 190px; height: 166px; }
+/* 大:左右は 卵の 足もとの まんなかから 外へ 394×394(あわせて 卵の 約2.8倍)、うしろは 788×394(高さは 卵の 約1.1倍) */
+.egg-aura[data-size="b"] .aura-r { left: 140px; top: -34px; width: 394px; height: 394px; }
+.egg-aura[data-size="b"] .aura-l { left: -254px; top: -34px; width: 394px; height: 394px; }
+.egg-aura .aura-back { left: -254px; top: -34px; width: 788px; height: 394px; }
+.egg-aura[data-clip] .aura-slot { overflow: hidden; }
+/* パワー MAX の 属性の絵(2026年12月14日。動きは effects.js の maxArt)。卵の 中心 (300, 300)= 箱の (160+140, 121+179) に 絵の (50%, 52%) を 合わせる。
+   絵は 760×760(卵の 約2.7倍の 幅)。四辺は ぼかして 消す(段の札「なまえを かんがえているよ…」に かぶらない)。
+   ふだんは visibility: hidden。大きさは ここ・時間と 残す濃さは effects.js の MAXART */
+.egg-maxart {
+  position: absolute;
+  z-index: 3;
+  left: -80px;
+  top: -95px;
+  width: 760px;
+  height: 760px;
+  pointer-events: none;
+  visibility: hidden;
+  -webkit-mask-image: radial-gradient(ellipse 52% 54% at 50% 49%, #000 76%, transparent 98%);
+  mask-image: radial-gradient(ellipse 52% 54% at 50% 49%, #000 76%, transparent 98%);
+}
+.egg-maxart.on { visibility: visible; }
+.egg-maxart-img { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 52%; opacity: 0; }
+.egg-maxart-flash {
+  position: absolute;
+  inset: 120px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 0%, color-mix(in srgb, var(--egg-color) 85%, white) 35%, color-mix(in srgb, var(--egg-color) 40%, transparent) 65%, transparent 100%);
+  opacity: 0;
+}
 /* 卵のうしろの光(段4 で強くなる)。まんなかは白く、まわりは タイプの色 */
 .egg-glow {
   position: absolute;
@@ -565,7 +618,7 @@ body {
 /* 吸いこまれる粒(effects.js が .mote を足す。うずの中心を軸に回しながら中心へ動かして、らせんを描く。
    回る軸がうずの中心になるよう、transform の基準は粒の左上(= .inflow の中心)にする)
    種類:葉・花びら・光の粒・風の筋 */
-.inflow { position: absolute; z-index: 2; left: 300px; top: 300px; width: 0; height: 0; }
+.inflow { position: absolute; contain: layout; z-index: 2; left: 300px; top: 300px; width: 0; height: 0; }
 .mote { position: absolute; left: 0; top: 0; border-radius: 50%; transform-origin: 0 0; }
 .mote.m-leaf  { background: var(--leaf); border-radius: 0 100% 0 100%; box-shadow: inset 0 0 0 2px #ffffff55; }
 .mote.m-petal { background: var(--petal); border-radius: 50% 0 50% 50%; }
@@ -1071,6 +1124,39 @@ body {
 .knob:disabled .knob-label { color: #7f9a8a; }
 .knob.empty { visibility: hidden; }
 .knob:focus-visible .knob-face { outline: 4px dashed var(--white); outline-offset: 16px; }
+/* ④ 一打ずつ 手応えが返る ボタン(2026年12月14日。design/fusion-wait-04.md の ④A。がったい中だけ。core.js が #stage に press4 を付ける・?eggpress=0 で 付けない)。
+   動くのは 面(.knob-face)と その上の 花の印・面の光(.knob-shine)だけ。台座(.knob-base)・字・押せる範囲は 動かさない。
+   面の動き(沈む → はね返る)は effects.js の knobPress(Web Animations。時間と深さは KNOB)。
+   これまで 面の box-shadow に 一緒に あった 下の厚み(0 7px 0 9px)を 動かない 台座へ 分けた:面が 沈むと 厚みが 隠れ、
+   上には 台座の 暗い穴が のぞく。止まっているときの 見た目は これまでと 同じ。.pressed・:active・80ms の transition は 使わない(二重に 沈めない) */
+.knob-base { display: none; }
+.knob-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 42% 36%, #ffffff 0 16%, #ffffffa0 38%, #ffffff00 70%);
+}
+.stage.press4[data-scene="s3"] .knob-base {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: #0b1f18;
+  box-shadow: 0 0 0 9px #0b1f18, 0 7px 0 9px #061510;
+  pointer-events: none;
+}
+.stage.press4[data-scene="s3"] .knob-side .knob-base { width: 76px; height: 76px; }
+.stage.press4[data-scene="s3"] .knob-main .knob-base { width: 92px; height: 92px; }
+.stage.press4[data-scene="s3"] .knob-face {
+  box-shadow: 0 0 0 6px var(--forest-deep), 0 0 0 9px var(--petal);
+  transition: none;
+}
+.stage.press4[data-scene="s3"] .knob.pressed .knob-face,
+.stage.press4[data-scene="s3"] .knob:active .knob-face { transform: none; }
 /* がったい!のボタンは、押せるときだけ光って呼びかける(ふちが花の色から金に変わり、まわりがぼうっと光る)
    ※ 2026年11月9日:box-shadow を動かしていた(毎フレーム描き直し)のを、金のふちと光をのせた層の opacity を動かす形にした */
 [data-scene="s2"] .knob-main .knob-face::before,
@@ -1252,10 +1338,12 @@ body {
 /* うずも 玉を吸いこんだあとに 消える(2026年11月30日。依頼者と決めた。それまでは がったい中ずっと 回っていて、段ごとに 明るくなっていた):
    玉が吸いこまれ終わる 1.9秒から、うずの見た目(.vortex-swirl)が 速く回りながら 中心へ縮んで 消える。
    中心の光(.vortex-core)は 外にあるので 残り、たまごが出るまで「光の種」として ゆっくり脈打つ(seed-pulse。transform は GSAP が使うので scale プロパティで)。
-   消えたあとは visibility も hidden にして 描かない(中の腕は 回り続けるので)。s4 では アニメーションが外れて うずが もどる(カードの うしろ) */
+   消えたあとは visibility を hidden にし、腕の回転も止める。s4 では アニメーションが外れて うずが もどる(カードの うしろ) */
 .vortex-swirl { position: absolute; inset: 0; }
 .vortex-swirl > * { position: absolute; }
 [data-scene="s3"] .vortex-swirl { animation: swirl-collapse 0.9s 1.9s both; }
+[data-scene="s3"] .absorbed > .arms,
+[data-scene="s3"] .absorbed .orb-ring { animation: none; }
 @keyframes swirl-collapse {
   0%   { transform: rotate(0deg) scale(1); opacity: 1; visibility: visible; animation-timing-function: cubic-bezier(.55, 0, .9, .45); }
   99%  { visibility: visible; }
@@ -1345,7 +1433,7 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 /* 動きを減らす設定のときは、回転・舞う葉を止め、場面転換の光も出さない。がったい中の玉は 吸いこまずに 消すだけ・魔法陣は 回さない */
 @media (prefers-reduced-motion: reduce) {
   .warp, .drift { display: none; }
-  .arms, .orb-ring, .egg-power-spin { animation: none !important; }
+  .arms, .orb-ring { animation: none !important; }
   [data-scene="s3"] .orb-item { animation: none; opacity: 0; }
   [data-scene="s3"] .vortex-swirl { animation: none; opacity: 0; visibility: hidden; }
   [data-scene="s3"] .vortex-core { animation: none; }
@@ -1466,6 +1554,18 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 @keyframes wx-left     { from { transform: translate(0, 0); } to { transform: translate(-160px, 0); } }
 @keyframes wx-blow     { from { transform: translate(0, 0); } to { transform: translate(-160px, 220px); } }
 @keyframes wx-right    { from { transform: translate(0, 0); } to { transform: translate(160px, 0); } }
+/* 天気の縦の余白はスクロールする側と画面の揺れ(上下60px)だけ。
+   模様の開始位置は移動前と同じ周期に合わせる。 */
+.wx { background-position-y: 60px; }
+.stage:is([data-egg-type="fire"], [data-egg-type="dark"]) .wx,
+.stage[data-egg-type="light"] .wx-b,
+.stage[data-egg-type="neutral"] .wx-a { top: -60px; height: 1640px; }
+.stage[data-egg-type="nature"] .wx,
+.stage[data-egg-type="light"] .wx-a,
+.stage[data-egg-type="neutral"] .wx-b { top: -500px; height: 1640px; }
+.stage[data-egg-type="earth"] .wx,
+.stage[data-egg-type="wind"] .wx-a { top: -60px; height: 1200px; }
+.stage[data-egg-type="wind"] .wx-b { top: -280px; height: 1420px; }
 /* 火:橙の火の粉が のぼる(芯が 明るい) */
 .stage[data-egg-type="fire"] .wx-a {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='220'%3E%3Cg fill='%23ffb347'%3E%3Ccircle cx='30' cy='40' r='5'/%3E%3Ccircle cx='112' cy='118' r='4'/%3E%3Ccircle cx='70' cy='192' r='6'/%3E%3C/g%3E%3Cg fill='%23fff2b0'%3E%3Ccircle cx='30' cy='40' r='2'/%3E%3Ccircle cx='112' cy='118' r='1.6'/%3E%3Ccircle cx='70' cy='192' r='2.4'/%3E%3C/g%3E%3C/svg%3E");
@@ -1637,19 +1737,14 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 
 /* ------------------------------------------------------------------ */
 /* がったい中の連打:パワーを ためる(2026年11月16日。2026年11月27日に うずの右の ゲージをやめて たまごへ一本化) */
-/* たまり具合は core.js が #power-meter(たまごの足もとの 魔法陣)に書く --power(0〜1)と、 */
+/* たまり具合は core.js が #power-meter(光の輪と魔法陣)に書く --power(0〜1)と、 */
 /* #stage の data-power-step(0〜3)・data-power-full。ここは 静的な指定だけ                */
-/* (押したときの むにっ・光・粒・葉の紋が ポンと はずむのは effects.js)。                    */
+/* (押したときの むにっ・光・粒・足もとの魔法陣が はずむのは effects.js)。                    */
 /* その前の 線が満ちる光の輪は archive/20261130_before_magic_circle/、うずの右の ゲージは archive/20261127_before_type_weather/ */
 /* ------------------------------------------------------------------ */
-/* 魔法陣(2026年11月30日。依頼者と決めた):たまご(.egg。280×358)の足もと。たまごと いっしょに 出る・消える
-   (跳ねる .egg-hop の外・前なので 地面に とどまり、たまごの うしろに見える)。
-   入れ物は 円の中心(たまごの底の少し下 = .egg の中の (140, 350))が 真ん中に来る 540×540。effects.js が これを はずませる・消す。
-   中の SVG は 真上から見た円で、縦に つぶして 地面に置いたように見せる。
-   色は --rune(光る色)・--rune-glow(にじみ)。段で 緑 → 黄 → だいだい → 白く光る金 */
+/* 森の宝石。台座の基準点は卵の底の少し下 (140, 350)。 */
 .egg-power {
-  --rune: #6CC04A;
-  --rune-glow: #b8f08a;
+  --charge: #87f339;
   position: absolute;
   left: -130px;
   top: 80px;
@@ -1658,65 +1753,232 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
   pointer-events: none;
   transform-origin: 50% 50%;
 }
-[data-power-step="1"] .egg-power { --rune: #F2C14E; --rune-glow: #FFE9A8; }
-[data-power-step="2"] .egg-power { --rune: #ff8a2a; --rune-glow: #ffc35a; }
-[data-power-step="3"] .egg-power { --rune: #FFE9A8; --rune-glow: #ffffff; }
-.egg-power-disc {
+[data-power-step="1"] .egg-power { --charge: #ffdf22; }
+[data-power-step="2"] .egg-power { --charge: #ff8517; }
+[data-power-full]:not(.charge-hold) .egg-power { --charge: #ffd31e; }
+.egg-floor { position: absolute; inset: 0; contain: layout; }
+/* 画像内の魔法陣の中心 (1086,300) / (1086,425) を同じ位置に置く。 */
+.egg-charge {
+  position: absolute;
+  left: 50%;
+  top: 252px;
+  height: auto;
+}
+/* 絵と帯を別の層にし、動く範囲だけを SVG にする。元画像は 2172×724。 */
+.egg-charge > img { display: block; width: 100%; height: auto; }
+.egg-charge > svg {
+  position: absolute;
+  left: calc(100% * 386 / 2172);
+  width: calc(100% * 1400 / 2172);
+  height: auto;
+}
+.dais-normal > svg { top: calc(100% * 406 / 724); }
+.dais-max > svg { top: calc(100% * 500 / 724); }
+[data-scene="s3"] .egg-charge > svg { will-change: transform; }
+.dais-normal { width: 630px; transform: translate(-50%, -41.44%); }
+.dais-max {
+  width: 768px;
+  /* 限界突破の scale で位置合わせの移動量まで拡大しないようにする。 */
+  translate: -50% -58.70%;
+  transform-origin: 50% 58.70%;
+  visibility: hidden;
+}
+[data-power-full]:not(.charge-hold) .dais-normal { visibility: hidden; }
+[data-power-full]:not(.charge-hold) .dais-max { visibility: visible; }
+.charge-fill {
+  stroke: var(--charge);
+  stroke-width: 84;
+  stroke-linecap: round;
+}
+/* 通常ゲージの左端468〜右端1704。達成済みの区画で波を止め、隣にはみ出さない。 */
+.wave-front {
+  transform: translateX(calc(468px + 1236px * var(--power, 0)));
+  translate: 0 -30px;
+}
+.dais-normal .charge-fill {
+  opacity: clamp(0%, (var(--power, 0) * 100% - var(--banked, 0%)) * 100, 100%);
+}
+.charge-current {
+  stroke: #ffffd8;
+  stroke-width: 9;
+  stroke-dasharray: 3 7 1 9;
+  opacity: .7;
+  transform: translateY(17px);
+}
+@keyframes wave-roll { to { translate: 0 -150px; } }
+@keyframes current-flow { to { stroke-dashoffset: -20; } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-scene="s3"]:not([data-power-full]) .has-charge .dais-normal .wave-front { animation: wave-roll .82s linear infinite; }
+  [data-scene="s3"]:not([data-power-full]) .has-charge .dais-normal .charge-current { animation: current-flow 1.2s linear infinite; }
+  [data-scene="s3"]:not([data-power-full]) .wave-front { transition: transform .19s cubic-bezier(.2,.55,.4,1); }
+  [data-scene="s3"]:not([data-power-full]) .meter-tip {
+    transition: translate .19s cubic-bezier(.2,.55,.4,1);
+  }
+  [data-scene="s3"]:not([data-power-full]) .dais-normal .charge-fill { transition: opacity .16s ease-in; }
+
+}
+.charge-shine { stroke: #fffed1; stroke-width: 14; }
+.charge-ticks {
+  stroke: #466257;
+  stroke-width: 94;
+  /* 丸い端の半径42を含む全幅を5等分。目盛りは中心線の長さに換算する。 */
+  stroke-dasharray: 0 17.3 1 20.45 1 20.5 1 20.45 1 19;
+}
+.dais-max .charge-ticks {
+  stroke-dasharray: 0 17.15 1 20.55 1 20.6 1 20.55 1 19;
+}
+/* 1区画が完成すると、金の帯が走る。減少とリセットは即時。 */
+.charge-banked { clip-path: inset(0 calc(100% - var(--banked, 0%)) 0 0) stroke-box; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-scene="s3"]:not([data-power-full]) .banking .charge-banked { transition: clip-path .16s ease-out; }
+}
+/* 光の先端と火花はゲージと同じ台座座標。宝石は通常の絵の中心から左右223px。 */
+.meter-tip, .gem-light, .tap-spark {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+.meter-tip {
+  left: 0;
+  top: 0;
+  translate: calc(86px + 358px * var(--power, 0)) 0;
+  width: 10px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 9px 4px #ffffb6, 0 0 17px 6px var(--charge);
+}
+.tap-spark {
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 19px;
+  background: #fffbd0;
+  clip-path: polygon(50% 0,65% 36%,100% 50%,65% 64%,50% 100%,35% 64%,0 50%,35% 36%);
+}
+.gem-light {
+  top: 254px;
+  width: 76px;
+  height: 88px;
+  background: radial-gradient(closest-side,white, #fffab8 19%, #91ff78aa 45%, transparent);
+}
+.gem-light.left { left: 9px; }
+.gem-light.right { right: 9px; }
+[data-power-full]:not(.charge-hold) :is(.meter-tip,.gem-light) { display: none; }
+.rush-ring {
+  position: absolute;
+  width: 480px;
+  height: 480px;
+  top: -61px;
+  left: -100px;
+  color: #fffad3;
+  fill: currentColor;
+  opacity: 0;
+}
+/* 13打ごとに周辺の影と集中線を一段内側へ。卵・見出し・操作盤より奥に置く。
+   背景の描き直しを避け、区切りだけ拡大率と濃さを変える。 */
+[data-scene="s3"][data-power-sections="1"] { --edge-size: 1.62; --edge-dark: .46; }
+[data-scene="s3"][data-power-sections="2"] { --edge-size: 1.39; --edge-dark: .62; }
+[data-scene="s3"][data-power-sections="3"] { --edge-size: 1.19; --edge-dark: .78; }
+[data-scene="s3"][data-power-sections="4"] { --edge-size: 1.03; --edge-dark: .93; }
+[data-scene="s3"].last-spurt { --rush-size: 1.15; --rush-dark: .81; }
+[data-scene="s3"].charge-hold { --edge-size: 1; --edge-dark: 1; }
+.scene-art::before, .scene-art::after {
+  content: "";
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform: scaleY(0.32);
+  pointer-events: none;
+  transform-origin: 50% 46%;
+  transform: scale(min(var(--edge-size, 1.82), var(--rush-size, 1.82)));
+  opacity: max(var(--edge-dark, 0), var(--rush-dark, 0));
 }
-/* 輪:ふだんは 暗い緑の線。たまるほど 光る色が まざる */
-.egg-power .ring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--rune) calc(var(--power, 0) * 80%), #0d2219b3);
-  stroke-width: 8;
+.scene-art::before {
+  background: radial-gradient(ellipse 50% 48% at 50% 46%,
+    transparent 34%, #0a213545 53%, #08162ebb 79%, #03091bf5 103%);
 }
-.egg-power .ring-thin  { stroke-width: 4; }
-.egg-power .ring-inner { stroke-width: 6; }
-/* 外の輪の あいだを 回る 光の点(短い線 + 丸い はし で 点にする) */
-.egg-power .ring-dots {
-  fill: none;
-  stroke: var(--rune-glow);
-  stroke-width: 7;
-  stroke-linecap: round;
-  stroke-dasharray: 0.1 28;
-  opacity: calc(0.25 + 0.75 * var(--power, 0));
+.scene-art::after {
+  z-index: 1;
+  background: repeating-conic-gradient(from 7deg at 50% 46%,
+    transparent 0deg 2deg, #04132c70 2.25deg, transparent 3.6deg 6deg,
+    #07193291 6.1deg, transparent 6.6deg 11deg, #060e1e66 12deg, transparent 14deg 17deg);
+  mask-image: radial-gradient(ellipse 50% 48% at 50% 46%, transparent 49%, black 94%);
 }
-/* 六芒星:線だけ。たまるほど はっきり */
-.egg-power .star {
-  fill: none;
-  stroke: var(--rune);
-  stroke-width: 5;
-  stroke-linejoin: round;
-  opacity: calc(0.15 + 0.65 * var(--power, 0));
+@media (prefers-reduced-motion: no-preference) {
+  [data-scene="s3"] .scene-art::before, [data-scene="s3"] .scene-art::after {
+    transition: transform .36s cubic-bezier(.18,.84,.25,1.18), opacity .24s ease-out;
+  }
+  [data-scene="s3"].charge-hold .scene-art::before,
+  [data-scene="s3"].charge-hold .scene-art::after { transition-duration: .09s; }
+  [data-power-full]:not(.charge-hold) .scene-art::before,
+  [data-power-full]:not(.charge-hold) .scene-art::after { transition-duration: .24s, .16s; }
 }
-/* 葉の紋:暗い下地の上に、光る葉。--on = この葉の 光り具合(--power × 12 が --i をこえた分。0〜1)。
-   にじみは 太い線を 塗りの下に描く(filter は使わない。重くしないための約束) */
-.egg-power .rune-base { fill: #0d2219b3; stroke: #0d2219; stroke-width: 3; }
-.egg-power .rune {
-  --on: clamp(0, var(--power, 0) * 12 - var(--i), 1);
-  fill: var(--rune);
-  stroke: var(--rune-glow);
-  stroke-width: 16;
-  stroke-opacity: 0.5;
-  stroke-linejoin: round;
-  paint-order: stroke;
-  opacity: var(--on);
-  transform-box: fill-box;
-  transform-origin: 50% 50%;   /* effects.js が ポンと はずませる */
+/* ラストスパートでは3色すべてを点灯。 */
+.stage.last-spurt .headline { color: #fff28e; }
+.stage.last-spurt .egg-power-beam { opacity: .78; }
+.stage.last-spurt .gem-light { opacity: .88; }
+.stage.pad5.last-spurt[data-scene="s3"] .knob .knob-ring { opacity: 1; }
+.stage.last-spurt .peek-caption { visibility: hidden; }
+.stage.last-spurt .egg-floor::before {
+  content: "";
+  position: absolute;
+  inset: 195px -95px;
+  background: radial-gradient(closest-side, #fffad4, #ffcf35b0 75%, transparent);
 }
-/* 回る層(光の点は 時計回り・六芒星は 逆回り)。円の中心 = viewBox の まんなかを軸に回す。満タンで 速く回る */
-/* ※ 軸は 中身の外接の まんなか(fill-box)。光の点の輪も 六芒星も 円の中心が まんなかに来る。
-     view-box の 50% は viewBox の原点(-200,-200)からではなく (0,0) から数えるので、(200,200)を軸に回って 陣の外へ ずれた */
-.egg-power-spin { transform-box: fill-box; transform-origin: 50% 50%; }
-[data-scene="s3"] .egg-power-spin { animation: spin 30s linear infinite; }
-[data-scene="s3"] .egg-power-spin-rev { animation-duration: 40s; animation-direction: reverse; }
-[data-scene="s3"][data-power-full] .egg-power-spin { animation-duration: 4s; }
-[data-scene="s3"][data-power-full] .egg-power-spin-rev { animation-duration: 6s; }
+.charge-finale .crack-glow { stroke: white; stroke-width: 18; opacity: 1; }
+/* 跳ねる動きはGSAPがtransformを使うため、浮き上がりは箱の高さを固定して上端で調整。 */
+.charge-finale .egg-hop, .charge-hold .egg-hop { height: 100%; bottom: auto; }
+.charge-finale .egg-hop { top: var(--charge-rise, 0px); transition: top .17s ease-out; }
+.charge-finale .gem-light { animation: gem-beat .62s ease-in-out infinite alternate; }
+@keyframes gem-beat { from { opacity: .18; } to { opacity: .9; } }
+.charge-hold :is(.egg-rays i, .arms, .orb-ring, .gem-light) { animation-play-state: paused; }
+.charge-hold .egg-hop { transition: none; top: -22px; }
+.charge-hold .charge-banked { transition: none; }
+.charge-hold .egg-glow { opacity: 1; }
+.charge-wave {
+  position: absolute;
+  inset: 202px 0;
+  border-radius: 50%;
+  border: 10px solid #fffed1;
+  box-shadow: 0 0 12px 7px #ffc321, inset 0 0 16px 8px #ffec6d;
+  opacity: 0;
+}
+.charge-sparks {
+  position: absolute;
+  left: -90px;
+  bottom: 230px;
+  width: 720px;
+  height: 480px;
+  fill: #fffef0;
+  stroke: #ffae00;
+  stroke-width: 3;
+  visibility: hidden;
+}
+[data-scene="s3"][data-power-full]:not(.charge-hold) .charge-sparks { visibility: visible; }
+[data-power-full]:not(.charge-hold) .charge-fill { filter: drop-shadow(0 0 8px #ffbd00); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-scene="s3"][data-power-full]:not(.charge-hold) .dais-max { animation: wings-open .48s cubic-bezier(.2,.9,.35,1.35); }
+
+  [data-scene="s3"][data-power-full]:not(.charge-hold) .egg-hop { animation: charge-lift 1s ease-out; }
+  [data-scene="s3"][data-power-full]:not(.charge-hold) .charge-sparks use { animation: charge-rise 1.7s ease-out var(--delay, 0s) infinite; }
+  .charge-sparks use:nth-of-type(2n) { --delay: -.85s; }
+  .charge-sparks use:nth-of-type(3n) { --delay: -.4s; }
+  .charge-sparks use:nth-of-type(5) { --delay: -1.2s; }
+}
+@keyframes wings-open {
+  from { transform: scale(.82, .75); }
+  to { transform: scale(1); }
+}
+@keyframes charge-lift {
+  0% { translate: 0 var(--launch-y, 0px); }
+  28% { translate: 0 -64px; }
+  76% { translate: 0 4px; }
+  100% { translate: 0 0; }
+}
+@keyframes charge-rise {
+  0% { transform: translateY(0); opacity: 0; }
+  18%, 53% { opacity: 1; }
+  100% { transform: translateY(-245px); opacity: 0; }
+}
 /* 満タン:陣から 光の柱が立つ(たまごの うしろ。下は 円の中心から)。左右のふちは マスクで ぼかす(四角く見えないように) */
 .egg-power-beam {
   position: absolute;
@@ -1725,18 +1987,94 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
   width: 240px;
   height: 560px;
   border-radius: 50% 50% 0 0 / 20% 20% 0 0;
-  background: linear-gradient(to top, color-mix(in srgb, var(--rune-glow) 75%, transparent), transparent);
+  background: linear-gradient(to top, color-mix(in srgb, white 75%, transparent), transparent);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent);
           mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent);
   opacity: 0;
 }
-[data-scene="s3"][data-power-full] .egg-power-beam { opacity: 0.5; }
+[data-scene="s3"][data-power-full]:not(.charge-hold) .egg-power-beam { opacity: 0.5; }
 /* 満タン:たまごの うしろの光も 金に(脈打つ動きは effects.js) */
-[data-power-full] .egg-glow { background: radial-gradient(closest-side, #ffffff 0%, #FFE9A8 40%, color-mix(in srgb, var(--egg-color) 50%, transparent) 70%, transparent 100%); }
+[data-power-full]:not(.charge-hold) .egg-glow { background: radial-gradient(closest-side, #ffffff 0%, #FFE9A8 40%, color-mix(in srgb, var(--egg-color) 50%, transparent) 70%, transparent 100%); }
 /* 連打で むにっと つぶれる入れ物(底を軸に) */
 .egg-squish { position: absolute; inset: 0; transform-origin: 50% 92%; }
 [data-scene="s3"] .egg-squish { will-change: transform; }
 /* 区切りの ひとこと(「いいぞ!」「もっと!」「パワー MAX!」)。たまごの 右上に はねて出る */
+/* 限界突破の状態は生成結果と切り離す。通常MAXの帯を下地に使う。 */
+.limit-meter, .limit-aura, .limit-seal { display: none; }
+.limit-playing .limit-meter { display: inline; }
+.limit-playing .peek-caption { visibility: hidden; }
+.limit-playing .headline { color: #fff4a3; }
+.stage.pad5.limit-playing .knob .knob-ring { opacity: 1; }
+/* 丸い端(515〜1657)に波の振幅も足し、空と満タンで波が残らないようにする。 */
+.limit-front {
+  transform: translateX(calc(496px + 1180px * var(--bonus, 0)));
+  translate: 0 -30px;
+}
+[data-limit] { --limit-color: #59f7e3; --limit-edge: #07a9a4; }
+[data-limit="1"] { --limit-color: #ffae26; --limit-edge: #ffa929; }
+[data-limit="2"] { --limit-color: #7ffcca; --limit-edge: var(--egg-color); }
+[data-limit="3"] { --limit-color: #79cdff; --limit-edge: #008ce4; }
+[data-limit="4"] { --limit-color: #ff89fb; --limit-edge: #a72ad6; }
+[data-limit="5"] { --limit-color: #fff685; --limit-edge: #d840c4; }
+[data-scene="s3"][data-limit] .scene-art::before {
+  background: radial-gradient(ellipse 51% 50% at 50% 46%, transparent 36%, #0c143868 63%, var(--limit-edge) 130%);
+  transform: none;
+  opacity: .82;
+}
+[data-limit]:not([data-limit="0"]) .dais-max { scale: 1.22 1.08; }
+.limit-aura, .limit-seal, .limit-burst {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+}
+.limit-aura {
+  inset: -110px;
+  background: repeating-conic-gradient(from 0deg, transparent 0 7deg, var(--egg-color) 10deg, transparent 14deg 18deg);
+  mask-image: radial-gradient(closest-side, transparent 28%, black 56%, transparent);
+  opacity: .84;
+}
+[data-limit]:is([data-limit="2"],[data-limit="3"],[data-limit="4"],[data-limit="5"]) .limit-aura { display: block; }
+.limit-seal {
+  left: -44px;
+  top: -43px;
+  width: 688px;
+  height: 688px;
+  mask-image: linear-gradient(black 0 83%, transparent 92%);
+  fill: none;
+  stroke: #fff4a3;
+  stroke-width: 4;
+  background: radial-gradient(closest-side, transparent 40%, #53266188 78%, transparent 92%);
+}
+:is([data-limit="3"],[data-limit="4"],[data-limit="5"]) .limit-seal { display: block; }
+:is([data-limit="4"],[data-limit="5"]) .egg-hop { height: 100%; bottom: auto; top: -48px; }
+[data-limit="5"] .limit-seal, [data-limit="5"] .limit-fill use:first-child { stroke: url(#limit-prism); }
+[data-limit="5"] .limit-aura {
+  background: conic-gradient(#ff3c84, #ffdb48, #67ff91, #4affff, #676fff, #ff52ea, #ff3c84);
+}
+[data-scene="s3"][data-limit="5"] .scene-art::before {
+  background: conic-gradient(#ff4c91, #ffd349, #36efbc, #4586ff, #ac53fa, #ff4c91);
+  mask-image: radial-gradient(ellipse 55% 55%, transparent 50%, black 115%);
+  opacity: .66;
+}
+.limit-burst {
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  border: 8px solid #fffad0;
+  box-shadow: 0 0 22px 8px var(--limit-edge, #ffcd38), inset 0 0 38px 12px var(--limit-edge, #ffcd38);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .limit-playing .has-bonus .limit-front { animation: wave-roll .75s linear infinite; }
+  .limit-playing .limit-flow .limit-front { transition: transform .16s cubic-bezier(.2,.55,.4,1); }
+  .limit-playing .has-bonus .limit-fill .charge-current { animation: current-flow 1.1s linear infinite; }
+  .dais-max { transition: scale .48s cubic-bezier(.2,.9,.35,1.35); }
+  .limit-aura { animation: spin 15s linear infinite reverse; }
+  .limit-seal { animation: spin 26s linear infinite; }
+  [data-limit="4"] .egg-hop, [data-limit="5"] .egg-hop { animation: limit-float 1.6s ease-in-out infinite alternate !important; }
+  @keyframes limit-float { from { translate: 0 12px; } to { translate: 0 -18px; } }
+}
+
+.limit-playing .power-pop { font-size: 56px; left: 1230px; }
 .power-pop {
   position: absolute;
   z-index: 6;
@@ -1759,6 +2097,285 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 }
 
 /* ------------------------------------------------------------------ */
+/* たまごの色あそび(2026年12月13日。design/fusion-wait-01.md の ①。進行は core.js、卵の動きは effects.js) */
+/*   足す見た目は たまごの すぐ上の 小さな吹き出し 1つだけ。中は 色の丸と ◀ ● ▶(ゲームじゅうの .pad-mark と同じ)。 */
+/*   置き場所:舞台の (908, 220)〜(1012, 324)。見出し(〜211)の下・卵の てっぺん(341)の上。常時の アニメ・光は 付けない */
+/* ------------------------------------------------------------------ */
+.egg-call {
+  position: absolute;
+  z-index: 7;
+  left: 248px;
+  top: 0;
+  box-sizing: border-box;
+  width: 104px;
+  height: 104px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 4px solid var(--ink);
+  border-radius: 28px;
+  box-shadow: 0 6px 0 var(--ink);
+  opacity: 0;
+  transform: scale(0.6);
+  transform-origin: 50% 130%;
+  pointer-events: none;
+  /* 消えるとき(時間切れ):静かに */
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
+}
+/* 下向きの しっぽ(卵を さす) */
+.egg-call::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -15px;
+  width: 22px;
+  height: 22px;
+  background: #fff;
+  border-right: 4px solid var(--ink);
+  border-bottom: 4px solid var(--ink);
+  transform: translateX(-50%) rotate(45deg);
+}
+/* 出るとき:ポンと(合図が見えたら すぐ押せるよう 短く) */
+.egg-call.show {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.08s ease-out, transform 0.18s cubic-bezier(.2, 1.6, .4, 1);
+}
+/* 正解:すぐ消す */
+.egg-call[data-out="fast"] { transition: opacity 0.05s linear, transform 0.05s linear; }
+/* 色連打(2026年12月14日。core.js の EGG_MASH):吹き出しの まわりに いまの色の すすみ具合の 輪(--mash 0〜1。押すたびに core.js が 書く)。
+   12時から 時計回りに 金が 満ちる・まだの ところは うすい白。輪は 吹き出しの うしろ(字・しっぽに かからない) */
+.egg-call.mash::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -14px;
+  border-radius: 40px;
+  padding: 9px;
+  background: conic-gradient(var(--sun) calc(var(--mash, 0) * 360deg), rgb(255 255 255 / 0.28) 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  filter: drop-shadow(0 0 6px rgb(255 233 168 / 0.7));
+}
+.egg-call .pad-mark {
+  margin: 0;
+  font-size: 72px;
+  vertical-align: 0;
+  box-shadow: inset 0 -0.08em 0 rgb(0 0 0 / 0.25), 0 0 0 4px var(--ink);
+}
+/* 操作盤(core.js が .deck に data-call = notice / ask / joy / skip。字は core.js が消す):
+   返事待ちは 対象のボタンだけ 一度 ふくらませて ふちを明るく、ほかの2つは 色と位置が 分かる程度に 弱める */
+.deck[data-call] .knob { transition: opacity 0.12s; }
+.deck[data-call="ask"] .knob:not(.call-target) { opacity: 0.4; }
+/* ふくらみは CSS の scale(押した沈みの transform と 取り合わない) */
+.knob.call-target .knob-face { animation: call-target-pop 0.32s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes call-target-pop {
+  0%   { scale: 1; }
+  50%  { scale: 1.3; }
+  100% { scale: 1.12; }
+}
+.knob.call-target .knob-face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px var(--forest-deep), 0 0 0 10px #fff, 0 7px 0 10px #061510, 0 0 34px 12px #ffffffaa;
+  pointer-events: none;
+}
+/* ④:下の厚みは 台座が 描く(面と いっしょに 沈まないように) */
+.stage.press4[data-scene="s3"] .knob.call-target .knob-face::before {
+  box-shadow: 0 0 0 6px var(--forest-deep), 0 0 0 10px #fff, 0 0 34px 12px #ffffffaa;
+}
+.knob.call-target .knob-label { margin-top: 12px; font-family: var(--font-title); font-weight: 400; font-size: 32px; color: #fff; }
+/* 呼びかけの あいだは 卵の下の ひとことを 隠す(指示を 1か所に) */
+.peek-caption.call-hide { visibility: hidden; }
+
+/* ------------------------------------------------------------------ */
+/* ⑤ ひと目で分かる 3色の ボタン(2026年12月14日。design/fusion-wait-05.md。がったい中(s3)だけ)                  */
+/*   core.js が #stage に pad5 を付ける(?eggpad=0 で 付けない = ラベルも ④までの 見た目)。                        */
+/*   3つを 同じ大きさ・同じ高さの 厚みのある ボタンに そろえ、面に 白い ◀ ● ▶(index.html の symbol)。          */
+/*   卵の 吹き出しの 丸も 同じ面・同じ記号。呼びかけは 動かない 白い縁(.knob-ring)で 示し、面は ふくらませない。 */
+/*   動くのは ④と同じく 面(.knob-face)と その上の 記号だけ。常時の アニメ・流れる光・粒は 付けない           */
+/*   大きさの調整は 下の .deck の 変数(面が 見切れるなら --knob-size を 3つとも 104px へ)                         */
+/* ------------------------------------------------------------------ */
+.knob-glyphs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.knob-ring, .knob-mark { display: none; }
+/* 記号の ふちと 短い影(黄の上でも 白が 消えないように。黄そのものの 色は 変えない)。押せないときは 灰色 */
+.knob[data-pos="left"],   .egg-call .pad-mark--left   { --glyph-edge: #7a5600; }
+.knob[data-pos="center"], .egg-call .pad-mark--center { --glyph-edge: #155f12; }
+.knob[data-pos="right"],  .egg-call .pad-mark--right  { --glyph-edge: #730c09; }
+.knob:disabled { --glyph: #dde5df; --glyph-edge: #33433b; }
+.stage.pad5[data-scene="s3"] .deck {
+  --knob-size: 108px;        /* 面・台座の 直径(1280×720 で 約72px) */
+  --knob-mark: 1;            /* 記号の 大きさ(1 = 三角の高さ 面の42%・丸 36%) */
+  --knob-top: 14px;          /* 操作盤の中の 面の上端 */
+  --knob-w: 200px;           /* ボタン(押せる範囲)の 幅。ラベルの 有無で 変えない */
+  --knob-label-gap: 20px;    /* 面の下と ラベルの あいだ */
+  --knob-rim: 4px;           /* 面の 外周の クリーム */
+  --knob-edge: 6px;          /* クリーム + その外の 濃い輪郭(2px) */
+  --knob-thick: 9px;         /* 台座の 下の 厚み(面が 沈むと 隠れる) */
+  --knob-hi: 11px;           /* 呼びかけの 白い縁の 外がわ(面の ふちから。厚みの 下も 囲む) */
+}
+.stage.pad5[data-scene="s3"] .knob {
+  top: var(--knob-top);
+  width: var(--knob-w);
+  gap: 0;
+}
+.stage.pad5[data-scene="s3"] .knob .knob-face {
+  width: var(--knob-size);
+  height: var(--knob-size);
+  box-shadow:
+    inset 0 4px 0 rgb(255 255 255 / 0.45),    /* 上の 細い反射 */
+    inset 0 -7px 0 rgb(0 0 0 / 0.16),         /* 下の 少し濃い 内影 */
+    0 0 0 var(--knob-rim) var(--cream),
+    0 0 0 var(--knob-edge) #08170f;
+}
+.stage.pad5[data-scene="s3"] .knob .knob-face::after { content: none; }   /* 花の印の 代わりに 記号 */
+/* 面の 上の つや(アーケードの ボタンの ドーム。動かない 1枚。記号の うしろ)。呼びかけの 対象でも 同じ */
+.stage.pad5[data-scene="s3"] .knob .knob-face::before,
+.stage.pad5[data-scene="s3"] .knob.call-target .knob-face::before {
+  content: "";
+  position: absolute;
+  inset: 7% 19% 54%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0));
+  box-shadow: none;
+  opacity: 1;
+  animation: none;
+  pointer-events: none;
+}
+.stage.pad5[data-scene="s3"] .knob .knob-mark {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% * var(--knob-mark));
+  height: calc(100% * var(--knob-mark));
+  translate: -50% -50%;
+  overflow: visible;
+  pointer-events: none;
+}
+/* 動かない台座(④の 有無に かかわらず。?eggpress=0 でも 面と 同じ大きさ):深い緑。下に 厚み */
+.stage.pad5[data-scene="s3"] .knob .knob-base {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: var(--knob-size);
+  height: var(--knob-size);
+  border-radius: 50%;
+  background: #0f3526;
+  box-shadow: 0 0 0 var(--knob-edge) #0f3526, 0 var(--knob-thick) 0 var(--knob-edge) #04110b;
+  pointer-events: none;
+}
+/* 押し込む面とは別の層で、指定中ずっと縁を照らす。 */
+.stage.pad5[data-scene="s3"] .knob .knob-ring {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: var(--knob-size);
+  height: var(--knob-size);
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--knob-hi) #fff, 0 var(--knob-thick) 0 var(--knob-hi) #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.stage.pad5[data-scene="s3"] .knob .knob-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 30px 22px #ffffffcc;
+  opacity: 0;
+}
+.knob[data-pos="left"]   { --call-light: #ffdf30; }
+.knob[data-pos="center"] { --call-light: #83ff54; }
+.knob[data-pos="right"]  { --call-light: #ff6750; }
+.stage.pad5[data-scene="s3"] .knob.call-target .knob-ring {
+  opacity: 1;
+  box-shadow: 0 4px 0 13px #fffdeb, 0 4px 10px 19px var(--call-light), 0 6px 52px 36px var(--call-light);
+}
+.stage.pad5[data-scene="s3"] .knob.call-target .knob-ring::after {
+  opacity: .65;
+  box-shadow: 0 4px 22px 22px #ffffe5;
+}
+.stage.pad5[data-scene="s3"] .knob.call-target .knob-label {
+  position: relative;
+  text-shadow: 0 2px 4px #08170f;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke;
+}
+/* 左右から指すので、中央ボタンの上にある生成状況にも重ならない。 */
+.stage.pad5[data-scene="s3"] .knob.call-target::before,
+.stage.pad5[data-scene="s3"] .knob.call-target::after {
+  content: "";
+  position: absolute;
+  top: 34px;
+  width: 36px;
+  height: 48px;
+  background: #fffdeb;
+  clip-path: polygon(0 0, 42% 0, 100% 50%, 42% 100%, 0 100%, 55% 50%);
+  pointer-events: none;
+}
+.knob.call-target::before { right: calc(50% + 90px); }
+.knob.call-target::after { left: calc(50% + 90px); scale: -1 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage.pad5[data-scene="s3"] .knob.call-target .knob-ring::after { animation: knob-glow .84s ease-in-out infinite; }
+  .knob.call-target::before, .knob.call-target::after { animation: knob-point .84s ease-in-out infinite; }
+  @keyframes knob-glow { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+  @keyframes knob-point { 50% { transform: translateX(-16px); } }
+}
+/* 呼びかけ:面は ふくらませない(108px の 1.3倍は 上端・ラベルに 重なる)。面の上の 白い輪も 使わない(縁は 台座の うしろ) */
+.stage.pad5[data-scene="s3"] .knob.call-target .knob-face { animation: none; }
+.stage.pad5[data-scene="s3"] .deck[data-call="ask"] .knob:not(.call-target) { opacity: 0.45; }
+/* ラベル:3つとも 同じ 白・同じ字体・同じ高さ。1行分を いつも とっておく(空でも 押せる範囲・中心が 動かない) */
+.stage.pad5[data-scene="s3"] .knob .knob-label {
+  margin-top: var(--knob-label-gap);
+  min-height: 1.2em;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.2;
+  color: var(--white);
+}
+.stage.pad5[data-scene="s3"] .knob:disabled .knob-label { color: #7f9a8a; }
+.stage.pad5[data-scene="s3"] .knob:focus-visible .knob-face { outline-offset: 10px; }
+/* 卵の 吹き出しの 丸:下の 面と 同じ 塗り・ふち・記号(大きさは 吹き出しに 合わせて 約76px) */
+.stage.pad5[data-scene="s3"] .egg-call .pad-mark {
+  position: relative;
+  font-size: 66px;
+  box-shadow:
+    inset 0 3px 0 rgb(255 255 255 / 0.45),
+    inset 0 -5px 0 rgb(0 0 0 / 0.16),
+    0 0 0 3px var(--cream),
+    0 0 0 4.5px #08170f,
+    0 4px 0 4.5px #08170f;   /* 短い 厚み */
+}
+.stage.pad5[data-scene="s3"] .egg-call .pad-mark::before {
+  content: "";
+  position: absolute;
+  inset: 7% 19% 54%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0));
+}
+.stage.pad5[data-scene="s3"] .egg-call .pad-mark--left   { background: radial-gradient(circle at 40% 34%, var(--pad-left-hi), var(--pad-left) 50%, var(--pad-left-lo)); }
+.stage.pad5[data-scene="s3"] .egg-call .pad-mark--center { background: radial-gradient(circle at 40% 34%, var(--pad-center-hi), var(--pad-center) 50%, var(--pad-center-lo)); }
+.stage.pad5[data-scene="s3"] .egg-call .pad-mark--right  { background: radial-gradient(circle at 40% 34%, var(--pad-right-hi), var(--pad-right) 50%, var(--pad-right-lo)); }
+.stage.pad5[data-scene="s3"] .egg-call .pad-mark__glyph { visibility: hidden; }
+.stage.pad5[data-scene="s3"] .egg-call .knob-mark {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* ------------------------------------------------------------------ */
 /* 軽くするため(2026年11月16日):がったい中だけ、揺らす層と 透明度を動かす大きな幕を GPU にまかせる。     */
 /* 動かすたびに 中身(雨・雲・うず)を描き直さないように。GPU のメモリを使うので s3 のときだけ        */
 /* ------------------------------------------------------------------ */
@@ -1777,19 +2394,66 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
 /* 要素は effects.js の birth が足す(data-born)。動かすのは transform と opacity だけ          */
 /* ------------------------------------------------------------------ */
 
-/* 静寂:背景と天気だけを ふちから暗くする(.land の いちばん上。卵・うずは この上なので 暗くならない) */
+/* 卵の直後ろに影を落とす。中心は舞台の (960,520)。 */
 .born-hush {
   position: absolute;
-  inset: 0;
+  z-index: 3;
+  inset: -280px -720px;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(ellipse 620px 480px at 50% 48%, rgba(4, 14, 10, 0.15) 0%, rgba(4, 14, 10, 0.62) 55%, rgba(2, 8, 6, 0.86) 100%);
+  background: radial-gradient(ellipse 520px 450px, #06151ec9, #030b16f5 78%, #02070efc);
+}
+.born-focus :is(.top, .headline, .status-plate, .deck, .peek-caption, .egg-type-pop) {
+  opacity: 0;
+  transition: opacity .45s ease-out;
+}
+.born-focus .egg-hop { animation-play-state: paused !important; }
+.born-gather {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+.born-pull .born-gather { display: block; }
+.born-gather i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 200px;
+  height: 5px;
+  border-radius: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, white, var(--egg-color) 22%, transparent);
+  animation: born-inward calc(var(--gather-time) - .44s) var(--delay) cubic-bezier(.48,.02,.85,.52) both;
+}
+.born-gather i:nth-child(3n) { height: 9px; width: 115px; --egg-color: #ffe998; }
+.born-gather::before, .born-gather::after {
+  content: "";
+  position: absolute;
+  inset: 75px;
+  border-radius: 50%;
+  border: 4px solid #fffadd;
+  box-shadow: 0 0 20px var(--egg-color), inset 0 0 36px var(--egg-color);
+  animation: born-contract calc(var(--gather-time) - .35s) ease-in both;
+}
+.born-gather::after { animation-delay: .28s; }
+@keyframes born-inward {
+  from { opacity: 0; transform: rotate(var(--angle)) translateX(var(--reach)) scaleX(.15); }
+  30%, 80% { opacity: 1; }
+  to { opacity: 0; transform: rotate(var(--angle)) translateX(0) scaleX(1.35); }
+}
+@keyframes born-contract {
+  from { opacity: 0; scale: 2.5; }
+  65% { opacity: .78; }
+  to { opacity: 0; scale: .35; }
 }
 /* 静寂のあいだは 天気の粒・雨・雲を止める */
 .stage.born-still .wx,
 .stage.born-still .rain,
 .stage.born-still .clouds,
-.stage.born-still .wx-tint { animation-play-state: paused !important; }
+.stage.born-still .wx-tint,
+.stage.born-still :is(.egg-rays i, .limit-aura, .limit-seal, .drift) { animation-play-state: paused !important; }
 
 /* 大きな絵(カードの絵と同じ src)。カード(z-index 6)と同じ高さで、殻のかけら(7)より うしろ */
 .born-art {
@@ -1958,3 +2622,66 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
   background: linear-gradient(113deg, transparent 25%, #69eeff4a 33%, #ffabe999 40%, white 46%, #fff8a7ad 50%, #86ffde70 58%, transparent 69%);
   mix-blend-mode: screen;
 }
+
+/* 合体直後のお手本。撮影前と同じ操作盤の上にモンモンを置く。 */
+.mash-guide {
+  --gold: #f2c14e;
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background: url(/static/battle/backgrounds/fantasy-title-soft.webp) center / cover #173a2e;
+  clip-path: inset(0 0 184px);
+}
+[data-scene="s3"].show-mash-guide .mash-guide { display: block; }
+.mash-example {
+  position: absolute;
+  top: 268px;
+  left: 50%;
+  translate: -50% -50%;
+  display: flex;
+  gap: 140px;
+  font-size: 180px;
+}
+.mash-example .pad-mark { margin: 0; border: 6px solid #fff9; }
+.mash-example .pad-mark svg { width: 100%; height: 100%; }
+.mash-example .pad-mark--center {
+  scale: 1.16;
+  box-shadow: inset 0 -15px #0003, 0 0 0 10px var(--ink), 0 0 0 22px #ffffbf, 0 0 65px 30px #ffdf42;
+}
+.mash-example .pad-mark--center::after {
+  content: "";
+  position: absolute;
+  inset: -20px;
+  border: 9px solid #fff9a6;
+  border-radius: 50%;
+}
+.mash-finger {
+  position: absolute;
+  width: 165px;
+  left: calc(50% - 28px);
+  top: 148px;
+  rotate: -18deg;
+  filter: drop-shadow(0 8px 0 #173a2e66);
+}
+.mash-guide .intro__text > span { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .mash-guide { animation: guide-out .3s calc(var(--guide-time) - .3s) both; }
+  .mash-guide .intro__speech { animation: guide-in .22s ease-out both; }
+  .mash-guide .intro__guide .intro__guide-art { animation-iteration-count: 6; }
+  .mash-guide .intro__text > span:first-child { animation: guide-type .63s .12s steps(14) both; }
+  .mash-guide .intro__text > span:last-child { animation: guide-type .63s .75s steps(14) both; }
+  .mash-example .pad-mark--center { animation: guide-press .36s infinite; }
+  .mash-example .pad-mark--center::after { animation: guide-pulse .36s ease-out infinite; }
+  .mash-finger { animation: guide-tap .36s ease-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mash-guide .intro__guide, .mash-guide .intro__guide .intro__guide-art { animation: none; }
+}
+@keyframes guide-out { to { opacity: 0; } }
+@keyframes guide-in { from { scale: .92; opacity: 0; } }
+@keyframes guide-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes guide-tap { 0%, 100% { translate: 0 32px; } 42% { translate: -9px -22px; } }
+@keyframes guide-press { 0%, 100% { scale: 1.06; translate: 0 10px; } 42%, 80% { scale: 1.16; } }
+@keyframes guide-pulse { from { scale: 1; opacity: .9; } to { scale: 1.42; opacity: 0; } }

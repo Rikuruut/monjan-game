@@ -28,6 +28,7 @@ import {
 } from './timings';
 
 // 画面の切りかえ(タイトル → カードバトル → リザルト → カードゲット → タイトル)と、会場の3つのボタン・開発者メニュー。
+// 開発者メニューの パネルは 共通(generator/static/common/dev-menu/。DevMenu.tsx が つなぐ)。左列の カテゴリーが role=tab
 // カードバトルの中の進み方は card/CardBattle.test.tsx。これまでのじゃんけんバトルのテストは generator/archive/20261116_before_card_swap/
 
 vi.mock('./audio/gameBgm', () => ({
@@ -235,13 +236,13 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(startGameBgm).toHaveBeenLastCalledWith('title');
     const jump = async (name: RegExp) => {
       openMenu();
-      openTab('画面へとぶ');
+      openTab('画面移動');
       fireEvent.click(within(menu()).getByRole('button', { name }));
       await flush();
     };
-    await jump(/リザルト かち/);
+    await jump(/結果\(勝ち\)/);
     expect(startGameBgm).toHaveBeenLastCalledWith('win');
-    await jump(/リザルト まけ/);
+    await jump(/結果\(負け\)/);
     expect(startGameBgm).toHaveBeenLastCalledWith('lose');
     // 発表の途中の ● は 完成へ飛ぶだけ。少し たってからの ● で カードゲット
     press('Enter');
@@ -269,7 +270,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     vi.mocked(startGameBgm).mockClear();
     vi.mocked(stopBattleBgm).mockClear();
     openMenu();
-    openTab('画面へとぶ');
+    openTab('画面移動');
     fireEvent.click(within(menu()).getByRole('button', { name: /タイトル/ }));
     await flush();
     expect(stopBattleBgm).toHaveBeenCalled();
@@ -279,7 +280,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
   it('開発者メニューの「BGM のつなぎ目」:バトルを開いて つなぎ目の前から鳴らす', async () => {
     await renderTitle();
     openMenu();
-    openTab('演出を見る');
+    openTab('サウンド');
     fireEvent.click(within(menu()).getByRole('button', { name: /BGM のつなぎ目/ }));
     await flush();
     expect(screen.queryByRole('button', { name: /スタート！/ })).not.toBeInTheDocument();
@@ -330,8 +331,8 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     await screen.findByTestId('howto');
     vi.useFakeTimers();
     openMenu();
-    openTab('画面へとぶ');
-    fireEvent.click(within(menu()).getByRole('button', { name: /リザルト かち/ }));
+    openTab('画面移動');
+    fireEvent.click(within(menu()).getByRole('button', { name: /結果\(勝ち\)/ }));
     // 押すと メニューは閉じる
     expect(screen.queryByRole('complementary', { name: '開発者メニュー' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'しょうり！' })).toBeInTheDocument();
@@ -358,7 +359,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
       render(<App />);
       await screen.findByTestId('howto');
       openMenu();
-      openTab('画面へとぶ');
+      openTab('画面移動');
       fireEvent.click(within(menu()).getByRole('button', { name: /カードゲット/ }));
       press('Enter');
       expect(screen.getByRole('button', { name: /スタート！/ })).toBeInTheDocument();
@@ -366,11 +367,11 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
 
       vi.useFakeTimers();
       openMenu();
-      openTab('演出を見る');
-      fireEvent.click(within(menu()).getByRole('button', { name: '火' }));
+      openTab('バトル演出');
+      fireEvent.click(within(menu()).getByRole('button', { name: /火タイプの攻撃/ }));
       await flush();
       openMenu();
-      openTab('画面へとぶ');
+      openTab('画面移動');
       fireEvent.click(within(menu()).getByRole('button', { name: /カードゲット/ }));
       expect(screen.getByTitle('もらえるカード')).toHaveAttribute('src', '/card?id=demo&embed=1');
     } finally {
@@ -382,7 +383,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
   it('バトルが終わると「● つぎへ」で リザルトへ(最後の相手 = ボス に勝ったとき。1体目なら「ボスへ すすむ」)', async () => {
     await renderTitle();
     openMenu();
-    openTab('演出を見る');
+    openTab('バトル演出');
     fireEvent.click(within(menu()).getByRole('radio', { name: 'ボス' }));
     fireEvent.click(within(menu()).getByRole('button', { name: /必殺技/ }));
     await flush();
@@ -405,19 +406,19 @@ describe('開発者メニュー(D キー)', () => {
     await renderTitle();
     openMenu();
     expect(screen.getByRole('tab', { name: 'よく使う' })).toHaveAttribute('aria-selected', 'true');
-    openTab('データ');
+    openTab('計測・記録');
     expect(menu()).toHaveTextContent('ボトルマンタ');
     expect(menu()).toHaveTextContent('パンチイーグル');
     openMenu();
     expect(screen.queryByRole('complementary', { name: '開発者メニュー' })).not.toBeInTheDocument();
     openMenu();
-    expect(screen.getByRole('tab', { name: 'データ' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '計測・記録' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('演出を見る:合体を押すと メニューが閉じ、用意した手札で 合体が 最初から流れる。「▶ もう一度」で くり返せる', async () => {
     await renderTitle();
     openMenu();
-    openTab('演出を見る');
+    openTab('バトル演出');
     fireEvent.click(within(menu()).getByRole('button', { name: /合体/ }));
     await flush();
     expect(screen.queryByRole('complementary', { name: '開発者メニュー' })).not.toBeInTheDocument();
@@ -436,8 +437,8 @@ describe('開発者メニュー(D キー)', () => {
   it('攻撃のタイプ:えらんだタイプで じゃんけんを飛ばして すぐ 攻撃 を流す', async () => {
     await renderTitle();
     openMenu();
-    openTab('演出を見る');
-    fireEvent.click(within(menu()).getByRole('button', { name: '火' }));
+    openTab('バトル演出');
+    fireEvent.click(within(menu()).getByRole('button', { name: /火タイプの攻撃/ }));
     await flush();
     await advance(CARD_DEV_DEMO_LEAD_MS);
     expect(document.querySelector('.battle-screen--attack-fire')).not.toBeNull();
@@ -447,9 +448,9 @@ describe('開発者メニュー(D キー)', () => {
   it('勝ち負けを決める:「まける」にすると、出したカードが かならず負ける', async () => {
     await renderTitle('?pack=0');
     openMenu();
-    openTab('バトルを操作');
-    expect(menu()).toHaveTextContent('バトルの画面では ありません');
-    fireEvent.click(within(menu()).getByRole('radio', { name: 'まける' }));
+    openTab('バトル操作');
+    expect(menu()).toHaveTextContent('対戦中のみ 変更できます');
+    fireEvent.click(within(menu()).getByRole('radio', { name: '負ける' }));
     openMenu();
     press('Enter');
     await flush();
@@ -468,7 +469,7 @@ describe('開発者メニュー(D キー)', () => {
     expect(screen.queryByRole('img', { name: /必殺技/ })).not.toBeInTheDocument();
     const before = screen.getAllByTestId(/^hand-item-/).length;
     openMenu();
-    openTab('バトルを操作');
+    openTab('バトル操作');
     fireEvent.click(within(menu()).getByRole('button', { name: /必殺技/ }));
     expect(screen.queryByRole('complementary', { name: '開発者メニュー' })).not.toBeInTheDocument();
     expect(screen.getAllByTestId(/^hand-item-/)).toHaveLength(before);

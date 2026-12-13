@@ -1,312 +1,141 @@
-// モンじゃん! 大画面の開発者メニュー・見本の表示・テストプレイ・通しの自動プレイ
+// モンじゃん! 大画面の開発者メニュー(撮影ページの分)・見本の表示・テストプレイ・通しの自動プレイ
 //
-// core.js のあとに読む。開発者メニューの HTML は、どのテーマでも同じものをこのファイルが画面に足す。
-// ここの操作は「名前のテスト」のほか API を使わない(見本のデータ:ゴリラ × はさみ)。
+// core.js のあとに読む。開発者メニューの パネルは 共通(common/dev-menu/ の catalog.js・navigation.js・services.js・shell.js。
+// 2026年12月14日。design/dev-menu.md。バトル・一覧と 同じ カテゴリー・同じ順)。このファイルは 撮影ページの 状態と 操作を そこへ渡す(genHost)。
+// ここの操作は API を使わない(見本のデータ:ゴリラ × はさみ)。有料の「名前生成テスト」・印刷・公開は services.js が 確かめてから 送る。
+// 前の メニュー(タブ式)は archive/20261214_before_dev_menu/
 
-document.body.insertAdjacentHTML("beforeend", `
-<button id="dev-toggle" class="dev-toggle" title="開発者メニュー(D キー)" aria-label="開発者メニュー">⚙</button>
-<aside id="dev" class="dev" aria-label="開発者メニュー" hidden>
-  <div class="dev-top">
-    <header class="dev-head">
-      <strong>開発者メニュー <small>撮影・合体</small></strong>
-      <button id="dev-close" class="dev-close" aria-label="とじる" title="とじる(D キー)">×</button>
-    </header>
-    <nav class="dev-tabs" role="tablist" aria-label="開発者メニューのタブ">
-      <button role="tab" data-dev-tab="common">よく使う</button>
-      <button role="tab" data-dev-tab="fx">演出を見る</button>
-      <button role="tab" data-dev-tab="result" id="dev-tab-result">前回の結果</button>
-      <button role="tab" data-dev-tab="phone">スマホ</button>
-      <button role="tab" data-dev-tab="print">印刷</button>
-      <button role="tab" data-dev-tab="publish">公開</button>
-      <button role="tab" data-dev-tab="names">名前のテスト</button>
-    </nav>
-  </div>
+const devMenu = window.monjanDev;   // catalog・nav・services・shell
 
-  <div class="dev-panel" role="tabpanel" data-dev-panel="common">
-    <section>
-      <h4>ページを開く <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">そのページへ移ります。</p>
-      <p class="dev-row">
-        <button class="dev-link" data-dev-page="/battle/" title="バトルのタイトル画面(会場で最初に出る画面)">タイトル</button>
-        <button class="dev-link" data-dev-page="/" title="撮影・合体の画面を最初から">撮影</button>
-        <button class="dev-link" data-dev-page="/?autotest=1" title="見本のゴリラ × はさみで、がったいから誕生まで自動で流す">テストプレイ</button>
-        <button class="dev-link" data-dev-page="/battle/?play=demo" title="見本のゴリラ × はさみで、バトルのパック選びから">見本でバトル</button>
-        <button class="dev-link" data-dev-page="/gallery" title="作ったモンスターのカードの一覧(スマホでも 同じ URL で見られる)">みんなのカード</button>
-        <button class="dev-link" data-dev-page="/gallery?dev=1" title="みんなのカードに、画像のプロンプトなど 作り方の記録も出す">カード + 記録</button>
+// ---- 共通パネルに のせる、撮影ページだけの 入れ物(ID は これまでと同じ。core.js・下の関数が 書きこむ)----
+const DEV_SLOTS = {
+  // 合体の進み具合(動かすと 合体中になり、その進み具合で止まる。パネルは 開いたまま)
+  "gen-progress": (box) => {
+    box.innerHTML = `
+      <p class="mdm-row"><span class="mdm-choice__label">進み具合</span>
+        <input id="demo-progress" type="range" min="0" max="1" step="0.05" value="0.55" aria-label="合体の進み具合">
+        <span id="demo-progress-value" class="mdm-state">0.55</span>
+        <span class="mdm-keep">このページのみ</span>
       </p>
-    </section>
-    <section>
-      <h4>通しの自動プレイ <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">タイトル → テストプレイ → バトル(手はランダム)→ 結果 → タイトル を、止めるまでくり返します。展示前の耐久テスト用。メニューを開いているあいだは止まります。</p>
-      <p class="dev-row">
-        <button id="dev-autoplay" class="dev-primary"></button>
-        <span id="dev-autoplay-state" class="dev-state"></span>
-      </p>
-      <p class="dev-row"><label><input type="checkbox" id="dev-autoplay-slow"> ゆっくり(子供の速さで決定・時間切れなし。全体の時間を測るとき)</label></p>
-    </section>
-    <section>
-      <h4>重さを測る <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">左上に FPS と「長いコマ」(50ms 以上)の数を出し、場面ごとに集計します。ページをまたいでも つづきます(バトルのメニューと共通)。通しの自動プレイと いっしょに使うと、どの場面が重いか分かります。</p>
-      <p class="dev-row">
-        <button id="dev-perf" class="dev-primary"></button>
-        <button id="dev-perf-clear">集計を消す</button>
-      </p>
-      <pre id="dev-perf-log" class="dev-perf-log"></pre>
-    </section>
-    <section>
-      <h4>作ったモンスターで戦う</h4>
-      <p class="dev-desc">outputs/ の新しい順に30件。行を押すとそのモンスターでバトルへ。「カード」はカードを重ねて見る、「PDF」は outputs/ に card.pdf を残します(約8秒)。</p>
-      <ul id="dev-monsters" class="dev-monsters"></ul>
-      <p id="dev-monsters-msg" class="dev-muted"></p>
-    </section>
-  </div>
+      <p class="mdm-note">動かすと 見本で 合体中になり、その進み具合で 止まります(「画面移動」の「合体中」も この値で開きます)。</p>`;
+  },
+  // 誕生音・合体中の BGM(えらぶと 1回 鳴らす。このブラウザに残る)
+  "gen-sound": (box) => {
+    box.innerHTML = `
+      <p class="mdm-row"><span class="mdm-choice__label">誕生音</span><span id="birth-se-choices" class="mdm-choice__list"></span><span class="mdm-keep">このブラウザに保存</span></p>
+      <p class="mdm-note">押すと 選んで 1回 鳴らします。次の誕生から 使います。</p>
+      <p class="mdm-row"><span class="mdm-choice__label">合体BGM</span><span id="fusion-bgm-choices" class="mdm-choice__list"></span><span class="mdm-keep">このブラウザに保存</span></p>
+      <p class="mdm-note">合体中に 流れます。選んだものは 次の合体から 使います。</p>`;
+  },
+  "gen-theme": (box) => {
+    box.innerHTML = `
+      <label class="mdm-select"><span class="mdm-choice__label">テーマ</span><select id="theme-select"></select><span class="mdm-keep">このページのみ(URL)</span></label>
+      <p class="mdm-note">変えると ページを 再読み込みします(進行中の表示は 消えます)。</p>`;
+  },
+  // 直近の生成(いちばん最近の「がったい!」の記録。このページを開いてから)
+  "gen-result": (box) => {
+    box.innerHTML = `
+      <p class="mdm-note">いちばん最近の「がったい!」の記録です(このページを開いてから)。生成のエラーも ここに出ます。</p>
+      <p id="error-msg" class="mdm-error"></p>
+      <h5>かかった時間</h5><ul id="timings" class="mdm-info"></ul>
+      <h5>使った設定</h5><ul id="settings" class="mdm-info"></ul>
+      <h5>API の使用量と料金(試算)</h5><ul id="usage" class="mdm-info"></ul>
+      <p id="output-dir" class="mdm-state"></p>
+      <details class="mdm-text"><summary>判定結果(JSON)</summary><pre id="result-json"></pre></details>
+      <div id="notes-area" hidden><h5>チェックで直したところ</h5><ul id="notes" class="mdm-info"></ul></div>`;
+  },
+};
 
-  <div class="dev-panel" role="tabpanel" data-dev-panel="fx" hidden>
-    <p class="dev-note">ここの操作はすべて <b>API を使いません(無料)</b>。見本のデータ(ゴリラ × はさみ)で場面や演出を動かします。</p>
-    <section>
-      <h4>テストプレイ</h4>
-      <p class="dev-desc">「がったい!」から誕生後まで通しで流します(がったい中 約25秒)。メニューは閉じます。</p>
-      <p class="dev-row">
-        <button id="demo-testplay" class="dev-primary">▶ テストプレイ</button>
-        <button id="demo-reset" title="撮影まちの最初の状態に戻す">はじめに もどす</button>
-      </p>
-    </section>
-    <section>
-      <h4>手動テストプレイ</h4>
-      <p class="dev-desc">見本のデータで「写真がとどいた」から始め、<b>ボタンは 自分で押します</b>(がったい! → 連打 → 誕生 → この すがたで いい? → 名前 → たたかう!)。サーバーからの知らせは 本番と同じ順で 見本が作ります(API・スマホは使いません)。「もう一回」「とりなおす」でも 手動のまま。「はじめに もどす」で 終わります。</p>
-      <p class="dev-row dev-field">
-        <label>判定の時間 <select id="manual-judge" title="がったい! から 絵を描き始めるまで(最初の判定の時間)">
-          <option value="3">3秒(ふつう)</option>
-          <option value="12">12秒(キャラの物)</option>
-          <option value="20">20秒(遅い回)</option>
-        </select></label>
-        <label>ほかの すがた <select id="manual-cand" title="絵の候補2枚の届き方">
-          <option value="late">2枚目が 誕生の8秒後</option>
-          <option value="now">2枚とも すぐ</option>
-          <option value="never">2枚目が 届かない(20秒で消える)</option>
-          <option value="fail">2枚とも 失敗(たずねない)</option>
-          <option value="off">作らない(IMAGE_CANDIDATES=0)</option>
-        </select></label>
-      </p>
-      <p class="dev-row">
-        <button id="demo-manual" class="dev-primary">▶ 手動テストプレイ</button>
-      </p>
-    </section>
-    <section>
-      <h4>場面へとぶ</h4>
-      <p class="dev-row">
-        <button data-demo-scene="s1" title="しゃしんを とろう">s1 撮影まち</button>
-        <button data-demo-scene="s2" title="しゃしん × どうぶつ = ?">s2 写真がとどいた</button>
-        <button data-demo-scene="s3" title="うずの中で合体中(下の「進み具合」で止める位置を決める)">s3 がったい中</button>
-        <button data-demo-scene="s4" title="モンスターのカードが出たところ">s4 たんじょう</button>
-      </p>
-      <p class="dev-row dev-field"><span class="dev-label">s3 の進み具合</span>
-        <input id="demo-progress" type="range" min="0" max="1" step="0.05" value="0.55" title="動かすと s3 になり、その進み具合で止まる">
-        <span id="demo-progress-value" class="dev-state">0.55</span>
-      </p>
-    </section>
-    <section>
-      <h4>演出を流す</h4>
-      <p class="dev-row">
-        <button id="demo-birth" title="割れる直前から、誕生の演出を最後まで">誕生の演出</button>
-        <button id="demo-partial" title="がったい中のうずの中心に出る、途中の絵(押すたびに 1枚目 → 2枚目)">途中の絵(がったい中)</button>
-        <button id="demo-name" title="下のボタンで名前が選ばれたときの動き(押すたびに次の候補)">名前が選ばれた</button>
-        <button id="demo-retake" title="人が写っていたときの「もういちど とってね」">撮り直しの表示</button>
-      </p>
-    </section>
-    <section>
-      <h4>たまごのタイプ</h4>
-      <p class="dev-desc">押すと がったい中(進み具合 0.6)にして、卵を そのタイプの卵に変身させます(メニューは開いたまま。続けて押せます)。「無地」は タイプが分かる前の卵。選んだタイプは テストプレイと 誕生の演出にも使います(このページを開き直すまで)。</p>
-      <p class="dev-row" id="demo-egg-types">
-        <button data-demo-egg="" title="タイプが分かる前の 無地の卵">無地</button>
-        <button data-demo-egg="火">🔥 火</button>
-        <button data-demo-egg="水">💧 水</button>
-        <button data-demo-egg="草">🌿 草</button>
-        <button data-demo-egg="光">✨ 光</button>
-        <button data-demo-egg="雷">⚡ 雷</button>
-        <button data-demo-egg="闇">🌙 闇</button>
-        <button data-demo-egg="風">🌪️ 風</button>
-        <button data-demo-egg="土">🪨 土</button>
-        <button data-demo-egg="無">⚪ 無</button>
-      </p>
-    </section>
-    <section>
-      <h4>カード</h4>
-      <p class="dev-desc">いまのモンスターのカード(テストプレイ・見本なら ゴリラ × はさみ)。</p>
-      <p class="dev-row">
-        <button id="dev-card-open" title="カードを画面に重ねて見る">カードを見る</button>
-        <button id="dev-card-print" title="いまのモンスターのカードを プリンターに送る(確認用)">いんさつ</button>
-      </p>
-    </section>
-    <section>
-      <h4>音</h4>
-      <p class="dev-row dev-field"><span class="dev-label">効果音</span>
-        <button data-demo-sfx="press" title="press">ボタン</button>
-        <button data-demo-sfx="tick" title="tick">段が上がる</button>
-        <button data-demo-sfx="crack" title="crack">割れる</button>
-        <button data-demo-sfx="fanfare" title="fanfare">誕生</button>
-      </p>
-      <p class="dev-row dev-field"><span class="dev-label">誕生の音</span>
-        <span id="birth-se-choices" class="dev-row"></span>
-      </p>
-      <p class="dev-desc">押すと選んで1回鳴らします(上の「誕生」ボタンも同じ音)。選んだものは このブラウザに残り、次の誕生から使います。</p>
-      <p class="dev-row dev-field"><span class="dev-label">嵐(fusion)</span>
-        <button data-demo-sfx="thunder" title="thunder">落雷</button>
-        <button data-demo-sfx="rumble" title="rumble">遠雷</button>
-        <button data-demo-sfx="gust" title="gust">突風</button>
-        <button id="demo-storm" title="雨と風の音(storm.wav)を 流す・止める">雨と風</button>
-      </p>
-      <p class="dev-row dev-field"><span class="dev-label">がったい中の BGM</span>
-        <span id="fusion-bgm-choices" class="dev-row"></span>
-      </p>
-      <p class="dev-desc">BGM は s3(がったい中)で流れます。選んだものは次のがったいから使います。</p>
-    </section>
-    <section>
-      <h4>テーマ</h4>
-      <p class="dev-desc">画面の見た目。変えるとページを読み直します。</p>
-      <p><select id="theme-select"></select></p>
-    </section>
-  </div>
+const SCENE_LABELS = { s1: "撮影待ち", s2: "写真が届いた", s3: "合体中", s4: "誕生" };
 
-  <div class="dev-panel" role="tabpanel" data-dev-panel="result" hidden>
-    <p class="dev-note">いちばん最近の「がったい!」の記録です(このページを開いてから)。</p>
-    <p id="error-msg" class="dev-error"></p>
-    <section>
-      <h4>かかった時間</h4>
-      <ul id="timings"></ul>
-    </section>
-    <section>
-      <h4>使った設定</h4>
-      <ul id="settings"></ul>
-    </section>
-    <section>
-      <h4>API の使用量と料金(試算)</h4>
-      <ul id="usage"></ul>
-      <p id="output-dir" class="dev-muted"></p>
-    </section>
-    <section>
-      <h4>判定結果(JSON)</h4>
-      <pre id="result-json"></pre>
-      <div id="notes-area" hidden>
-        <h4>チェックで直したところ</h4>
-        <ul id="notes"></ul>
-      </div>
-    </section>
-  </div>
+// 目録(catalog.js)の えらぶ項目の、値の ラベル(手動テストの札に 出す)
+function devOptionLabel(id, value) {
+  const item = devMenu.catalog.find(id);
+  const option = item && item.options ? item.options.find((o) => String(o.value) === String(value)) : null;
+  return option ? option.label : "";
+}
 
-  <div class="dev-panel" role="tabpanel" data-dev-panel="phone" hidden>
-    <section>
-      <h4>スマホとの接続</h4>
-      <p class="dev-desc">スマホで下の URL を開くか、QR コードを読みます(同じ Wi-Fi)。</p>
-      <p>接続:<span id="phone-status" class="status status-off">未接続</span></p>
-      <p><code id="phone-url">読み込み中...</code></p>
-      <img id="qr" src="/api/qr" alt="QRコード" width="160" height="160">
-    </section>
-  </div>
-
-  <div class="dev-panel" role="tabpanel" data-dev-panel="print" hidden>
-    <section>
-      <h4>カードの印刷 <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">「たたかう!」を押すと、サーバーが はがき(100×148mm)の 表の PDF を作って プリンターへ送ります(見本・通しの自動プレイでは 刷りません)。同じモンスターは1回だけ。送り先は .env の PRINT_MODE(off / pdf / printer)。はがき(通信面が光沢)の 宛名面に 前の日に うらを刷っておき、表は 光沢の面へ。刷ったら トンボで 66×92mm に切ります。</p>
-      <ul id="dev-print-info" class="dev-print-info"></ul>
-      <p class="dev-row">
-        <button id="dev-print-test" class="dev-primary" title="outputs/ の いちばん新しいモンスターを もう一度 刷る(位置合わせ用)">ためし刷り(いちばん新しいモンスター)</button>
-        <button id="dev-print-front-pdf" title="刷らずに、いちばん新しいモンスターの 表の PDF を作って 見る(約8秒)">表の PDF を見る</button>
-        <button id="dev-print-reload">読み直す</button>
-      </p>
-      <p id="dev-print-msg" class="dev-muted"></p>
-    </section>
-    <section>
-      <h4>カードの うら(前の日に まとめて刷る) <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">うらは 全員同じです。はがきを 宛名面に刷られる向きで 後ろのトレイに入れて、まとめて刷ります。乾いたら 向きを変えて 入れ直します(当日は 光沢の面に 表を刷る)。用紙の種類は 下の「用紙の設定」で 表用・うら用を 覚えておけば 切りかえ不要です。</p>
-      <p class="dev-row">
-        <label>枚数 <input id="dev-back-copies" type="number" min="1" max="20" value="10" style="width:4em"></label>
-        <button id="dev-back-print" class="dev-primary" title="うらを 刷る列に積む(.env の PRINT_MODE)">うらを 刷る</button>
-        <button id="dev-back-pdf" title="うらの PDF を作って 見る(約8秒)">うらの PDF を見る</button>
-      </p>
-      <p id="dev-back-msg" class="dev-muted"></p>
-    </section>
-    <section>
-      <h4>用紙の設定(表用・うら用を 覚える) <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">PRINT_ENGINE=gdi(既定)のとき。紙の左上の角を基準に 実寸で 刷ります。Windows の「印刷設定」の既定を 表用(用紙の種類 = 光沢・フチあり)にして「表用に 覚える」、うら用(郵便はがき)にして「うら用に 覚える」。以後は 既定を 切りかえなくても 表は表用・うらはうら用で 刷ります。覚えていない面は その時の既定(用紙サイズだけ はがき)。プリンターを替えたら 覚え直す。</p>
-      <ul id="dev-devmode-info" class="dev-print-info"></ul>
-      <p class="dev-row">
-        <button id="dev-devmode-front" title="いまの「印刷設定」の既定を 表用に 覚える">いまの既定を 表用に 覚える</button>
-        <button id="dev-devmode-back" title="いまの「印刷設定」の既定を うら用に 覚える">いまの既定を うら用に 覚える</button>
-        <button id="dev-devmode-forget" title="覚えた設定を 両方 消す(その時の既定で 刷る)">覚えた設定を 消す</button>
-      </p>
-      <p id="dev-devmode-msg" class="dev-muted"></p>
-    </section>
-    <section>
-      <h4>直近の印刷(新しい順・このサーバーを起動してから)</h4>
-      <table id="dev-print-table" class="dev-print-table">
-        <thead><tr><th>No.</th><th>名前</th><th>状態</th><th>時刻</th><th></th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </section>
-  </div>
-
-  <div class="dev-panel" role="tabpanel" data-dev-panel="publish" hidden>
-    <section>
-      <h4>みんなのカードを インターネットに 公開 <span class="dev-badge dev-free">無料</span></h4>
-      <p class="dev-desc">「たたかう!」を押したモンスターの カードの表だけを、Cloudflare Pages の ページ(URL を知っている人だけ・検索に出ない)へ 自動で上げます(約1分で 反映)。写真・プロンプトは 上げません。.env の PUBLISH_MODE(off / local = 手元で作るだけ / cloudflare)・PUBLISH_PROJECT。1枚 隠すときは outputs/public-hidden.txt に No. を1行 書くと、次に上げたときに 消えます。</p>
-      <ul id="dev-publish-info" class="dev-print-info"></ul>
-      <p class="dev-row">
-        <button id="dev-publish-now" class="dev-primary" title="いま 見に行って、変わっていれば すぐ上げる(10〜20秒)">いま 上げる</button>
-        <button id="dev-publish-preview" title="上げる中身を 手元で見る(/public-preview/)">手元で見る</button>
-        <button id="dev-publish-reload">読み直す</button>
-      </p>
-      <p id="dev-publish-msg" class="dev-muted"></p>
-    </section>
-    <section>
-      <h4>会場に貼る QR</h4>
-      <p class="dev-desc">スマホのカメラで読むと 公開のページが開きます(モバイル回線で 見られます)。この画面を写すか、右クリックで 画像を保存して 刷ってください。</p>
-      <p><code id="dev-publish-url"></code></p>
-      <img id="dev-publish-qr" alt="公開ページの QR コード" width="240" height="240" hidden>
-      <p><a href="/flyer?design=all" target="_blank" rel="noopener">フライヤー(A4)の 4案を 見くらべる</a>(QR と 看板3体。えらんだ案を 開いて Ctrl + P で 刷る)</p>
-      <p><a href="/flyer?design=guide" target="_blank" rel="noopener">あそびかたの紙(A4)</a>・<a href="/flyer?design=guide&amp;size=a3" target="_blank" rel="noopener">A3</a>(保護者向けに 遊びの流れ 5段。机に置いて 説明の代わりに)</p>
-      <p><a href="/flyer?size=a3" target="_blank" rel="noopener">フライヤー 案A を A3 で</a>(どの案も URL に &amp;size=a3 を付けると A3。A4 を そのまま 1.41倍)</p>
-    </section>
-  </div>
-
-  <div class="dev-panel" role="tabpanel" data-dev-panel="names" hidden>
-    <section>
-      <h4>名前のテスト <span class="dev-badge dev-paid">API 有料・1回 0.1円以下</span></h4>
-      <p class="dev-desc">動物と物の名前だけから、モンスター名を何回か作ります(写真・画像生成なし)。結果は outputs/name_tests.jsonl にも残ります。</p>
-      <p class="nt-form">
-        <label>動物 <select id="nt-animal"></select></label>
-        <label>物 <input id="nt-object" type="text" value="はさみ" maxlength="30"></label>
-        <label>回数 <input id="nt-count" type="number" value="5" min="1" max="10"></label>
-        <button id="btn-name-test" class="dev-primary">名前を作る</button>
-      </p>
-      <p id="nt-msg" class="dev-muted"></p>
-      <table id="nt-table" hidden>
-        <thead><tr><th>回</th><th>採用</th><th>候補(× は使わなかったもの)</th><th>場所</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </section>
-  </div>
-</aside>`);
+// 撮影ページが 共通パネルへ 渡すもの(shell.js の先頭に 形の説明)
+const genHost = {
+  // 撮影ページの部品(core.js・boot.js)は パネルの中の 要素を 読みこみ時から 使うので、はじめに ぜんぶ 作る
+  eager: true,
+  page: "gen",
+  location: () => "撮影 › " + (SCENE_LABELS[state.scene] || state.scene),
+  status: () => ({
+    data: cardId() !== "demo" ? "実データ" : state.scene === "s1" && !stage.classList.contains("has-photo") ? "撮影待ち(データなし)" : "見本を使用中",
+    manual: manualPlay ? "手動テスト中" : "",
+  }),
+  // 本物の写真が 届いたあと(合体中・誕生後)は、ページを移ると その表示を 失う
+  leaveRisk: () => (cardId() !== "demo" && state.scene !== "s1"
+    ? (state.generating ? "進行中の合体の表示" : "この写真・モンスターの表示") + "(できた絵は outputs/ に 残ります)"
+    : null),
+  cardTarget: () => {
+    const id = cardId();
+    return {
+      id,
+      label: id === "demo" ? "見本(" + shownDemoName() + ")" : "いまのモンスター(" + (state.chosenName || "名前を決める前") + ")",
+      viewUrl: cardUrl(id, "&embed=1"),
+    };
+  },
+  slots: DEV_SLOTS,
+  run(id, args) {
+    if (id.startsWith("scene-")) return void showDemo(id.slice(6), { progress: Number(el("demo-progress").value) });
+    if (id.startsWith("sfx:")) return void sound(id.slice(4));
+    switch (id) {
+      case "test-auto": playTestRun(); return;
+      case "test-manual":
+        startManualPlay({
+          judge: Number(args["manual-judge"]) || 3, cand: args["manual-cand"] || "late",
+          element: args["manual-element"] || demoElement(),
+          draw: args["manual-draw"] || "20", mood: args["manual-mood"] || "",
+        });
+        return;
+      case "test-reset": stopManualPlay(); restart(); return;
+      case "fx-birth": playBirthDemo(); return;
+      case "fx-partial": demoPartial(); return;
+      case "fx-name": demoNameChosen(); return;
+      case "fx-retake": showDemo("s3"); endWithMessage("もういちど とってね", "ひとが うつっているよ"); return;
+      case "fx-aura-s": demoAura("s"); return;
+      case "fx-aura-b": demoAura("b"); return;
+      case "sfx-storm": toggleDemoStorm(); return;
+      default: throw new Error("この操作は 撮影ページに ありません(" + id + ")");
+    }
+  },
+  can(id) {
+    if ((id === "fx-aura-s" || id === "fx-aura-b" || id === "aura-on") && !(window.themeFx && window.themeFx.auraPreview)) return "このテーマには 属性演出が ありません";
+    if (id.startsWith("sfx") && !window.sfx) return "音を 読みこめていません(?sound=0)";
+    return null;
+  },
+  get(id) {
+    if (id === "egg-type") return demoEggType === null ? undefined : demoEggType;
+    if (id === "egg-press") return window.monjanEggPress ? window.monjanEggPress() : false;
+    if (id === "aura-on") return window.themeFx && window.themeFx.auraEnabled ? window.themeFx.auraEnabled() : false;
+    return undefined;
+  },
+  set(id, value) {
+    if (id === "egg-type") selectDemoEgg(value);
+    else if (id === "egg-press") { if (window.monjanEggPress) window.monjanEggPress(Boolean(value)); }
+    else if (id === "aura-on") { if (window.themeFx && window.themeFx.setAuraOn) window.themeFx.setAuraOn(Boolean(value)); }
+  },
+  autoplay: {
+    start() {
+      writeAutoplay({ on: true, loops: 0, slow: readAutoplay().slow });
+      devMenu.shell.close();
+      runAutoplayStep();
+    },
+    stop() {
+      writeAutoplay({ on: false, loops: 0, slow: readAutoplay().slow });
+      stopTestPlay();
+    },
+    setSlow(slow) { writeAutoplay({ ...readAutoplay(), slow }); },
+  },
+};
+devMenu.shell.attach(genHost);
 
 // localStorage・sessionStorage は、使えないとき(プライベートモードなど)に例外になるので、まとめて受け止める
 function safely(fn, fallback) {
   try { return fn(); } catch (e) { return fallback; }
 }
-
-// 開発者メニューのタブ。最後に開いたタブを覚えておく(読めなければ「よく使う」)
-const DEV_TAB_KEY = "monjan-dev-tab-generator";
-function showDevTab(name) {
-  const tabs = [...document.querySelectorAll("[data-dev-tab]")];
-  if (!tabs.some((t) => t.dataset.devTab === name)) name = "common";
-  tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.devTab === name)));
-  document.querySelectorAll("[data-dev-panel]").forEach((p) => { p.hidden = p.dataset.devPanel !== name; });
-  if (name === "result") el("dev-tab-result").classList.remove("dev-tab-alert");
-  if (name === "print") loadPrintJobs();
-  if (name === "publish") loadPublishStatus();
-  safely(() => localStorage.setItem(DEV_TAB_KEY, name));   // 覚えられなくても動く
-}
-document.querySelectorAll("[data-dev-tab]").forEach((t) => t.addEventListener("click", () => showDevTab(t.dataset.devTab)));
-showDevTab(safely(() => localStorage.getItem(DEV_TAB_KEY), null));
 
 // テーマの切りかえ(開発者メニューから)
 async function loadThemes() {
@@ -324,46 +153,19 @@ async function loadThemes() {
   } catch (e) { /* 一覧が読めなくても、画面は動く */ }
 }
 
+// 確認用(boot.js の ?dev=1):開発者メニューを 開く・閉じる
 function toggleDev(force) {
-  const dev = el("dev");
-  dev.hidden = typeof force === "boolean" ? !force : !dev.hidden;
-  if (!dev.hidden) {
-    loadRecentMonsters();   // 作ったモンスターの一覧は、開くたびに読み直す
-    loadPrintJobs();
-    showPerf();
-  }
+  if (typeof force === "boolean") { if (force) devMenu.shell.open(); else devMenu.shell.close(); }
+  else devMenu.shell.toggle();
 }
 
-// ---- 重さを測る(common/perf-meter.js。バトルのページは battle/src/main.tsx が読む) ----
-// 計器は いつも読んでおく(オンのまま ページを移ってきたら すぐ測りはじめる)
-if (!window.monjanPerf) {
-  const script = document.createElement("script");
-  script.src = "/static/common/perf-meter.js";
-  script.addEventListener("load", () => showPerf());
-  document.head.appendChild(script);
-}
-function showPerf() {
-  const perf = window.monjanPerf;
-  el("dev-perf").innerHTML = perf && perf.isOn() ? "■ 止める" : "<strong>▶ 測る</strong>";
-  el("dev-perf-log").textContent = perf ? perf.summaryText() : "(計器を読みこめませんでした)";
-}
-el("dev-perf").addEventListener("click", () => {
-  if (window.monjanPerf) window.monjanPerf.toggle();
-  showPerf();
-});
-el("dev-perf-clear").addEventListener("click", () => {
-  if (window.monjanPerf) window.monjanPerf.clear();
-  showPerf();
-});
-el("dev-toggle").addEventListener("click", () => toggleDev());
-el("dev-close").addEventListener("click", () => toggleDev(false));
+// 重さの計器(common/perf-meter.js)は いつも読んでおく(オンのまま ページを移ってきたら すぐ測りはじめる)
+devMenu.services.ensurePerf(() => devMenu.shell.refresh());
 
 function showDevError(message) {
   el("error-msg").textContent = message || "";
-  // エラーは「前回の結果」タブにある。ほかのタブを見ていても気づけるよう、タブに赤い点を付ける
-  const tab = el("dev-tab-result");
-  const showing = tab.getAttribute("aria-selected") === "true" && !el("dev").hidden;
-  tab.classList.toggle("dev-tab-alert", Boolean(message) && !showing);
+  // エラーは「計測・記録」の「直近の生成」にある。ほかを見ていても気づけるよう、左列に 赤い点を付ける
+  devMenu.shell.setAlert("logs", Boolean(message));
 }
 
 function showDevResult(data) {
@@ -426,46 +228,6 @@ function showUsage(usage) {
   if (usage.note) add(usage.note);
   fillList(el("usage"), lines);
 }
-
-// 名前のテスト(写真も画像生成も使わず、モンスター名だけを何回か作る)
-el("btn-name-test").addEventListener("click", async () => {
-  el("btn-name-test").disabled = true;
-  el("nt-msg").textContent = "名前を作っています…";
-  const tbody = el("nt-table").querySelector("tbody");
-  tbody.innerHTML = "";
-  try {
-    const res = await postForm("/api/name-test", {
-      animal: el("nt-animal").value, object_name: el("nt-object").value, count: el("nt-count").value,
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || res.statusText);
-    data.runs.forEach((run, i) => {
-      const tr = document.createElement("tr");
-      const cells = [String(i + 1)];
-      if (run.error) cells.push("(失敗)", run.error, "");
-      else cells.push(
-        run.name,
-        (run.candidates || []).map((c) => (c.ok ? c.name : "× " + c.name + "(" + c.reason + ")")).join(" / "),
-        run.fusion_place || ""
-      );
-      cells.forEach((text, j) => {
-        const td = document.createElement("td");
-        td.textContent = text;
-        if (j === 1) td.style.fontWeight = "bold";
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
-    el("nt-table").hidden = false;
-    let msg = data.animal + " × " + data.object_name + " を " + data.runs.length + " 回作りました。料金(試算):約 " + data.total_cost_yen + " 円";
-    if (data.cumulative_cost_yen != null) msg += "(これまでの累計 約 " + data.cumulative_cost_yen + " 円)";
-    el("nt-msg").textContent = msg;
-  } catch (e) {
-    el("nt-msg").textContent = "名前のテストに失敗しました: " + e.message;
-  } finally {
-    el("btn-name-test").disabled = false;
-  }
-});
 
 // 確認用:?demo=1&scene=s3&photo=…&img=…&animal=…&name=… で、APIを使わずにその場面を表示する
 // photo・img を付けないときは、見本の写真と絵(static/demo/)を使う
@@ -550,6 +312,7 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
   cancelRunning();
   stopManualPlay();
   state.chosenName = "";
+  state.mood = "";   // 見本は 系統なし(手動テストプレイは このあと 選んだ系統を 入れ直す)
   state.animal = params.get("animal") || "ゴリラ";
   el("animal-name").textContent = state.animal;
   showAnimalIcon(state.animal, "🦍");
@@ -688,15 +451,21 @@ function playTestRun(onDone) {
 // サーバーからの知らせ(drawing・names・partial・done・candidate)は テストプレイと同じ順で 見本が作るが、ボタンは 押さない。
 // 判定の時間・候補の届き方は メニューで選ぶ(本番で 遅かった回・候補が間に合わない回を 再現する)
 // ----------------------------------------------------------------------
-let manualPlay = null;   // { judge: 秒, cand: "late" | "now" | "never" | "fail" | "off" }
+let manualPlay = null;   // { judge, draw, element, mood, cand }
 const MANUAL_LATE_CANDIDATE_S = 8;
 
 function startManualPlay(settings) {
   showDemo("s2");   // cancelRunning(テストプレイも止まる)。showDemo は 手動を終えるので、そのあとで入れ直す
   manualPlay = settings || {
-    judge: Number(el("manual-judge").value) || 3,
-    cand: el("manual-cand").value || "late",
+    judge: Number(devMenu.shell.value("manual-judge")) || 3,
+    cand: devMenu.shell.value("manual-cand") || "late",
+    element: devMenu.shell.value("manual-element") || demoElement(),
+    draw: devMenu.shell.value("manual-draw") || "20",
+    mood: devMenu.shell.value("manual-mood") || "",
   };
+  // 系統(2026年12月14日。②B):本番の 写真の知らせ(photo_received の mood)の代わり。「もう一回」「とりなおす」でも 同じ系統
+  state.mood = manualPlay.mood || "";
+  el("animal-name").textContent = [state.mood ? devOptionLabel("manual-mood", state.mood) : "", state.animal].filter(Boolean).join(" ");
   manualPlayHooks = {
     capture: () => { startManualPlay(manualPlay); return true; },   // s1「スマホで とる」・s2「とりなおす」
     fusion: () => { runManualFusion(); return true; },              // s2「がったい!」
@@ -705,6 +474,7 @@ function startManualPlay(settings) {
 }
 
 function stopManualPlay() {
+  if (manualPlay) state.mood = "";   // 手動を 終えたら 系統を 解く(次の 見本・本番に 残さない)
   manualPlay = null;
   manualPlayHooks = null;
   renderManualBadge();
@@ -717,14 +487,18 @@ function renderManualBadge() {
     document.body.insertAdjacentHTML("beforeend", '<p id="dev-manual-badge" class="dev-autoplay-badge dev-manual-badge"></p>');
     badge = el("dev-manual-badge");
   }
-  const cand = el("manual-cand").querySelector(`option[value="${manualPlay.cand}"]`);
-  badge.textContent = "手動テストプレイ(API なし)判定 " + manualPlay.judge + "秒・" + (cand ? cand.textContent : "");
+  const draw = manualPlay.draw === "stall" ? "絵 95%で止まる" : "絵 " + (manualPlay.draw || 20) + "秒";
+  badge.textContent = "合体テスト(手動・API なし)判定 " + manualPlay.judge + "秒・" + draw + "・属性 " + (manualPlay.element || "無地") + "・系統 " + (devOptionLabel("manual-mood", manualPlay.mood || "") || "未指定") + "・" + devOptionLabel("manual-cand", manualPlay.cand);
 }
 
 async function runManualFusion() {
   if (state.generating || !manualPlay) return;
-  const { judge, cand } = manualPlay;
-  const draw = TEST_PLAY_DRAW_SECONDS;
+  const { judge, cand, element } = manualPlay;
+  // 絵の時間(2026年12月13日。たまごの色あそびを 長い待ちで 試す):draw = できあがりまで、expected = サーバーが伝える 見込み。
+  // 95%で止まる は 見込みを 短く伝え、できあがりを 遅らせる。通常のテストプレイ・自動プレイは TEST_PLAY_DRAW_SECONDS のまま
+  const stall = manualPlay.draw === "stall";
+  const draw = stall ? 30 : Number(manualPlay.draw) || TEST_PLAY_DRAW_SECONDS;
+  const expected = stall ? 10 : draw;
   const img = params.get("img") || DEMO_IMG;
   const photoId = "manual";
   const names = [demoName(), ...DEMO_OTHER_NAMES];
@@ -733,14 +507,15 @@ async function runManualFusion() {
   await beginFusion();
   if (run !== testPlayRun) return;
   // 判定 → 絵を描き始める(タイプも ここで届く)→ 名前・説明 → 途中の絵 → できあがり(本番の pipeline と同じ順)
-  afterSeconds(judge, () => onProgress({ stage: "drawing", expected_seconds: draw, photo_id: photoId, element: demoElement() }));
-  afterSeconds(judge + 5, () => onProgress({ stage: "names", name_choices: names, monster_name: names[0], photo_id: photoId, element: demoElement() }));
+  afterSeconds(judge, () => onProgress({ stage: "drawing", expected_seconds: expected, photo_id: photoId, element }));
+  afterSeconds(judge + 5, () => onProgress({ stage: "names", name_choices: names, monster_name: names[0], photo_id: photoId, element }));
   afterSeconds(judge + draw * 0.4, () => onProgress({ stage: "partial", image_url: img, index: 1, total: 2, photo_id: photoId }));
   afterSeconds(judge + draw * 0.75, () => onProgress({ stage: "partial", image_url: img, index: 2, total: 2, photo_id: photoId }));
   afterSeconds(judge + draw, async () => {
     onProgress({ stage: "done", photo_id: photoId, image_url: img });
     const sample = await prepareDemoLooks(cand === "now" ? [1, 2] : cand === "late" || cand === "never" ? [1] : []);
     if (run !== testPlayRun) return;
+    sample.monster.element = element;
     if (cand === "off") { sample.candidates = 0; sample.candidate_urls = []; }
     if (cand === "fail") { setLook(1, "", "failed"); setLook(2, "", "failed"); }
     await birth(sample);
@@ -752,10 +527,6 @@ async function runManualFusion() {
   });
 }
 
-el("demo-manual").addEventListener("click", () => {
-  toggleDev(false);   // メニューを閉じて、画面全体で見る
-  startManualPlay();
-});
 
 // テストプレイの 合体中の連打(2026年11月30日。通しの自動プレイで パワー・魔法陣・区切りの演出を通すため)。
 // 半分の回は 満タンまで たたきつづけ、のこりは 何回かに分けて たたいて 手を止める(減っていくところも通る)。
@@ -765,12 +536,15 @@ const TEST_MASH_STOP_BEFORE_S = 3;
 function scheduleTestMash(drawSeconds) {
   const end = 3 + drawSeconds - TEST_MASH_STOP_BEFORE_S;
   const buttons = ["left", "center", "right"];
+  // 色連打(core.js の EGG_MASH):色が 出ていれば 9割は その色(のこりは まちがい・首かしげの 道)。出ていなければ でたらめ
   const tapAt = (t) => afterSeconds(t, () => {
-    if (state.scene === "s3") press(buttons[Math.floor(Math.random() * buttons.length)]);
+    if (state.scene !== "s3") return;
+    const asked = eggCall.phase === "mash" && Math.random() < 0.9 ? eggCall.target : null;
+    press(asked || buttons[Math.floor(Math.random() * buttons.length)]);
   });
   if (Math.random() < 0.5) {
-    // 満タンまで:1秒に 約12回(100回で 満タン。減る前に 届く)
-    for (let t = TEST_MASH_START_S; t < Math.min(end, TEST_MASH_START_S + 11); t += 1 / 12) tapAt(t);
+    // 満タンまで:1秒に 約12回(色連打は 13回 × 5色で MAX)
+    for (let t = TEST_MASH_START_S; t < end; t += 1 / 12) tapAt(t);
     return;
   }
   // 何回かに分けて:2〜4秒 たたいて 1.5〜3秒 休む
@@ -783,67 +557,57 @@ function scheduleTestMash(drawSeconds) {
   }
 }
 
-// 開発者メニューの「演出を見る」
-el("demo-testplay").addEventListener("click", () => {
-  toggleDev(false);   // メニューを閉じて、画面全体で見る
-  playTestRun();
-});
-document.querySelectorAll("[data-demo-scene]").forEach((btn) => {
-  btn.addEventListener("click", () => showDemo(btn.dataset.demoScene, { progress: Number(el("demo-progress").value) }));
-});
+// 進み具合(共通パネルの「合体演出」。動かすと 合体中になり、その進み具合で止まる)
 el("demo-progress").addEventListener("input", () => {
   const value = Number(el("demo-progress").value);
   el("demo-progress-value").textContent = value.toFixed(2);
   if (state.scene !== "s3") showDemo("s3", { progress: value });
   else showProgressAt(value);
 });
-el("demo-birth").addEventListener("click", playBirthDemo);
-el("demo-name").addEventListener("click", () => {
+function demoNameChosen() {
   // 名前の候補を順番に「選ばれた」ことにする(下のボタンで選んだときと同じ動き。決めたあとでも選び直せる)
   const names = state.nameChoices.length ? state.nameChoices : [demoName(), ...DEMO_OTHER_NAMES];
   const current = state.chosenName || names[0];   // まだ選ばれていなければ、いまの名前(先頭)の次から
   const next = names[(names.indexOf(current) + 1) % names.length];
   onNameChosen({ name: next });
-});
-el("demo-partial").addEventListener("click", () => {
+}
+function demoPartial() {
   // 途中の絵を、見本の絵で 1枚目 → 2枚目 → 1枚目… と進める(#partial-img のあるテーマだけ見える)
   if (state.scene !== "s3") showDemo("s3", { progress: 0.6 });
   if (!el("partial-img")) { toast("このテーマには 途中の絵が ないよ"); return; }
   const next = (Number(stage.dataset.partial || 0) % DEMO_PARTIAL_COUNT) + 1;
   showPartial(params.get("img") || DEMO_IMG, next);
-});
+}
 // たまごのタイプ(2026年11月27日):がったい中にして、卵を そのタイプに変身させる。
 // 卵が まだ出ていなければ がったい中(0.6)を出し、卵が出終わってから(約2秒)変身させる(出ている途中だと 絵が変わるだけで 変身が見えない)
 const EGG_APPEAR_WAIT_MS = 2200;
 let demoEggTimer = null;
-document.querySelectorAll("[data-demo-egg]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    demoEggType = btn.dataset.demoEgg;
-    document.querySelectorAll("[data-demo-egg]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-    clearTimeout(demoEggTimer);
-    const eggShown = state.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
-    if (eggShown) { setEggType(demoEggType); return; }
-    showDemo("s3", { progress: 0.6, eggType: "" });   // 無地で出してから
-    demoEggTimer = setTimeout(() => setEggType(demoEggType), EGG_APPEAR_WAIT_MS);
-  });
-});
-el("demo-retake").addEventListener("click", () => {
-  showDemo("s3");
-  endWithMessage("もういちど とってね", "ひとが うつっているよ");
-});
-el("demo-reset").addEventListener("click", () => { stopManualPlay(); restart(); });
-el("dev-card-open").addEventListener("click", () => showCardPreview(cardId()));
-el("dev-card-print").addEventListener("click", printCard);
-document.querySelectorAll("[data-demo-sfx]").forEach((btn) => {
-  btn.addEventListener("click", () => sound(btn.dataset.demoSfx));
-});
+function selectDemoEgg(type) {
+  demoEggType = type;
+  clearTimeout(demoEggTimer);
+  const eggShown = state.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
+  if (eggShown) { setEggType(demoEggType); return; }
+  showDemo("s3", { progress: 0.6, eggType: "" });   // 無地で出してから
+  demoEggTimer = setTimeout(() => setEggType(demoEggType), EGG_APPEAR_WAIT_MS);
+}
+// ③ 属性の力の 見くらべ(2026年12月14日。design/fusion-wait-03.md):卵が 出ていなければ 出してから(約3.6秒あと)
+function demoAura(kind) {
+  const fx = window.themeFx;
+  if (!fx || !fx.auraPreview) return;
+  const mood = devMenu.shell.value("manual-mood") || "";
+  clearTimeout(demoEggTimer);
+  const eggShown = state.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
+  if (eggShown && fx.auraPreview(kind, mood)) return;
+  if (!eggShown) showDemo("s3", { progress: 0.6 });
+  demoEggTimer = setTimeout(() => fx.auraPreview(kind, mood), eggShown ? 600 : 3600);
+}
 // 嵐の雨と風の音:押すたびに 流す(いちばん強い大きさ)・止める
 let demoStormOn = false;
-el("demo-storm").addEventListener("click", () => {
+function toggleDemoStorm() {
   if (!window.sfx || !window.sfx.storm) return;
   demoStormOn = !demoStormOn;
   window.sfx.storm(demoStormOn ? 1 : 0);
-});
+}
 
 // がったい中の BGM を選ぶ(1〜3・なし)。選んでいるものを太字にする
 function renderFusionBgmChoices() {
@@ -885,13 +649,6 @@ function renderBirthSeChoices() {
 }
 renderBirthSeChoices();
 
-// ----------------------------------------------------------------------
-// 開発者メニューの共通の項目(バトルの開発者メニュー battle/src/DevMenu.tsx と同じ中身)
-// ----------------------------------------------------------------------
-document.querySelectorAll("[data-dev-page]").forEach((btn) => {
-  btn.addEventListener("click", () => { location.href = btn.dataset.devPage; });
-});
-
 // 通しの自動プレイ。/ と /battle/ で sessionStorage を共有して受け渡す(battle/src/devTools.ts と同じ形)
 const AUTOPLAY_KEY = "monjan-autoplay";
 const AUTOPLAY_BATTLE_DELAY_MS = 3000;   // 誕生のあと、「たたかう!」を押すまで
@@ -915,9 +672,6 @@ function writeAutoplay(autoplay) {
 
 function showAutoplay() {
   const a = readAutoplay();
-  el("dev-autoplay").innerHTML = a.on ? "■ 停止" : "<strong>▶ 開始</strong>";
-  el("dev-autoplay-state").textContent = a.on ? "動いています(" + a.loops + "周)" : "止まっています";
-  el("dev-autoplay-slow").checked = a.slow;
   let badge = el("dev-autoplay-badge");
   if (a.on && !badge) {
     document.body.insertAdjacentHTML("beforeend", '<p id="dev-autoplay-badge" class="dev-autoplay-badge"></p>');
@@ -927,299 +681,21 @@ function showAutoplay() {
     badge.hidden = !a.on;
     badge.textContent = "自動プレイ中 " + a.loops + "周(D でメニュー → 停止)";
   }
+  devMenu.shell.refresh();
 }
 
-// テストプレイを流し、誕生が終わったら少し待って「たたかう!」へ(止められていたら進まない)
+// テストプレイを流し// テストプレイを流し、誕生が終わったら少し待って「たたかう!」へ(止められていたら進まない)
 function runAutoplayStep() {
-  playTestRun(() => setTimeout(() => { if (readAutoplay().on) goBattle(); }, AUTOPLAY_BATTLE_DELAY_MS));
+  playTestRun(() => setTimeout(function next() {
+    if (!readAutoplay().on) return;
+    // 開発者メニューを 開いているあいだは ページを移らない(閉じたら 進む)
+    if (devMenu.shell.isOpen()) { setTimeout(next, 500); return; }
+    goBattle();
+  }, AUTOPLAY_BATTLE_DELAY_MS));
 }
 
-el("dev-autoplay").addEventListener("click", () => {
-  const on = !readAutoplay().on;
-  writeAutoplay({ on, loops: 0, slow: readAutoplay().slow });
-  if (on) {
-    toggleDev(false);
-    runAutoplayStep();
-  } else {
-    stopTestPlay();
-  }
-});
-
-el("dev-autoplay-slow").addEventListener("change", (event) => {
-  writeAutoplay({ ...readAutoplay(), slow: event.target.checked });
-});
-
-// 作ったモンスターで戦う(outputs/ に残っている絵から選ぶ)。メニューを開くたびに読み直す
-async function loadRecentMonsters() {
-  const list = el("dev-monsters");
-  const msg = el("dev-monsters-msg");
-  try {
-    const data = await fetchJson("/api/recent-monsters");
-    list.innerHTML = "";
-    data.monsters.forEach((m) => {
-      const li = document.createElement("li");
-      const btn = document.createElement("button");
-      const img = document.createElement("img");
-      img.src = m.image;
-      img.width = img.height = 56;
-      img.loading = "lazy";
-      img.alt = "";
-      const text = document.createElement("span");
-      const name = document.createElement("strong");
-      name.textContent = m.name;
-      const sub = document.createElement("small");
-      sub.textContent = m.animal + " × " + m.object + "・" + String(m.created_at).replace("T", " ");
-      text.append(name, sub);
-      btn.append(img, text);
-      btn.title = "このモンスターでバトルへ";
-      btn.addEventListener("click", () => { location.href = "/battle/?photo=" + encodeURIComponent(m.id); });
-      li.appendChild(btn);
-      // カード(撮影側だけ。バトルの開発者メニューにはない)
-      const cardBtn = document.createElement("button");
-      cardBtn.className = "dev-monster-sub";
-      cardBtn.textContent = "カード";
-      cardBtn.title = "このモンスターのカードを重ねて見る";
-      cardBtn.addEventListener("click", () => showCardPreview(m.id));
-      const pdfBtn = document.createElement("button");
-      pdfBtn.className = "dev-monster-sub";
-      pdfBtn.textContent = "PDF を作る";
-      pdfBtn.title = "outputs/ のフォルダに card.pdf を残す(約8秒)";
-      pdfBtn.addEventListener("click", async () => {
-        pdfBtn.disabled = true;
-        pdfBtn.textContent = "作っています…";
-        const res = await saveCardPdf(m.id);
-        pdfBtn.disabled = false;
-        pdfBtn.textContent = res && res.ok ? "PDF ✓" : "PDF を作る";
-        msg.textContent = res && res.ok
-          ? "outputs/" + res.output_dir + "/" + res.file + " に保存しました"
-          : "PDF を作れませんでした(" + ((res && res.error) || "?") + ")";
-      });
-      const printBtn = document.createElement("button");
-      printBtn.className = "dev-monster-sub";
-      printBtn.textContent = "刷る";
-      printBtn.title = "はがきで プリンターへ送る(刷ったことがあっても もう一度。.env の PRINT_MODE)";
-      printBtn.addEventListener("click", () => requestCardPrint(m.id, msg));
-      li.append(cardBtn, pdfBtn, printBtn);
-      list.appendChild(li);
-    });
-    msg.textContent = data.monsters.length ? "" : "まだ ありません(outputs/ が空)。";
-  } catch (e) {
-    msg.textContent = "一覧を読めませんでした。";
-  }
+// ほかのページの 開発者メニューから 引き継いだ 見本の表示・演出を 1回だけ 実行する(boot.js が 見本の準備のあとに呼ぶ)。
+// 実行したら true(ページの 自動開始と 同時に 走らせない)
+function runDevHandoff() {
+  return devMenu.shell.receive();
 }
-
-// ---- 印刷(2026年12月3日。サーバーの app/printing.py)----
-const PRINT_STATUS_LABELS = {
-  queued: "待っている", making: "PDF を作っている", sending: "プリンターへ送っている",
-  sent: "✓ 送った", saved: "✓ PDF だけ(pdf)", failed: "× 失敗",
-};
-const PRINT_MODE_LABELS = { off: "off(刷らない)", pdf: "pdf(PDF を作るだけ)", printer: "printer(プリンターへ送る)" };
-const PRINT_POLL_MS = 2000;
-let printPollTimer = 0;
-
-// 刷る列に積む(force:刷ったことがあっても もう一度)。msgBox に結果を出す
-async function requestCardPrint(id, msgBox) {
-  try {
-    const res = await fetchJson("/api/card-print/" + encodeURIComponent(id) + "?force=true", { method: "POST" });
-    msgBox.textContent = res.queued ? "刷る列に積みました(" + res.mode + ")" : res.reason || res.error || res.detail || "積みませんでした";
-  } catch (e) {
-    msgBox.textContent = "積めませんでした(" + e.message + ")";
-  }
-  loadPrintJobs();
-}
-
-function printTime(iso) { return iso ? String(iso).slice(11, 19) : ""; }
-
-async function loadPrintJobs() {
-  clearTimeout(printPollTimer);
-  const panel = document.querySelector('[data-dev-panel="print"]');
-  if (el("dev").hidden || panel.hidden) return;   // 見ていないときは 読まない
-  try {
-    const data = await fetchJson("/api/print-jobs");
-    const info = el("dev-print-info");
-    info.innerHTML = "";
-    [
-      "送り先:" + (PRINT_MODE_LABELS[data.mode] || data.mode),
-      "プリンター:" + data.printer + "(" + data.settings + ")",
-      data.engine === "sumatra"
-        ? "送り方:SumatraPDF(" + (data.sumatra_found ? "✓ " : "× 見つかりません ") + data.sumatra + ")"
-        : "送り方:gdi(紙の左上の角を基準に 実寸で置く)",
-      "位置のずれ:右 " + data.offset_mm[0] + "mm・下 " + data.offset_mm[1] + "mm",
-    ].forEach((text) => {
-      const li = document.createElement("li");
-      li.textContent = text;
-      info.appendChild(li);
-    });
-    renderDevmodeInfo(data);
-    const tbody = el("dev-print-table").querySelector("tbody");
-    tbody.innerHTML = "";
-    data.jobs.forEach((job) => {
-      const tr = document.createElement("tr");
-      const cells = [
-        Number.isInteger(job.no) ? String(job.no).padStart(4, "0") : "----",
-        job.name + (job.count > 1 ? "(" + job.count + "回目)" : ""),
-        (PRINT_STATUS_LABELS[job.status] || job.status) + (job.error ? ":" + job.error : ""),
-        printTime(job.queued_at) + (job.finished_at ? " → " + printTime(job.finished_at) : ""),
-      ];
-      cells.forEach((text, i) => {
-        const td = document.createElement("td");
-        td.textContent = text;
-        if (i === 2 && job.status === "failed") td.className = "dev-error";
-        tr.appendChild(td);
-      });
-      const actions = document.createElement("td");
-      const back = job.kind === "back";   // カードの うら(モンスターの フォルダが ない)
-      const again = document.createElement("button");
-      again.textContent = "刷りなおす";
-      again.hidden = back;
-      again.addEventListener("click", () => requestCardPrint(job.output_dir, el("dev-print-msg")));
-      const pdf = document.createElement("button");
-      pdf.textContent = "PDF を見る";
-      pdf.disabled = !["sent", "saved", "sending"].includes(job.status);
-      pdf.addEventListener("click", () => window.open(
-        back ? "/api/card-back-pdf" : "/api/card-sheet-pdf/" + encodeURIComponent(job.output_dir), "_blank"));
-      actions.append(again, pdf);
-      tr.appendChild(actions);
-      tbody.appendChild(tr);
-    });
-    if (!data.jobs.length) tbody.innerHTML = '<tr><td colspan="5" class="dev-muted">まだ ありません</td></tr>';
-  } catch (e) {
-    el("dev-print-msg").textContent = "印刷の状態を読めませんでした。";
-  }
-  printPollTimer = setTimeout(loadPrintJobs, PRINT_POLL_MS);   // 開いているあいだは 2秒ごとに
-}
-
-// 用紙の設定(gdi):表用・うら用に 覚えた設定・プリンターの 刷れないふち
-function renderDevmodeInfo(data) {
-  const list = el("dev-devmode-info");
-  list.innerHTML = "";
-  const lines = [];
-  const gdi = data.gdi;
-  if (data.engine !== "gdi") lines.push("PRINT_ENGINE=sumatra なので 使いません(印刷設定の既定で 刷ります)");
-  else if (!gdi) lines.push("PRINT_MODE=printer のときに プリンターへ 問い合わせます");
-  else if (!gdi.ok) lines.push("× プリンターを 読めません:" + gdi.error);
-  else {
-    const m = gdi.margins_mm;
-    lines.push("プリンター:" + gdi.printer + "(" + gdi.dpi[0] + "dpi・紙 " + gdi.paper_mm.join("×") + "mm)");
-    lines.push("刷れないふち:左 " + m.left + "・上 " + m.top + "・右 " + m.right + "・下 " + m.bottom + "mm");
-    [["front", "表"], ["back", "うら"]].forEach(([side, label]) => {
-      const s = gdi.sides[side] || {};
-      const media = (s.media_name || "?") + "(番号 " + s.media_type + ")";
-      const from = s.source === "remembered" ? "覚えた設定(" + String(s.saved_at).replace("T", " ") + ")" : "いまの既定";
-      lines.push(label + ":" + from + "・用紙の種類 " + media + "・用紙サイズ " + s.paper_size + (s.paper_size === 43 ? "(はがき)" : "") + "・" + s.orientation + (s.warning ? "・⚠ " + s.warning : ""));
-    });
-  }
-  lines.forEach((text) => {
-    const li = document.createElement("li");
-    li.textContent = text;
-    list.appendChild(li);
-  });
-}
-
-async function rememberDevmode(side, forget) {
-  const msgBox = el("dev-devmode-msg");
-  try {
-    const res = await fetch("/api/print-devmode/" + side + (forget ? "?forget=true" : ""), { method: "POST" });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || res.status);
-    msgBox.textContent = forget ? "覚えた設定を 消しました。"
-      : (side === "front" ? "表" : "うら") + "用に 覚えました:用紙の種類 " + (data.media_name || "?") + "(番号 " + data.media_type + ")";
-  } catch (e) {
-    msgBox.textContent = "覚えられませんでした(" + e.message + ")";
-  }
-  loadPrintJobs();
-}
-el("dev-devmode-front").addEventListener("click", () => rememberDevmode("front"));
-el("dev-devmode-back").addEventListener("click", () => rememberDevmode("back"));
-el("dev-devmode-forget").addEventListener("click", async () => {
-  await rememberDevmode("front", true);
-  await rememberDevmode("back", true);
-});
-
-el("dev-print-reload").addEventListener("click", loadPrintJobs);
-// 刷らずに 表の PDF を見る(いちばん新しいモンスター。PDF は outputs/<フォルダ>/card-hagaki.pdf に残る)
-el("dev-print-front-pdf").addEventListener("click", async () => {
-  const msgBox = el("dev-print-msg");
-  try {
-    const data = await fetchJson("/api/recent-monsters");
-    if (!data.monsters.length) { msgBox.textContent = "outputs/ に モンスターが ありません。"; return; }
-    msgBox.textContent = "表の PDF を作っています(約8秒)…";
-    window.open("/api/card-sheet-pdf/" + encodeURIComponent(data.monsters[0].id) + "?make=true", "_blank");
-  } catch (e) {
-    msgBox.textContent = "一覧を読めませんでした。";
-  }
-});
-// カードの うら(前の日に まとめて刷る)
-el("dev-back-pdf").addEventListener("click", () => {
-  el("dev-back-msg").textContent = "うらの PDF を作っています(約8秒)…";
-  window.open("/api/card-back-pdf", "_blank");
-});
-el("dev-back-print").addEventListener("click", async () => {
-  const msgBox = el("dev-back-msg");
-  const copies = Number(el("dev-back-copies").value) || 0;
-  try {
-    const res = await fetch("/api/card-back-print?copies=" + copies, { method: "POST" }).then((r) => r.json());
-    msgBox.textContent = res.queued ? "うらを " + copies + "枚 刷る列に積みました(" + res.mode + ")" : res.reason || res.error || "積みませんでした";
-  } catch (e) {
-    msgBox.textContent = "積めませんでした(" + e.message + ")";
-  }
-  loadPrintJobs();
-});
-el("dev-print-test").addEventListener("click", async () => {
-  const msgBox = el("dev-print-msg");
-  try {
-    const data = await fetchJson("/api/recent-monsters");
-    if (!data.monsters.length) { msgBox.textContent = "outputs/ に モンスターが ありません。"; return; }
-    requestCardPrint(data.monsters[0].id, msgBox);
-  } catch (e) {
-    msgBox.textContent = "一覧を読めませんでした。";
-  }
-});
-
-
-// ---- 公開版の みんなのカード(2026年12月10日。サーバーの app/publish.py)----
-const PUBLISH_MODE_LABELS = { off: "off(公開しない)", local: "local(手元に作るだけ)", cloudflare: "cloudflare(上げる)" };
-const PUBLISH_POLL_MS = 3000;
-let publishPollTimer = 0;
-
-async function loadPublishStatus() {
-  clearTimeout(publishPollTimer);
-  const panel = document.querySelector('[data-dev-panel="publish"]');
-  if (!panel || panel.hidden || el("dev").hidden) return;
-  try {
-    const s = await fetchJson("/api/publish-status");
-    const lines = [
-      "PUBLISH_MODE:" + (PUBLISH_MODE_LABELS[s.mode] || s.mode) + (s.running ? "" : "(作業は 止まっています。.env を変えたら サーバーを 起動し直す)"),
-      "プロジェクト:" + (s.project || "(PUBLISH_PROJECT が ありません)"),
-      "載せている カード:" + s.count + " まい" + (s.pending ? "(絵を まだ 作れていない:" + s.pending + " まい)" : ""),
-      "最後に作った:" + (s.last_build ? printTime(s.last_build) : "まだ") + "・最後に上げた:" + (s.deploying ? "いま 上げています…" : (s.last_deploy ? printTime(s.last_deploy) : "まだ")),
-    ];
-    if (s.last_error) lines.push("⚠ " + s.last_error);
-    const info = el("dev-publish-info");
-    info.textContent = "";
-    lines.forEach((t) => { const li = document.createElement("li"); li.textContent = t; info.append(li); });
-    el("dev-publish-url").textContent = s.url || "(PUBLISH_PROJECT か PUBLISH_URL を .env に)";
-    const qr = el("dev-publish-qr");
-    if (s.url && qr.dataset.url !== s.url) { qr.src = "/api/publish-qr?u=" + encodeURIComponent(s.url); qr.dataset.url = s.url; }
-    qr.hidden = !s.url;
-  } catch (e) {
-    el("dev-publish-msg").textContent = "公開の状態を 読めませんでした。";
-  }
-  publishPollTimer = setTimeout(loadPublishStatus, PUBLISH_POLL_MS);
-}
-
-el("dev-publish-reload").addEventListener("click", loadPublishStatus);
-el("dev-publish-preview").addEventListener("click", () => window.open("/public-preview/", "_blank"));
-el("dev-publish-now").addEventListener("click", async () => {
-  const msgBox = el("dev-publish-msg");
-  msgBox.textContent = "見に行っています…(上げると 10〜20秒。はじめの1回は wrangler の取りこみで 1分ほど)";
-  try {
-    const res = await fetch("/api/publish-now", { method: "POST" });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || res.status);
-    msgBox.textContent = data.last_error ? "⚠ " + data.last_error : "できました(" + data.count + " まい)";
-  } catch (e) {
-    msgBox.textContent = "⚠ " + e.message;
-  }
-  loadPublishStatus();
-});

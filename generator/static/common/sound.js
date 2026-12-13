@@ -28,6 +28,17 @@
     rumble:  { src: "/static/sounds/rumble.wav",  volume: 0.6 },   // 遠くの稲光(ゴロゴロ)
     gust:    { src: "/static/sounds/gust.wav",    volume: 0.6, lab: "/static/sfx/wind2.mp3", labVolume: 0.7, maxMs: 2500 },   // 突風(wind2 は83秒あるので頭だけ)
     zap:     { src: "/static/sounds/zap.wav",     volume: 0.45, lab: "/static/sfx/decision15.mp3", labVolume: 0.35 },  // 連打で 雷パワーを ためる(たまるほど 高く鳴らす)
+    // がったい中の 連打の 短い打音(2026年12月14日。design/fusion-wait-04.md の ④B。tools/make_tap_sound.py で 合成した 約90ms の「カッ・ポッ」)。
+    // zap(decision15)は 約450ms 残り、毎秒6〜8回の 連打で 余韻が 重なっていた。core.js の tapPower が 読めていれば こちら・
+    // まだ / 読めなければ zap(?eggpress=0 でも zap)。maxMs は 付けない(LAB_FADE_MS の 700ms で 頭から 消えてしまう)
+    tap:     { src: "/static/sounds/fusion_tap.wav", volume: 0.55 },
+    // 効果音ラボの素材を重ねたゲーム用SE。素材がない環境では合成音を使用。
+    mashClear1: { src: "/static/sounds/mash_clear_1.wav", lab: "/static/sfx/mash_clear_1.wav", volume: .68, labVolume: .81 },
+    mashClear2: { src: "/static/sounds/mash_clear_2.wav", lab: "/static/sfx/mash_clear_2.wav", volume: .68, labVolume: .81 },
+    mashClear3: { src: "/static/sounds/mash_clear_3.wav", lab: "/static/sfx/mash_clear_3.wav", volume: .68, labVolume: .81 },
+    mashClear4: { src: "/static/sounds/mash_clear_4.wav", lab: "/static/sfx/mash_clear_4.wav", volume: .68, labVolume: .81 },
+    limitBreak: { src: "/static/sounds/mash_clear_4.wav", lab: "/static/sfx/limit_break.wav", volume: .72 },
+    mashMax:    { src: "/static/sounds/mash_max.wav", lab: "/static/sfx/mash_max.wav", volume: .76 },
   };
   const LAB_FADE_MS = 700;
   // 嵐の環境音(雨と風。くり返し)。window.sfx.storm(大きさ) で流す・0 で止める。
@@ -154,6 +165,7 @@
     const howl = fusionHowl;
     fusionHowl = null;
     if (!howl) return;
+    duckedLoops = duckedLoops.filter(({ h }) => h !== howl);
     howl.fade(howl.volume(), 0, FADE_MS);
     howl.once("fade", () => howl.unload());
   }
@@ -192,15 +204,16 @@
   // 誕生の「静寂」(2026年12月13日。themes/fusion/effects.js の birth):くり返し流れている音(BGM・がったい中の曲・雨風)だけを
   // 一時的に DUCK_RATIO まで小さくする。効果音・誕生の音(fanfare)は そのまま。
   // 戻すときは、まだ絞った音量のままの音だけ 元へ(割れる瞬間に core.js が BGM を戻し・がったい中の曲を消していれば 何もしない)
-  const DUCK_RATIO = 0.2;
+  const DUCK_RATIO = 0.015;
   let duckedLoops = [];
   function duckLoops(on) {
     if (on) {
       if (duckedLoops.length) return;
-      duckedLoops = [bgm, fusionHowl, stormHowl]
+      // 雨風は stopShows ですでに停止に向けてフェード中。その音量は上書きしない。
+      duckedLoops = [bgm, fusionHowl]
         .filter((h) => h && h.playing())
         .map((h) => ({ h, vol: h.volume(), low: h.volume() * DUCK_RATIO }));
-      duckedLoops.forEach(({ h, vol, low }) => h.fade(vol, low, 250));
+      duckedLoops.forEach(({ h, vol, low }) => h.fade(vol, low, 420));
       return;
     }
     duckedLoops.forEach(({ h, vol, low }) => {
@@ -209,16 +222,90 @@
     duckedLoops = [];
   }
 
+  // 連打の上音は既存の短い打音と重ねる。Howlerの出力を通して消音と音量を共有。
+  const chargeVoices = new Set();
+  function chargeHit(ratio, releaseMs) {
+    const ctx = window.Howler?.ctx;
+    if (muted || ctx?.state !== "running" || !Howler.masterGain) return;
+    const now = ctx.currentTime;
+    function tone(hz, end, length, level, delay = 0) {
+      if (chargeVoices.size >= 24) return;
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      const t = now + delay;
+      osc.frequency.setValueAtTime(hz, t);
+      osc.frequency.exponentialRampToValueAtTime(end, t + length);
+      env.gain.setValueAtTime(0, t);
+      env.gain.linearRampToValueAtTime(level, t + .006);
+      env.gain.exponentialRampToValueAtTime(.0001, t + length);
+      osc.connect(env).connect(Howler.masterGain);
+      chargeVoices.add(osc);
+      osc.onended = () => { chargeVoices.delete(osc); osc.disconnect(); env.disconnect(); };
+      osc.start(t);
+      osc.stop(t + length);
+    }
+    if (ratio === 1) {
+      const at = releaseMs / 1000;
+      tone(225, 53, .44, .23, at);
+      [523, 659, 784, 1047, 1319].forEach((hz, i) => {
+        tone(hz, hz, .66, .093, at + i * .045);
+        tone(hz * 2, hz * 2, .32, .025, at + i * .045);
+      });
+      return;
+    }
+    const step = Math.ceil(ratio * 5) - 1;
+    const note = [392, 494, 587, 784, 880][step];
+    tone(note * (step < 2 ? 1.4 : 1), note, .115, .105);
+    if (step >= 1) tone(note * 2, note * 2, .125, .035);
+    if (step >= 2) tone(note * 1.5, note * 1.5, .19, .045, .012);
+    if (step >= 3) tone(note * 3, note * 2.5, .09, .022);
+    if (step === 4) {
+      const rising = 620 * 2 ** ((ratio - .8) * 5);
+      tone(rising, rising * 1.26, .25, .078);
+    }
+  }
+
+  let clearTimer;
+  let clearSound;
+  function stopClearSound() {
+    clearTimeout(clearTimer);
+    clearSound?.stop();
+    clearSound = null;
+  }
+
   window.sfx = {
+    chargeHit,
+    // 読み込みが遅れた場合に、あとからまとめて鳴らさない。
+    mashClear(round, releaseMs) {
+      const h = howls[round === "max" ? "mashMax" : "mashClear" + round];
+      if (h?.state() !== "loaded") return false;
+      stopClearSound();
+      clearSound = h;
+      if (releaseMs) clearTimer = setTimeout(() => h.play(), releaseMs);
+      else h.play();
+      return true;
+    },
+    stopCharge() {
+      stopClearSound();
+      for (const voice of chargeVoices) voice.stop();
+    },
     // くり返し流れている音を 一時的に小さくする(true)・戻す(false)
     duck(on) { duckLoops(on); },
     // rate:再生の速さ(= 音の高さ。1 がそのまま)。同じ音の くり返しに聞こえないよう、少し変えて鳴らすときに使う
-    play(name, { rate = 1, volume } = {}) {
+    play(name, { rate = 1, volume, offset = 0 } = {}) {
       const h = howls[name];
       if (!h) return;
       const id = h.play();
       if (rate !== 1) h.rate(rate, id);
       if (volume !== undefined) h.volume(volume, id);
+      if (offset > 0) h.seek(offset, id);
+      // 前奏を絞るときも、この再生だけを操作する(試聴や次の誕生には影響させない)。
+      if (name === "fanfare") {
+        const level = h.volume(id);
+        return (ratio, ms) => {
+          if (h.playing(id)) h.fade(h.volume(id), level * ratio, ms, id);
+        };
+      }
       // 長い lab の音は 頭だけ鳴らして、終わりを消して止める
       const maxMs = usingLab[name] ? SOUNDS[name].maxMs : undefined;
       if (maxMs) {
@@ -226,6 +313,9 @@
         setTimeout(() => h.stop(id), maxMs + 50);
       }
     },
+    // その音を すぐ 鳴らせるか(読みこみ済み)。まだ・失敗のときは false(Howler は 読みこみ中に play すると あとで まとめて 鳴らすので、
+    // 押した瞬間の音は これで 確かめてから 鳴らす)
+    ready(name) { const h = howls[name]; return !!h && h.state() === "loaded"; },
     // 嵐の環境音(雨と風)の大きさ(0〜1)。0 で フェードして止める。同じ値で何度呼んでもよい
     storm(level) { setStorm(level); },
     // がったい中の BGM を流す(true)・止める(false)。同じ値で何度呼んでもよい

@@ -10,13 +10,12 @@ async function loadInfo() {
   }
 }
 
-// 動物のアイコン(写真が届いたときの「とどいたもの」)と、名前のテストの動物の一覧
+// 動物のアイコン(写真が届いたときの「とどいたもの」)。名前生成テストの 動物の一覧は 共通パネル(dev-menu/services.js)が 自分で読む
 async function loadAnimals() {
   try {
     const data = await fetchJson("/api/animals");
     animalIcons = data.icons || {};
     defaultAnimalIcon = data.default_icon || defaultAnimalIcon;
-    addOptions(el("nt-animal"), data.animals.map((name) => ({ value: name, text: name })));
     animalImages = {};
     for (const category of data.categories || []) {
       for (const animal of category.animals || []) if (animal.image) animalImages[animal.name] = animal.image;
@@ -29,6 +28,8 @@ loadThemes();
 showAutoplay();
 loadAnimals().then(() => {
   if (params.get("demo")) runDemo();
+  // ほかのページの 開発者メニューから 引き継いだ 見本の表示・演出(1回だけ。自動開始と 同時には 走らせない)
+  else if (runDevHandoff()) { /* 実行した */ }
   // 通しの自動プレイの途中(バトルのタイトルから来た)・ページの「テストプレイ」(?autotest=1)
   else if (readAutoplay().on) runAutoplayStep();
   else if (params.get("autotest")) playTestRun();

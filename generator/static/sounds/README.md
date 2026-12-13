@@ -13,6 +13,7 @@
 | `rumble` | がったい中の嵐:遠くの稲光(3段目) | 遠くのゴロゴロ |
 | `gust` | がったい中の嵐:突風(2段目) | ヒューッ |
 | `zap` | がったい中の連打(雷パワーを ためる)。押した音 press のかわり。たまるほど高く鳴らす | ビリッ |
+| `tap` | がったい中の連打の 短い打音(2026年12月14日。④B。`fusion_tap.wav` 約90ms。`tools/make_tap_sound.py` で合成。Git に入れてよい)。読めていれば zap の代わり・`?eggpress=0` で zap | カッ・ポッ |
 
 嵐の環境音:`storm.wav`(雨と風。8秒をくり返す)。2段目から誕生まで、がったい中の BGM の上に重ねて流し、段が進むほど大きくする(`sound.js` の `STORM_MAX_VOLUME`・`effects.js` の `STORM_LEVEL`)。誕生のはじめにフェードして止める(晴れて静かになる)。
 嵐の4つと `zap` も**仮の音**(2026年11月16日に `tools/make_storm_sounds.py` で合成。`.venv\Scripts\python.exe -m tools.make_storm_sounds` で作り直せる)。素材を選んだら同じ名前で置きかえる。開発者メニューの「音」の「嵐(fusion)」で聞ける
@@ -67,3 +68,15 @@ BGM:`generator-bgm.mp3`(2026年11月30日に 依頼者が入れた曲。それ�
 - フリー素材サイトの**規約**を確認する(商用・展示で使えるか、クレジットの表記が要るか)
 - 会場はさわがしいので、短くて音の立ち上がりがはっきりしたものがよい
 - 音量のばらつきは `SOUNDS` の `volume`(0〜1)でそろえる
+
+## 連打クリアのゲーム用ミックス
+
+各色の13打目と卵の着地に合わせた二段のSE（余韻込みで0.54秒）。閃光、氷、電撃、光の解放の順に切り替わる。全色達成時は翼が開くタイミングで約1.65秒の衝撃と魔法の余韻を鳴らす。
+`static/common/sound.js` は `static/sfx/mash_clear_1.wav` 〜 `mash_clear_4.wav` と `mash_max.wav` を優先し、読み込めない場合は `static/sounds/` の同名の自作音を使う。
+
+[効果音ラボの規約](https://soundeffect-lab.info/agreement/) に従い、元のMP3と加工後のWAVは素材として再配布せず、Gitの対象外に置く。
+再作成には `static/sfx/candidates/` の素材と numpy、scipy、soundfile を用意し、generator で `python -m tools.mix_mash_clear` を実行する。使用素材と各音のタイミングはスクリプト内に記載。
+
+## 限界突破
+
+通常の65打でMAXに達した後、生成が続く場合だけ20打ごとに `static/sfx/limit_break.wav` を鳴らす。通常MAXの音源は変更しない。上のミックスと同じ素材・利用条件で、限界突破の音だけ再作成する場合は `python -c "from tools.mix_mash_clear import make_limit_break; make_limit_break()"`。素材がなければ自作の4色目のクリア音を使う。

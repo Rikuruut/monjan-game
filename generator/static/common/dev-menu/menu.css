@@ -1,0 +1,209 @@
+/* モンじゃん! 開発者メニューの 共通パネル(2026年12月14日。design/dev-menu.md の 2.)。
+   撮影・一覧は <link> で、バトルは Vite が 同じファイルを 取りこむ。ゲーム本体の CSS と ぶつからないよう 名前は mdm- で始める。
+   右から開く 幅 760px(最大 96vw)・高さ 100%。左列(目的)176px・右(操作)は 残り。ゲームの拡大縮小とは 別(窓に 直接 置く) */
+.mdm, .mdm-toggle, .mdm-backdrop, .mdm-preview {
+  --mdm-navy: #1F2F4F;
+  --mdm-paper: #F7F4EE;
+  --mdm-card: #ffffff;
+  --mdm-line: #d8d3c6;
+  --mdm-muted: #5d6b82;
+  --mdm-blue: #245A91;
+  --mdm-pale: #dfeaf6;
+  --mdm-danger: #993D24;
+  font-family: "Zen Maru Gothic", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Meiryo", sans-serif;
+}
+.mdm, .mdm * { box-sizing: border-box; -webkit-user-select: text; user-select: text; }
+.mdm [hidden], .mdm-backdrop[hidden], .mdm-preview[hidden], .mdm[hidden] { display: none !important; }
+
+/* ⚙(右下) */
+.mdm-toggle {
+  position: fixed; right: 14px; bottom: 12px; z-index: 9000;
+  width: 38px; height: 38px; padding: 0;
+  font-size: 24px; line-height: 1; color: #8fb1d6;
+  background: none; border: 2px solid #3f5a85; border-radius: 50%;
+  opacity: 0.45; cursor: pointer;
+}
+.mdm-toggle:hover, .mdm-toggle:focus-visible { opacity: 1; }
+
+/* うしろの ゲームへ クリックを 渡さない(映像は 見えるまま) */
+.mdm-backdrop { position: fixed; inset: 0; z-index: 9001; background: transparent; }
+
+.mdm {
+  position: fixed; top: 0; right: 0; z-index: 9002;
+  display: flex; flex-direction: column;
+  width: min(760px, 96vw); height: 100%;
+  margin: 0; padding: 0;
+  font-size: 15px; line-height: 1.5; text-align: left; letter-spacing: 0;
+  color: var(--mdm-navy); background: var(--mdm-paper);
+  box-shadow: -8px 0 28px rgb(0 0 0 / 0.35);
+  pointer-events: auto;
+}
+
+/* ---- ヘッダー(固定)---- */
+.mdm-head { flex: none; padding: 10px 14px 8px 16px; color: #fff; background: var(--mdm-navy); }
+.mdm-head__row { display: flex; align-items: center; gap: 12px; }
+.mdm-title { font-size: 20px; font-weight: 700; white-space: nowrap; }
+.mdm-where { flex: 1; min-width: 0; font-size: 13px; text-align: right; color: #c9d6ea; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdm-where b { margin-left: 4px; font-size: 15px; color: #fff; }
+.mdm-close {
+  flex: none; width: 40px; height: 40px; padding: 0;
+  font-size: 26px; line-height: 1; color: #fff;
+  background: none; border: 1px solid #ffffff55; border-radius: 8px; cursor: pointer;
+}
+.mdm-close:hover, .mdm-close:focus-visible { background: #ffffff22; }
+.mdm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mdm-chip { padding: 1px 10px; font-size: 13px; color: #dbe5f3; border: 1px solid #ffffff44; border-radius: 999px; }
+.mdm-chip--on { color: var(--mdm-navy); font-weight: 700; background: #ffe9a8; border-color: #ffe9a8; }
+
+/* ---- 左列と 本文(別々に 縦スクロール)---- */
+.mdm-main { flex: 1; display: flex; min-height: 0; }
+.mdm-nav {
+  flex: none; width: 176px; padding: 8px 0 16px;
+  display: flex; flex-direction: column;
+  overflow-y: auto; background: #ece7db; border-right: 1px solid var(--mdm-line);
+}
+.mdm-tab {
+  position: relative; flex: none; min-height: 40px; padding: 6px 12px 6px 16px;
+  font: inherit; font-size: 15px; text-align: left; color: var(--mdm-navy);
+  background: none; border: 0; border-left: 5px solid transparent; cursor: pointer;
+}
+.mdm-tab--gap { margin-top: 12px; }
+.mdm-tab:hover { background: #ffffff88; }
+.mdm-tab:focus-visible { outline: 2px solid var(--mdm-blue); outline-offset: -2px; }
+.mdm-tab[aria-selected="true"] { font-weight: 700; background: var(--mdm-pale); border-left-color: var(--mdm-blue); }
+/* 見ていない カテゴリーに 知らせ(生成のエラー) */
+.mdm-tab--alert::after {
+  content: ""; position: absolute; top: 8px; right: 10px;
+  width: 9px; height: 9px; background: #e74c3c; border-radius: 50%;
+}
+.mdm-catselect { display: none; }
+.mdm-body { flex: 1; min-width: 0; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.mdm-cat > h3 { margin: 0 0 12px; font-size: 20px; }
+
+/* ---- 節 ---- */
+.mdm-group { margin: 0 0 12px; padding: 12px; background: var(--mdm-card); border: 1px solid var(--mdm-line); border-radius: 10px; }
+.mdm-group > h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; }
+.mdm h5 { margin: 14px 0 4px; font-size: 14px; color: var(--mdm-blue); }
+.mdm p { margin: 6px 0; }
+.mdm ul { margin: 0; padding-left: 20px; }
+.mdm-note, .mdm-away { margin: 0 0 8px; font-size: 13px; color: var(--mdm-muted); }
+.mdm-away { padding: 8px 10px; background: #f1eee6; border-radius: 8px; }
+.mdm-badge { padding: 1px 8px; font-size: 12px; font-weight: 700; border-radius: 999px; white-space: nowrap; }
+.mdm-badge--sample, .mdm-badge--view { color: #1f6b3a; background: #d9f2df; }
+.mdm-badge--setting, .mdm-badge--pdf { color: #1f4f85; background: var(--mdm-pale); }
+.mdm-badge--paid, .mdm-badge--print, .mdm-badge--publish { color: #fff; background: var(--mdm-danger); }
+.mdm-keep { margin-left: 6px; padding: 0 6px; font-size: 12px; font-weight: 400; color: var(--mdm-muted); border: 1px solid var(--mdm-line); border-radius: 4px; white-space: nowrap; }
+.mdm-state { font-size: 13px; color: var(--mdm-muted); }
+.mdm-msg { min-height: 0; margin: 6px 0 0; font-size: 13px; color: var(--mdm-blue); white-space: pre-wrap; }
+.mdm-msg:empty { display: none; }
+.mdm-msg--error, .mdm-error { color: var(--mdm-danger); font-weight: 700; }
+.mdm-error:empty { display: none; }
+.mdm-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 6px 10px; font-size: 13px; background: #fbefd9; border-radius: 8px; }
+
+/* ---- 操作(高さ 40px 以上・間かく 8px)---- */
+.mdm-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mdm-rows { display: grid; gap: 8px; }
+.mdm-rows + .mdm-acts { margin-top: 8px; }
+.mdm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mdm-act, .mdm-btn, .mdm-goto, .mdm-notice button, .mdm-choice__list button {
+  min-height: 40px; padding: 6px 12px;
+  font: inherit; font-size: 15px; color: var(--mdm-navy);
+  background: var(--mdm-card); border: 1px solid #b9b2a2; border-radius: 8px; cursor: pointer;
+}
+.mdm-act { display: grid; align-content: center; gap: 0; text-align: left; }
+.mdm-act strong { font-weight: 700; }
+.mdm-act small { font-size: 13px; color: var(--mdm-muted); }
+.mdm-act__tag { font-size: 12px; font-style: normal; color: var(--mdm-blue); }
+.mdm-act:hover, .mdm-btn:hover, .mdm-goto:hover, .mdm-notice button:hover, .mdm-choice__list button:hover { background: #eef3f9; border-color: var(--mdm-blue); }
+.mdm button:focus-visible, .mdm select:focus-visible, .mdm input:focus-visible, .mdm summary:focus-visible { outline: 2px solid var(--mdm-blue); outline-offset: 1px; }
+.mdm-act--primary, .mdm-btn--primary { color: #fff; font-weight: 700; background: var(--mdm-blue); border-color: var(--mdm-blue); }
+.mdm-act--primary small, .mdm-act--primary .mdm-act__tag { color: #dbe8f7; }
+.mdm-act--primary:hover, .mdm-btn--primary:hover { background: #1c4875; }
+.mdm-act--danger, .mdm-btn--danger { color: var(--mdm-danger); font-weight: 700; border-color: var(--mdm-danger); }
+.mdm-act--danger:hover, .mdm-btn--danger:hover { color: #fff; background: var(--mdm-danger); border-color: var(--mdm-danger); }
+.mdm button:disabled { opacity: 0.45; cursor: not-allowed; }
+.mdm-goto { justify-self: start; color: var(--mdm-blue); border-color: #9dbbe0; background: #f2f7fd; }
+
+.mdm-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mdm-choice__label { min-width: 6.5em; font-size: 14px; font-weight: 700; color: var(--mdm-blue); }
+.mdm-choice__list { display: flex; flex-wrap: wrap; gap: 6px; }
+.mdm-choice__list button[aria-checked="true"], .mdm-choice__list button[aria-pressed="true"] { color: #fff; font-weight: 700; background: var(--mdm-blue); border-color: var(--mdm-blue); }
+.mdm-choice__list button[aria-checked="true"]::before { content: "✓ "; }
+.mdm-select, .mdm-check, .mdm-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.mdm-check small { font-size: 13px; color: var(--mdm-muted); }
+.mdm-check input { width: 20px; height: 20px; margin: 0; }
+.mdm-field { display: inline-flex; font-size: 14px; font-weight: 700; color: var(--mdm-blue); }
+.mdm select, .mdm input[type="text"], .mdm input[type="number"] {
+  min-height: 40px; padding: 4px 8px; font: inherit; font-size: 15px;
+  color: var(--mdm-navy); background: #fff; border: 1px solid #b9b2a2; border-radius: 8px;
+}
+.mdm input[type="number"] { width: 5em; }
+.mdm input[type="range"] { flex: 1; min-width: 160px; height: 40px; }
+
+/* ---- 長いもの(折りたたむ)---- */
+.mdm details { margin-top: 8px; }
+.mdm summary { min-height: 40px; padding: 8px 4px; font-size: 14px; font-weight: 700; color: var(--mdm-blue); cursor: pointer; }
+.mdm-help { margin: 4px 0 24px; }
+.mdm-help p { margin: 0; padding: 8px 12px; font-size: 13px; color: var(--mdm-muted); background: #f1eee6; border-radius: 8px; }
+.mdm pre {
+  max-height: 46vh; margin: 4px 0 0; padding: 8px 10px; overflow: auto;
+  font-family: Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.4; white-space: pre-wrap; word-break: break-all;
+  color: #e8edf5; background: #1c2536; border-radius: 8px;
+}
+.mdm code { padding: 1px 6px; font-size: 14px; background: #ece7db; border-radius: 4px; word-break: break-all; }
+.mdm-info { font-size: 13px; }
+.mdm-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+.mdm-table th, .mdm-table td { padding: 4px 6px; text-align: left; vertical-align: top; border: 1px solid var(--mdm-line); }
+.mdm-table th { background: #ebe6d9; }
+.mdm-table .mdm-btn { min-height: 32px; margin: 0 4px 2px 0; padding: 2px 8px; font-size: 13px; }
+.mdm-qr { display: block; margin: 6px 0; border: 2px solid var(--mdm-navy); border-radius: 6px; background: #fff; }
+.mdm .status { margin-left: 6px; padding: 1px 10px; font-weight: 700; border: 2px solid currentColor; border-radius: 999px; }
+.mdm .status-on { color: #1f7a2e; background: #d6f5d6; }
+.mdm .status-off { color: #6b7a93; background: #e9e6df; }
+.mdm-target { padding: 8px 10px; font-weight: 700; background: var(--mdm-pale); border-radius: 8px; }
+
+/* モンスターの一覧 */
+.mdm .mdm-monsters { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.mdm-monsters li { display: grid; grid-template-columns: 56px 1fr; gap: 4px 10px; align-items: center; padding: 8px; border: 1px solid var(--mdm-line); border-radius: 8px; }
+.mdm-monsters img { object-fit: cover; border: 2px solid var(--mdm-navy); border-radius: 6px; background: #fff; }
+.mdm-monsters__text { display: grid; min-width: 0; }
+.mdm-monsters__text small { font-size: 13px; color: var(--mdm-muted); }
+.mdm-monsters__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---- 確認の画面(パネルの中)---- */
+.mdm-confirm { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 16px; background: rgb(31 47 79 / 0.55); }
+.mdm-confirm__card { width: min(520px, 100%); padding: 16px; background: var(--mdm-card); border: 2px solid var(--mdm-navy); border-radius: 12px; }
+.mdm-confirm__card h4 { margin: 0 0 10px; font-size: 18px; }
+.mdm-confirm__card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 10px; }
+.mdm-confirm__card dt { font-weight: 700; color: var(--mdm-blue); white-space: nowrap; }
+.mdm-confirm__card dd { margin: 0; word-break: break-all; }
+.mdm-confirm__row { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0 0; }
+
+/* ---- カードを 重ねて見る(パネルより上)---- */
+.mdm-preview { position: fixed; inset: 0; z-index: 9003; display: grid; place-items: center; background: rgb(0 0 0 / 0.7); }
+.mdm-preview__frame { width: min(92vw, 520px); height: min(92vh, 720px); border: 0; background: transparent; }
+.mdm-preview__close {
+  position: absolute; top: 16px; right: 16px; min-height: 40px; padding: 6px 16px;
+  font: inherit; font-size: 16px; color: var(--mdm-navy); background: #fff; border: 2px solid var(--mdm-navy); border-radius: 999px; cursor: pointer;
+}
+/* ブラウザで印刷に使う 見えない iframe(display: none だと 印刷されない ブラウザがある) */
+.mdm-print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* ---- 狭い画面 ---- */
+/* パネルの幅が 640px より せまい(窓の幅 667px 未満):左列 144px・操作は 1列 */
+@media (max-width: 666px) {
+  .mdm-nav { width: 144px; }
+  .mdm-tab { padding-left: 10px; font-size: 14px; }
+  .mdm-acts { grid-template-columns: 1fr; }
+  .mdm-body { padding: 12px; }
+}
+/* 窓の幅 480px 未満:左列を 同じ順番の 選択リストに */
+@media (max-width: 479px) {
+  .mdm-main { flex-direction: column; }
+  .mdm-nav { display: none; }
+  .mdm-catselect { display: block; flex: none; margin: 8px 12px 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mdm:not([hidden]) { animation: mdm-in 0.16s ease-out; }
+  @keyframes mdm-in { from { transform: translateX(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+}

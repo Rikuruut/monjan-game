@@ -10,7 +10,7 @@ import './styles/cardbattle.css';
 import './styles/howto.css';
 import './styles/intro.css';
 import './styles/splash.css';
-import './styles/devmenu.css';
+import './styles/devmenu.css';   // 開発者メニューの 札(自動プレイ中・もう一度)。パネルは DevMenu.tsx が 共通の CSS を読む
 
 // 字体は撮影・合体の画面と同じもの(Dela Gothic One・M PLUS Rounded 1c)を、サーバー(generator)の static/vendor/fonts/ から読む。
 // index.html に書くとビルドが /battle/ の中のファイルとして扱おうとするので、ここで足す。
@@ -20,7 +20,7 @@ fonts.rel = 'stylesheet';
 fonts.href = '/static/vendor/fonts/gacha.css';
 document.head.appendChild(fonts);
 
-// 重さの計器(開発者メニューの「重さを測る」。撮影側と共通の generator/static/common/perf-meter.js)。
+// 重さの計器(開発者メニューの「負荷計測」。撮影側と共通の generator/static/common/perf-meter.js)。
 // オンのまま ページを移ってきたら すぐ測りはじめるので、いつも読む(サーバーがないときは 読めないだけ)
 const perfMeter = document.createElement('script');
 perfMeter.src = '/static/common/perf-meter.js';
@@ -32,7 +32,7 @@ for (const type of ['contextmenu', 'dragstart', 'selectstart']) {
   document.addEventListener(type, (ev) => {
     // selectstart は 文字(テキストノード)が対象になることがあるので、そのときは 親の要素で見る
     const target = ev.target instanceof Text ? ev.target.parentElement : ev.target;
-    if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true'], .dev")) return;
+    if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true'], .mdm")) return;
     ev.preventDefault();
   });
 }

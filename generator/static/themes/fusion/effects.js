@@ -66,19 +66,16 @@
     const radius = gsap.utils.random(250, 330);
     const tilt = kind.cls === "m-wind" ? 90 : gsap.utils.random(0, 360);
     const ms = gsap.utils.random(1100, 1800) / speed;
-    const easeIn = "cubic-bezier(.55, .085, .68, .53)";   // だんだん速く(GSAP の power2.in に近い)
-    // うずと同じ時計回りに回りながら、中心へ近づくほど速くなる。
-    // 回る(うずの中心が軸)・中心へ動く・自分の向き(粒の真ん中が軸)を1つの transform にまとめてある。
-    // ※ 2026年11月9日:それまでは外の span を回し、中の i を動かしていた(要素2つ・動き3つ)。
-    //   同じ長さ・同じ速さの変化なので、まとめても通り道は同じ。粒が多い「もうすぐ」で軽くなる
+    // らせんの運動と明滅を1本にまとめる。粒の中心補正は固定なので毎フレーム計算しない。
     const at = (angle, distance, scale) =>
-      `rotate(${angle}deg) translate(calc(-50% + ${distance}px), -50%) ` +
-      `translate(50%, 50%) rotate(${tilt}deg) scale(${scale}) translate(-50%, -50%)`;
-    mote.animate(
-      [{ transform: at(start, radius, 1) }, { transform: at(start + turn, 8, 0.3) }],
-      { duration: ms, easing: easeIn, fill: "both" },
-    ).onfinish = () => mote.remove();
-    mote.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: ms, fill: "both" });
+      `rotate(${angle}deg) translateX(${distance}px) rotate(${tilt}deg) scale(${scale}) translate(${-size / 2}px, ${-size * kind.h / 2}px)`;
+    // offset は下の加速カーブ上で、経過時間 12.5%, 25%, 80%, 90% に対応する位置。
+    mote.animate([
+      { transform: at(start, radius, 1), opacity: 0 },
+      { offset: .0274, opacity: .5 }, { offset: .0743, opacity: 1 },
+      { offset: .6805, opacity: 1 }, { offset: .8455, opacity: .5 },
+      { transform: at(start + turn, 8, .3), opacity: 0 },
+    ], { duration: ms, easing: "cubic-bezier(.55,.085,.68,.53)", fill: "both" }).onfinish = () => mote.remove();
   }
 
   function startMotes() {
@@ -164,14 +161,6 @@
     .then(() => { if (shards && typeof shards.pause === "function") shards.pause(); })
     .catch((e) => console.error("葉と花びらの準備に失敗しました", e));
 
-  // 舞台の座標で、canvas に粒を足す
-  function addParticleAt(container, host, x, y) {
-    const canvas = host.querySelector("canvas");
-    if (!container || !canvas || !host.offsetWidth) return;
-    const ratio = canvas.width / host.offsetWidth;
-    container.particles.addParticle({ x: x * ratio, y: y * ratio });
-  }
-
   // 葉と花びらが消えたら、描くのを止める(粒が0でも、動かしたままだと毎フレーム描き直すため)
   const SHARD_LIFE_MS = 3400;
   let shardTimer = null;
@@ -183,10 +172,18 @@
     clearTimeout(shardTimer);
     if (typeof shards.play === "function") shards.play();
     shardTimer = setTimeout(() => { if (typeof shards.pause === "function") shards.pause(); }, SHARD_LIFE_MS);
+    // 粒ごとに DOM を検索・計測せず、飛び出す瞬間に一度だけ換算する。
+    const canvas = host.querySelector("canvas");
+    const width = host.offsetWidth;
+    if (!canvas || !width) return;
+    const ratio = canvas.width / width;
     const cx = area.offsetLeft + area.offsetWidth / 2;
     const cy = area.offsetTop + area.offsetHeight / 2;
     for (let i = 0; i < count; i++) {
-      addParticleAt(shards, host, cx + gsap.utils.random(-20, 20), cy + gsap.utils.random(-20, 20));
+      shards.particles.addParticle({
+        x: (cx + gsap.utils.random(-20, 20)) * ratio,
+        y: (cy + gsap.utils.random(-20, 20)) * ratio,
+      });
     }
   }
 
@@ -200,6 +197,8 @@
   // ----------------------------------------------------------------------
   stage.addEventListener("levelchange", (ev) => {
     const { level, prev } = ev.detail;
+    // 完了の 知らせ(段5):③ を すぐ止める(誕生までの あいだにも 出さない)。MAX の絵だけは 0.35秒で ふわっと 消す
+    if (level >= 5) { fadeMaxArt(); killAura("s"); killAura("b"); }
     if (stage.dataset.scene !== "s3" || level <= prev || level >= 5) return;
     // 終わったら style を消す(残ると、s4 の CSS の大きさより優先されてしまう)
     gsap.timeline({ onComplete: () => gsap.set(vortex, { clearProps: "transform" }) })
@@ -258,10 +257,12 @@
   // ※ 雲と雨は CSS アニメーションで transform を使っているので、ここで動かすのは 透明度だけ
   const shownOpacity = new Map();
   function easeWeather() {
-    weatherLayers.forEach((layer) => {
-      gsap.killTweensOf(layer, "opacity");
-      gsap.set(layer, { clearProps: "opacity" });
-      const target = Number(getComputedStyle(layer).opacity);
+    // スタイルの書き込みと読み取りを分け、層ごとの再計算を防ぐ。
+    gsap.killTweensOf(weatherLayers, "opacity");
+    for (const layer of weatherLayers) layer.style.removeProperty("opacity");
+    const targets = weatherLayers.map(layer => Number(getComputedStyle(layer).opacity));
+    weatherLayers.forEach((layer, i) => {
+      const target = targets[i];
       const from = shownOpacity.get(layer) ?? 0;
       shownOpacity.set(layer, target);
       if (from !== target) gsap.fromTo(layer, { opacity: from }, { opacity: target, duration: 1.2, ease: "power2.out", onComplete: clear(layer) });
@@ -341,6 +342,7 @@
   // 落雷:稲妻が 一瞬光って 1回 ちらつき 消える・画面が白く光る(1回)・雲の奥も光る・ゆれ。
   // onVortex:うずに落ちる(うずが どくん・衝撃波・粒)。big:誕生の 特大の落雷
   function strike({ onVortex = false, big = false } = {}) {
+    lastStrikeAt = performance.now();
     const x = onVortex ? 960 : gsap.utils.random(0, 1) < 0.5 ? gsap.utils.random(140, 640) : gsap.utils.random(1280, 1780);
     const y = onVortex ? 520 : gsap.utils.random(700, 840);
     const main = boltPath(x, y, big ? 90 : 60);
@@ -416,7 +418,7 @@
         gsap.to(soonBanner, { opacity: 0, duration: 0.4, delay: 1.5, onComplete: clear(soonBanner) });
       }
       // うずへの落雷は 雷タイプだけ(2026年11月30日。依頼者と決めた。それまでは どのタイプも 節目に 落ちていた)
-      if (eggType() === "thunder") strike({ onVortex: true });
+      if (eggType() === "thunder" && performance.now() >= auraQuietUntil) strike({ onVortex: true });
       startBeat();
     },
   };
@@ -537,6 +539,18 @@
 
   const APPEAR_SECONDS = 3.2;   // 出る演出の長さ(この あとに ピシッ を続ける)
   const eggCalls = new Set();
+  // たまごの色あそび(下の節)の あいだか。あいだは 競合する 小さな ゆれ(rattleEgg)だけ 省く
+  let callActive = false;
+  // たまごの しぐさ(下の節。②A):いま 動いている しぐさ・きょろきょろの 向き・ヒビの 強い ゆれが 終わる時刻(performance.now)
+  let gestureTl = null;
+  let gestureSide = 1;
+  let rattleUntil = 0;
+  // 色あそびの 予告を 待ってほしい 時刻(performance.now。卵の登場のあと・変身・節目の文字。callBlockMs が読む)
+  let callBusyUntil = 0;
+  const holdCall = (ms) => { callBusyUntil = Math.max(callBusyUntil, performance.now() + ms); };
+  // 変身の 待ちだけは 別に 持つ(色連打は 変身の ひとことが 消えるころに もどる。callBlockMs の mash)
+  let transformBusyUntil = 0;
+  let transformHoldFrom = -Infinity;
 
   function eggLevel(level, prev) {
     let at = 0;
@@ -570,6 +584,7 @@
     // 殻の絵:タイプが もう分かっていれば その絵、まだなら 無地の卵
     setEggArt(stage.dataset.eggType || "base");
     stopHops();
+    killGesture();
     appearing = true;
     const shock1 = $(".shock-1");
     const shock2 = $(".shock-2");
@@ -586,6 +601,7 @@
     eggTl = gsap.timeline({
       onComplete: () => {
         appearing = false;
+        holdCall(CALL_FX.afterAppearMs);
         clear([egg, eggGlow, core, eggHop, eggShadow, eggPillar, powerMeter, gust])();
         gsap.set(eggFlash, { clearProps: "opacity" });
         startHops(0.4);
@@ -669,6 +685,10 @@
       hopCall = gsap.delayedCall(delay, () => {
         hopCall = null;
         if (!eggVisible()) return;
+        // たまごの しぐさ(②A):条件が合えば この1回を しぐさに 置きかえる(2連続の 抽選も この回は しない)。
+        // 終わったら 少し休んで ふつうの 跳ね方へ(予約は この next の 1本だけ)
+        const gesture = tryGesture();
+        if (gesture) { next(gesture + GESTURE_FX.restSec); return; }
         const p = progressNow();
         const length = hopOnce(p);
         const k = gsap.utils.clamp(0, 1, (p - 0.3) / 0.7);
@@ -689,6 +709,7 @@
     const r = 7 * strength;
     const s = 4 * strength;
     const shell = [eggBody, eggRaysIn];
+    rattleUntil = performance.now() + duration * 1000;   // この あいだは しぐさを 始めない
     gsap.killTweensOf(shell, "rotation,x");
     gsap.to(shell, {
       keyframes: { rotation: [0, -r, r * 0.8, -r * 0.55, r * 0.3, 0], x: [0, -s, s, -s * 0.5, 0, 0] },
@@ -716,7 +737,7 @@
 
   // 段3:ピシッ(ヒビの幹が 上の先から 伸びはじめる)
   function crackSmall() {
-    rattleEgg(0.8, 0.35);
+    if (!callActive) rattleEgg(0.8, 0.35);
     eggShards.slice(0, 3).forEach((shard) => flyShard(shard, crackTopAt[0], crackTopAt[1], 0.5));
     sound("crack", { volume: 0.45, rate: 1.35 });
     popCaption();
@@ -724,7 +745,7 @@
 
   // 段4:バキッ(ヒビが 割れ線に とどいて 左右へ。光が強くもれる)
   function crackBig() {
-    rattleEgg(1.3, 0.5);
+    if (!callActive) rattleEgg(1.3, 0.5);
     eggShards.slice(3, 8).forEach((shard) => flyShard(shard, crackSplitAt[0], crackSplitAt[1], 0.7));
     gsap.fromTo(eggGlow, { scale: 1.6 }, { scale: 1, duration: 0.8, ease: "power2.out", onComplete: clear(eggGlow) });
     sound("crack", { volume: 0.6, rate: 1.15 });
@@ -733,9 +754,12 @@
 
   // 卵の動きを ぜんぶ止めて、style.css の見た目に戻す(stopShows から)
   function stopEggFx() {
+    killTapSquish();
     eggCalls.forEach((call) => call.kill());
     eggCalls.clear();
     stopHops();
+    killGesture();
+    killAura();
     appearing = false;
     if (eggTl) { eggTl.kill(); eggTl = null; }
     gsap.killTweensOf([...eggParts, caption, typePop]);
@@ -773,6 +797,12 @@
   }
 
   function eggTransform(key, element) {
+    // 変身と「火タイプの たまご!」を 優先(色あそびは そのあと)
+    transformHoldFrom = performance.now();
+    transformBusyUntil = Math.max(transformBusyUntil, transformHoldFrom + CALL_FX.afterTransformMs);
+    killGesture();   // しぐさの とちゅうでも 変身を 優先(core.js の 中断は free の しぐさを 見ないので ここで)
+    killAura();      // ③ も 変身を 優先(前の タイプの 形を 残さない)
+    transformUntil = performance.now() + 1200;   // 変身(約1.15秒)の あいだの 満タンは 文字と 脈だけ
     gsap.killTweensOf([egg, eggFlash, eggGlow]);
     if (eggTl) eggTl.kill();
     eggTl = gsap.timeline({ onComplete: () => { clear([egg, eggGlow])(); gsap.set(eggFlash, { clearProps: "opacity" }); } })
@@ -792,6 +822,7 @@
 
   stage.addEventListener("eggtypechange", (ev) => {
     const { key, element } = ev.detail;
+    maxArtLoad(key);   // パワー MAX の 属性の絵を 先に 読む(下の「属性の力」の節)
     // 天気も そのタイプに(たまごの変身と 同じ瞬間に 1.2秒で寄せる)
     changeWeather(key);
     if (!eggVisible() || appearing) { setEggArt(key); return; }
@@ -848,7 +879,8 @@
     if (weather.gale) every(weather.gale, () => blowGale());
     if (weather.glow) every(weather.glow, distantGlow);
     // 落雷は 3回に1回 うずへ、ほかは 画面のあちこちへ
-    if (weather.strike) every(weather.strike, () => strike({ onVortex: Math.random() < 0.34 }));
+    // ③ の 雷の大の あいだは 1回 省く(落雷を 重ねない)
+    if (weather.strike) every(weather.strike, () => { if (performance.now() >= auraQuietUntil) strike({ onVortex: Math.random() < 0.34 }); });
   }
   function stopWeather() {
     weatherCalls.forEach((call) => call.kill());
@@ -892,9 +924,8 @@
   // がったい中の連打:パワーを ためる(2026年11月16日。core.js が数えて powertap を送る)
   //   2026年11月27日に うずの右の ゲージ・押すたびの細い雷・火花をやめて、たまごに一本化した(依頼者と決めた。
   //   目を向ける先を たまご1つにするため。その前は archive/20261127_before_type_weather/)
-  //   たまり具合 … たまごの足もとの 魔法陣(#power-meter。2026年11月30日。葉の紋が光る数・色・回る速さ・光の柱は style.css)。
-  //                葉の紋が 新しく光ったら その紋が ポンと はずむ
-  //   押すたびに … たまごが むにっと つぶれる・うしろの光が ぽわっ・光の輪が はずむ・粒が うずへ吸いこまれる(画面は ゆらさない)。
+  //   たまり具合 … 台座の手前の光の帯と足もとの魔法陣(#power-meter)。
+  //   押すたびに … たまごが むにっと つぶれる・うしろの光が ぽわっ・魔法陣が はずむ・粒が うずへ吸いこまれる(画面は ゆらさない)。
   //                ヒビの先取り(boostCracks)は これまでどおり。たまごが出る前は 粒だけ
   //   見た目は 0.08秒に1回まで。1/3「いいぞ!」・2/3「もっと!」・満タン「パワー MAX!」(この回で はじめて こえたときだけ)。
   //   満タンは たまごの うしろの光が 金に脈打つ(雷タイプだけ 落雷も)
@@ -902,82 +933,327 @@
   const powerMeter = $("#power-meter");
   const powerPop = $(".power-pop");
   const eggSquish = $(".egg-squish");
-  // 魔法陣の 葉の紋 12枚(--i の順 = 光る順。style.css が --power で光らせる)
-  const runes = $$(".egg-power .rune").sort((a, b) => Number(a.style.getPropertyValue("--i")) - Number(b.style.getPropertyValue("--i")));
-  let litRunes = 0;   // 光っている 葉の紋の数(増えた回だけ その紋を はずませる)
-  const powerParts = [powerMeter, powerPop, eggSquish, ...runes];
+  const eggFloor = $(".egg-floor");
+  const chargeWave = $(".charge-wave");
+  const limitRing = $(".limit-burst");
+  const powerParts = [powerMeter, powerPop, eggSquish, eggFloor, chargeWave, limitRing];
+
+  // 通常MAXの演出は再発火させず、限界突破専用の光を放つ。
+  function limitBurst({ level, repeat }) {
+    if (!eggVisible()) return;
+    const labels = ["", "おうごんの つばさ！", "オーラ ぜんかい！", "まほうじん！", "そらへ とべ！", "にじの ちから！"];
+    const label = repeat ? "パワー かいほう！" : labels[level];
+    popPower(label, false);
+    if (level >= 4) stopHops();
+    gsap.fromTo(limitRing, { scale: .48, opacity: .96 },
+      { scale: 1.6 + level * .24, opacity: 0, duration: .82, overwrite: true, ease: "power2.out" });
+    gsap.fromTo(chargeWave, { scale: .78, opacity: 1 },
+      { scale: 2.45, opacity: 0, duration: .68, overwrite: true, ease: "power2.out" });
+    for (let i = 0; i < 5 + 2 * level; i++) spawnMote(2.8);
+    if (level === 5) shockwave($(".shock-2"), { scale: 3.6, duration: .8, delay: .12 });
+  }
   const POWER_MARKS = [[1 / 3, "いいぞ!"], [2 / 3, "もっと!"], [1, "パワー MAX!"]];
-  const TAP_FX_GAP_MS = 80;
+  const TAP_FX_GAP_MS = 80;   // 粒・うしろの光・魔法陣の はずみ だけを 間引く(④B から 卵の むにっ と ボタンは 間引かない)
   let lastTapFx = -Infinity;
   let fullPulse = null;
   let seenPeak = 0;   // ひとことを出し終えた いちばん高い値
+
+  // 直近3打の間隔だけで勢いを決める。受付とパワーの計算には使わない。
+  const rushRing = $(".rush-ring");
+  const tip = $(".meter-tip");
+  let tipFlash;
+  const gems = $$(".gem-light");
+  const fill = $(".dais-normal .charge-fill");
+  const sparks = Array.from({ length: 20 }, () => {
+    const spark = document.createElement("span");
+    spark.className = "tap-spark";
+    eggFloor.append(spark);
+    return spark;
+  });
+  const sparkAnimations = new Array(sparks.length);
+  function stopSparks() {
+    tipFlash?.cancel();
+    for (const anim of sparkAnimations) anim?.cancel();
+  }
+  let sparkCursor = 0;
+  let recentHits = [];
+  let releaseCall = null;
+  function tapImpact(ratio, now, previousPeak, mash) {
+    recentHits = recentHits.filter(at => now - at < 600);
+    recentHits.push(now);
+    if (recentHits.length > 3) recentHits.shift();
+    const fast = recentHits.length === 3 && now - recentHits[0] < 390;
+    const steady = recentHits.length >= 2 && now - recentHits.at(-2) < 350;
+    if (fast) {
+      gsap.to(rushRing, { rotation: "+=215", opacity: .92, duration: .24, ease: "none", overwrite: true,
+        onComplete: () => gsap.to(rushRing, { opacity: 0, rotation: "+=125", duration: .38 }) });
+    }
+    if (ratio >= 1) return;
+    // 通常の台座の弧を540pxの箱へ換算。光は帯の先端へ、火花だけ上へ飛ばす。
+    const x = 91 + ratio * 358;
+    const y = 307 + 36 * ratio * (1 - ratio);
+    tipFlash?.cancel();
+    tipFlash = tip.animate([
+      { transform: `translateY(${y - 12}px) scale(1.25)`, opacity: 1 },
+      { transform: `translateY(${y - 12}px) scale(.55)`, opacity: 0 },
+    ], 300);
+    gsap.fromTo(fill, { strokeWidth: 94 }, { strokeWidth: 84, duration: .19, overwrite: true });
+    for (let i = 0; i < (fast ? 5 : steady ? 3 : 1); i++) {
+      const slot = sparkCursor++ % sparks.length;
+      sparkAnimations[slot]?.cancel();
+      sparkAnimations[slot] = sparks[slot].animate([
+        { transform: `translate(${x - 5}px,${y - 7}px) scale(1.2)`, opacity: 1 },
+        { transform: `translate(${x + Math.random() * 90 - 45}px,${y - 38 - Math.random() * 60}px) scale(.6)`, opacity: 0 },
+      ], 380);
+    }
+    if (Math.floor(ratio * 5) > Math.floor(previousPeak * 5)) {
+      gsap.fromTo(gems, { opacity: 1, scale: 1.5 }, { opacity: 0, scale: .8, duration: .5, overwrite: true, onComplete: clear(gems) });
+    }
+    if (mash && ratio >= .8) {
+      stage.classList.add("charge-finale");
+      eggHop.style.setProperty("--charge-rise", Math.round(-110 * (ratio - .8)) + "px");
+    }
+  }
+
+  function releasePower(label, releaseMs) {
+    const launch = () => {
+      releaseCall = null;
+      stage.classList.remove("charge-hold", "charge-finale");
+      if (stage.dataset.scene === "s3" && stage.hasAttribute("data-power-full")) popPower(label, true);
+    };
+    if (!releaseMs) { launch(); return; }
+    stage.classList.add("charge-hold");
+    eggHop.style.setProperty("--launch-y", "-22px");
+    stopSparks();
+    gsap.killTweensOf([rushRing, eggFloor]);
+    gsap.set(rushRing, { opacity: 0 });
+    gsap.set(eggFloor, { scale: 1 });
+    killTapSquish();
+    releaseCall = gsap.delayedCall(releaseMs / 1000, launch);
+  }
 
   stage.addEventListener("powertap", (ev) => {
     if (stage.dataset.scene !== "s3") return;
     const { power, peak, max } = ev.detail;
     const ratio = power / max;
+    const now = performance.now();
+    if (releaseCall) return;
+    if (ev.detail.gained && ev.detail.pos && eggVisible() && !appearing) tapImpact(ratio, now, seenPeak / max, ev.detail.onlyMax);
+    // しぐさの とちゅうに 押された:その押下の中で しぐさを 解き、下の ふつうの むにっ・音を そのまま 出す
+    if (gestureTl) releaseGesture();
     // 卵が出ていれば、何回かに1回 ヒビが 先取りして伸びる(見た目の間引き TAP_FX_GAP_MS より前で数える)
     if (eggVisible() && ++tapCount % TAP_CRACK_EVERY === 0) boostCracks();
     // 区切りを この回で はじめて こえた1回だけ ひとこと(減ってから また こえても・満タンのまま押しても 出さない)。
     // いちばん たまった値(peak)が 上がったときだけ 見る。peak が下がった = 新しい がったい
     if (peak < seenPeak) seenPeak = 0;
     if (peak > seenPeak) {
-      const mark = POWER_MARKS.find(([r]) => {
+      // いちどに 2つ こえたとき(誕生の 直前に MAX へ 寄せた など)は 高いほう
+      const mark = [...POWER_MARKS].reverse().find(([r]) => {
         const at = Math.ceil(r * max);
         return seenPeak < at && peak >= at;
       });
       seenPeak = peak;
-      if (mark) popPower(mark[1], mark[0] === 1);
+      // 色連打(core.js の onlyMax):1色ごとの よろこびが ほめるので「いいぞ!」「もっと!」は 出さない(MAX だけ)
+      if (mark?.[0] === 1) {
+        releasePower(mark[1], ev.detail.releaseMs);
+        return;
+      }
+      if (mark && !ev.detail.onlyMax) popPower(mark[1], false);
     }
-    // 魔法陣の 葉の紋が 新しく光ったら、その紋を ポンと はずませる(見た目の間引きより前で数える。減ったときは 何もしない)
-    const lit = Math.min(runes.length, Math.floor(ratio * runes.length));
-    if (lit > litRunes && eggVisible() && !appearing) {
-      runes.slice(litRunes, lit).forEach((rune) => {
-        gsap.fromTo(rune, { scale: 1.7, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.45, ease: "back.out(3)", overwrite: "auto", onComplete: clear(rune) });
-      });
-    }
-    litRunes = lit;
-
-    const now = performance.now();
+    // ④B:卵の むにっは 押下ごとに 1本(間引かない。ボタン・音と 同じ処理の中で 始める)
+    if (pressOn) tapSquish(ratio, ev.detail.gained && ev.detail.onlyMax);
     if (now - lastTapFx < TAP_FX_GAP_MS) return;
     lastTapFx = now;
     // 粒が うずへ 吸いこまれる(うずの中心 = たまご)。たまるほど 多く
-    for (let i = 0; i < 2 + Math.round(2 * ratio); i++) spawnMote(2.4);
+    const moving = recentHits.length >= 2 && now - recentHits.at(-2) < 350;
+    for (let i = 0; i < (moving ? 3 + Math.round(2 * ratio) : 1); i++) spawnMote(moving ? 2.8 : 1.8);
     if (!eggVisible() || appearing) return;
-    // たまごが むにっ(底を軸に。たまるほど 強く)
-    const k = 0.04 + 0.05 * ratio;
-    gsap.fromTo(eggSquish, { scaleX: 1 + k, scaleY: 1 - k },
-      { scaleX: 1, scaleY: 1, duration: 0.35, ease: "elastic.out(1, 0.5)", overwrite: "auto" });
+    // たまごが むにっ(底を軸に。たまるほど 強く)。④ の前の形(?eggpress=0)
+    if (!pressOn) {
+      const k = 0.04 + 0.05 * ratio;
+      gsap.fromTo(eggSquish, { scaleX: 1 + k, scaleY: 1 - k },
+        { scaleX: 1, scaleY: 1, duration: 0.35, ease: "elastic.out(1, 0.5)", overwrite: "auto" });
+    }
     // うしろの光が ぽわっ(満タンで 脈打っているときは 脈に まかせる)
     if (!fullPulse) {
       gsap.fromTo(eggGlow, { scale: 1.12 + 0.12 * ratio }, { scale: 1, duration: 0.4, ease: "power2.out", overwrite: "auto", onComplete: clear(eggGlow) });
     }
     // 魔法陣が はずむ
-    gsap.fromTo(powerMeter, { scale: 1.06 }, { scale: 1, duration: 0.3, ease: "back.out(3)", overwrite: "auto", onComplete: clear(powerMeter) });
+    gsap.fromTo(eggFloor, { scale: 1.06 }, { scale: 1, duration: 0.3, ease: "back.out(3)", overwrite: "auto", onComplete: clear(eggFloor) });
   });
 
+  // ----------------------------------------------------------------------
+  // ④ 一打ずつ 手応えが返る ボタンと たまご(2026年12月14日。design/fusion-wait-04.md)
+  //   ?eggpress=0 で ④の前(ボタンは core.js の .pressed と CSS の 80ms の transition・卵は 0.35秒の elastic・音は zap)。
+  //   開発者メニューの「④ 押し心地」でも 切りかえ(core.js の window.monjanEggPress → setPressOn)
+  //   ボタン(④A)… 押した面(.knob-face)だけを Web Animations で 沈めて はね返す(合成器で動く transform と、面の上の 光 .knob-shine の opacity だけ)。
+  //                台座 .knob-base・字・押せる範囲は 動かさない。左・中・右 それぞれ 動きは 1本で、戻る とちゅうに 押されたら いまの形から 沈め直す。
+  //                いまの形は 前の動きの 経過時間から 計算する(入力のたびに スタイルや 大きさを 読まない)
+  //   たまご(④B)… 押すたびに .egg-squish を 25ms で つぶし → 85ms まで 縦に のびて はね返り → 110ms で もとへ(卵用の 動きは 1本だけ)
+  // ----------------------------------------------------------------------
+  let pressOn = new URLSearchParams(location.search).get("eggpress") !== "0";
+  // ボタンの一打(ms・px・倍率。1920×1080 の 舞台の上の値。舞台と いっしょに 縮む)
+  const KNOB = {
+    startY: 3,            // 0ms:入力の処理の中で すぐ ここまで(前の動きが これより 深ければ そこから)
+    downMs: 25,           // 底に 着く
+    depth: 10,            // 底の深さ(面が 台座の下に はみ出すなら 8 へ)
+    bottom: [1.03, 0.94], // 底での 横・縦
+    upMs: 75,             // はね返って 元の位置を 少し こえる
+    over: -1.5,           // こえる量(上へ)
+    overScale: [0.99, 1.02],
+    endMs: 105,           // 原寸・元の位置(毎秒8回でも 次の押下まで 約20ms 余る)
+    shine: 0.22,          // 押した瞬間の 面の光(opacity)
+    shineBottom: 0.42,    // 底の近くで また押された(押し直しを 光で 知らせる)
+    shineMs: 90,
+    samples: [0, 8, 16, 25, 33, 41, 50, 58, 66, 75, 83, 90, 97, 105],   // キーフレームを とる時刻(この あいだは 直線)
+  };
+  const easeOut2 = (u) => 1 - (1 - u) * (1 - u);
+  const easeOut3 = (u) => 1 - Math.pow(1 - u, 3);
+  const easeInOut = (u) => 0.5 - 0.5 * Math.cos(Math.PI * u);
+  // from(押した時点の形)から 始めて t ms の 形 [y, 横, 縦]
+  function knobPose(from, t) {
+    const [bx, by] = KNOB.bottom;
+    const [ox, oy] = KNOB.overScale;
+    if (t <= 0) return [Math.max(from[0], KNOB.startY), from[1], from[2]];
+    if (t < KNOB.downMs) {
+      const e = easeOut2(t / KNOB.downMs);
+      const y0 = Math.max(from[0], KNOB.startY);
+      return [y0 + (KNOB.depth - y0) * e, from[1] + (bx - from[1]) * e, from[2] + (by - from[2]) * e];
+    }
+    if (t < KNOB.upMs) {
+      const e = easeOut3((t - KNOB.downMs) / (KNOB.upMs - KNOB.downMs));
+      return [KNOB.depth + (KNOB.over - KNOB.depth) * e, bx + (ox - bx) * e, by + (oy - by) * e];
+    }
+    if (t < KNOB.endMs) {
+      const e = easeInOut((t - KNOB.upMs) / (KNOB.endMs - KNOB.upMs));
+      return [KNOB.over * (1 - e), ox + (1 - ox) * e, oy + (1 - oy) * e];
+    }
+    return [0, 1, 1];
+  }
+  const REST = [0, 1, 1];
+  // 位置 → { anim, shineAnim, from(その動きの はじめの形)}
+  // ※ var:stopEggFx・stopPowerFx(上で 定義)から 読みこみの とちゅうに 呼ばれても 落ちないように
+  var knobs = {};
+  ["left", "center", "right"].forEach((pos) => {
+    const btn = $("#btn-" + pos);
+    const face = btn && btn.querySelector(".knob-face");
+    if (face) knobs[pos] = { btn, face, shine: face.querySelector(".knob-shine"), anim: null, shineAnim: null, from: REST };
+  });
+  // 押した面を 沈めて はね返す(core.js の flashButton から。押した処理の中で すぐ 始める)。扱ったら true
+  function knobPress(pos) {
+    const k = knobs[pos];
+    if (!pressOn || !k || !k.face.animate) return false;
+    k.btn.classList.remove("pressed");   // s2 の「がったい!」から 残った 古い印は 使わない(CSS も s3 では 見ない)
+    // いまの形:前の動きの 経過時間から(終わっていれば 原寸)
+    let now = REST;
+    if (k.anim && k.anim.playState !== "finished" && k.anim.playState !== "idle") {
+      now = knobPose(k.from, Number(k.anim.currentTime) || 0);
+      k.anim.cancel();
+    }
+    const from = now;
+    const frames = KNOB.samples.map((t) => {
+      const [y, sx, sy] = knobPose(from, t);
+      return { offset: t / KNOB.endMs, transform: `translateY(${y.toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})` };
+    });
+    k.from = from;
+    k.anim = k.face.animate(frames, { duration: KNOB.endMs, easing: "linear" });
+    if (k.shine) {
+      if (k.shineAnim) k.shineAnim.cancel();
+      const peak = from[0] >= KNOB.depth * 0.7 ? KNOB.shineBottom : KNOB.shine;
+      k.shineAnim = k.shine.animate([{ opacity: peak }, { opacity: 0 }], { duration: KNOB.shineMs, easing: "ease-out" });
+    }
+    return true;
+  }
+  // 原状へ(場面の切りかえ・誕生・リセット)
+  function resetKnobs() {
+    if (!knobs) return;
+    Object.values(knobs).forEach((k) => {
+      if (k.anim) { k.anim.cancel(); k.anim = null; }
+      if (k.shineAnim) { k.shineAnim.cancel(); k.shineAnim = null; }
+      k.from = REST;
+    });
+  }
+
+  // たまごの むにっ(④B)。底を 軸に(.egg-squish の transform-origin)
+  const SQUISH = {
+    startRate: 0.45,   // 押した その コマで もう ここまで つぶす(最大の つぶれ k に対する 割合)
+    downSec: 0.025,    // いちばん つぶれる(ボタンが 底に 着くのと 同じころ)
+    stretch: [0.35, 0.45],   // はね返りの 横の細り・縦の のび(k に対する 割合)
+    upSec: 0.06,       // 25〜85ms
+    backSec: 0.025,    // 85〜110ms
+  };
+  let squishAnimation = null;
+  function killTapSquish() {
+    squishAnimation?.cancel();
+    squishAnimation = null;
+  }
+  function tapSquish(ratio, mashHit) {
+    if (!eggVisible() || appearing || (callActive && !mashHit)) return;
+    const k = .04 + .05 * ratio;
+    const [nx, ny] = SQUISH.stretch;
+    const { startRate, downSec, upSec, backSec } = SQUISH;
+    const duration = downSec + upSec + backSec;
+    const ease = "cubic-bezier(.33333,1,.66667,1)";
+    killTapSquish();
+    // ボタンと同じく、押下ごとに変形だけをブラウザーに渡す。終了時に元の姿に戻る。
+    squishAnimation = eggSquish.animate([
+      { transform: `scale(${1 + k * startRate},${1 - k * startRate})`, easing: ease },
+      { transform: `scale(${1 + k},${1 - k})`, offset: downSec / duration, easing: ease },
+      { transform: `scale(${1 - k * nx},${1 + k * ny})`, offset: (downSec + upSec) / duration, easing: "ease-in-out" },
+      { transform: "scale(1)" },
+    ], duration * 1000);
+  }
+  function setPressOn(on) {
+    pressOn = !!on;
+    killTapSquish();
+    resetKnobs();
+  }
+
   function popPower(text, full) {
+    holdCall(CALL_FX.afterPopMs);   // 節目の文字が 消えて 少し あくまで 色あそびの 予告を 待つ
     gsap.killTweensOf(powerPop);
     powerPop.textContent = text;
     gsap.timeline({ onComplete: clear(powerPop) })
       .fromTo(powerPop, { opacity: 1, scale: 0.3, y: 30 }, { scale: 1, y: 0, duration: 0.4, ease: "back.out(3)" })
       .to(powerPop, { opacity: 0, y: -30, duration: 0.35, ease: "power2.in" }, "+=0.6");
     if (!full) return;
-    // 満タン:たまごから 衝撃波と粒。雷タイプだけ うずへ落雷も
-    shockwave($(".shock-1"), { scale: 2.8, duration: 0.9 });
-    for (let i = 0; i < 16; i++) spawnMote(2.2);
-    if (eggType() === "thunder") strike({ onVortex: true });
+    // 台座から外へ広がる金の波。属性の絵がないときも同じタイミングで出す。
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      gsap.fromTo(chargeWave, { opacity: 1, scale: .85 },
+        { opacity: 0, scale: 2.35, duration: .85, ease: "power2.out", overwrite: true, onComplete: clear(chargeWave) });
+    }
+    // 変身の とちゅうは 文字と 脈だけ(変身の 衝撃波と 重ねない・あとから 出さない)
+    if (performance.now() >= transformUntil && !auraBig()) {
+      // 満タン(①② の形・未判明):たまごから 衝撃波と粒。雷タイプだけ うずへ落雷も
+      shockwave($(".shock-1"), { scale: 2.8, duration: 0.9 });
+      for (let i = 0; i < 16; i++) spawnMote(2.2);
+      if (eggType() === "thunder") strike({ onVortex: true });
+    }
     // 満タンのあいだ たまごの うしろの光が 脈打つ(誕生・場面が変わったら stopPowerFx で止める)
     if (!fullPulse) {
       gsap.killTweensOf(eggGlow, "scale");
-      fullPulse = gsap.fromTo(eggGlow, { scale: 1 }, { scale: 1.18, duration: 0.35, ease: "sine.inOut", repeat: -1, yoyo: true });
+      fullPulse = eggGlow.animate([{ transform: "scale(1)" }, { transform: "scale(1.18)" }],
+        { duration: 350, easing: "cubic-bezier(.37,0,.63,1)", direction: "alternate", iterations: Infinity });
     }
   }
 
   function stopPowerFx() {
-    if (fullPulse) { fullPulse.kill(); fullPulse = null; }
+    releaseCall?.kill();
+    releaseCall = null;
+    stage.classList.remove("charge-hold", "charge-finale");
+    eggHop.style.removeProperty("--charge-rise");
+    eggHop.style.removeProperty("--launch-y");
+    recentHits = [];
+    window.sfx?.stopCharge?.();
+    stopSparks();
+    gsap.killTweensOf([rushRing, fill, ...gems]);
+    clear([rushRing, ...gems])();
+    fill.style.removeProperty("stroke-width");
+    if (fullPulse) { fullPulse.cancel(); fullPulse = null; }
+    killTapSquish();
+    resetKnobs();
+    killAura();
     seenPeak = 0;
-    litRunes = 0;
     gsap.killTweensOf(powerParts);
     clear(powerParts)();
   }
@@ -998,7 +1274,7 @@
       // 中心の光の大きさは style.css が --progress で決めているので、いまの大きさからの相対で ふくらませて戻す
       .to(core, { scale: "+=0.5", duration: 0.18, ease: "power2.out" }, 0)
       .to(core, { scale: "-=0.5", duration: 0.6, ease: "power2.inOut" }, 0.18);
-    if (eggVisible()) rattleEgg(0.9, 0.45);
+    if (eggVisible() && !callActive) rattleEgg(0.9, 0.45);
     for (let i = 0; i < 12; i++) spawnMote(1.6);
     sound("tick");
   });
@@ -1009,6 +1285,12 @@
   //   中心の光が ぽわっ・粒・小さな衝撃波・音。続けて うずが 中心へ縮んで消える(style.css の swirl-collapse。1.9〜2.8秒)ので、
   //   そのあいだ 粒を 多めに 吸いこませ、縮みきったところで 低い音。終わる前に がったいから 離れたら 出さない
   // ----------------------------------------------------------------------
+  // 吸い込まれたあとの見えない腕・葉の輪は回転を続けない。次の合体で再開する。
+  stage.addEventListener("animationend", (event) => {
+    if (event.animationName === "swirl-collapse" || event.animationName === "orb-swallow") {
+      event.target.classList.add("absorbed");
+    }
+  });
   const SWALLOW_END_S = 1.9;
   let swallowCall = null;
   function swallowOrbs() {
@@ -1048,7 +1330,10 @@
     if (scene === "s2" || scene === "s3") { if (!moteTimer) startMotes(); }
     else { stopMotes(); clearMotes(); }
     if (scene === "s3") swallowOrbs();
-    else stopSwallow();
+    else {
+      stopSwallow();
+      for (const layer of $$(".absorbed")) layer.classList.remove("absorbed");
+    }
   };
   new MutationObserver(() => {
     const scene = stage.dataset.scene;
@@ -1073,14 +1358,14 @@
   // ----------------------------------------------------------------------
   // 誕生(core.js の playBirth から呼ばれる)。2026年12月13日に「大きな絵を先に見せて カードに収める」形に作り直した
   // (design/birth-handoff.md の ④。依頼者が プレビューで見て決めた。前の「カードが回って出る」形は archive/20261213_before_birth_reveal/)
-  //   0〜1.0  ため(現行のまま。卵が速くゆれる・粒が中心へ・光の点)。粒の数・光の点を パワーで変える
-  //   1.0〜1.4 静寂:ふちを暗く・天気と粒を止める・ヒビの光が際立つ・BGM だけ絞る・鼓動を1回
-  //   1.4 pop  割れる(現行の殻・閃光・衝撃波・揺れ・葉と花びら・crack。ファンファーレの主音)。showCard() はここで1回
-  //   1.6〜2.0 絵の先行公開:光の中から 大きな絵が出て 少し弾んで止まる
-  //   2.0〜2.5 属性の一撃:絵の外周から 属性ごとの粒・形が1回広がる
-  //   2.5〜3.5 「たんじょう！」が 絵の下のふち(顔を避ける)に弾んで着地 + 着地音
-  //   3.5〜4.0 大きな絵が カードの絵枠へ縮んで収まる(同じコマで本物の絵に入れかえる)・枠と説明欄が出る
-  //   4.0〜4.5 カード完成:縁と後光が光り、虹の光沢が1回横切る → 標準の光に落ちつく。ここで Promise を解決
+  //   0〜1.6  光が集まり、鼓動に合わせて卵が膨らむ。最後はヒビに光を集める
+  //   1.6〜2.2 静寂:発光した卵だけを残して止める
+  //   2.2 pop  割れる(現行の殻・閃光・衝撃波・揺れ・葉と花びら・crack。ファンファーレの主音)。showCard() はここで1回
+  //   2.4〜2.8 絵の先行公開:光の中から 大きな絵が出て 少し弾んで止まる
+  //   2.8〜3.3 属性の一撃:絵の外周から 属性ごとの粒・形が1回広がる
+  //   3.3〜4.3 「たんじょう！」が 絵の下のふち(顔を避ける)に弾んで着地 + 着地音
+  //   4.3〜4.8 大きな絵が カードの絵枠へ縮んで収まる(同じコマで本物の絵に入れかえる)・枠と説明欄が出る
+  //   4.8〜5.3 カード完成:縁と後光が光り、虹の光沢が1回横切る → 標準の光に落ちつく。ここで Promise を解決
   //   名前が決まった瞬間(#card-name に pop が付く)に「〇〇！！」(表示だけ。データには「！！」を付けない)
   // ----------------------------------------------------------------------
   const BIRTH_Q = new URLSearchParams(location.search);
@@ -1113,7 +1398,16 @@
     parent.insertBefore(node, before);
     return node;
   }
-  const hush = make("span", "born-hush", land);                       // 静寂の暗さ(背景と天気だけ。卵より うしろ)
+  // 台座・卵の直後ろ。限界突破中の光もまとめて暗くする。
+  const hush = make("span", "born-hush", area, egg);
+  const gather = make("span", "born-gather", area, egg);
+  for (let i = 0; i < 32; i++) {
+    const ray = document.createElement("i");
+    ray.style.setProperty("--angle", (i * 137.51) + "deg");
+    ray.style.setProperty("--delay", ((i * 73) % 400) + "ms");
+    ray.style.setProperty("--reach", (590 + i * 97 % 390) + "px");
+    gather.appendChild(ray);
+  }
   const rays = make("span", "born-rays", sceneArt, shardsLayer);      // 光:背後の金の光線
   const ring = make("span", "born-ring", sceneArt, shardsLayer);      // 闇・風:絵を囲む輪
   const pillars = [make("span", "born-pillar born-pillar-l", sceneArt, shardsLayer), make("span", "born-pillar born-pillar-r", sceneArt, shardsLayer)];
@@ -1128,8 +1422,15 @@
   boltSvg.dataset.born = "";
   sceneArt.insertBefore(boltSvg, shardsLayer.nextSibling);
   const burstCanvas = make("canvas", "born-burst", sceneArt, shardsLayer.nextSibling);
-  burstCanvas.width = 1920;
-  burstCanvas.height = 1080;
+  // 座標は1920×1080のまま、属性の粒を描く面だけ実際の表示解像度に合わせる。
+  function fitBurstCanvas() {
+    const scale = Math.min(1, Math.min(innerWidth / 1920, innerHeight / 1080) * devicePixelRatio);
+    const w = Math.max(1, Math.round(1920 * scale)), h = Math.max(1, Math.round(1080 * scale));
+    if (burstCanvas.width === w && burstCanvas.height === h) return;
+    burstCanvas.width = w;
+    burstCanvas.height = h;
+    bctx.setTransform(w / 1920, 0, 0, h / 1080, 0, 0);
+  }
   const title = make("div", "born-title", sceneArt, shardsLayer.nextSibling);
   const nameShout = make("div", "born-name", stage);
   const headline = document.getElementById("headline");
@@ -1173,9 +1474,11 @@
   function startBurstTicker() {
     if (burstTicking) return;
     burstTicking = true;
+    fitBurstCanvas();
     gsap.ticker.add(burstTick);
   }
   function stopBurst() {
+    if (!burstTicking) return;
     POOL.forEach((p) => { p.alive = false; });
     bctx.clearRect(0, 0, 1920, 1080);
     if (burstTicking) { gsap.ticker.remove(burstTick); burstTicking = false; }
@@ -1478,7 +1781,7 @@
     }
     // どの属性も 絵のうしろの光を 属性の色で 1回 ふくらませる
     tl.add(() => aura.style.setProperty("--born-color", light), at);
-    tl.fromTo(aura, { opacity: 0.85, scale: 0.9 }, { opacity: 0, scale: 1.25, duration: 0.9, ease: "power2.out" }, at);
+    tl.fromTo(aura, { opacity: 0.85, scale: 0.9 }, { immediateRender: false, opacity: 0, scale: 1.25, duration: 0.9, ease: "power2.out" }, at);
   }
 
   // ----- 合成の音(素材なし。?sound=0 では鳴らさない)-----
@@ -1581,9 +1884,12 @@
   let bornTl = null;
   function resetBornFx() {
     if (bornTl) { bornTl.kill(); bornTl = null; }
+    gsap.killTweensOf(limitRing);
+    limitRing.style.removeProperty("--limit-edge");
+    clear(limitRing)();
     stopBurst();
     restoreLoops();
-    stage.classList.remove("born-still");
+    stage.classList.remove("born-still", "born-focus", "born-pull");
     gsap.killTweensOf([...bornParts, ...pillars, ...title.children, cardImg, headline, inflow]);
     gsap.set([hush, rays, ring, ...pillars, aura, art, title, nameShout, cardGlow, foil, boltSvg], { clearProps: "all" });
     gsap.set([cardImg, headline, inflow], { clearProps: "opacity,visibility,transform" });
@@ -1592,7 +1898,7 @@
     gsap.set($$(".card-head, .card-foot"), { clearProps: "opacity,visibility,transform" });
   }
 
-  function birth(showCard) {
+  function birth(showCard, limitLevel = 0) {
     resetBornFx();
     birthSerial += 1;
     stopMotes();
@@ -1620,35 +1926,63 @@
     const tl = gsap.timeline();
     bornTl = tl;
 
-    // 1. ため(現行のまま)。粒の数と 光の点の大きさは 連打のパワーで(30〜50粒・1.0〜1.25倍)
-    tl.set(vortex, { scale: 0.06 }, 0);
-    tl.to({}, { duration: 1.0 });
-    tl.add(() => { for (let i = 0; i < 30 + Math.round(20 * power); i++) spawnMote(2.2); }, 0);
-    tl.fromTo(point, { opacity: 0, scale: 0.2 }, { opacity: 1, scale: 1 + 0.25 * power, duration: 0.5, ease: "power2.in" }, 0.55);
+    // 集める → 鼓動 → 静止。pop を固定し、前奏と殻が割れる瞬間を合わせる。
+    const gatherSeconds = 1.6;
+    const holdSeconds = .6;
+    tl.addLabel("still", gatherSeconds);
+    tl.addLabel("pop", gatherSeconds + holdSeconds);
+    gather.style.setProperty("--gather-time", gatherSeconds + "s");
+    stage.classList.add("born-focus");
+    if (!RM) stage.classList.add("born-pull");
+    tl.add(duckLoops, 0.16);
+    tl.fromTo(hush, { opacity: 0 }, { opacity: 1, duration: gatherSeconds - .06, ease: "power1.inOut" }, 0);
+    tl.to(vortex, { scale: 0.06, duration: gatherSeconds - .26, ease: "power2.in" }, 0);
+    if (!RM) tl.add(() => {
+      for (let i = 0; i < 30 + Math.round(20 * power) + 3 * limitLevel; i++) spawnMote(1.5);
+    }, 0);
+    tl.to(inflow, { opacity: 0, duration: .22 }, "still-=0.32");
+    tl.add(heartbeat, "still-=0.48");
+    tl.fromTo(point, { opacity: 0, scale: .2 },
+      { opacity: 1, scale: 1.35 + .25 * power, duration: .8, ease: "power2.in" }, "still-=1.04");
+    tl.to(point, { scale: .42, y: eggOn && !RM ? -50 : 0, duration: .24, ease: "power2.in" }, "still-=0.24");
+    tl.add(() => {
+      stage.classList.remove("born-pull");
+      stage.classList.add("born-still");
+    }, "still");
+    if (eggOn) {
+      tl.to(powerMeter, { opacity: 0, duration: gatherSeconds - .35, ease: "power1.inOut" }, .25);
+      tl.to(eggShadow, { opacity: 0, duration: gatherSeconds - .5 }, .35);
+      if (!RM) {
+        tl.to(eggHop, { y: limitLevel >= 4 ? -12 : -50, duration: gatherSeconds - .46, ease: "power2.out" }, 0);
+        tl.to(eggHop, { keyframes: { scale: [1, 1.09, 1.02, 1.14, .96] }, duration: .48, ease: "none" }, "still-=0.48");
+        tl.to([eggBody, eggRaysIn], { keyframes: { rotation: [0,-2,2,-4,4,-5,5,-4,3,-2,1,0] },
+          duration: gatherSeconds - .15, ease: "power1.in" }, 0);
+      }
+      tl.to(eggGlow, { scale: 1.7, opacity: 1, duration: gatherSeconds - .26, ease: "power2.in" }, 0);
+      tl.to(eggGlow, { scale: .92, opacity: .78, duration: .26 }, "still-=0.26");
+      tl.to(eggFlash, { opacity: RM ? .1 : .22, duration: .22 }, "still-=0.22");
+      tl.set(eggFlash, { opacity: 0 }, "pop");
+    }
 
-    // 2. 静寂(1.0〜1.4):ふちを暗く・天気と粒を止める・BGM を絞る・鼓動を1回。光の点だけ 小さくふるえる
-    tl.to(point, { keyframes: { x: [0, -3, 3, -2, 2, 0], scale: [1, 1.1, 0.95, 1.15, 1].map((s) => s * (1 + 0.25 * power)) }, duration: 0.4, ease: "none" });
-    tl.add(() => { stage.classList.add("born-still"); duckLoops(); heartbeat(); }, 1.0);
-    tl.to(hush, { opacity: 1, duration: 0.25, ease: "power2.out" }, 1.0);
-    tl.to(inflow, { opacity: 0, duration: 0.2 }, 1.0);
-    if (eggOn) tl.to(egg, { keyframes: { scale: [1, 1.07, 1, 1.04, 1] }, duration: 0.36, ease: "power1.inOut" }, 1.02);
-
-    // 3. 割れる(pop = 1.4秒。現行と同じ)
-    tl.add("pop");
-    tl.add(() => { stage.classList.remove("born-still"); }, "pop");
+    if (limitLevel > 0) {
+      // たまごが割れる瞬間に、獲得したレベルの色で光を広げる。誕生の長さは変えない。
+      const color = getComputedStyle(stage).getPropertyValue("--limit-edge").trim();
+      tl.fromTo(limitRing, { scale: .35, opacity: 1, "--limit-edge": color },
+        { scale: 1.9 + .4 * limitLevel, opacity: 0, duration: 1.1, ease: "power2.out",
+          immediateRender: false, onComplete: () => limitRing.style.removeProperty("--limit-edge") }, "pop+=0.13");
+    }
+    tl.add(() => stage.classList.remove("born-still", "born-focus", "born-pull"), "pop");
     tl.to(hush, { opacity: 0, duration: 0.6, ease: "power2.out" }, "pop");
     tl.set(inflow, { clearProps: "opacity" }, "pop");
     if (eggOn) {
       gsap.set([egg, cracks], { opacity: 1 });
       gsap.set(eggRays, { display: "block" });
-      tl.fromTo(eggRays, { scale: 1, opacity: 1 }, { scale: 1.35, duration: 1.4, ease: "power2.in" }, 0);
+      tl.fromTo(eggRays, { scale: 1, opacity: .55 }, { scale: 1.24, opacity: 1, duration: gatherSeconds - .28, ease: "power2.in" }, 0);
+      tl.to(eggRays, { scale: .48, opacity: .18, duration: .28, ease: "power2.in" }, "still-=0.28");
+      tl.set(eggRays, { opacity: 1 }, "pop");
       tl.to(eggRays, { scale: 3, opacity: 0, duration: 0.5, ease: "power2.out" }, "pop");
       tl.to(cracks, { opacity: 0, duration: 0.1 }, "pop");
       tl.set(eggWhole, { opacity: 0 }, "pop");
-      tl.to([eggBody, eggRaysIn], { keyframes: { rotation: [0, -3, 3, -5, 5, -7, 7, -9, 9, -11, 11, -12, 12, 0].map((r) => (RM ? 0 : r)) }, duration: 1.4, ease: "power1.in" }, 0);
-      tl.to(eggGlow, { scale: 1.5, duration: 1.4, ease: "power2.in" }, 0);
-      tl.to(eggBody, { scaleX: 1.1, scaleY: 0.88, duration: 0.15, ease: "power2.in" }, "pop-=0.15");
-      tl.set(eggBody, { scaleX: 1, scaleY: 1, rotation: 0 }, "pop");
       tl.to(eggShadow, { opacity: 0, duration: 0.3 }, "pop");
       tl.to(powerMeter, { opacity: 0, duration: 0.2 }, "pop");
       [[eggLeft, -1, "30% 60%"], [eggRight, 1, "70% 60%"]].forEach(([half, dir, origin]) => {
@@ -1663,10 +1997,10 @@
       tl.add(() => eggShards.forEach((shard) => flyShard(shard, 0, 0, 1.6, true)), "pop");
     }
     tl.fromTo(gust, { opacity: 1, scale: 0.1, rotation: RM ? 0 : -160 },
-      { scale: 2.1, rotation: RM ? 0 : 40, duration: 1.0, ease: "power2.out" }, "pop");
+      { scale: 2.1, rotation: RM ? 0 : 40, duration: 1.0, ease: "power2.out", immediateRender: false }, "pop");
     tl.to(gust, { opacity: 0, duration: 0.5, ease: "power1.in" }, "pop+=0.5");
     tl.to(point, { scale: 4, opacity: 0, duration: 0.4, ease: "power2.out" }, "pop");
-    // s4 にする(showCard は ここで1回だけ)。カードは 3.5秒まで隠しておき、本物の絵も 入れかえまで 消しておく
+    // s4 にする(showCard は ここで1回だけ)。カードは 4.3秒まで隠しておき、本物の絵も 入れかえまで 消しておく
     tl.add(() => {
       showCard();
       gsap.set(card, { autoAlpha: 0 });
@@ -1685,35 +2019,44 @@
       shockwave($(".shock-1"), { scale: 4.5, duration: 1.0 });
       shockwave($(".shock-2"), { scale: 3.4, duration: 1.1, delay: 0.12 });
     }, "pop");
-    tl.add(() => particlesReady.then(() => burstShards(RM ? 30 : 60 + Math.round(60 * power))), "pop");
+    tl.add(() => particlesReady.then(() => burstShards(RM ? 30 : 60 + Math.round(60 * power) + 8 * limitLevel)), "pop");
     tl.add(() => {
       gsap.timeline({ onComplete: clear(sunBreak) })
         .fromTo(sunBreak, { opacity: 0, scale: 1.08 }, { opacity: 1, scale: 1, duration: 0.6, ease: "power2.out" })
         .to(sunBreak, { opacity: 0, duration: 2.2, ease: "power1.in" }, "+=0.8");
     }, "pop+=0.05");
     if (!RM) tl.to(area, { keyframes: { x: [0, -30, 26, -20, 15, -9, 5, 0], y: [0, 17, -14, 10, -6, 3, 0, 0] }, duration: 0.6, ease: "none" }, "pop");
-    tl.fromTo(vortex, { scale: 0.06, opacity: 1 }, { scale: 1.35, opacity: 0.6, rotation: RM ? 0 : "+=180", duration: 1.4, ease: "power2.out" }, "pop");
+    tl.fromTo(vortex, { scale: 0.06, opacity: 1 }, { scale: 1.35, opacity: 0.6, rotation: RM ? 0 : "+=180", duration: 1.4, ease: "power2.out", immediateRender: false }, "pop");
     // 絞った音を 戻す(core.js が戻していれば 何もしない)
     tl.add(restoreLoops, "pop+=0.8");
 
     // ファンファーレ:前奏のある音は 主音が pop に来るように(現行と同じ計算)。前奏のない音は 絵が出たところで
     const birthLead = (window.sfx && sfx.birthLeadMs ? sfx.birthLeadMs() : 0) / 1000;
     const birthAt = birthLead > 0 ? Math.max(0, tl.labels.pop - birthLead) : "pop+=0.3";
-    tl.add(() => { if (window.sfx) sfx.play("fanfare"); }, birthAt);
+    let fadeLead;
+    tl.add(() => {
+      // 重いフレームでも、遅れた分だけ前奏を飛ばして主音を合わせる。
+      const late = birthLead ? Math.max(0, tl.time() - birthAt) : 0;
+      fadeLead = window.sfx?.play("fanfare", { offset: late > .05 ? Math.min(late, birthLead) : 0 });
+    }, birthAt);
+    if (birthLead >= holdSeconds + .15) {
+      tl.add(() => fadeLead?.(0, 120), "still-=0.12");
+      tl.add(() => fadeLead?.(1, 35), "pop-=0.06");
+    }
 
     if (hasArt) {
-      // 4. 絵の先行公開(1.6〜2.0):光の中から 大きな絵が出て 少し弾んで止まる
+      // 4. 絵の先行公開(2.4〜2.8):光の中から 大きな絵が出て 少し弾んで止まる
       tl.fromTo(art, { autoAlpha: 0, scale: RM ? 0.92 : 0.3, x: 0, y: 0 },
         { autoAlpha: 1, scale: RM ? 1 : 1.045, duration: RM ? 0.3 : 0.32, ease: RM ? "power1.out" : "power3.out" }, "pop+=0.2");
       if (!RM) tl.to(art, { scale: 1, duration: 0.22, ease: "power2.inOut" }, "pop+=0.52");
       tl.fromTo(artLight, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: "power1.in" }, "pop+=0.24");
       tl.add(() => aura.style.setProperty("--born-color", "#fff6d8"), "pop+=0.2");
-      tl.fromTo(aura, { opacity: 0.9, scale: 0.6 }, { opacity: 0.5, scale: 1.05, duration: 0.4, ease: "power2.out" }, "pop+=0.2");
+      tl.fromTo(aura, { opacity: 0.9, scale: 0.6 }, { immediateRender: false, opacity: 0.5, scale: 1.05, duration: 0.4, ease: "power2.out" }, "pop+=0.2");
 
-      // 5. 属性の一撃(2.0〜2.5)
+      // 5. 属性の一撃(2.8〜3.3)
       typeBurst(tl, tl.labels.pop + 0.6, fxType, power);
 
-      // 6. 「たんじょう！」(2.5〜3.5):絵の下のふち(顔を避ける)に 1文字ずつ 弾んで着地
+      // 6. 「たんじょう！」(3.3〜4.3):絵の下のふち(顔を避ける)に 1文字ずつ 弾んで着地
       tl.add(() => {
         title.style.setProperty("--born-color", TYPE_LIGHT[fxType]);
         title.style.setProperty("--born-deep", TYPE_DEEP[fxType]);
@@ -1733,7 +2076,7 @@
       if (!RM) tl.fromTo(title, { scaleY: 1 }, { keyframes: { scaleY: [1, 0.86, 1.06, 1], scaleX: [1, 1.08, 0.97, 1] }, duration: 0.3, ease: "power1.out", transformOrigin: "50% 100%" }, "pop+=1.6");
       tl.to(title, { autoAlpha: 0, y: 30, duration: 0.3, ease: "power2.in" }, "pop+=2.0");
 
-      // 7. カードへ収まる(3.5〜4.0):#card-img の位置へ 縮める。カードは 隠れていても 形は決まっているので 測れる
+      // 7. カードへ収まる(4.3〜4.8):#card-img の位置へ 縮める。カードは 隠れていても 形は決まっているので 測れる
       const flip = { x: 0, y: 0, s: 1 };
       tl.add(() => {
         const sr = stage.getBoundingClientRect();
@@ -1760,7 +2103,7 @@
       tl.to(headline, { opacity: 1, duration: 0.4 }, "pop+=0.4");
     }
 
-    // 8. カード完成(4.0〜4.5):縁と後光が強く光り、虹の光沢が1回横切る → 標準の光へ
+    // 8. カード完成(4.8〜5.3):縁と後光が強く光り、虹の光沢が1回横切る → 標準の光へ
     const done = tl.labels.pop + (hasArt ? 2.6 : 1.0);   // 秒(数で持つ。"pop+=…" の文字に 足すと 位置が こわれる)
     tl.add(() => {
       cardGlow.style.setProperty("--born-color", TYPE_LIGHT[fxType]);
@@ -1786,5 +2129,550 @@
     });
   }
 
-  window.themeFx = { birth };
+  // ----------------------------------------------------------------------
+  // たまごの色あそび(2026年12月13日。design/fusion-wait-01.md の ①。進行は core.js の「たまごの色あそび」、ここは 卵の動きだけ)
+  //   予告 callNotice … 跳ねるループを止め、小さく 2回 はずむ(色は core.js が あとで出す)
+  //   正解 callJoy   … むにっ(底が軸)→ 跳ねる → 着地で 浅く つぶれ 魔法陣が はずむ・澄んだ音 → 弾み直す(約0.65秒)。
+  //                    跳び方・頂点の間・着地・弾み直しは 系統ごと(②B。JOY_MOODS。押した直後の 60ms は 共通)
+  //   2色の1色目 callHop … 小さく むにっ → 約16px 跳ねて 約0.28秒で 着地(魔法陣・着地の音は なし。②C)
+  //   ちがう色 callTilt … 小さく 首を かしげて 戻る(正解が来たら callJoy が 中断する)
+  //   おわり callEnd … 専用の動きを 解いて、跳ねるループに もどす / callCancel … 解くだけ(完了・誕生・リセット。跳ねるループを 起こさない)
+  //   しぐさ(②A。下の 節)… 見ている子の ための 無音の 小さな動き。跳ねるループが 1回分を 置きかえる
+  //   動かすのは transform だけ。入力のあとに 大きさを 測らない・DOM を作らない・粒・画面の光は 使わない
+  //   使う層:.egg-hop(上下)・.egg-squish(つぶれ。底が軸)・.egg-body と .egg-rays-in(首かしげ)・.egg-floor(はずむ)
+  // ----------------------------------------------------------------------
+  const CALL_FX = {
+    afterAppearMs: 500,        // 卵が 出おわってから 予告まで 少なくとも
+    afterTransformMs: 4250,    // 変身(約1秒)+ タイプの ひとこと(約2.3秒で消える)+ 約2秒
+    mashAfterTransformMs: 3000, // 色連打は 変身の ひとことが 消えるころに 同じ色の つづきへ もどる
+    afterPopMs: 2350,          // 節目の文字(約1.35秒で消える)+ 約1秒
+    noticeHop: 9,              // 予告の はずみの高さ(px。2回)
+    squash: [1.09, 0.89],      // 押した瞬間の つぶれ(横, 縦)
+    stretch: [0.95, 1.07],     // 上がるときの のび
+    circle: 1.06,              // 着地で 魔法陣が はずむ大きさ
+    landSound: { name: "tick", rate: 1.7, volume: 0.8 },   // 着地の 澄んだ音(最初の音 press は core.js が 押した瞬間に)
+    hop: { height: 16, squash: [1.04, 0.94] },             // 2色の回の 1色目(②C。長さは core.js の EGG_CALL.HOP_MS)
+    tiltDeg: 9,                // 首かしげの角度
+    tiltSec: 0.35,
+  };
+  // よろこび方(②B)。jump:跳ぶ高さ(px。卵 358px)・apex:頂点で 止まる秒・fall:落ちる秒・land:着地の つぶれ・rebound:弾み直しの高さ(0 で なし)。
+  // どれも 0.65秒(core.js の JOY_MS)に 収める。"" は ① の ふつう
+  const JOY_MOODS = {
+    "":    { jump: 43, apex: 0,   fall: 0.1,  land: [1.06, 0.94], rebound: 8 },
+    cool:  { jump: 48, apex: 0,   fall: 0.09, land: [1.11, 0.87], rebound: 3 },    // 力強く 跳び、深く 着地・弾み直しは 小さく
+    cute:  { jump: 40, apex: 0,   fall: 0.1,  land: [1.06, 0.94], rebound: 14 },   // 着地のあと もう一度 ぽんっ
+    scary: { jump: 34, apex: 0.1, fall: 0.08, land: [1.04, 0.96], rebound: 0 },    // ふわっと 浮いて 頂点で 止まり、短く 着地して 静まる
+  };
+  let callTl = null;
+  const callBody = [eggBody, eggRaysIn];
+
+  function killCallFx() {
+    killGesture();
+    killTapSquish();   // ④B の 連打の むにっ(この あとの 専用の 変形を 消させない)
+    if (callTl) { callTl.kill(); callTl = null; }   // 遅れて鳴る 着地の音も ここで 消える
+    killAura("s");   // ③ 小(大は 止めない)
+    gsap.killTweensOf([eggHop, eggSquish, eggShadow]);
+    gsap.killTweensOf(callBody, "rotation");
+    gsap.set([eggHop, eggSquish, eggShadow], { clearProps: "transform,opacity" });
+    gsap.set(callBody, { clearProps: "transform" });
+  }
+
+  // いま 予告してよいか:だめなら あと何ms(卵が 見えない = Infinity)。満タンの 脈は 理由にしない。
+  // arg.mash(色連打の 次の色):変身の 待ちは mashAfterTransformMs で 切り上げる(連打の とちゅうで 長く 止めない)
+  function callBlockMs(arg) {
+    if (!eggVisible()) return Infinity;
+    if (appearing) return 500;
+    const transformAt = arg && arg.mash
+      ? Math.min(transformBusyUntil, transformHoldFrom + CALL_FX.mashAfterTransformMs) : transformBusyUntil;
+    return Math.max(0, Math.max(callBusyUntil, transformAt) - performance.now());
+  }
+
+  function callNotice(arg) {
+    callActive = true;
+    stopHops();
+    killCallFx();
+    if (arg?.direct) return;   // 色連打の着地が合図を兼ねる
+    const h = CALL_FX.noticeHop;
+    callTl = gsap.timeline()
+      .to(eggHop, { y: -h, duration: 0.09, ease: "power2.out" })
+      .to(eggHop, { y: 0, duration: 0.09, ease: "power2.in" })
+      .to(eggHop, { y: -h * 0.8, duration: 0.08, ease: "power2.out" })
+      .to(eggHop, { y: 0, duration: 0.08, ease: "power2.in" });
+  }
+
+  // 最後の正解(1色の回も 2色の回も)。arg.mood で 系統ごとの よろこび方
+  function callJoy(arg) {
+    callActive = true;
+    stopHops();
+    killCallFx();   // 首かしげの とちゅうでも すぐ よろこぶ
+    const m = JOY_MOODS[(arg && arg.mood) || ""] || JOY_MOODS[""];
+    const [sx, sy] = CALL_FX.squash;
+    const [tx, ty] = CALL_FX.stretch;
+    const [lx, ly] = m.land;
+    const s = CALL_FX.landSound;
+    const fallAt = 0.22 + m.apex;          // 0.06 から 0.16秒で 頂点(+ 止まる間)
+    const landAt = fallAt + m.fall;        // 実際に 地面に つく時刻(着地の音・魔法陣は ここ)
+    const shadowUp = 1 - 0.4 * (m.jump / 43);
+    callTl = gsap.timeline({ onComplete: () => { callTl = null; } })
+      // 0〜60ms:むにっ(押した その コマから。全系統 共通)
+      .fromTo(eggSquish, { scaleX: 1, scaleY: 1 }, { scaleX: sx, scaleY: sy, duration: 0.06, ease: "power2.out", immediateRender: true }, 0)
+      // 60〜220ms:縦に のびながら 跳ねる(頂点で 減速)
+      .to(eggSquish, { scaleX: tx, scaleY: ty, duration: 0.08, ease: "power2.out" }, 0.06)
+      .to(eggSquish, { scaleX: 1, scaleY: 1, duration: 0.08, ease: "power1.inOut" }, 0.14)
+      .to(eggHop, { y: -m.jump, duration: 0.16, ease: "power2.out" }, 0.06)
+      .to(eggShadow, { scale: shadowUp, opacity: 0.5, duration: 0.16, ease: "power2.out" }, 0.06)
+      // 落ちて 着地で つぶれる・魔法陣が はずむ・澄んだ音
+      .to(eggHop, { y: 0, duration: m.fall, ease: m.apex ? "power3.in" : "power2.in" }, fallAt)
+      .to(eggShadow, { scale: 1, opacity: 1, duration: m.fall, ease: "power2.in" }, fallAt)
+      .to(eggSquish, { scaleX: lx, scaleY: ly, duration: 0.05, ease: "power2.out" }, landAt)
+      .fromTo(eggFloor, { scale: CALL_FX.circle }, { scale: 1, duration: 0.3, ease: "back.out(3)", overwrite: "auto", onComplete: clear(eggFloor) }, landAt)
+      .add(() => {
+        // 色連打では専用SEの最後の和音が着地音を兼ねる。
+        if (!arg?.durationMs) sound(s.name, { rate: s.rate, volume: s.volume });
+      }, landAt)
+      // ③ 小:着地と 同じ瞬間に 属性の力が 左右へ(この タイムラインが 止められたら 出ない。弾み直しでは 出さない)
+      .add(() => {
+        auraSmall();
+        if (arg?.durationMs && auraTl) auraTl.timeScale(1.5);
+      }, landAt)
+      .to(eggSquish, { scaleX: 1, scaleY: 1, duration: 0.12, ease: "power2.out" }, landAt + 0.05);
+    // 色連打だけは弾み直しを省き、着地と回復を次の色までに収める。
+    if (arg?.durationMs) {
+      callTl.timeScale(650 / arg.durationMs);
+    } else if (m.rebound > 0) {
+      // 弾み直して もとへ(0.65秒までに 収める)
+      const r = landAt + 0.08;
+      callTl
+        .to(eggHop, { y: -m.rebound, duration: 0.09, ease: "power2.out" }, r)
+        .to(eggHop, { y: 0, duration: 0.09, ease: "power2.in" }, r + 0.09)
+        .to(eggSquish, { scaleX: 1.03, scaleY: 0.97, duration: 0.03, ease: "power2.out" }, r + 0.18)
+        .to(eggSquish, { scaleX: 1, scaleY: 1, duration: 0.04, ease: "power2.out" }, r + 0.21);
+    }
+  }
+
+  // 2色の回の 1色目(②C):小さく むにっ → 跳ねて 着地(着地の時刻に core.js が 次の色を出す)。魔法陣・着地の音は 省く
+  function callHop(arg) {
+    callActive = true;
+    stopHops();
+    killCallFx();
+    const total = Math.max(0.12, ((arg && arg.ms) || 280) / 1000);
+    const { height, squash: [sx, sy] } = CALL_FX.hop;
+    const half = (total - 0.05) / 2;
+    callTl = gsap.timeline({ onComplete: () => { callTl = null; } })
+      .fromTo(eggSquish, { scaleX: 1, scaleY: 1 }, { scaleX: sx, scaleY: sy, duration: 0.05, ease: "power2.out", immediateRender: true }, 0)
+      .to(eggSquish, { scaleX: 1, scaleY: 1, duration: 0.1, ease: "power2.out" }, 0.05)
+      .to(eggHop, { y: -height, duration: half, ease: "power2.out" }, 0.05)
+      .to(eggShadow, { scale: 0.85, opacity: 0.75, duration: half, ease: "power2.out" }, 0.05)
+      .to(eggHop, { y: 0, duration: half, ease: "power2.in" }, 0.05 + half)
+      .to(eggShadow, { scale: 1, opacity: 1, duration: half, ease: "power2.in" }, 0.05 + half);
+  }
+
+  function callTilt() {
+    if (callTl && callTl.isActive()) return;   // 予告・小ジャンプの とちゅうは 重ねない
+    gsap.killTweensOf(callBody, "rotation");
+    const r = CALL_FX.tiltDeg;
+    gsap.to(callBody, {
+      keyframes: { rotation: [0, -r, -r * 0.8, 0] },
+      duration: CALL_FX.tiltSec,
+      ease: "power1.inOut",
+      onComplete: () => gsap.set(callBody, { clearProps: "transform" }),
+    });
+  }
+
+  function callEnd() {
+    callActive = false;
+    killCallFx();
+    if (eggVisible() && !appearing) startHops(0.5);
+  }
+
+  // 完了・誕生・撮り直し・リセット(core.js の stopEggCall):専用の動き・しぐさ・遅れた音を 解くだけ。跳ねるループは 起こさない
+  function callCancel() {
+    callActive = false;
+    killCallFx();
+  }
+
+  // ----------------------------------------------------------------------
+  // たまごの しぐさ(2026年12月14日。design/fusion-wait-02.md の ②A・②B)
+  //   手を止めて 見ている子の ための、無音の 小さな動き。系統(スマホの かっこいい / かわいい / こわい)で 変わる。
+  //   いつ するかは core.js の takeEggGesture(自由連打・最後の操作から 2.5秒・次の予告まで 1.5秒以上・一区間に1回・8秒あける)、
+  //   卵の側の 事情(登場・変身・節目の文字・ヒビの 強い ゆれ・呼びかけ中)は ここ(tryGesture)で 先に 見る。
+  //   跳ねるループ(startHops)が 次のジャンプの 代わりに 呼ぶので、新しい 常時の 監視は ない。タイムラインは 1本だけ。
+  //   予告と 同じ 2連ジャンプは 使わない(合図と まちがえないように)。押されたら その押下の中で 解く(releaseGesture)
+  // ----------------------------------------------------------------------
+  const GESTURE_FX = {
+    preSec: 0.15,     // しぐさの前に 止まる
+    restSec: 0.5,     // しぐさの あと ふつうの 跳ね方に もどるまで
+    releaseSec: 0.1,  // 押されて 解くとき 元へ もどる速さ
+    cool:  { squashSec: 0.18, squashY: 0.96, riseSec: 0.08, rise: 14 },        // 中から ドン!
+    cute:  { tilt: 6, back: 4 },                                                // きょろきょろ(左右は 回ごとに 反転)
+    scary: { float: 12, floatSec: 0.45, holdSec: 0.16 },                        // ふわっ……すとん
+  };
+  const GESTURES = {
+    cool() {
+      const g = GESTURE_FX.cool;
+      return gsap.timeline()
+        .to(eggHop, { scaleX: 1.02, scaleY: g.squashY, duration: g.squashSec, ease: "power2.in" }, GESTURE_FX.preSec)
+        .to(eggHop, { y: -g.rise, scaleX: 0.97, scaleY: 1.05, duration: g.riseSec, ease: "power2.out" })
+        .to(eggShadow, { scale: 0.85, opacity: 0.8, duration: g.riseSec, ease: "power2.out" }, "<")
+        .to(eggHop, { y: 0, scaleX: 1, scaleY: 1, duration: 0.1, ease: "power3.in" })
+        .to(eggShadow, { scale: 1, opacity: 1, duration: 0.1, ease: "power3.in" }, "<")
+        .to(eggHop, { scaleX: 1.07, scaleY: 0.92, duration: 0.05, ease: "power2.out" })   // 重く 着地
+        .to(eggHop, { scaleX: 1, scaleY: 1, duration: 0.14, ease: "power2.out" });
+    },
+    cute() {
+      const g = GESTURE_FX.cute;
+      const side = gestureSide;
+      gestureSide = -gestureSide;
+      // 殻と ヒビの光は 同じ角度で(光だけ ずれないように)
+      return gsap.timeline()
+        .to(callBody, { rotation: g.tilt * side, duration: 0.18, ease: "power2.out" }, GESTURE_FX.preSec)
+        .to(callBody, { rotation: -g.back * side, duration: 0.22, ease: "power1.inOut" }, "+=0.15")
+        .to(callBody, { rotation: 0, duration: 0.2, ease: "power2.out" }, "+=0.08");
+    },
+    scary() {
+      const g = GESTURE_FX.scary;
+      return gsap.timeline()
+        .to(eggHop, { y: -g.float, duration: g.floatSec, ease: "sine.inOut" }, GESTURE_FX.preSec)
+        .to(eggShadow, { scale: 0.82, opacity: 0.7, duration: g.floatSec, ease: "sine.inOut" }, "<")
+        .to(eggHop, { y: 0, duration: 0.1, ease: "power3.in" }, ">" + g.holdSec)   // 空中で 止まってから すとん
+        .to(eggShadow, { scale: 1, opacity: 1, duration: 0.1, ease: "power3.in" }, "<")
+        .to(eggHop, { scaleX: 1.04, scaleY: 0.96, duration: 0.05, ease: "power2.out" })
+        .to(eggHop, { scaleX: 1, scaleY: 1, duration: 0.09, ease: "power2.out" });
+    },
+  };
+
+  // しぐさを 始められたら その長さ(秒)、だめなら 0(ふつうの ジャンプ)
+  function tryGesture() {
+    if (appearing || callActive || gestureTl || callBlockMs() > 0 || performance.now() < rattleUntil) return 0;
+    const take = window.eggCallTakeGesture;
+    const mood = typeof take === "function" ? take() : "";
+    if (!mood || !GESTURES[mood]) return 0;
+    gsap.killTweensOf([eggHop, eggShadow]);
+    const tl = GESTURES[mood]();
+    tl.eventCallback("onComplete", () => {
+      if (gestureTl !== tl) return;
+      gestureTl = null;
+      gsap.set([eggHop, eggShadow], { clearProps: "transform,opacity" });
+      gsap.set(callBody, { clearProps: "transform" });
+    });
+    gestureTl = tl;
+    return tl.duration();
+  }
+
+  // すぐ止めて 元の形に(呼びかけ・変身・登場・片づけ)
+  function killGesture() {
+    if (!gestureTl) return;
+    gestureTl.kill();
+    gestureTl = null;
+    gsap.killTweensOf([eggHop, eggShadow]);
+    gsap.killTweensOf(callBody, "rotation");
+    gsap.set([eggHop, eggShadow], { clearProps: "transform,opacity" });
+    gsap.set(callBody, { clearProps: "transform" });
+  }
+
+  // 押されて 解く:ふつうの 連打の 反応(.egg-squish)は そのまま 出し、しぐさの 層だけ 短く 元へ(卵・光・影が ずれない)
+  function releaseGesture() {
+    if (!gestureTl) return;
+    gestureTl.kill();
+    gestureTl = null;
+    const d = GESTURE_FX.releaseSec;
+    gsap.to(eggHop, { y: 0, scaleX: 1, scaleY: 1, duration: d, ease: "power2.out", overwrite: true, onComplete: clear(eggHop) });
+    gsap.to(eggShadow, { scale: 1, opacity: 1, duration: d, ease: "power2.out", overwrite: true, onComplete: clear(eggShadow) });
+    gsap.to(callBody, { rotation: 0, duration: d, ease: "power2.out", overwrite: "auto", onComplete: () => gsap.set(callBody, { clearProps: "transform" }) });
+  }
+
+  // ----------------------------------------------------------------------
+  // たまごから あふれる 属性の力(2026年12月14日。design/fusion-wait-03.md の ③)
+  //   小 … 色に 正解して 卵が 着地した瞬間(callJoy の landAt)に、魔法陣の 左右から 1回だけ(約0.24秒)
+  //   大 … この回で はじめて 満タン(popPower の full)のとき、卵の うしろに 1回だけ(約0.9秒)。
+  //        衝撃波 .shock-1・粒16個・雷の strike の 代わり(MAX の文字・魔法陣・光の柱・金の脈は そのまま)
+  //   押す色は ①、跳び方は ②の系統、出る形は 卵の タイプ(stage の data-egg-type)。未判明・知らない値は ①② のまま(出さない)
+  //   絵は index.html の 記号(静的な SVG)を 4つの枠の <use> が 差しかえるだけ。動かすのは 枠の transform と opacity だけ。
+  //   専用の タイムラインは 同時に 1本(auraTl)。小と大は 重ねない(新しいほうが 前のを 止める)
+  //   止める:小 = killCallFx(callEnd・callCancel・次の呼びかけ)/ 大と小 = stopPowerFx・stopEggFx・変身・完了(段5)
+  //   ?eggpart3=0 で 切る(①② の 成功と MAX にもどる。開発者メニューの「③」でも 切りかえ)
+  // ----------------------------------------------------------------------
+  const auraBox = $(".egg-aura");
+  const auraSlots = auraBox ? {
+    side: [$(".aura-l"), $(".aura-r")],
+    back: [$(".aura-back:not(.aura-back2)")],
+    back2: [$(".aura-back2")],
+  } : null;
+  const auraMoves = auraBox ? $$(".egg-aura .aura-move") : [];
+  let auraOn = new URLSearchParams(location.search).get("eggpart3") !== "0";
+  let auraTl = null;
+  let auraKind = "";            // いま 動いている 段("s" / "b")
+  let transformUntil = 0;       // 変身の とちゅう(この 時刻まで 大を 出さない)
+  let auraQuietUntil = 0;       // 雷の大の あいだは 天気の 落雷を 省く
+  let lastStrikeAt = -Infinity; // 最後に 落雷を 出した 時刻(雷の大で 音を 重ねない)
+
+  // 時間・大きさの まとめ(実機で 変えやすいように)。speed:全体の速さ(1 = 小 0.24秒・大 0.9秒)
+  const AURA_TUNE = { smallSpeed: 1, bigSpeed: 1, thunderSound: { rate: 1.15, volume: 0.55 } };
+
+  // 属性ごとの 絵と 動き。parts:枠(side = 左右の鏡 / back / back2)・絵(記号の id)・軸・from(はじめ)・steps([秒, 値, ease])。
+  // 左右は 右の絵を 左へ 鏡うつしするので、同じ 値で 左右が 対になる(風の小だけ 上下を ずらして すれ違わせる)。
+  // 小の 時間割:0〜0.08 開く(いちばん大きく)/ 〜0.15 属性の 特徴 / 〜0.24 輪郭を 残して うすく
+  // 大の 時間割:0〜0.1 立ち上がる / 〜0.35 開く / 〜0.55 形を 見せる / 〜0.9 属性の 向きへ 消える
+  const AURA = {
+    fire: {
+      s: [{ slot: "side", art: "fire-s", origin: "0% 100%", from: { scaleX: 0.7, scaleY: 0.2 },
+        steps: [[0.08, { scaleX: 1, scaleY: 1.12 }, "power3.out"], [0.07, { scaleY: 1, y: -6 }, "power1.out"], [0.09, { y: -22, scaleX: 0.7, opacity: 0 }, "power1.in"]] }],
+      b: [{ slot: "side", art: "fire-b", origin: "0% 100%", from: { scale: 0.3, rotation: -40, opacity: 0 },
+        steps: [[0.1, { scale: 0.7, opacity: 1 }, "power2.out"], [0.25, { scale: 1.05, rotation: 0 }, "back.out(1.6)"], [0.2, { scale: 1 }, "sine.inOut"], [0.35, { y: -60, scaleX: 0.8, scaleY: 1.15, opacity: 0 }, "power2.in"]] }],
+    },
+    water: {
+      s: [{ slot: "side", art: "water-s", origin: "0% 100%", from: { scale: 0.35, rotation: -35 },
+        steps: [[0.08, { scale: 1, rotation: 0 }, "power3.out"], [0.07, { y: 10 }, "power1.in"], [0.09, { y: 28, opacity: 0 }, "power2.in"]] }],
+      b: [{ slot: "side", art: "water-b", origin: "80% 100%", from: { scaleY: 0.3, scaleX: 0.8, opacity: 0 },
+        steps: [[0.1, { scaleY: 0.6, opacity: 1 }, "power2.out"], [0.25, { scaleY: 1, scaleX: 1 }, "back.out(1.4)"], [0.2, { scaleY: 1.03 }, "sine.inOut"], [0.35, { y: 40, scaleX: 1.15, scaleY: 0.7, opacity: 0 }, "power2.in"]] }],
+    },
+    nature: {
+      s: [{ slot: "side", art: "nature-s", origin: "10% 100%", from: { scale: 0, rotation: -40 },
+        steps: [[0.08, { scale: 1.06, rotation: 6 }, "back.out(2)"], [0.07, { scale: 1, rotation: 0 }, "power1.out"], [0.09, { scale: 1.03, opacity: 0 }, "power1.in"]] }],
+      b: [{ slot: "back", art: "nature-b", origin: "50% 100%", from: { scaleX: 0.3, scaleY: 0, rotation: -15, opacity: 0 },
+        steps: [[0.1, { scaleY: 0.5, opacity: 1 }, "power2.out"], [0.25, { scaleX: 1, scaleY: 1, rotation: 0 }, "back.out(1.4)"], [0.2, { rotation: 3 }, "sine.inOut"], [0.35, { scale: 1.15, rotation: 12, opacity: 0 }, "power1.in"]] }],
+    },
+    thunder: {
+      s: [{ slot: "side", art: "thunder-s", origin: "0% 90%", from: { scaleX: 0 },
+        steps: [[0.05, { scaleX: 1 }, "none"], [0.1, { x: 8 }, "none"], [0.09, { scaleY: 0.6, opacity: 0 }, "power1.in"]] }],
+      b: [{ slot: "back", art: "thunder-b", origin: "80% 0%", from: { scaleY: 0, opacity: 1 },
+        steps: [[0.08, { scaleY: 1 }, "power4.out"], [0.27, { scaleY: 1 }, "none"], [0.2, { scaleY: 1 }, "none"], [0.35, { scaleX: 0.6, opacity: 0 }, "power2.in"]] }],
+      quiet: true,
+    },
+    wind: {
+      s: [{ slot: "side", art: "wind-s", origin: "50% 80%", from: { x: 40, y: (i) => (i ? -10 : 10), scaleX: 0.6, opacity: 0 },
+        steps: [[0.08, { x: 0, scaleX: 1.1, opacity: 1 }, "power2.out"], [0.07, { x: -40, scaleX: 1 }, "none"], [0.09, { x: -80, scaleY: 0.4, opacity: 0 }, "power1.in"]] }],
+      b: [{ slot: "back", art: "wind-b", origin: "50% 50%", from: { x: -220, y: 110, scaleX: 0.6, opacity: 0 },
+        steps: [[0.1, { x: -120, y: 60, opacity: 1 }, "power2.out"], [0.25, { x: 0, y: 0, scaleX: 1 }, "power2.out"], [0.2, { x: 20, y: -10 }, "none"], [0.35, { x: 220, y: -110, scaleY: 0.3, opacity: 0 }, "power2.in"]] }],
+    },
+    earth: {
+      s: [{ slot: "side", art: "earth-s", origin: "50% 100%", from: { y: 50 },
+        steps: [[0.08, { y: -16 }, "power3.out"], [0.07, { y: -18 }, "none"], [0.06, { y: 0, scaleY: 0.94 }, "power3.in"], [0.03, { opacity: 0 }, "none"]] }],
+      b: [{ slot: "side", art: "earth-b", origin: "50% 100%", from: { y: 400 },
+        steps: [[0.1, { y: 200 }, "power2.out"], [0.25, { y: -12 }, "power3.out"], [0.2, { y: 0 }, "power2.in"], [0.35, { y: 400 }, "power2.in"]] }],
+      clip: true,
+    },
+    light: {
+      s: [{ slot: "side", art: "light-s", origin: "0% 77%", from: { scaleX: 0.1, scaleY: 0.6 },
+        steps: [[0.07, { scaleX: 1.2, scaleY: 1 }, "power3.out"], [0.08, { scaleX: 1, scaleY: 0.45 }, "power1.out"], [0.09, { scaleY: 0.1, opacity: 0 }, "power1.in"]] }],
+      b: [
+        { slot: "back", art: "light-b", origin: "50% 50.8%", from: { scale: 0.4, rotation: -20, opacity: 0 },
+          steps: [[0.1, { scale: 0.7, opacity: 1 }, "power2.out"], [0.25, { scale: 1, rotation: 0 }, "back.out(1.6)"], [0.2, { scale: 1 }, "none"], [0.35, { scale: 1.12, opacity: 0 }, "power1.in"]] },
+        { slot: "back2", art: "light-b2", origin: "50% 50.8%", from: { scale: 0.5, opacity: 0 },
+          steps: [[0.1, { scale: 0.6, opacity: 0 }, "none"], [0.25, { scale: 1.15, opacity: 1 }, "power3.out"], [0.2, { scale: 1 }, "power1.out"], [0.35, { opacity: 0 }, "power1.in"]] },
+      ],
+    },
+    dark: {
+      s: [{ slot: "side", art: "dark-s", origin: "70% 100%", from: { rotation: 35, scale: 0.5 },
+        steps: [[0.08, { rotation: 0, scale: 1 }, "power3.out"], [0.07, { rotation: -18, x: -10 }, "power1.inOut"], [0.09, { rotation: -30, scale: 0.8, opacity: 0 }, "power1.in"]] }],
+      b: [{ slot: "side", art: "dark-b", origin: "0% 100%", from: { rotation: 30, scale: 0.6, opacity: 0 },
+        steps: [[0.1, { scale: 0.8, opacity: 1 }, "power2.out"], [0.25, { rotation: 0, scale: 1 }, "power2.out"], [0.2, { rotation: -3 }, "sine.inOut"], [0.35, { rotation: -35, scaleX: 0.25, opacity: 0 }, "power2.in"]] }],
+    },
+    neutral: {
+      s: [{ slot: "side", art: "neutral-s", origin: "0% 90%", from: { scaleX: 0.3, scaleY: 0.5 },
+        steps: [[0.08, { scaleX: 1, scaleY: 1 }, "power3.out"], [0.07, { x: 30 }, "none"], [0.09, { x: 60, scaleX: 1.15, opacity: 0 }, "power1.in"]] }],
+      b: [{ slot: "back", art: "neutral-b", origin: "50% 85%", from: { y: 40, scale: 0.5, opacity: 0 },
+        steps: [[0.1, { y: 30, scale: 0.65, opacity: 1 }, "power2.out"], [0.25, { y: 0, scale: 1 }, "power2.out"], [0.2, { y: -6 }, "sine.inOut"], [0.35, { y: -20, scale: 1.12, opacity: 0 }, "sine.in"]] }],
+    },
+  };
+
+  const auraType = () => {
+    const t = stage.dataset.eggType || "";
+    return Object.hasOwn(AURA, t) ? t : "";
+  };
+
+  // いま 出せるか(③が 有効・卵が 見えて 出おわった・まだ 完了していない・タイプが 分かっている)
+  function auraReady() {
+    return !!(auraOn && auraBox && eggVisible() && !appearing && Number(stage.dataset.level || 0) < 5 && auraType());
+  }
+
+  // ----- パワー MAX の 属性の絵(2026年12月14日。依頼者と決めた:③ 大の 線だけでは 地味)-----
+  //   絵は aura/<タイプ>.webp(tools/make_egg_max_fx.py)。タイプが 分かったら 先に 読んでおき(maxArtLoad)、
+  //   MAX で 卵の うしろから 回りながら はじけて(タイプの色の 光・衝撃波・粒)、そのあと うすく 残って ゆっくり 息をする。
+  //   絵が まだ 読めていない・知らないタイプは これまでの ③ 大(SVG の 線)。止めるのは killAura()(変身・段5・stopPowerFx・次の ③)
+  //   動かすのは transform と opacity だけ(絵は 1枚・要素は 作らない)
+  const MAXART_DIR = "/static/themes/fusion/aura/";
+  const MAXART = {
+    linger: 0.5,        // はじけた あとに 残す 濃さ(0 で 消す)
+    breathe: 1.04,      // 残っているあいだの ふくらみ(1.6秒で 1往復の 半分)
+    motes: 24,          // はじけるときの 粒
+    blinks: 3,          // はじけた あとの 強い 点滅の 回数(0 で なし)
+    blinkSec: 0.4,      // 点滅の 間隔(0.34 より 短くしない:1秒に 3回 まで)
+    blinkMotes: 6,      // 点滅 1回ごとの 粒
+    twinkle: 0.3,       // 残っているあいだの またたき(濃さを linger から これだけ 上げ下げ。0 で なし)
+    twinkleSec: 0.4,    // またたきの 片道(1往復 0.8秒)
+  };
+  // 「動きを減らす」の設定では 点滅・またたきを しない(はじける・残る だけ)
+  const MAXART_REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const maxArt = $(".egg-maxart");
+  const maxArtImg = maxArt ? maxArt.querySelector(".egg-maxart-img") : null;
+  const maxArtFlash = maxArt ? maxArt.querySelector(".egg-maxart-flash") : null;
+  let maxArtTl = null;
+  let maxArtLoop = null;
+
+  // タイプが 分かったら 先に 読む(MAX の 瞬間に 読みこみで 遅れないように)
+  function maxArtLoad(key) {
+    if (!maxArtImg || !Object.hasOwn(AURA, key) || maxArtImg.dataset.type === key) return;
+    maxArtImg.dataset.type = key;
+    maxArtImg.src = MAXART_DIR + key + ".webp";
+    if (maxArtImg.decode) maxArtImg.decode().catch(() => {});
+  }
+  const maxArtReady = (key) => !!(maxArtImg && maxArtImg.dataset.type === key && maxArtImg.complete && maxArtImg.naturalWidth);
+
+  function killMaxArt() {
+    if (!maxArtTl && !maxArtLoop) return;
+    if (maxArtTl) { maxArtTl.kill(); maxArtTl = null; }
+    if (maxArtLoop) { maxArtLoop.kill(); maxArtLoop = null; }
+    gsap.set([maxArtImg, maxArtFlash], { clearProps: "transform,opacity" });
+    maxArt.classList.remove("on");
+  }
+
+  // 完了(段5)で:ぱっと 消さずに 0.35秒で 消す
+  function fadeMaxArt() {
+    if (!maxArt || !maxArt.classList.contains("on")) return;
+    if (maxArtTl) maxArtTl.kill();
+    if (maxArtLoop) { maxArtLoop.kill(); maxArtLoop = null; }
+    gsap.killTweensOf(maxArtFlash);
+    gsap.set(maxArtFlash, { opacity: 0 });
+    maxArtTl = gsap.to(maxArtImg, { opacity: 0, scale: "+=0.06", duration: 0.35, ease: "power1.in", onComplete: killMaxArt });
+  }
+
+  // 出せたら true(呼ぶ側が 卵・タイプ・段を 見てから)
+  function playMaxArt(key) {
+    if (!maxArtReady(key)) return false;
+    killMaxArt();
+    maxArt.classList.add("on");
+    const blinks = MAXART_REDUCED ? 0 : MAXART.blinks;
+    const tl = gsap.timeline();
+    tl.set(maxArtImg, { scale: 0.2, rotation: -30, opacity: 0 }, 0)
+      // 0〜0.3:回りながら はじけて 大きく(少し こえる)
+      .to(maxArtImg, { scale: 1.14, rotation: 6, opacity: 1, duration: 0.3, ease: "back.out(2.2)" }, 0)
+      .to(maxArtImg, { scale: 1, rotation: 0, duration: 0.2, ease: "power2.out" }, 0.3)
+      // タイプの色の 光が 中心から ふくらんで 消える
+      .fromTo(maxArtFlash, { scale: 0.3, opacity: 0.95 }, { scale: 1.7, opacity: 0, duration: 0.7, ease: "power2.out" }, 0);
+    // 点滅(2026年12月14日。依頼者:もっと 強く):暗く 縮む → ぱっと 明るく ふくらむ・タイプの色の 光が もう一度 広がる・粒。
+    // 光るのは はじけた 瞬間と あわせて 1秒に 3回 以下(blinkSec 0.4 = 2.5回。バトルの 約束 WCAG 2.3.1 と 同じ)
+    let at = 0.45;
+    for (let i = 0; i < blinks; i++, at += MAXART.blinkSec) {
+      tl.to(maxArtImg, { opacity: 0.4, scale: 0.97, duration: 0.12, ease: "power2.in" }, at)
+        .to(maxArtImg, { opacity: 1, scale: 1.07, duration: 0.1, ease: "power2.out" }, at + 0.12)
+        .to(maxArtImg, { scale: 1, duration: 0.18, ease: "power2.out" }, at + 0.22)
+        .fromTo(maxArtFlash, { scale: 0.5, opacity: 0.8 }, { scale: 1.5, opacity: 0, duration: 0.4, ease: "power2.out" }, at + 0.12)
+        .add(() => { for (let k = 0; k < MAXART.blinkMotes; k++) spawnMote(2.4); }, at + 0.12);
+    }
+    // そのあと:うすく 残る(0 なら 消える)
+    const settle = Math.max(1.2, at + 0.1);
+    tl.to(maxArtImg, { opacity: MAXART.linger, duration: 0.5, ease: "power1.inOut" }, settle);
+    if (MAXART.linger > 0) {
+      tl.add(() => {
+        // 残っているあいだ:ゆっくり 息をしながら、やわらかく またたく(1往復 0.8秒。暗い ↔ 少し 明るい だけで 光らせない)
+        maxArtLoop = gsap.timeline()
+          .to(maxArtImg, { scale: MAXART.breathe, duration: 1.6, ease: "sine.inOut", repeat: -1, yoyo: true }, 0);
+        if (!MAXART_REDUCED && MAXART.twinkle > 0) {
+          maxArtLoop.to(maxArtImg, { opacity: Math.min(1, MAXART.linger + MAXART.twinkle), duration: MAXART.twinkleSec,
+            ease: "sine.inOut", repeat: -1, yoyo: true }, 0);
+        }
+      }, settle + 0.5);
+    } else {
+      tl.add(killMaxArt, settle + 0.5);
+    }
+    maxArtTl = tl;
+    shockwave($(".shock-1"), { scale: 3.2, duration: 0.9 });
+    for (let i = 0; i < MAXART.motes; i++) spawnMote(2.6);
+    return true;
+  }
+
+  function killAura(kind) {
+    if (!kind) killMaxArt();   // 小(kind = "s")だけを 止めるときは MAX の絵を 残す
+    if (!auraTl || (kind && auraKind !== kind)) return;
+    auraTl.kill();
+    auraTl = null;
+    auraKind = "";
+    auraQuietUntil = 0;
+    gsap.killTweensOf(auraMoves);
+    gsap.set(auraMoves, { clearProps: "transform,opacity" });
+    auraBox.classList.remove("on");
+  }
+
+  // kind:"s"(小)/ "b"(大)。出せたら true
+  function playAura(kind) {
+    if (!auraReady()) return false;
+    const type = auraType();
+    const def = AURA[type];
+    const parts = def[kind];
+    if (!parts) return false;
+    killAura();
+    auraBox.dataset.size = kind;
+    if (def.clip) auraBox.dataset.clip = ""; else delete auraBox.dataset.clip;
+    // 使う枠だけ 絵を 差しかえて 出す(href は 変わったときだけ 書く)
+    const used = new Set();
+    parts.forEach((p) => auraSlots[p.slot].forEach((slot) => {
+      used.add(slot);
+      const use = slot.querySelector("use");
+      const href = "#aura-" + p.art;
+      if (use.getAttribute("href") !== href) use.setAttribute("href", href);
+    }));
+    Object.values(auraSlots).flat().forEach((slot) => slot.classList.toggle("use", used.has(slot)));
+    const speed = kind === "s" ? AURA_TUNE.smallSpeed : AURA_TUNE.bigSpeed;
+    const tl = gsap.timeline({ onComplete: () => { if (auraTl === tl) killAura(); } });
+    parts.forEach((p) => {
+      const moves = auraSlots[p.slot].map((slot) => slot.firstElementChild);
+      tl.set(moves, { transformOrigin: p.origin, x: 0, y: 0, rotation: 0, scale: 1, opacity: 1 }, 0)
+        .set(moves, p.from, 0);
+      let at = 0;
+      p.steps.forEach(([dur, to, ease]) => {
+        tl.to(moves, { ...to, duration: dur, ease }, at);
+        at += dur;
+      });
+    });
+    tl.timeScale(speed);
+    auraTl = tl;
+    auraKind = kind;
+    auraBox.classList.add("on");
+    return true;
+  }
+
+  // 小:callJoy の 着地で 呼ぶ
+  function auraSmall() { playAura("s"); }
+
+  // 大:popPower の 満タンで 呼ぶ。出せたら true(呼んだ側は 衝撃波・粒・落雷を 省く)
+  function auraBig() {
+    if (performance.now() < transformUntil) return false;
+    // 絵が 読めていれば 絵(パワー MAX の 属性の絵)。なければ これまでの 線
+    const shown = auraReady() && (killAura(), playMaxArt(auraType()));
+    if (!shown && !playAura("b")) return false;
+    if (AURA[auraType()].quiet) {
+      auraQuietUntil = performance.now() + 1200;   // この あいだの 天気の 落雷は 省く(画面が 続けて 光らないように)
+      // 落雷の 音だけ(白い光・揺れは 使わない)。直前に 天気の 落雷が 鳴っていれば 重ねない
+      if (performance.now() - lastStrikeAt > 600) sound("thunder", AURA_TUNE.thunderSound);
+    }
+    return true;
+  }
+
+  // 開発者メニューの 見くらべ(dev.js):小 = 本物の よろこび方の 着地で / 大 = 本物の「パワー MAX!」
+  // freezeAt(秒)を 渡すと 形だけを 出して その時刻で 止める(確かめの 画像用。次の 呼び出し・killAura で 消える)
+  function auraPreview(kind, mood, freezeAt) {
+    if (!eggVisible() || appearing) return false;
+    if (typeof freezeAt === "number") {
+      if (!playAura(kind)) return false;
+      auraTl.pause(freezeAt);
+      return true;
+    }
+    if (kind === "s") {
+      callJoy({ mood: mood || "" });
+      gsap.delayedCall(0.7, () => { if (!callActive) return; callEnd(); });
+    } else {
+      popPower("パワー MAX!", true);
+    }
+    return true;
+  }
+  function setAuraOn(on) { auraOn = !!on; if (!auraOn) killAura(); }
+
+  window.themeFx = {
+    limitBurst,
+    rushBlocked: () => appearing || performance.now() < transformUntil,
+    birth, callBlockMs, callNotice, callJoy, callHop, callTilt, callEnd, callCancel,
+    auraPreview, setAuraOn, auraEnabled: () => auraOn,
+    knobPress, setPressOn, pressEnabled: () => pressOn,
+  };
 })();
