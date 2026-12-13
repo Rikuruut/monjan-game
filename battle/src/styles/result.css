@@ -199,19 +199,9 @@
   align-items: center;
   text-align: center;
 }
-.acquisition-kicker {
-  margin: 0;
-  padding: 4px 26px 6px;
-  background: var(--panel);
-  border: 3px solid var(--sun);
-  border-radius: 999px;
-  font-family: var(--font-title);
-  font-size: 24px;
-  letter-spacing: 2px;
-  color: var(--sun);
-}
+/* 見出しは 小「せかいに 1まいだけの」→ 中(lead)→ 大「ゲット！」(2026年12月13日。英字の札「SPECIAL MONSTER CARD」は 外した) */
 .thanks-card__side h1 {
-  margin: 24px 0 30px;
+  margin: 0 0 30px;
   font-family: var(--font-title);
   font-size: 64px;
   font-weight: 400;
@@ -219,7 +209,13 @@
   color: var(--white);
   text-shadow: var(--ink-outline);
 }
-.thanks-card__side h1 span {
+.thanks-title__pre {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 40px;
+  color: var(--sun);
+}
+.thanks-title__get {
   display: inline-block;
   font-size: 140px;
   color: var(--sun);
@@ -237,12 +233,54 @@
   font-weight: 800;
   line-height: 1.5;
 }
+/* 受け渡しの案内は いちばん目立たせる(スタッフの所へ 行ってもらう) */
+.thanks-message strong { font-size: 1.12em; font-weight: 900; color: var(--sun); }
+
+/* カードが着地した瞬間の祝福(ThanksScreen.tsx の landingFx。GSAP で transform・opacity だけ動かす)。
+   カード(.thanks-card。z-index 2)の うしろの層なので、カードの絵・No.・QR・ことば には かからない。
+   中心は カードの中心(--fx-x・--fx-y。ThanksScreen.tsx が カードを測って入れる。既定は 刷ったカードの 550・478) */
+.thanks-fx { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.thanks-fx > * { position: absolute; opacity: 0; will-change: transform, opacity; }
+.thanks-fx__halo {
+  left: var(--fx-x, 550px);
+  top: var(--fx-y, 478px);
+  width: 1500px;
+  height: 1500px;
+  margin: -750px 0 0 -750px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fffbe0 0 22%, #ffe9a8cc 30%, transparent 52%),
+    repeating-conic-gradient(from 3deg, #ffe08add 0 5deg, transparent 5deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 26%, transparent 66%);
+          mask-image: radial-gradient(circle, #000 26%, transparent 66%);
+}
+.thanks-fx__ring {
+  left: var(--fx-x, 550px);
+  top: var(--fx-y, 478px);
+  width: var(--fx-ring, 816px);
+  height: var(--fx-ring, 816px);
+  margin: calc(var(--fx-ring, 816px) / -2) 0 0 calc(var(--fx-ring, 816px) / -2);
+  border: 10px solid #ffd75a;
+  border-radius: 50%;
+  box-shadow: 0 0 40px #ffe9a8, inset 0 0 40px #ffe9a8;
+}
+.thanks-fx__star {
+  left: var(--fx-x, 550px);
+  top: var(--fx-y, 478px);
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  background: radial-gradient(circle, #fff6c2 0 25%, #ffd75a 55%, #e0921c);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.thanks-fx__star--white { background: radial-gradient(circle, #fff 0 45%, #fff6c2); }
+.thanks-fx__confetti { left: 0; top: 0; width: 18px; height: 11px; border-radius: 2px; }
 
 /* 「おうちで みる」QR(ThanksScreen の homeLinkUrl。公開版の みんなのカードで その子の カードが 開く) */
 /* QR を出すときは 下の操作盤に かからないよう、列を上へ寄せ 見出しを少し詰める */
 .thanks-card__side--home { top: 70px; }
-.thanks-card__side--home h1 { margin: 16px 0 18px; }
-.thanks-card__side--home h1 span { font-size: 120px; }
+.thanks-card__side--home h1 { margin: 0 0 18px; }
+.thanks-card__side--home .thanks-title__get { font-size: 120px; }
 .thanks-card__side--home .thanks-message { padding: 16px 30px; font-size: 30px; }
 .thanks-home {
   display: flex;

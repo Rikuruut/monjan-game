@@ -97,9 +97,9 @@ describe('カードバトルのリザルト → カードゲット', () => {
     }
   });
 
-  it('カードゲット:刷るカードを iframe で見せ、「この カードを ゲット！」', () => {
-    render(<ThanksScreen monster={monster('ゴリザミ')} cardUrl="/card?id=abc&embed=1" onTitle={vi.fn()} lead="この カードを" />);
-    expect(screen.getByRole('heading').textContent).toBe('この カードをゲット！');
+  it('カードゲット:刷るカードを iframe で見せ、「せかいに 1まいだけの きみの カードを ゲット！」', () => {
+    render(<ThanksScreen monster={monster('ゴリザミ')} cardUrl="/card?id=abc&embed=1" onTitle={vi.fn()} />);
+    expect(screen.getByRole('heading').textContent).toBe('せかいに 1まいだけのきみの カードをゲット！');
     expect(screen.getByTitle('もらえるカード')).toHaveAttribute('src', '/card?id=abc&embed=1');
   });
 

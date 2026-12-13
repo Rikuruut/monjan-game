@@ -364,7 +364,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     content = <CardResultScreen monster={data.player} outcome={outcome} onContinue={showCardGet} playSound={playSound} />;
   } else if (screen === 'card') {
     // 実際に刷るカード(generator の /card。撮影のモンスターのとき)と「この カードを ゲット！」
-    content = <ThanksScreen monster={data.player} cardUrl={cardPreviewUrl(launch)} homeLinkUrl={publicLinkUrl(launch)} onTitle={returnToTitle} lead="この カードを" />;
+    content = <ThanksScreen monster={data.player} cardUrl={cardPreviewUrl(launch)} homeLinkUrl={publicLinkUrl(launch)} onTitle={returnToTitle} />;
   } else {
     content = (
       <CardBattleEntry

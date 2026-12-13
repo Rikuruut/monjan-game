@@ -344,7 +344,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     await advance(CEREMONY_LOCK_MS);
     press('Enter');
     expect(playGameSound).toHaveBeenCalledWith('card-get');
-    expect(screen.getByRole('heading').textContent).toBe('この カードをゲット！');
+    expect(screen.getByRole('heading').textContent).toBe('せかいに 1まいだけのきみの カードをゲット！');
     expect(screen.getByTitle('もらえるカード')).toHaveAttribute('src', '/card?id=abc&embed=1');
 
     press('Enter');
