@@ -154,9 +154,16 @@ async function main() {
   const id = params.get("id") || "demo";
   const query = params.get("name") ? "?name=" + encodeURIComponent(params.get("name")) : "";
   try {
-    const res = await fetch("/api/card-data/" + encodeURIComponent(id) + query);
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.status);
-    const card = await res.json();
+    // data= があれば その中身で描く(バトルの見本・看板のモンスター。撮影していないので サーバーに データがない。2026年12月13日。
+    // 形は /api/card-data と同じ。battle/src/integration.ts の cardDataOf)
+    let card;
+    if (params.has("data")) {
+      card = JSON.parse(params.get("data"));
+    } else {
+      const res = await fetch("/api/card-data/" + encodeURIComponent(id) + query);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.status);
+      card = await res.json();
+    }
     fill(card);
     // 絵・ロゴ・フォントを読み終えてから印刷する(ロゴは読めなくても止めない)
     const logo = document.getElementById("card-logo");

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { Monster } from './types';
 
 // 撮影・合体の画面(../generator/。FastAPI のサーバー)とつなぐための決まりごと。
 //
@@ -32,12 +33,31 @@ export const DEMO_PHOTO_ID = 'demo';
  * ありがとうの画面に出す、実際に刷ったカードのページ(generator/static/card/。`embed=1` で背景なし)。
  * 撮影のモンスター(`?photo=`・テストプレイの見本)だけ。バトルの見本・単体の開発用(サーバーなし)は null。
  */
-export function cardPreviewUrl(launch: Launch): string | null {
-  if (!launch.toGenerator || !launch.photoId) return null;
+export function cardPreviewUrl(launch: Launch, monster?: Monster | null): string | null {
+  if (!launch.toGenerator) return null;
+  // 撮影していない見本・看板のモンスター(開発者メニューの「カードゲット」・?play=sample など)も、
+  // 刷るカードと同じ見た目で見せる:中身を data= で渡し、/card はサーバーに聞かずに それで描く(2026年12月13日)
+  if (!launch.photoId) return monster ? `/card?embed=1&data=${encodeURIComponent(JSON.stringify(cardDataOf(monster)))}` : null;
   const url = `/card?id=${encodeURIComponent(launch.photoId)}&embed=1`;
   return launch.photoId === DEMO_PHOTO_ID && launch.playerName
     ? `${url}&name=${encodeURIComponent(launch.playerName)}`
     : url;
+}
+
+/** /card に渡す中身(generator/app/card.py の to_card と同じ形。No. は なし) */
+export function cardDataOf(monster: Monster) {
+  return {
+    id: monster.id,
+    name: monster.name,
+    element: monster.attribute,
+    attack: Math.round(monster.attack / 1000),
+    hp: Math.round(monster.hp / 1000),
+    animal: monster.source.animal,
+    object: monster.source.object,
+    description: monster.description,
+    image: monster.image,
+    no: null,
+  };
 }
 
 /**
