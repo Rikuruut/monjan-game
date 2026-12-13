@@ -28,6 +28,9 @@ import { bossIntroStyle } from './bossIntro';
 import { TutorialGuideSpeech, tutorialCpuFocus, tutorialLine, TutorialPointer } from './TutorialGuide';
 import { TutorialSpotlight } from './TutorialSpotlight';
 import { TUTORIAL_TIPS } from '../game/tutorial';
+import { cheerLines, NO_ACHIEVEMENTS, type BattleAchievements } from '../game/titles';
+import { RoundEndCeremony } from './RoundEndCeremony';
+import type { CeremonyBgm } from './ceremony';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
 import { Flip, gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
@@ -60,10 +63,12 @@ export interface CardBattleOutcome {
   cpu: Monster;
   /** 必殺技を使った */
   finisherUsed: boolean;
+  /** 称号のための 実績(連打の MAX・合体の ★3・逆転。game/titles.ts) */
+  achievements: BattleAchievements;
 }
 
 /** 試合の結果。turns は 全ラウンドの合計(省くと いまのラウンドだけ) */
-export function outcomeOf(state: BattleState, cpu: Monster, turns = state.turn): CardBattleOutcome {
+export function outcomeOf(state: BattleState, cpu: Monster, turns = state.turn, achievements: BattleAchievements = NO_ACHIEVEMENTS): CardBattleOutcome {
   const won = state.roundResult === 'win';
   return {
     result: won ? 'win' : 'lose',
@@ -74,6 +79,7 @@ export function outcomeOf(state: BattleState, cpu: Monster, turns = state.turn):
     playerMaxHp: state.player.maxHp,
     cpu,
     finisherUsed: state.finisherUsed,
+    achievements: { ...achievements },
   };
 }
 
@@ -601,6 +607,7 @@ export function CardBattle({
   godPack,
   encounter,
   autoplay,
+  onCeremonyBgm,
 }: {
   player: Monster;
   /** 相手(opponents がないときは どのラウンドも この相手) */
@@ -628,6 +635,8 @@ export function CardBattle({
   godPack?: GodPackLook | null;
   /** 開発者メニューの「通しの自動プレイ」(card/autoplay.ts) */
   autoplay?: boolean;
+  /** 決着の演出で 勝ち・負けの曲に かえる(App の BGM) */
+  onCeremonyBgm?: (track: CeremonyBgm) => void;
 }) {
   const battle = useCardBattle({
     config,
@@ -644,7 +653,8 @@ export function CardBattle({
     startRound: round,
     setup,
     packIntro,
-    onFinish: onFinish && ((ended, turns) => onFinish(outcomeOf(ended, opponents?.[ended.round - 1] ?? cpu, turns))),
+    onFinish: onFinish && ((ended, turns, achievements) => onFinish(outcomeOf(ended, opponents?.[ended.round - 1] ?? cpu, turns, achievements))),
+    onCeremonyBgm,
     demo,
     forced,
     godPack,
@@ -937,11 +947,20 @@ export function CardBattle({
       {view === 'damage' && !finisherHit && !guideHp && <div className={cx('hit-flash', damage && `hit-flash--${damage.target}`)} aria-hidden="true" />}
       <ParticleLayer ref={canvasRef} />
 
-      {view === 'round-end' && (
-        <div className={`cb-round-end cb-round-end--${state.roundResult}`} role="status" aria-live="assertive">
-          <strong>{state.roundResult === 'win' ? 'かった！' : 'まけちゃった…'}</strong>
-          <button type="button" className="cb-round-end__again" onClick={battle.finish}><PadText text={roundEndButton(battle.destination, state.round + 1 >= roundCount, Boolean(onFinish))} /></button>
-        </div>
+      {/* 決着の演出(⑪ 表彰式):自分のモンスターが 主役になって まんなかへ。● で 完成へ飛ぶ → 少したって ● で 次へ */}
+      {view === 'round-end' && battle.ceremony && (
+        <RoundEndCeremony
+          key={`${state.round}-${battle.ceremony}`}
+          kind={battle.ceremony}
+          done={battle.ceremonyDone}
+          player={player}
+          finisher={battle.endByFinisher}
+          nextIsBoss={state.round + 1 >= roundCount}
+          boss={boss}
+          cheer={cheerLines({ boss, defeated: state.round - 1, cpuHpRatio: state.cpu.maxHp > 0 ? state.cpu.hp / state.cpu.maxHp : 1 })}
+          buttonLabel={roundEndButton(battle.destination, state.round + 1 >= roundCount, Boolean(onFinish))}
+          onPress={battle.pressRoundEnd}
+        />
       )}
     </main>
     </FinisherArtContext.Provider>
@@ -969,9 +988,12 @@ export function CardBattleEntry({
   godPack,
   encounter,
   autoplay,
+  onCeremonyBgm,
 }: {
   player: Monster;
   cpu: Monster;
+  /** 決着の演出で 勝ち・負けの曲に かえる */
+  onCeremonyBgm?: (track: CeremonyBgm) => void;
   /** 開発者メニューの「通しの自動プレイ」(card/autoplay.ts) */
   autoplay?: boolean;
   godPack?: GodPackLook | null;
@@ -1004,5 +1026,5 @@ export function CardBattleEntry({
     [config, cpu, practiceCpu],
   );
   if (!config) return <main className="screen loading-screen"><div className="loader" /><p>カードを じゅんびしているよ…</p></main>;
-  return <CardBattle player={player} cpu={cpu} opponents={opponents} config={config} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} autoplay={autoplay} />;
+  return <CardBattle player={player} cpu={cpu} opponents={opponents} config={config} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} autoplay={autoplay} onCeremonyBgm={onCeremonyBgm} />;
 }

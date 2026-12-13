@@ -1,5 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { CardBattleOutcome } from '../card/CardBattle';
+import { CEREMONY_LOCK_MS, RESULT_MS } from '../card/ceremony';
+import { NO_ACHIEVEMENTS } from '../game/titles';
 import type { Monster } from '../types';
 import { CardResultScreen } from './CardResultScreen';
 import { ThanksScreen } from './ThanksScreen';
@@ -16,34 +19,82 @@ const monster = (name: string): Monster => ({
 });
 
 describe('カードバトルのリザルト → カードゲット', () => {
-  it('勝ち:見出し・あいて・たおした あいて・ターン・のこり HP・必殺技を出し、「つぎへ」で進む', () => {
-    const onContinue = vi.fn();
-    render(
-      <CardResultScreen
-        monster={monster('ゴリザミ')}
-        outcome={{ result: 'win', turns: 6, defeated: 2, rounds: 2, playerHp: 42, playerMaxHp: 100, cpu: monster('ドライオン'), finisherUsed: true }}
-        onContinue={onContinue}
-      />,
+  const outcome = (result: 'win' | 'lose', extra: Partial<CardBattleOutcome> = {}): CardBattleOutcome => ({
+    result, turns: 6, defeated: result === 'win' ? 2 : 1, rounds: 2, playerHp: result === 'win' ? 42 : 0, playerMaxHp: 100,
+    cpu: monster('ドライオン'), finisherUsed: false, achievements: { ...NO_ACHIEVEMENTS }, ...extra,
+  });
+  const press = () => fireEvent.keyDown(window, { key: 'Enter' });
+
+  it('勝ち:見出し・称号(モンじゃん王)と ほかの称号・戦績(のこり HP あり)を出す', () => {
+    const { container } = render(
+      <CardResultScreen monster={monster('ゴリザミ')} outcome={outcome('win', { finisherUsed: true, achievements: { maxedMash: 1, mergedStar3: 0, comebackWin: false } })} onContinue={vi.fn()} />,
     );
     expect(screen.getByRole('heading', { name: 'しょうり！' })).toBeInTheDocument();
-    expect(screen.getByText('ゴリザミ')).toBeInTheDocument();
-    const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
-    expect(rows).toEqual(['あいてドライオン', 'たおした あいて2 / 2', 'ターン6 ターン', 'のこり HP42 / 100', '✨ ひっさつわざ を きめた！']);
-    expect(screen.getByText('✨ ひっさつわざ を きめた！')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /つぎへ/ }));
-    expect(onContinue).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.rs-title')).toHaveAttribute('data-title', 'king');
+    expect(screen.getByText('モンじゃん王')).toBeInTheDocument();
+    expect(screen.getByText('ボスを たおした チャンピオン！')).toBeInTheDocument();
+    // ほかにも:優先の順(れんだ → ひっさつ)
+    expect([...container.querySelectorAll('.rs-subs li')].map((li) => li.getAttribute('data-title'))).toEqual(['rendan', 'finisher']);
+    const rows = [...container.querySelectorAll('.rs-row')].map((row) => row.textContent);
+    expect(rows).toEqual(['さいごの あいてドライオン', 'たおした あいて2 / 2', 'ターン6 ターン', 'のこり HP42 / 100']);
+    // 王冠を のせる
+    expect(container.querySelector('.cr-crown')).not.toBeNull();
   });
 
-  it('負け:「おしかった！」で、必殺技の札は出ない', () => {
-    render(
-      <CardResultScreen
-        monster={monster('ゴリザミ')}
-        outcome={{ result: 'lose', turns: 8, defeated: 1, rounds: 2, playerHp: 0, playerMaxHp: 100, cpu: monster('ドライオン'), finisherUsed: false }}
-        onContinue={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole('heading', { name: 'おしかった！' })).toBeInTheDocument();
-    expect(screen.queryByText(/ひっさつわざ/)).not.toBeInTheDocument();
+  it('負け:「ナイスバトル！」・称号は かならず1つ(なにもなければ モンスターのあいぼう)・のこり HP は出さない', () => {
+    const { container } = render(<CardResultScreen monster={monster('ゴリザミ')} outcome={outcome('lose')} onContinue={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'ナイスバトル！' })).toBeInTheDocument();
+    expect(screen.getByText('モンスターのあいぼう')).toBeInTheDocument();
+    expect(container.querySelector('.rs-subs')).toBeNull();
+    expect(screen.queryByText(/のこり HP/)).not.toBeInTheDocument();
+    expect(container.querySelector('.cr-crown')).toBeNull();
+    // 試作に いた モンモンは 出さない(字が多くなる)
+    expect(container.querySelector('.intro__guide')).toBeNull();
+  });
+
+  it('負けでも 合体の ★3 なら がったいめいじん', () => {
+    render(<CardResultScreen monster={monster('ゴリザミ')} outcome={outcome('lose', { achievements: { maxedMash: 0, mergedStar3: 1, comebackWin: false } })} onContinue={vi.fn()} />);
+    expect(screen.getByText('がったいめいじん')).toBeInTheDocument();
+  });
+
+  it('発表の途中の ● は 完成へ飛ぶだけ。少し たってからの ● で つぎへ(押しっぱなし・連打で 飛ばさない)', () => {
+    vi.useFakeTimers();
+    try {
+      const onContinue = vi.fn();
+      const sounds: string[] = [];
+      render(<CardResultScreen monster={monster('ゴリザミ')} outcome={outcome('win')} onContinue={onContinue} playSound={(sound) => sounds.push(sound)} />);
+      press();
+      expect(onContinue).not.toHaveBeenCalled();
+      // 飛ばした直後の ● は 受けない
+      press();
+      expect(onContinue).not.toHaveBeenCalled();
+      // 飛ばしたら のこりの音は 鳴らさない
+      act(() => vi.advanceTimersByTime(5000));
+      expect(sounds).toEqual([]);
+      press();
+      expect(onContinue).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('待てば 発表が 完成し(音も 鳴る)、● で つぎへ。完成の直後は 受けない', () => {
+    vi.useFakeTimers();
+    try {
+      const onContinue = vi.fn();
+      const sounds: string[] = [];
+      render(<CardResultScreen monster={monster('ゴリザミ')} outcome={outcome('win')} onContinue={onContinue} playSound={(sound) => sounds.push(sound)} />);
+      act(() => vi.advanceTimersByTime(RESULT_MS));
+      expect(sounds).toContain('medal');
+      expect(sounds).toContain('drumroll');
+      press();
+      expect(onContinue).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(CEREMONY_LOCK_MS));
+      press();
+      expect(onContinue).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('カードゲット:刷るカードを iframe で見せ、「この カードを ゲット！」', () => {

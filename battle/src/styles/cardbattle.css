@@ -743,39 +743,8 @@
 .cb-screen .hit-flash--player { background: radial-gradient(circle at 17% 39%, #ffffffcc, #ffffff55 60%, transparent); }
 .cb-screen .hit-flash--cpu { background: radial-gradient(circle at 83% 39%, #ffffffcc, #ffffff55 60%, transparent); }
 
-/* ---- ラウンドの終わり ---- */
-.cb-round-end {
-  position: absolute;
-  z-index: 30;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 40px;
-  background: #0d2219b0;
-  animation: cbFade 0.3s ease-out both;
-}
+/* ---- ラウンドの終わり:決着の演出は card/RoundEndCeremony.tsx・card/ceremony.css(2026年12月13日) ---- */
 @keyframes cbFade { from { opacity: 0; } }
-.cb-round-end strong {
-  font-family: var(--font-title);
-  font-size: 170px;
-  font-weight: 400;
-  color: var(--sun);
-  text-shadow: var(--ink-outline);
-}
-.cb-round-end--lose strong { color: #cfe3ff; }
-.cb-round-end__again {
-  padding: 14px 60px 18px;
-  border: 5px solid var(--ink);
-  border-radius: 999px;
-  background: var(--leaf);
-  box-shadow: 0 8px 0 var(--forest-deep);
-  color: var(--ink);
-  font-family: var(--font-title);
-  font-size: 48px;
-  cursor: pointer;
-}
 
 /* ==================================================================
    UI の調整2回目:攻撃のタイプの色・じゃんけんの見せ場・相手のターン

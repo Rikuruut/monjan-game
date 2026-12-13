@@ -58,6 +58,7 @@ import { CardBattle, type CardBattleOutcome } from './CardBattle';
 import { demoSetup, sendCardDev } from './cardDev';
 import { drawDuration, packFlipAt, shownDrawCard } from './useCardBattle';
 import { bossIntroStyle, bossIntroTimes } from './bossIntro';
+import { CEREMONY_LOCK_MS, CEREMONY_MS } from './ceremony';
 
 // ♥4(HP 100)にしておく(HP の数字を 100 で書いているテストが多いので)。♥ と HP の読みかえは 下の「こうげき・HP の見せ方」で見る
 // テストの多くは 1ラウンドだけで見る(指南なし)。second:ふつうの敵(これまでの 2体目と同じ HP35〜45)・boss:ボス。
@@ -96,6 +97,14 @@ const press = (key: 'ArrowLeft' | 'ArrowRight' | 'Enter') => {
   fireEvent.keyUp(window, { key });
 };
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+// 決着の演出の 見出し(1体目に かった / ボスを たおした(1ラウンドだけの設定も)/ 負け)
+const endTitle = () => screen.queryByText(/^(かった！|かんぜんしょうり！|まけちゃった…)$/);
+// 決着の演出から 次へ:途中なら ● で 完成へ飛ぶ → 少し待って ●(もう 完成していれば 少し待って ●)
+const nextFromEnd = () => {
+  if (document.querySelector('.cr-ceremony')?.getAttribute('data-done') === 'false') press('Enter');
+  wait(CEREMONY_LOCK_MS);
+  press('Enter');
+};
 const handItems = () => screen.getAllByTestId(/^hand-item-/);
 const cursorIndex = () => handItems().findIndex((item) => item.getAttribute('aria-current') === 'true');
 /** 説明パネルの文字(出ていなければ 空) */
@@ -369,7 +378,7 @@ describe('カードバトル:手札と じゃんけん', () => {
 
   it('どちらかの HP が0になるまで続き、決定で はじめから やり直せる', () => {
     renderBattle({ seed: 3 });
-    for (let turn = 0; turn < 60 && !screen.queryByText(/かった！|まけちゃった…/); turn += 1) {
+    for (let turn = 0; turn < 60 && !endTitle(); turn += 1) {
       // 使えるものを 先頭から さがして使う(合成・スキル・カード)
       press('Enter');
       press('Enter');
@@ -377,11 +386,11 @@ describe('カードバトル:手札と じゃんけん', () => {
       press('Enter');
       wait(TURN_MS + CARD_FINISHER_ATTACK_MS + SPECIAL_READY_MS + SPECIAL_INPUT_MS);
     }
-    expect(screen.getByText(/かった！|まけちゃった…/)).toBeInTheDocument();
+    expect(endTitle()).not.toBeNull();
     expect(screen.getAllByLabelText(/^HP 0 \/ \d+$/)).toHaveLength(1);
 
-    press('Enter');
-    expect(screen.queryByText(/かった！|まけちゃった…/)).not.toBeInTheDocument();
+    nextFromEnd();
+    expect(endTitle()).toBeNull();
     expect(screen.getByLabelText('HP 100 / 100')).toBeInTheDocument();
   });
 });
@@ -668,9 +677,9 @@ describe('カードバトル:必殺技', () => {
     wait(CARD_DAMAGE_MS - SPECIAL_DECISION_MS);
     expect(document.querySelector('.card-aura--special')).toBeNull();
     expect(document.querySelector('.monster-panel--cpu .card-aura')).toBeNull();
-    expect(screen.getByText('かった！')).toBeInTheDocument();
+    expect(endTitle()).not.toBeNull();
     fireEvent.keyDown(window, { key: 'Enter', repeat: true });
-    expect(screen.getByText('かった！')).toBeInTheDocument();
+    expect(endTitle()).not.toBeNull();
     expect(playSound.mock.calls.filter(([sound]) => sound === 'attack')).toHaveLength(1);
     expect(playSound.mock.calls.filter(([sound]) => sound === 'hp-loss')).toHaveLength(1);
   });
@@ -689,6 +698,12 @@ describe('カードバトル:必殺技', () => {
     wait(CARD_FINISHER_ATTACK_MS + CARD_DAMAGE_MS);
     expect(playSound.mock.calls.filter(([sound]) => sound === 'hp-loss')).toHaveLength(1);
     expect(screen.getByRole('button', { name: '● つぎへ' })).toBeInTheDocument();
+    // 演出の途中の ● は 完成へ飛ぶだけ(リザルトへは 進まない)
+    press('Enter');
+    expect(onFinish).not.toHaveBeenCalled();
+    press('Enter');
+    expect(onFinish).not.toHaveBeenCalled();
+    wait(CEREMONY_LOCK_MS);
     press('Enter');
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish.mock.calls[0][0]).toMatchObject({ result: 'win', turns: 1, playerHp: 100, playerMaxHp: 100, finisherUsed: true });
@@ -1037,14 +1052,13 @@ describe('カードバトル:パック選び・開封', () => {
     press('Enter');
     wait(CARD_CPU_TURN_MS);
     // 相手の HP 1:どのカードでも 勝てば終わり。決定2回で出して、勝つまで くりかえす
-    for (let turn = 0; turn < 8 && !screen.queryByText('かった！') && !screen.queryByText('まけちゃった…'); turn += 1) {
+    for (let turn = 0; turn < 8 && !endTitle(); turn += 1) {
       press('Enter');
       press('Enter');
       wait(TURN_MS);
     }
-    const end = screen.queryByText('かった！') ?? screen.queryByText('まけちゃった…');
-    expect(end).not.toBeNull();
-    press('Enter');
+    expect(endTitle()).not.toBeNull();
+    nextFromEnd();
     // もういちど も エンカウント → パック選び
     expect(screen.getByTestId('encounter')).toBeInTheDocument();
     wait(CARD_ENCOUNTER_MS);
@@ -1848,7 +1862,10 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     wait(TURN_MS);
     expect(screen.getByRole('button', { name: '● ボスへ すすむ' })).toBeInTheDocument();
     expect(guide()).toBe('● で つぎの あいてへ！');
-    press('Enter');
+    // 1体目に かった:つぎは ボスだ!!
+    expect(screen.getByText('かった！')).toBeInTheDocument();
+    expect(screen.getByText('ボス', { selector: '.cr-ribbon em' })).toBeInTheDocument();
+    nextFromEnd();
     wait(CARD_CPU_TURN_MS);
     expect(screen.getByText('ボス')).toBeInTheDocument();
     expect(document.querySelector('.monster-panel--cpu')?.textContent).toContain('ティラノ');
@@ -1859,7 +1876,8 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     press('Enter');
     wait(TURN_MS);
     expect(screen.getByRole('button', { name: '● つぎへ' })).toBeInTheDocument();
-    press('Enter');
+    expect(screen.getByText('かんぜんしょうり！')).toBeInTheDocument();
+    nextFromEnd();
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish.mock.calls[0][0]).toMatchObject({ result: 'win', defeated: 2, rounds: 2, turns: 6 });
     expect(onFinish.mock.calls[0][0].cpu.name).toBe('ティラノ');
@@ -1954,5 +1972,158 @@ describe('カードバトル:手札えらびの 時間制限', () => {
     const before = handItems().length;
     wait(LIMIT * 2);
     expect(handItems()).toHaveLength(before);
+  });
+});
+
+describe('カードバトル:決着の演出(⑪ 表彰式)と 称号の 実績', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const finisher: Card = { id: 'fin', kind: 'finisher' };
+  const cpu = [janken('x', 'rock', 3), janken('y', 'paper', 2)];
+
+  /** 必殺技で たおす(手札の 右はしに 必殺技) */
+  const finishWithSpecial = () => {
+    press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(SPECIAL_READY_MS + SPECIAL_INPUT_MS);
+    press('Enter');
+    wait(CARD_FINISHER_ATTACK_MS + CARD_DAMAGE_MS);
+  };
+
+  it('ボスを たおすと 音と 曲(win)の 合図。待てば 完成し、少し たってからの ● で リザルトへ', () => {
+    const onFinish = vi.fn();
+    const onCeremonyBgm = vi.fn();
+    const playSound = vi.fn();
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={oneRound()}
+        playSound={playSound}
+        random={seededRandom(1)}
+        setup={withHands([janken('a', 'scissors', 1), finisher], cpu)}
+        onFinish={onFinish}
+        onCeremonyBgm={onCeremonyBgm}
+      />,
+    );
+    wait(CARD_CPU_TURN_MS);
+    finishWithSpecial();
+    expect(screen.getByText('かんぜんしょうり！')).toBeInTheDocument();
+    // 前の 帯の 音(victory)は 鳴らさない
+    expect(playSound).not.toHaveBeenCalledWith('victory');
+    expect(onCeremonyBgm).not.toHaveBeenCalled();
+    wait(600);
+    expect(playSound).toHaveBeenCalledWith('ceremony-boom');
+    expect(onCeremonyBgm).toHaveBeenCalledWith('win');
+    wait(CEREMONY_MS.clear - 600);
+    expect(playSound).toHaveBeenCalledWith('crown');
+    // 完成の 直後は 受けない
+    press('Enter');
+    expect(onFinish).not.toHaveBeenCalled();
+    wait(CEREMONY_LOCK_MS);
+    press('Enter');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onFinish.mock.calls[0][0].achievements).toEqual({ maxedMash: 0, mergedStar3: 0, comebackWin: false });
+    // 曲の 合図は 1回だけ
+    expect(onCeremonyBgm).toHaveBeenCalledTimes(1);
+  });
+
+  it('演出の途中で ● を押すと 完成へ飛び、のこりの 音は 鳴らさないが 曲は かえる', () => {
+    const onCeremonyBgm = vi.fn();
+    const playSound = vi.fn();
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={oneRound()}
+        playSound={playSound}
+        random={seededRandom(1)}
+        setup={withHands([janken('a', 'scissors', 1), finisher], cpu)}
+        onFinish={vi.fn()}
+        onCeremonyBgm={onCeremonyBgm}
+      />,
+    );
+    wait(CARD_CPU_TURN_MS);
+    finishWithSpecial();
+    press('Enter');
+    expect(onCeremonyBgm).toHaveBeenCalledWith('win');
+    wait(CEREMONY_MS.clear);
+    expect(playSound).not.toHaveBeenCalledWith('crown');
+    expect(onCeremonyBgm).toHaveBeenCalledTimes(1);
+  });
+
+  it('連打勝負で MAX に届くと maxedMash', () => {
+    const onFinish = vi.fn();
+    renderBattle({
+      setup: withHands([janken('a', 'rock', 1), janken('c', 'paper', 1)], [janken('x', 'rock', 1), janken('y', 'paper', 2)],
+        (state) => ({ ...state, cpu: { ...state.cpu, hp: 1 } })),
+      onFinish,
+    });
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    for (let count = 0; count < MASH_MAX; count += 1) press('Enter');
+    wait(MASH_RESULT_MS + CARD_ATTACK_MS + CARD_DAMAGE_MS);
+    expect(endTitle()).not.toBeNull();
+    nextFromEnd();
+    expect(onFinish.mock.calls[0][0].achievements.maxedMash).toBe(1);
+  });
+
+  it('合体で ★3 を作ると mergedStar3。はじめから 手札にある ★3 は 数えない', () => {
+    const onFinish = vi.fn();
+    renderBattle({ setup: withHands([janken('a', 'paper', 2), janken('b', 'paper', 2), finisher], cpu), onFinish });
+    wait(CARD_MERGE_MS);
+    finishWithSpecial();
+    nextFromEnd();
+    expect(onFinish.mock.calls[0][0].achievements.mergedStar3).toBe(1);
+    cleanup();
+
+    const other = vi.fn();
+    renderBattle({ setup: withHands([janken('a', 'paper', 3), finisher], cpu), onFinish: other });
+    finishWithSpecial();
+    nextFromEnd();
+    expect(other.mock.calls[0][0].achievements.mergedStar3).toBe(0);
+  });
+
+  it('HP が 最大の 20% 以下(0 は のぞく)で 勝つと comebackWin。21% なら つかない', () => {
+    for (const [hp, expected] of [[20, true], [21, false]] as const) {
+      const onFinish = vi.fn();
+      renderBattle({
+        setup: withHands([janken('a', 'scissors', 1), finisher], cpu, (state) => ({ ...state, player: { ...state.player, hp } })),
+        onFinish,
+      });
+      finishWithSpecial();
+      nextFromEnd();
+      expect(onFinish.mock.calls[0][0].achievements.comebackWin).toBe(expected);
+      cleanup();
+    }
+  });
+
+  it('負け:「まけちゃった…」→ モンモンの はげまし・曲は lose', () => {
+    const onCeremonyBgm = vi.fn();
+    render(
+      <CardBattle
+        player={monster('p', 'ゴリザミ', 2000)}
+        cpu={monster('c', 'ドライオン', 1000)}
+        config={oneRound()}
+        playSound={vi.fn()}
+        random={seededRandom(1)}
+        setup={withHands([janken('a', 'scissors', 1)], [janken('x', 'rock', 3)], (state) => ({ ...state, player: { ...state.player, hp: 1 } }))}
+        onFinish={vi.fn()}
+        onCeremonyBgm={onCeremonyBgm}
+      />,
+    );
+    wait(CARD_CPU_TURN_MS);
+    press('Enter');
+    press('Enter');
+    wait(TURN_MS);
+    expect(screen.getByText('まけちゃった…')).toBeInTheDocument();
+    expect(screen.getByText('ナイスバトル！')).toBeInTheDocument();
+    // 1ラウンドだけの設定は ボスと 呼ばない。相手の HP が 多いので「さいごまで がんばったね！」
+    expect(screen.getByText(/さいごまで がんばったね！/, { selector: '.cr-sr' })).toBeInTheDocument();
+    wait(CEREMONY_MS.lose);
+    expect(onCeremonyBgm).toHaveBeenCalledWith('lose');
   });
 });

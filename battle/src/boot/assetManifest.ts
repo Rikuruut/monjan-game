@@ -110,7 +110,9 @@ const GAME_KANJI =
   // 導入のセリフ(screens/IntroScreen.tsx。2026年12月12日)
   '僕世界身選写真' +
   // 戦闘の指南の モンモンの セリフ・スキルの説明(card/TutorialGuide.tsx・game/tutorial.ts。2026年12月12日)
-  '分増山度引押撃攻枚毎浮直自';
+  '分増山度引押撃攻枚毎浮直自' +
+  // 称号(game/titles.ts の モンじゃん王。2026年12月13日)
+  '王';
 
 /** 先に読む字の見本:英数字・記号・ひらがな・カタカナ・全角の記号・使う漢字 */
 export const FONT_SAMPLE = [

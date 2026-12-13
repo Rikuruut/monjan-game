@@ -39,7 +39,27 @@ export type GameSound =
   | 'shuffle'      // 3まい ひく・いれかえ
   | 'cpu-put'      // 相手が カードを ふせる
   | 'seal'         // 封じ手の鎖
-  | 'impact-big';  // とどめ・必殺技の命中
+  | 'impact-big'  // とどめ・必殺技の命中
+  // 決着の演出(2026年12月13日。card/ceremony.ts が 時刻ごとに鳴らす。録音は 王冠だけ)
+  | 'ceremony-jingle' // 1体目に かった:小さな ファンファーレ
+  | 'hop'             // モンスターが はねる
+  | 'confetti'        // 紙ふぶき
+  | 'title-slam'      // 大きな字が ドンと出る
+  | 'boss-omen'       // つぎは ボス:太鼓2つ + 上がる音
+  | 'ceremony-boom'   // ボスを たおした:どーん
+  | 'firework'        // 花火
+  | 'crown'           // 王冠が のる(録音 metal1.mp3 + 鈴)
+  | 'shimmer'         // キラキラ
+  | 'chime'           // 上がる 鈴の和音
+  | 'defeat-soft'     // まけ:短く やわらかい 3音
+  | 'rise'            // 元気が もどる
+  | 'pop'             // ポンと出る
+  | 'cheer'           // はげましの 上がる4音
+  // リザルト(称号の発表)
+  | 'drumroll'
+  | 'whoosh'
+  | 'medal'           // メダルが 着地
+  | 'stamp';          // 戦績の はんこ
 
 export type GameSoundOptions = {
   attribute?: string;
@@ -151,6 +171,7 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   'star-showdown': { file: 'aura2.mp3', maxSec: 2.5 },
   'finisher-charge': { file: 'aura2.mp3', maxSec: 0.55 },
   seal: { file: 'metal1.mp3' },
+  crown: { file: 'metal1.mp3', gain: 0.16 },
   heal: { file: 'gauge-recovery1.mp3' },
 };
 // 録音が読めないときに鳴らす合成音(新しく足した場面)
@@ -337,6 +358,54 @@ function scheduleTone(
   oscillator.stop(startTime + duration + 0.02);
 }
 
+// ざらついた音(紙ふぶき・花火・太鼓の皮)。白い雑音を 1秒ぶん作って フィルターで しぼる
+let noiseBuffer: AudioBuffer | null = null;
+let noiseContext: AudioContext | null = null;
+// 雑音の 出だしの位置・花火の粒の時刻を ばらつかせる(バトルの乱数・Math.random は 使わない)
+let noiseSeed = 0x2f6b;
+function noiseJitter() {
+  noiseSeed = (noiseSeed * 1103515245 + 12345) & 0x7fffffff;
+  return noiseSeed / 0x7fffffff;
+}
+function scheduleNoise(
+  context: AudioContext,
+  output: AudioNode,
+  startTime: number,
+  duration: number,
+  volume: number,
+  frequency: number,
+  q = 1,
+  type: BiquadFilterType = 'bandpass',
+  endFrequency?: number,
+) {
+  if (typeof context.createBuffer !== 'function' || typeof context.createBiquadFilter !== 'function') return;
+  if (!noiseBuffer || noiseContext !== context) {
+    const length = context.sampleRate;
+    noiseBuffer = context.createBuffer(1, length, length);
+    const data = noiseBuffer.getChannelData(0);
+    for (let index = 0; index < length; index += 1) data[index] = noiseJitter() * 2 - 1;
+    noiseContext = context;
+  }
+  const source = context.createBufferSource();
+  source.buffer = noiseBuffer;
+  source.loop = true;
+  const filter = context.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.setValueAtTime(frequency, startTime);
+  if (endFrequency) filter.frequency.exponentialRampToValueAtTime(endFrequency, startTime + duration);
+  filter.Q.value = q;
+  const gain = context.createGain();
+  const audibleVolume = Math.min(MAX_TONE_VOLUME, volume * SFX_TONE_BOOST);
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.exponentialRampToValueAtTime(audibleVolume, startTime + Math.min(0.01, duration / 3));
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(output);
+  source.start(startTime, noiseJitter() * 0.5);
+  source.stop(startTime + duration + 0.05);
+}
+
 export function unlockGameAudio(): Promise<boolean> {
   const context = getAudioContext();
   if (!context) return Promise.resolve(false);
@@ -402,6 +471,7 @@ function playAttributeAttack(context: AudioContext, output: AudioNode, now: numb
 
 function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameSound, options: GameSoundOptions, synthOnly = false): boolean {
   const tone = scheduleTone.bind(null, context, output);
+  const noise = scheduleNoise.bind(null, context, output);
   const now = context.currentTime + 0.008;
   // 声が鳴っているあいだは 合成音の かけ声を重ねない
   if ((kind === 'janken-jan' || kind === 'janken-ken' || kind === 'janken-pon') && context.currentTime < jankenVoiceUntil) {
@@ -409,6 +479,17 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
   }
   // 録音があれば それを鳴らす(攻撃は タイプごと)。なければ 下の合成音
   // (代わりの合成音を鳴らすときは synthOnly。代わりの音が 録音にならないように)
+  if (kind === 'crown') {
+    // 王冠:録音の 金属音(なければ 鈴)に 高い鈴と 低い ドン を いつも重ねる
+    if (synthOnly || !playSample(context, output, 'crown', now)) {
+      tone(now, 1318.51, 0.9, 0.08);
+      tone(now, 1975.5, 0.7, 0.04);
+    }
+    tone(now + 0.02, 1046.5, 1.1, 0.06);
+    tone(now + 0.02, 1567.98, 0.9, 0.04);
+    tone(now, 140, 0.2, 0.25, 'sine', 70);
+    return true;
+  }
   const sampleKey: SampleKey = kind === 'attack' ? `attack-${getAttributeTheme(options.attribute)}` : kind;
   if (!synthOnly && playSample(context, output, sampleKey, now)) return true;
   const fallback = SYNTH_FALLBACK[kind];
@@ -537,6 +618,81 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
     case 'toggle':
       tone(now, 660, 0.12, 0.045, 'sine', 820);
       break;
+    case 'ceremony-jingle':
+      [392, 523.25, 659.25, 783.99].forEach((frequency, index) =>
+        tone(now + index * 0.09, frequency, 0.18, 0.08, 'triangle'));
+      tone(now + 0.36, 1046.5, 0.5, 0.09, 'triangle');
+      tone(now + 0.36, 659.25, 0.5, 0.05, 'square');
+      break;
+    case 'hop':
+      tone(now, 280, 0.14, 0.12, 'sine', 640);
+      break;
+    case 'pop':
+      tone(now, 520, 0.09, 0.09, 'sine', 980);
+      break;
+    case 'confetti':
+      noise(now, 0.18, 0.08, 6000, 0.7, 'highpass');
+      noise(now + 0.07, 0.2, 0.05, 7000, 0.7, 'highpass');
+      break;
+    case 'title-slam':
+      tone(now, 160, 0.25, 0.3, 'sine', 60);
+      noise(now, 0.12, 0.2, 1500, 0.8, 'lowpass');
+      break;
+    case 'boss-omen':
+      [0, 0.18].forEach((at) => {
+        tone(now + at, 95, 0.45, 0.32, 'sine', 45);
+        noise(now + at, 0.2, 0.12, 300, 1, 'lowpass');
+      });
+      tone(now + 0.34, 196, 0.6, 0.05, 'sawtooth', 392);
+      tone(now + 0.34, 233, 0.6, 0.035, 'square', 466);
+      break;
+    case 'ceremony-boom':
+      tone(now, 130, 0.7, 0.42, 'sine', 38);
+      noise(now, 0.6, 0.28, 900, 0.6, 'lowpass', 200);
+      noise(now + 0.02, 0.5, 0.1, 5000, 0.8, 'highpass');
+      break;
+    case 'firework':
+      noise(now, 0.12, 0.18, 700, 1, 'lowpass');
+      for (let index = 0; index < 10; index += 1) {
+        noise(now + 0.12 + noiseJitter() * 0.6, 0.03, 0.06 + noiseJitter() * 0.05, 3000 + noiseJitter() * 4000, 2);
+      }
+      break;
+    case 'shimmer':
+      for (let index = 0; index < 9; index += 1) tone(now + index * 0.045, 1600 + noiseJitter() * 2600, 0.25, 0.025);
+      break;
+    case 'chime':
+      [1046.5, 1318.51, 1567.98, 2093].forEach((frequency, index) => tone(now + index * 0.07, frequency, 0.6, 0.06));
+      break;
+    case 'defeat-soft':
+      // これまでの defeat より 短く やわらかく(3音で 下がりきらない)
+      [659.25, 587.33, 523.25].forEach((frequency, index) => tone(now + index * 0.17, frequency, 0.3, 0.05, 'triangle'));
+      break;
+    case 'rise':
+      tone(now, 262, 0.5, 0.07, 'sine', 523);
+      [523.25, 659.25, 783.99].forEach((frequency) => tone(now + 0.42, frequency, 0.55, 0.035, 'triangle'));
+      break;
+    case 'cheer':
+      [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => tone(now + index * 0.08, frequency, 0.3, 0.06, 'triangle'));
+      break;
+    case 'drumroll': {
+      const count = 13;
+      for (let index = 0; index < count; index += 1) noise(now + index * 0.035, 0.03, 0.03 + (0.1 * index) / count, 1100, 0.9);
+      tone(now, 330, 0.45, 0.04, 'sine', 990);
+      break;
+    }
+    case 'whoosh':
+      noise(now, 0.4, 0.14, 400, 1.2, 'bandpass', 3200);
+      break;
+    case 'medal':
+      tone(now, 1318.51, 0.9, 0.08);
+      tone(now, 1975.5, 0.7, 0.04);
+      tone(now, 160, 0.15, 0.2, 'sine', 80);
+      [1046.5, 1318.51, 1567.98, 2093].forEach((frequency, index) => tone(now + index * 0.07, frequency, 0.6, 0.06));
+      break;
+    case 'stamp':
+      tone(now, 150, 0.12, 0.3, 'sine', 60);
+      noise(now, 0.05, 0.18, 1800, 0.8, 'lowpass');
+      break;
   }
   return true;
 }
@@ -589,6 +745,8 @@ export function closeGameAudio() {
   jankenVoiceContext = null;
   jankenVoiceUntil = 0;
   warnedVoice = false;
+  noiseBuffer = null;
+  noiseContext = null;
   sampleBuffers.clear();
   samplesContext = null;
   samplesLoading = null;

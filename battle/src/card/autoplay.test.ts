@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AUTOPLAY_KEY_MS, AUTOPLAY_READ_MS, AUTOPLAY_SLOW, SPECIAL_AUTO_PRESS_MS } from '../timings';
+import { CEREMONY_LOCK_MS } from './ceremony';
 import { AUTO_MASH_MAX_MS, AUTO_MASH_MIN_MS, newAutoMemo, nextAutoKey, type AutoSnapshot } from './autoplay';
 
 // 通しの自動プレイの カードバトルの手(画面の状態を見て 次に押すボタンを決める)
@@ -24,6 +25,13 @@ describe('nextAutoKey', () => {
     for (const view of ['encounter', 'cpu-turn', 'janken', 'finisher', 'attack', 'notice', 'draw'] as const) {
       expect(nextAutoKey({ ...base, view }, newAutoMemo(), fixed(0))).toBeNull();
     }
+  });
+
+  it('決着の演出は 完成するまで 押さない(押すと 飛ばしてしまう)。完成したら 少し待って ●', () => {
+    expect(nextAutoKey({ ...base, view: 'round-end', ceremonyDone: false }, newAutoMemo(), fixed(0))).toBeNull();
+    const next = nextAutoKey({ ...base, view: 'round-end', ceremonyDone: true }, newAutoMemo(), fixed(0));
+    expect(next?.button).toBe('center');
+    expect(next!.delayMs).toBeGreaterThan(CEREMONY_LOCK_MS);
   });
 
   it('必殺技は受付開始から0.8秒で決定を押す', () => {

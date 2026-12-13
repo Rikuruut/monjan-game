@@ -1,0 +1,312 @@
+/* 決着の演出(RoundEndCeremony)と リザルト(CardResultScreen)の 見た目(⑪ 表彰式。2026年12月13日)。
+   試作 design/result-ceremony.html から 移した。位置は 1920×1080 の舞台の px */
+
+/* 見えない札(読み上げ・テスト用の 全文) */
+.cr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- 金の見出し(1文字ずつ:ふちの層 → 金の面 → 上の白い照り) ---- */
+.cr-gold {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  font-family: var(--font-title);
+  font-weight: 400;
+  line-height: 1.05;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cr-gold__ch { position: relative; display: inline-block; }
+.cr-gold__ch::before {
+  content: attr(data-c);
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--ink);
+  -webkit-text-stroke: 0.16em var(--ink);
+  text-shadow: 0 0.1em 0 var(--ink), 0 0.14em 0.2em #0009;
+}
+.cr-gold__f {
+  position: relative;
+  display: inline-block;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-image: linear-gradient(180deg, #fffbe6 0%, #ffe680 28%, #ffc42e 52%, #e98a12 72%, #ffd65c 92%);
+}
+.cr-gold__ch::after {
+  content: attr(data-c);
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-image: linear-gradient(180deg, #ffffffee 0 16%, transparent 38%);
+}
+.cr-gold--rainbow .cr-gold__f { background-image: linear-gradient(180deg, #fffbe6 0%, #ffe680 22%, #ffc42e 44%, #ff7a3d 62%, #ff5aa8 78%, #ffd65c 96%); }
+.cr-gold--blue .cr-gold__f { background-image: linear-gradient(180deg, #ffffff 0%, #dcebff 40%, #9fc2ff 75%, #cfe3ff 100%); }
+.cr-gold--warm .cr-gold__f { background-image: linear-gradient(180deg, #fffdf0 0%, #ffe9a8 30%, #ffb35c 62%, #ff8a5c 82%, #ffd08a 100%); }
+
+/* ---- 決着の演出の 土台 ---- */
+.cr-ceremony {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  color: #fff;
+  pointer-events: none;
+}
+.cr-shaker { position: absolute; inset: 0; }
+.cr-canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+
+.cr-dim { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.cr-dim--dark { background: radial-gradient(ellipse at 50% 50%, #0b1424cc, #03060ef2 75%); }
+.cr-dim--bright { background: radial-gradient(ellipse at 50% 48%, #fff6d0aa, #ffe9a844 40%, #0d221955 80%); }
+.cr-dim--gala { background: radial-gradient(ellipse at 50% 42%, #4a2a7a 0, #24124a 45%, #0b0820 85%); }
+.cr-dim--blue { background: radial-gradient(ellipse at 50% 45%, #3d6fa8ee, #1c3558f5 75%); }
+.cr-dim--warm { background: radial-gradient(ellipse at 50% 40%, #ffe2b8 0, #f6b98a 38%, #7fb6d9 100%); }
+.cr-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, #fffbe8, #ffe27a 45%, #ffb02e00 80%); }
+.cr-burst {
+  position: absolute;
+  left: 960px;
+  top: 540px;
+  width: 900px;
+  height: 900px;
+  margin: -450px 0 0 -450px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, #ffffff 0 10%, #ffe27a 24%, #ffb02e88 44%, transparent 68%);
+}
+.cr-gala-rays {
+  position: absolute;
+  left: 960px;
+  top: 560px;
+  width: 2400px;
+  height: 2400px;
+  margin: -1200px 0 0 -1200px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, #ffd75a55 0 5deg, transparent 5deg 15deg, #ff8adf33 15deg 20deg, transparent 20deg 30deg, #7ad9ff33 30deg 35deg, transparent 35deg 45deg);
+  -webkit-mask-image: radial-gradient(circle, #000 8%, transparent 55%);
+  mask-image: radial-gradient(circle, #000 8%, transparent 55%);
+}
+.cr-rays {
+  position: absolute;
+  left: 960px;
+  top: 470px;
+  width: 1800px;
+  height: 1800px;
+  margin: -900px 0 0 -900px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, #fffbe0dd 0 12%, transparent 46%), repeating-conic-gradient(from 0deg, #ffe9a866 0 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 62%);
+  mask-image: radial-gradient(circle, #000 20%, transparent 62%);
+}
+.cr-rays--soft { background: radial-gradient(circle, #ffe8d0cc 0 14%, #ffd6b044 34%, transparent 50%), repeating-conic-gradient(from 0deg, #fff1d633 0 8deg, transparent 8deg 22deg); }
+.cr-spot {
+  position: absolute;
+  top: -60px;
+  width: 620px;
+  height: 1200px;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 50% 0;
+  background: linear-gradient(180deg, #fff8d8aa, #fff3c044 55%, transparent 85%);
+  clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+}
+.cr-spot--l { left: 250px; }
+.cr-spot--r { left: 1050px; }
+
+/* ---- 主役のカード(自分のモンスター)。本物のカード(630px)を 0.83倍 ---- */
+.cr-hero {
+  position: absolute;
+  left: 960px;
+  top: 540px;
+  width: 630px;
+  margin-left: -315px;
+  transform-origin: 50% 50%;
+  opacity: 0;
+}
+.cr-hero__body { position: relative; z-index: 2; }
+.cr-hero__card { position: relative; scale: 0.83; }
+.cr-hero__card .monster-card { box-shadow: 0 0 0 4px var(--ink), 0 0 0 10px var(--leaf), 0 0 0 13px var(--ink), 0 18px 34px #0d221977; }
+.cr-hero--gold .cr-hero__card .monster-card { box-shadow: 0 0 0 4px var(--ink), 0 0 0 12px #ffd75a, 0 0 0 16px var(--ink), 0 0 60px 20px #ffe27aaa; }
+.cr-hero__card .monster-card__head h2 { text-overflow: clip; }
+.cr-hero__shine { position: absolute; inset: 0; overflow: hidden; border-radius: 22px; pointer-events: none; }
+.cr-hero__holo,
+.cr-hero__gloss { position: absolute; top: 0; bottom: 0; left: -100%; width: 300%; pointer-events: none; mix-blend-mode: screen; }
+.cr-hero__holo { opacity: 0; background: linear-gradient(115deg, transparent 38%, #ff7ad966 42%, #ffe27a99 45%, #ffffffcc 47%, #7ad9ff99 49%, #a07aff66 52%, transparent 56%); }
+.cr-hero__gloss { background: linear-gradient(115deg, transparent 45%, #ffffff80 48.5%, #ffffffd9 50%, #ffffff80 51.5%, transparent 55%); }
+.cr-hero__aura {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 50%;
+  width: 900px;
+  height: 900px;
+  margin: -450px 0 0 -450px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--tc) 0 22%, color-mix(in srgb, var(--tc) 55%, transparent) 36%, transparent 62%);
+}
+.cr-hero__ring {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 50%;
+  width: 1100px;
+  height: 1100px;
+  margin: -550px 0 0 -550px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--tc) 70%, #fff) 0 4deg, transparent 4deg 14deg);
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 52%);
+  mask-image: radial-gradient(circle, #000 18%, transparent 52%);
+}
+.cr-hero__halo {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  width: 760px;
+  height: 760px;
+  margin: -380px 0 0 -380px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, #fff8d6 0 20%, #ffd75acc 34%, #ffb02e55 50%, transparent 66%);
+}
+/* 王冠:縮めた カードの 上のふち(見た目の上は 本当の箱より 約47px 下)に のせる */
+.cr-crown { position: absolute; z-index: 4; left: 50%; top: -90px; width: 230px; margin-left: -115px; transform-origin: 50% 100%; opacity: 0; }
+.cr-crown svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 8px 0 #0006); }
+.cr-shock {
+  position: absolute;
+  z-index: 5;
+  left: 315px;
+  top: 47px;
+  width: 400px;
+  height: 400px;
+  margin: -200px 0 0 -200px;
+  border-radius: 50%;
+  border: 14px solid #ffe27a;
+  box-shadow: 0 0 40px #ffb02e, inset 0 0 30px #ffb02e;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- 見出し・帯・札 ---- */
+.cr-title { opacity: 1; }
+.cr-title .cr-gold__ch { opacity: 0; }
+.cr-ceremony--next .cr-title { top: 36px; }
+.cr-ceremony--clear .cr-title { top: 22px; }
+.cr-ceremony--lose .cr-title--lose { top: 46px; }
+.cr-ceremony--lose .cr-title--cheer { top: 36px; }
+
+.cr-ribbon {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  padding: 10px 60px 14px;
+  white-space: nowrap;
+  font: 400 54px var(--font-title);
+  color: #fff;
+  text-shadow: var(--ink-outline);
+  background: linear-gradient(180deg, #2a1a4a, #14092e);
+  border: 5px solid #ffd75a;
+  border-radius: 20px;
+  box-shadow: 0 0 0 4px var(--ink), 0 10px 0 #0008, 0 0 40px #ffb02e66;
+  opacity: 0;
+}
+.cr-ribbon em { font-style: normal; color: #ffb02e; }
+.cr-ribbon--boss { top: 800px; background: linear-gradient(180deg, #5a0f1c, #2a0610); border-color: #ff9f1c; box-shadow: 0 0 0 4px var(--ink), 0 10px 0 #0008, 0 0 50px #ff3b3b77; }
+.cr-ribbon--boss em { color: #ffd23f; }
+.cr-ribbon--clear { top: 886px; font-size: 42px; padding: 6px 48px 10px; }
+
+.cr-nameplate {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 792px;
+  translate: -50% 0;
+  max-width: 900px;
+  padding: 8px 44px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #fff8dc, #ffe08a 55%, #f2b23a);
+  border: 6px solid var(--ink);
+  box-shadow: 0 8px 0 #0008, 0 0 30px #ffd75a99;
+  font: 400 64px/1.1 var(--font-title);
+  color: var(--ink);
+  opacity: 0;
+}
+
+/* つぎへ の ボタン(押してほしいので 光って よびかける) */
+.cr-next {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.cr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 54px 14px;
+  border: 5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--leaf);
+  box-shadow: 0 8px 0 var(--forest-deep), 0 0 40px 10px #ffe9a8aa;
+  color: var(--ink);
+  font: 400 44px var(--font-title);
+  white-space: nowrap;
+}
+.cr-next--next { top: 912px; }
+.cr-next--clear { top: 972px; }
+.cr-next--clear .cr-pill,
+.cr-next--lose .cr-pill { font-size: 36px; padding: 6px 44px 10px; }
+.cr-next--lose { top: 960px; left: 1640px; }
+
+/* モンモン と 吹き出し(負けの はげまし) */
+.cr-monmon.intro__guide { left: 300px; top: 742px; bottom: auto; width: 240px; height: 240px; opacity: 0; animation: none; }
+.cr-bubble {
+  position: absolute;
+  left: 570px;
+  top: 770px;
+  min-width: 760px;
+  padding: 16px 30px 18px;
+  border-radius: 26px;
+  background: #fffdf4;
+  border: 5px solid var(--ink);
+  box-shadow: 0 8px 0 #0007;
+  color: var(--ink);
+  font: 800 36px/1.35 var(--font-body);
+  white-space: pre-line;
+  opacity: 0;
+}
+.cr-bubble::before { content: ''; position: absolute; left: -30px; top: 50%; margin-top: -16px; border: 16px solid transparent; border-right: 26px solid var(--ink); border-left: 0; }
+.cr-bubble::after { content: ''; position: absolute; left: -20px; top: 50%; margin-top: -11px; border: 11px solid transparent; border-right: 18px solid #fffdf4; border-left: 0; }
+.cr-ceremony .cr-bubble small { display: block; margin-bottom: 2px; font: 400 22px var(--font-title); color: #e07a1f; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-gala-rays, .cr-rays { animation: none; }
+}

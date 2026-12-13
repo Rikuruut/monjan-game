@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { bootOnce } from './boot/bootLoader';
 import { CardBattleEntry, type CardBattleOutcome } from './card/CardBattle';
+import { CEREMONY_LOCK_MS, RESULT_MS, type CeremonyBgm } from './card/ceremony';
 import type { GodPackLook } from './card/useCardBattle';
 import type { Star } from './game/cards';
 import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './card/cardDev';
@@ -76,7 +77,11 @@ function withHowTo(round: number, packIntro: boolean) {
 
 /** 開発者メニューの「画面へとぶ」で見せる リザルト(見本の数字) */
 function sampleOutcome(data: GameData, result: 'win' | 'lose'): CardBattleOutcome {
-  return { result, turns: 7, defeated: result === 'win' ? 2 : 1, rounds: 2, playerHp: result === 'win' ? 42 : 0, playerMaxHp: 100, cpu: data.cpu, finisherUsed: result === 'win' };
+  // 称号:かち = モンじゃん王 + ほかにも(ぎゃくてん・れんだ・ひっさつ・がったい)/ まけ = がったいめいじん
+  return {
+    result, turns: 7, defeated: result === 'win' ? 2 : 1, rounds: 2, playerHp: result === 'win' ? 42 : 0, playerMaxHp: 100, cpu: data.cpu, finisherUsed: result === 'win',
+    achievements: result === 'win' ? { maxedMash: 1, mergedStar3: 1, comebackWin: true } : { maxedMash: 0, mergedStar3: 1, comebackWin: false },
+  };
 }
 
 /**
@@ -104,6 +109,8 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     encounter: false,
   });
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
+  // 決着の演出で 流しはじめた 勝ち・負けの曲(リザルトで 頭から かけ直さずに つづける)
+  const [endingBgm, setEndingBgm] = useState<CeremonyBgm | null>(null);
   // 開発者メニュー(D キー・⚙)
   const [devOpen, setDevOpen] = useState(false);
   const [forced, setForced] = useState<ForcedResult>('normal');
@@ -130,8 +137,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
 
   // BGM:タイトル = title / バトルの画面 = battle-bgm.mp3 / リザルト = 勝利・敗北(1回だけ)/ カードゲット = result
   // あそびかた = tutorial-bgm.mp3
+  // 決着の演出(ボスを たおした・負け)からは 勝ち・負けの曲(リザルトも 同じ曲なので 切れずに つづく)
   const bgmTrack: BgmTrack = screen === 'battle'
-    ? 'battle'
+    ? endingBgm ?? 'battle'
     : screen === 'howto'
       ? 'tutorial'
       : screen === 'result'
@@ -154,6 +162,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       encounter: options.encounter ?? false,
     }));
     setOutcome(null);
+    setEndingBgm(null);
     setScreen('battle');
   };
 
@@ -226,7 +235,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     if (screen === 'title' && button === 'right') openGallery();
     if (button !== 'center') return;
     if (screen === 'title') pressStart();
-    else if (screen === 'result') showCardGet();
+    // リザルトは 画面が 自分で受け取る(発表の途中の ● は 完成へ飛ぶだけ。CardResultScreen)
     else if (screen === 'card') returnToTitle();
   };
   usePadButtons(pressPad);
@@ -306,7 +315,10 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       sendAutoKey('center');
     }, screen === 'title'
       ? (autoplay.slow ? AUTOPLAY_SLOW.titleMs : AUTOPLAY_TITLE_MS)
-      : (autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS));
+      : screen === 'result'
+        // リザルトは 発表を 見終わってから(途中で押すと 飛ばしてしまう)
+        ? Math.max(autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS, RESULT_MS + CEREMONY_LOCK_MS + 300)
+        : (autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS));
     return () => window.clearTimeout(timer);
   }, [autoplay, data, devOpen, screen]);
 
@@ -349,7 +361,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   } else if (screen === 'howto') {
     content = <HowToScreen player={data.player} cpu={data.practiceCpu} onDone={finishHowTo} playSound={playSound} />;
   } else if (screen === 'result' && outcome) {
-    content = <CardResultScreen monster={data.player} outcome={outcome} onContinue={showCardGet} />;
+    content = <CardResultScreen monster={data.player} outcome={outcome} onContinue={showCardGet} playSound={playSound} />;
   } else if (screen === 'card') {
     // 実際に刷るカード(generator の /card。撮影のモンスターのとき)と「この カードを ゲット！」
     content = <ThanksScreen monster={data.player} cardUrl={cardPreviewUrl(launch)} homeLinkUrl={publicLinkUrl(launch)} onTitle={returnToTitle} lead="この カードを" />;
@@ -364,6 +376,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         packIntro={run.packIntro}
         playSound={playSound}
         onFinish={finishBattle}
+        onCeremonyBgm={setEndingBgm}
         demo={run.demo}
         setup={run.demo ? demoSetup(run.demo, run.demoStar) : undefined}
         forced={forced}

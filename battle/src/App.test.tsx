@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { CEREMONY_LOCK_MS } from './card/ceremony';
 import { INTRO_LINES } from './screens/IntroScreen';
 import { startGameBgm } from './audio/gameBgm';
 import { previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
@@ -242,6 +243,11 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(startGameBgm).toHaveBeenLastCalledWith('win');
     await jump(/リザルト まけ/);
     expect(startGameBgm).toHaveBeenLastCalledWith('lose');
+    // 発表の途中の ● は 完成へ飛ぶだけ。少し たってからの ● で カードゲット
+    press('Enter');
+    await flush();
+    expect(startGameBgm).toHaveBeenLastCalledWith('lose');
+    await advance(CEREMONY_LOCK_MS);
     press('Enter');
     await flush();
     expect(startGameBgm).toHaveBeenLastCalledWith('result');
@@ -322,13 +328,20 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
   it('リザルト → 中ボタン → カードゲット(刷るカード)→ 中ボタン → タイトル', async () => {
     render(<App launch={readLaunch('?photo=abc', true)} />);
     await screen.findByTestId('howto');
+    vi.useFakeTimers();
     openMenu();
     openTab('画面へとぶ');
     fireEvent.click(within(menu()).getByRole('button', { name: /リザルト かち/ }));
     // 押すと メニューは閉じる
     expect(screen.queryByRole('complementary', { name: '開発者メニュー' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'しょうり！' })).toBeInTheDocument();
+    // 見本の 称号:モンじゃん王
+    expect(screen.getByText('モンじゃん王')).toBeInTheDocument();
 
+    // 発表の途中の ● は 完成へ飛ぶだけ(カードゲットへは 進まない)
+    press('Enter');
+    expect(playGameSound).not.toHaveBeenCalledWith('card-get');
+    await advance(CEREMONY_LOCK_MS);
     press('Enter');
     expect(playGameSound).toHaveBeenCalledWith('card-get');
     expect(screen.getByRole('heading').textContent).toBe('この カードをゲット！');
@@ -376,9 +389,14 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     await advance(CARD_DEV_DEMO_LEAD_MS);
     expect(screen.getByText('ひっさつわざ！')).toBeInTheDocument();
     await advance(10_000);
+    expect(screen.getByText('かんぜんしょうり！')).toBeInTheDocument();
+    press('Enter');
+    await advance(CEREMONY_LOCK_MS);
     press('Enter');
     expect(screen.getByRole('heading', { name: 'しょうり！' })).toBeInTheDocument();
-    expect(screen.getByText('✨ ひっさつわざ を きめた！')).toBeInTheDocument();
+    // ボスを たおした + 必殺技:モンじゃん王 と ほかにも ひっさつマスター
+    expect(screen.getByText('モンじゃん王')).toBeInTheDocument();
+    expect(screen.getByText('ひっさつマスター')).toBeInTheDocument();
   });
 });
 

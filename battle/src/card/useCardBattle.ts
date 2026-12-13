@@ -33,6 +33,8 @@ import { attackDurationMs, leadHits } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
 import { bossIntroTimes, type BossIntroStyle } from './bossIntro';
 import { readAutoplay } from '../devTools';
+import { isPinch, NO_ACHIEVEMENTS, type BattleAchievements } from '../game/titles';
+import { CEREMONY_BGM, CEREMONY_LOCK_MS, CEREMONY_MS, CEREMONY_SOUNDS, ceremonyKind, type CeremonyBgm, type CeremonyKind } from './ceremony';
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
 import {
   CARD_DAMAGE_MS,
@@ -280,6 +282,7 @@ export function useCardBattle({
   encounter = false,
   autoplay = false,
   roundBossStyles,
+  onCeremonyBgm,
 }: {
   config: BattleConfig;
   playerAttack: number;
@@ -302,7 +305,7 @@ export function useCardBattle({
   /** ラウンドのはじめに パック選び・開封の画面を出す(false なら パックを そのまま開けて 相手のターンから。テスト用) */
   packIntro?: boolean;
   /** 試合の終わり(全クリア・負け)の帯で 中ボタンを押したとき(リザルトへ。turns は 全ラウンドの合計)。ないときは「もういちど」で やり直す(テスト・開発用) */
-  onFinish?: (state: BattleState, turns: number) => void;
+  onFinish?: (state: BattleState, turns: number, achievements: BattleAchievements) => void;
   /** 開発者メニューの「演出を見る」:自分のターンから始めて、その演出を すぐ流す(手札は setup で用意しておく) */
   demo?: CardDemoKind | null;
   /** 開発者メニューの「勝ち負けを決める」:カードを出すと その結果になる */
@@ -315,6 +318,8 @@ export function useCardBattle({
   autoplay?: boolean;
   /** ラウンドごとの ボスの登場のしかた(card/bossIntro.ts。null・ないときは 通常戦の エンカウント) */
   roundBossStyles?: (BossIntroStyle | null)[];
+  /** 決着の演出で 勝ち・負けの曲に かえる(card/ceremony.ts の CEREMONY_BGM。App が 曲を かえる) */
+  onCeremonyBgm?: (track: CeremonyBgm) => void;
 }) {
   const { schedule, clearTimers } = useTimers();
   // パックを開ける(setup があれば そのあとの状態を差しかえる)
@@ -332,6 +337,16 @@ export function useCardBattle({
   stateRef.current = state;
   // 前のラウンドまでの ターン数の合計(リザルトに 全ラウンドの合計を出す)
   const pastTurnsRef = useRef(0);
+  // 称号のための 実績(game/titles.ts。バトルの乱数・turnLog とは 別に 数える)
+  const achievementsRef = useRef<BattleAchievements>({ ...NO_ACHIEVEMENTS });
+  // このラウンドで いちばん 低かった 自分の HP(ピンチから かったか を見る)
+  const roundMinHpRef = useRef(Number.POSITIVE_INFINITY);
+  // 決着の演出(round-end):完成したか・飛ばしたあとに 残りの合図を 鳴らさない しるし・● を受けはじめる時刻
+  const [ceremonyDone, setCeremonyDone] = useState(false);
+  const [endByFinisher, setEndByFinisher] = useState(false);
+  const ceremonyTokenRef = useRef(0);
+  const ceremonyBgmDoneRef = useRef(true);
+  const ceremonyReadyAtRef = useRef(0);
   // ラウンドのはじめは エンカウント → パック選び(packIntro)か 相手のターンから(はじめの予約は 下の useEffect)
   const [view, setView] = useState<CardBattleView>(demo ? 'player' : packIntro || encounter ? 'encounter' : 'cpu-turn');
   // ターンの時間の計測(開発者メニューの「データ」。turnLog.ts。進み方は 変えない)。演出を見る は 数えない
@@ -726,6 +741,7 @@ export function useCardBattle({
   // 命中:HP が減る → ラウンドが終わりなら round-end、続くなら 次のターン(お互い1枚引く)
   const showImpact = (after: BattleState, finisher: boolean, then?: () => void) => {
     setState(after);
+    roundMinHpRef.current = Math.min(roundMinHpRef.current, after.player.hp);
     setView('damage');
     // とどめ(相手の HP が 0)と 必殺技は 重い命中の音
     // 必殺技は、命中の音を重ねる
@@ -756,8 +772,7 @@ export function useCardBattle({
         finisherAudioRef.current = null;
       }
       if (after.phase === 'round_end') {
-        setView('round-end');
-        playSound(after.roundResult === 'win' ? 'victory' : 'defeat');
+        beginCeremony(after, finisher);
         return;
       }
       // 次のターン:お互い 引く(手札が すくなければ 補充)
@@ -805,6 +820,7 @@ export function useCardBattle({
       const winner: Side | 'none' = result && result.type === 'rendan' ? result.winner : 'player';
       setRendanWinner(winner);
       setRendanByMax(byMax);
+      if (mashRef.current >= MASH_MAX) achievementsRef.current.maxedMash += 1;
       setView('rendan-result');
       // いたみわけ(none)は 負けの音を使わない
       playSound(byMax ? 'impact-big' : winner === 'player' ? 'victory' : 'reveal');
@@ -914,6 +930,8 @@ export function useCardBattle({
     }
     const step = mergeAllPairs(from);
     const events = step.events.flatMap((item) => (item.type === 'merge' ? [item] : []));
+    // 合体で ★3 を作った(パック・ドローで来た ★3 は 数えない)。演出を見る は 数えない
+    if (!demo) achievementsRef.current.mergedStar3 += events.filter((event) => event.card.kind === 'janken' && event.card.star === 3).length;
     playSound('merge');
     // 合体の演出(ペアの2枚が できたカードへ寄って重なる)が どの2枚かを知るため
     setMergedFrom(events.map((event) => event.from.map((card) => card.id) as [string, string]));
@@ -954,8 +972,61 @@ export function useCardBattle({
   /** ラウンドの終わりの帯の ボタン:次のラウンドへ / リザルトへ(onFinish がなければ やり直す) */
   const finish = () => {
     if (destination === 'next-round') nextRound();
-    else if (onFinish) onFinish(state, pastTurnsRef.current + state.turn);
+    else if (onFinish) onFinish(state, pastTurnsRef.current + state.turn, { ...achievementsRef.current });
     else restart();
+  };
+
+  // 決着の演出(⑪。card/ceremony.ts の表で 音・曲・完成を 予約する。見た目は RoundEndCeremony.tsx)
+  const beginCeremony = (after: BattleState, finisher: boolean) => {
+    const result = after.roundResult === 'win' ? 'win' : 'lose';
+    const kind = ceremonyKind(result, roundDestination(after, result));
+    if (result === 'win' && isPinch(roundMinHpRef.current, after.player.maxHp)) achievementsRef.current.comebackWin = true;
+    ceremonyTokenRef.current += 1;
+    const token = ceremonyTokenRef.current;
+    ceremonyBgmDoneRef.current = CEREMONY_BGM[kind] === null;
+    ceremonyReadyAtRef.current = Number.POSITIVE_INFINITY;
+    setCeremonyDone(false);
+    setEndByFinisher(finisher);
+    setView('round-end');
+    for (const cue of CEREMONY_SOUNDS[kind]) {
+      if (cue.at <= 0) playSound(cue.sound);
+      else schedule(() => {
+        if (ceremonyTokenRef.current === token) playSound(cue.sound);
+      }, cue.at);
+    }
+    const bgm = CEREMONY_BGM[kind];
+    if (bgm) schedule(() => {
+      if (ceremonyTokenRef.current === token) applyCeremonyBgm(kind);
+    }, bgm.at);
+    schedule(() => {
+      if (ceremonyTokenRef.current === token) completeCeremony(kind);
+    }, CEREMONY_MS[kind]);
+  };
+  const applyCeremonyBgm = (kind: CeremonyKind) => {
+    const bgm = CEREMONY_BGM[kind];
+    if (ceremonyBgmDoneRef.current || !bgm) return;
+    ceremonyBgmDoneRef.current = true;
+    onCeremonyBgm?.(bgm.track);
+  };
+  // 完成の形にする(時間が来た・● で飛ばした)。そのあと CEREMONY_LOCK_MS は ● を受けない
+  const completeCeremony = (kind: CeremonyKind) => {
+    ceremonyTokenRef.current += 1;
+    applyCeremonyBgm(kind);
+    ceremonyReadyAtRef.current = Date.now() + CEREMONY_LOCK_MS;
+    setCeremonyDone(true);
+  };
+  const currentCeremony = (): CeremonyKind | null =>
+    state.roundResult ? ceremonyKind(state.roundResult === 'win' ? 'win' : 'lose', destination) : null;
+  /** 決着の帯で ●(ボタン・クリック):演出の途中なら 完成へ飛ぶ、完成して 少したったら 次へ */
+  const pressRoundEnd = () => {
+    const kind = currentCeremony();
+    if (!kind) return;
+    if (!ceremonyDone) {
+      completeCeremony(kind);
+      return;
+    }
+    if (Date.now() < ceremonyReadyAtRef.current) return;
+    finish();
   };
 
   // ラウンドが かわるときに 見せていたものを 消す
@@ -982,6 +1053,9 @@ export function useCardBattle({
   const nextRound = () => {
     clearTimers();
     pastTurnsRef.current += state.turn;
+    roundMinHpRef.current = Number.POSITIVE_INFINITY;
+    ceremonyTokenRef.current += 1;
+    setCeremonyDone(false);
     const base = startNextRound(state, random);
     clearShown();
     if (packIntro) {
@@ -1004,6 +1078,10 @@ export function useCardBattle({
   const restart = () => {
     clearTimers();
     pastTurnsRef.current = 0;
+    achievementsRef.current = { ...NO_ACHIEVEMENTS };
+    roundMinHpRef.current = Number.POSITIVE_INFINITY;
+    ceremonyTokenRef.current += 1;
+    setCeremonyDone(false);
     const started = packIntro ? fresh() : deal();
     setState(started);
     if (!packIntro) placeCursor(started);
@@ -1054,7 +1132,7 @@ export function useCardBattle({
       return;
     }
     if (view === 'round-end') {
-      if (button === 'center') finish();
+      if (button === 'center') pressRoundEnd();
       return;
     }
     if (view === 'pack') {
@@ -1217,6 +1295,7 @@ export function useCardBattle({
       handKey,
       timeLimit: handLimitMs > 0,
       slow: readAutoplay().slow,
+      ceremonyDone,
     }, autoMemoRef.current, Math.random);
     if (!next) return;
     let retry = 0;
@@ -1228,7 +1307,7 @@ export function useCardBattle({
       window.clearTimeout(timer);
       window.clearTimeout(retry);
     };
-  }, [autoplay, view, packStep, packCursor, cursor, armed, handKey, guideIndex, mash, autoRetry]);
+  }, [autoplay, view, packStep, packCursor, cursor, armed, handKey, guideIndex, mash, autoRetry, ceremonyDone]);
 
   /** 連打勝負の画面のゲージを押した(マウス) */
   const pressMash = () => {
@@ -1271,8 +1350,12 @@ export function useCardBattle({
     tutorialNudge,
     tipId,
     destination,
+    ceremony: currentCeremony(),
+    ceremonyDone,
+    endByFinisher,
     press,
     pressMash,
+    pressRoundEnd,
     restart,
     finish,
   };

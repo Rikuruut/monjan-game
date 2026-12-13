@@ -36,6 +36,8 @@ export interface AutoSnapshot {
   timeLimit: boolean;
   /** ゆっくり(開発者メニューの ✓。AUTOPLAY_SLOW の間かく・時間切れの ターンなし) */
   slow?: boolean;
+  /** 決着の演出(round-end)が 完成したか。完成する前は 押さない(押すと 演出を飛ばしてしまう) */
+  ceremonyDone?: boolean;
 }
 
 /** 自動プレイが 覚えておくこと(1試合のあいだ) */
@@ -115,6 +117,8 @@ export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => nu
     case 'finisher-ready':
       return { button: 'center', delayMs: SPECIAL_AUTO_PRESS_MS };
     case 'round-end':
+      // 決着の演出を 見終わってから(完成のあとの ● を受けない間 CEREMONY_LOCK_MS より 長く待つ)
+      if (snap.ceremonyDone === false) return null;
       return { button: 'center', delayMs: ms.roundEnd };
     case 'rendan':
       if (memo.mashMs === null) memo.mashMs = Math.round(AUTO_MASH_MIN_MS + random() * (AUTO_MASH_MAX_MS - AUTO_MASH_MIN_MS));
