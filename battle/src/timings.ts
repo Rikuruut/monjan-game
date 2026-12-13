@@ -164,6 +164,9 @@ export const CARD_BOSS_HOLD_MS = {
   /** VS の 余韻 */
   vs: 400,
 } as const;
+// ボスの着地の 衝撃音(boss-impact.mp3。2026年12月14日)を 着地より 先に 鳴らし始める時間。
+// 音は 0.5秒かけて ふくらみ、0.5〜1.35秒が いちばん大きい(波形を測った)。ずれて聞こえたら 50ms ずつ 動かす
+export const BOSS_IMPACT_LEAD_MS = 450;
 // ドローで必殺技のカードが来たときは、長めに見せる
 export const CARD_FINISHER_DRAW_MS = 1400;
 // カードバトルの攻撃:勝った側が前へ出て、飛び道具が飛ぶ(main の攻撃と同じ長さ)。必殺技は ためを長く

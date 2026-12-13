@@ -86,6 +86,7 @@ import {
   SPECIAL_INPUT_MS,
   SPECIAL_READY_MS,
   SPECIAL_SECOND_IMPACT_MS,
+  BOSS_IMPACT_LEAD_MS,
 } from '../timings';
 
 // カードバトルの画面の進み方(戦闘システム設計書 6章・7章)。
@@ -568,15 +569,15 @@ export function useCardBattle({
     const bossStyle = roundBossStyles?.[round - 1] ?? null;
     if (bossStyle) {
       // flash の段 = 警告(wipe の段は ない)。警報(boss-alarm。2026年12月14日)は 約2秒で 消える。
+      // 着地(land)に 衝撃音(boss-impact。同じ日。いちばん大きい所が 頭から 約0.5秒 なので BOSS_IMPACT_LEAD_MS 先に 鳴らす)。
       // 飛ばしたら 止める(endEncounter)。ほかの音は まだ 通常戦と同じもの
       encounterAudioRef.current?.abort();
-      encounterAudioRef.current = new AbortController();
-      playSound('boss-alarm', { signal: encounterAudioRef.current.signal });
+      const encounterAudio = new AbortController();
+      encounterAudioRef.current = encounterAudio;
+      playSound('boss-alarm', { signal: encounterAudio.signal });
       const times = bossIntroTimes(bossStyle).ms;
-      schedule(() => {
-        setEncounterStep('cpu');
-        playSound('summon');
-      }, times.land);
+      schedule(() => playSound('boss-impact', { signal: encounterAudio.signal }), Math.max(0, times.land - BOSS_IMPACT_LEAD_MS));
+      schedule(() => setEncounterStep('cpu'), times.land);
       schedule(() => {
         setEncounterStep('player');
         playSound('select');

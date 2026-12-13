@@ -61,7 +61,9 @@ export type GameSound =
   | 'medal'           // メダルが 着地
   | 'stamp'           // 戦績の はんこ
   // ボスの登場の 警告(録音 boss-alarm.mp3。2026年12月14日に 依頼者が入れた「警報が鳴る」)。読めないときは start の合成音
-  | 'boss-alarm';
+  | 'boss-alarm'
+  // ボスの着地の 衝撃音(録音 boss-impact.mp3。2026年12月14日に 依頼者が入れた「文字表示の衝撃音3」)。読めないときは summon の合成音
+  | 'boss-impact';
 
 export type GameSoundOptions = {
   attribute?: string;
@@ -178,6 +180,9 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   // 約4秒 鳴り続ける 警報。警告の帯が はけて ボスが出る直前(bossIntro.ts の pre。約2.5秒)までに 消えるよう、
   // 1.7秒から 0.5秒で 消す。大きさは 耳で(波形の RMS が 約 -21dB と 大きめなので 少し下げた)
   'boss-alarm': { file: 'boss-alarm.mp3', gain: 0.17, maxSec: 2.2, fadeSec: 0.5 },
+  // 約3.3秒(0.5秒で ふくらみ → 0.5〜1.35秒が いちばん大きい → 3.1秒まで 消えていく)。そのまま 最後まで。
+  // いちばん大きい所の RMS が 約 -10dB と 大きいので 下げた。鳴らす時刻は timings.ts の BOSS_IMPACT_LEAD_MS
+  'boss-impact': { file: 'boss-impact.mp3', gain: 0.15 },
 };
 // 録音が読めないときに鳴らす合成音(新しく足した場面)
 const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
@@ -187,6 +192,7 @@ const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
   seal: 'reveal',
   'impact-big': 'impact',
   'boss-alarm': 'start',
+  'boss-impact': 'summon',
 };
 const sampleBuffers = new Map<string, AudioBuffer>();
 let samplesContext: AudioContext | null = null;

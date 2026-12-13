@@ -52,6 +52,7 @@ import {
   SPECIAL_INPUT_MS,
   SPECIAL_READY_MS,
   CARD_DEV_DEMO_LEAD_MS,
+  BOSS_IMPACT_LEAD_MS,
 } from '../timings';
 import type { Hand, Monster } from '../types';
 import { CardBattle, type CardBattleOutcome } from './CardBattle';
@@ -1190,9 +1191,14 @@ describe('カードバトル:エンカウント', () => {
       expect(copy()).toBe('ボスが くるぞ！！');
       expect(playSound).toHaveBeenCalledWith('boss-alarm', expect.objectContaining({ signal: expect.any(AbortSignal) }));
       expect(playSound).not.toHaveBeenCalledWith('start');
-      wait(times.land);
+      // 着地の 衝撃音は いちばん大きい所が 着地に 重なるよう 先に 鳴らす
+      wait(times.land - BOSS_IMPACT_LEAD_MS - 1);
+      expect(playSound).not.toHaveBeenCalledWith('boss-impact', expect.anything());
+      wait(1);
+      expect(playSound).toHaveBeenCalledWith('boss-impact', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      wait(BOSS_IMPACT_LEAD_MS);
       expect(copy()).toBe('ボスの ドライオン が あらわれた！');
-      expect(playSound).toHaveBeenCalledWith('summon');
+      expect(playSound).not.toHaveBeenCalledWith('summon');
       wait(times.player - times.land);
       expect(copy()).toBe('いけっ！ ゴリザミ！');
       wait(times.vs - times.player);

@@ -61,6 +61,7 @@ const ALL_SOUNDS: GameSound[] = [
   'seal',
   'impact-big',
   'boss-alarm',
+  'boss-impact',
 ];
 
 function installFakeAudioContext(options: {
