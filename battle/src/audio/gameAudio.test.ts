@@ -60,6 +60,7 @@ const ALL_SOUNDS: GameSound[] = [
   'cpu-put',
   'seal',
   'impact-big',
+  'boss-alarm',
 ];
 
 function installFakeAudioContext(options: {

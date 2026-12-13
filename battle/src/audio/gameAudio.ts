@@ -59,7 +59,9 @@ export type GameSound =
   | 'drumroll'
   | 'whoosh'
   | 'medal'           // メダルが 着地
-  | 'stamp';          // 戦績の はんこ
+  | 'stamp'           // 戦績の はんこ
+  // ボスの登場の 警告(録音 boss-alarm.mp3。2026年12月14日に 依頼者が入れた「警報が鳴る」)。読めないときは start の合成音
+  | 'boss-alarm';
 
 export type GameSoundOptions = {
   attribute?: string;
@@ -146,7 +148,7 @@ function playJankenVoice(context: AudioContext): boolean {
 // ファイルは generator/static/sfx/ に置く(再配布禁止なので Git に入れない。会場の PC にだけ置く。どれが どの音かは generator/static/sounds/README.md)。
 // サーバーが /static/sfx/ で配る。読めないとき(npm run dev・テスト・ファイルがない)は これまでの合成音で鳴らす。
 // gain は耳で決める(masterGain で 約4倍されるので小さめ)。maxSec をこえる長い音は、終わりの FADE_SEC で消して止める
-type SampleSpec = { file: string; gain?: number; maxSec?: number };
+type SampleSpec = { file: string; gain?: number; maxSec?: number; fadeSec?: number };
 const SAMPLE_BASE = '/static/sfx/';
 const SAMPLE_GAIN = 0.22;
 const SAMPLE_FADE_SEC = 0.25;
@@ -173,6 +175,9 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   seal: { file: 'metal1.mp3' },
   crown: { file: 'metal1.mp3', gain: 0.16 },
   heal: { file: 'gauge-recovery1.mp3' },
+  // 約4秒 鳴り続ける 警報。警告の帯が はけて ボスが出る直前(bossIntro.ts の pre。約2.5秒)までに 消えるよう、
+  // 1.7秒から 0.5秒で 消す。大きさは 耳で(波形の RMS が 約 -21dB と 大きめなので 少し下げた)
+  'boss-alarm': { file: 'boss-alarm.mp3', gain: 0.17, maxSec: 2.2, fadeSec: 0.5 },
 };
 // 録音が読めないときに鳴らす合成音(新しく足した場面)
 const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
@@ -181,6 +186,7 @@ const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
   'cpu-put': 'select',
   seal: 'reveal',
   'impact-big': 'impact',
+  'boss-alarm': 'start',
 };
 const sampleBuffers = new Map<string, AudioBuffer>();
 let samplesContext: AudioContext | null = null;
@@ -238,7 +244,7 @@ function playSample(context: AudioContext, output: AudioNode, key: SampleKey, no
   gain.connect(output);
   source.start(now);
   if (spec.maxSec !== undefined && buffer.duration > spec.maxSec) {
-    const fadeAt = Math.max(0, spec.maxSec - SAMPLE_FADE_SEC);
+    const fadeAt = Math.max(0, spec.maxSec - (spec.fadeSec ?? SAMPLE_FADE_SEC));
     gain.gain.setValueAtTime(level, now + fadeAt);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + spec.maxSec);
     source.stop(now + spec.maxSec + 0.02);

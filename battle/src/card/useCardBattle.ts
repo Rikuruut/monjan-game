@@ -418,6 +418,9 @@ export function useCardBattle({
   const fireFinisherRef = useRef<(() => void) | null>(null);
   const finisherAudioRef = useRef<AbortController | null>(null);
   useEffect(() => () => finisherAudioRef.current?.abort(), []);
+  // ボスの登場の 警報(飛ばしたら 止める)
+  const encounterAudioRef = useRef<AbortController | null>(null);
+  useEffect(() => () => encounterAudioRef.current?.abort(), []);
 
   const items = handItems(state.player.hand);
   const pairs = mergeablePairs(state.player.hand);
@@ -562,10 +565,13 @@ export function useCardBattle({
     encounteringRef.current = true;
     setView('encounter');
     setEncounterStep('flash');
-    playSound('start');
     const bossStyle = roundBossStyles?.[round - 1] ?? null;
     if (bossStyle) {
-      // flash の段 = 警告(wipe の段は ない)。音は まだ 通常戦と同じもの(ボス用の音は あとで)
+      // flash の段 = 警告(wipe の段は ない)。警報(boss-alarm。2026年12月14日)は 約2秒で 消える。
+      // 飛ばしたら 止める(endEncounter)。ほかの音は まだ 通常戦と同じもの
+      encounterAudioRef.current?.abort();
+      encounterAudioRef.current = new AbortController();
+      playSound('boss-alarm', { signal: encounterAudioRef.current.signal });
       const times = bossIntroTimes(bossStyle).ms;
       schedule(() => {
         setEncounterStep('cpu');
@@ -583,6 +589,7 @@ export function useCardBattle({
       schedule(() => endEncounter(), times.end);
       return;
     }
+    playSound('start');
     schedule(() => setEncounterStep('wipe'), CARD_ENCOUNTER_WIPE_MS);
     schedule(() => {
       setEncounterStep('cpu');
@@ -604,6 +611,8 @@ export function useCardBattle({
   const endEncounter = () => {
     if (!encounteringRef.current) return;
     encounteringRef.current = false;
+    encounterAudioRef.current?.abort();
+    encounterAudioRef.current = null;
     clearTimers();
     if (packBaseRef.current && !openedRef.current) {
       showPack();

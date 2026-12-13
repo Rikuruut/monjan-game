@@ -1188,7 +1188,8 @@ describe('カードバトル:エンカウント', () => {
       const { playSound } = renderBoss('MON-0007', { packIntro: true });
       const times = bossIntroTimes('lion').ms;
       expect(copy()).toBe('ボスが くるぞ！！');
-      expect(playSound).toHaveBeenCalledWith('start');
+      expect(playSound).toHaveBeenCalledWith('boss-alarm', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(playSound).not.toHaveBeenCalledWith('start');
       wait(times.land);
       expect(copy()).toBe('ボスの ドライオン が あらわれた！');
       expect(playSound).toHaveBeenCalledWith('summon');
