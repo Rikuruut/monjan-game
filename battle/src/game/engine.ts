@@ -28,7 +28,7 @@ import {
 } from './cards';
 import type { BattleConfig, RoundConfig } from './config';
 import { decideMashDuel, decideWinner, type RandomSource } from './logic';
-import { TUTORIAL_DRAW, TUTORIAL_HP_FLOOR, TUTORIAL_PACK, tutorialStepAt, type TutorialStep } from './tutorial';
+import { TUTORIAL_TURNS, TUTORIAL_DRAW, TUTORIAL_HP_FLOOR, TUTORIAL_PACK, tutorialStepAt, type TutorialStep } from './tutorial';
 
 export type Side = 'player' | 'cpu';
 export type EnginePhase = 'pack' | 'player' | 'rendan' | 'turn_end' | 'round_end';
@@ -91,7 +91,7 @@ export type BattleEvent =
   | { type: 'reset'; discarded: Card[]; cards: Card[] }
   // by:勝ち負けが決まった理由(hand = じゃんけん、star = あいこで★が多い)。winner が rendan なら連打勝負へ
   | { type: 'janken'; playerCard: JankenCard; cpuCard: JankenCard; winner: Side | 'rendan'; by: 'hand' | 'star' }
-  | { type: 'rendan'; playerPresses: number; cpuPresses: number; winner: Side | 'none' }  // none:同じ数(いたみわけ)
+  | { type: 'rendan'; playerPresses: number; cpuPresses: number; winner: Side | 'none'; assist?: number }  // none:同じ数(いたみわけ)
   | { type: 'finisher' }
   | { type: 'damage'; target: Side; amount: number }
   | { type: 'round-end'; result: RoundResult; destination: RoundDestination };
@@ -185,11 +185,17 @@ export function startMatch(config: BattleConfig, playerAttack: number, random: R
 // 足りない分を 1枚ずつ ランダムな手で引く(2026年12月9日。依頼者と決めた。チョキ2枚・グー1枚 のように 同じ手が そろうこともある。
 // 画面の「あいての てふだ」は この手札を そのまま並べる。2026年11月16日〜12月9日は グー・チョキ・パー を1枚ずつに固定していた)。
 // 並びは グー・チョキ・パー の順。★は 1枚ごとに抽選。
-// 指南のあいだは 全部 その指南の手(★1。ターンごとに 配り直す)。指南が終わった次のターンに ランダムな手で 配り直す
+// 指南はターンごとに配り直す。2手目は3種類、3手目は封じる手と残る手。
 function fillCpuHand(state: BattleState, random: RandomSource): BattleState {
   const step = tutorialStep(state);
   if (step) {
-    const faces = Array.from({ length: state.config.cpuHandSize }, (): CardFace => ({ kind: 'janken', hand: step.cpu, star: 1 }));
+    const size = state.config.cpuHandSize;
+    const faces = Array.from({ length: size }, (_, index): CardFace => {
+      let hand = step.cpu;
+      if (step.merge && index < size - 1) hand = HANDS[index % HANDS.length];
+      if (step.seal && index < size - 1) hand = step.seal;
+      return { kind: 'janken', hand, star: hand === step.cpu ? step.cpuStar : 1 };
+    });
     const { cards, cardSeq } = withIds(state, faces);
     return { ...state, cardSeq, cpu: { ...state.cpu, hand: cards as JankenCard[] } };
   }
@@ -206,6 +212,13 @@ function fillCpuHand(state: BattleState, random: RandomSource): BattleState {
 // ふせるカードを、封じられていない手の中から ランダムに選ぶ
 function placeCpuCard(state: BattleState, random: RandomSource): BattleState {
   const choices = state.cpu.hand.filter((card) => card.hand !== state.cpu.sealedHand);
+  const step = tutorialStep(state);
+  if (step) {
+    // 封じ手を使う前はグーを伏せ、使った後にパーへ出し直す。
+    const hand = step.seal && !state.cpu.sealedHand ? step.seal : step.cpu;
+    const fixed = choices.find(card => card.hand === hand);
+    if (fixed) return { ...state, cpu: { ...state.cpu, placedId: fixed.id } };
+  }
   const pool = choices.length > 0 ? choices : state.cpu.hand;
   return { ...state, cpu: { ...state.cpu, placedId: pool[pickIndex(random, pool.length)].id } };
 }
@@ -366,7 +379,8 @@ export function useSkill(state: BattleState, cardId: string, random: RandomSourc
   }
 
   const kinds = [...new Set(state.cpu.hand.map((other) => other.hand))];
-  const sealedHand = kinds[pickIndex(random, kinds.length)];
+  const scripted = tutorialStep(state)?.seal;
+  const sealedHand = scripted && kinds.includes(scripted) ? scripted : kinds[pickIndex(random, kinds.length)];
   const sealed: BattleState = { ...state, player, cpu: { ...state.cpu, sealedHand } };
   return { state: placeCpuCard(sealed, random), events: [{ type: 'seal', hand: sealedHand }, { type: 'cpu-place' }] };
 }
@@ -405,7 +419,15 @@ function closeTurn(state: BattleState, events: BattleEvent[]): Step {
 function strike(state: BattleState, winner: Side, playerCard: JankenCard, cpuCard: JankenCard, events: BattleEvent[]): Step {
   const { config } = state;
   if (winner === 'player') {
-    const amount = cardDamage(config, playerCard, state.player.attack);
+    // 練習は攻撃力にかかわらず、最後のじゃんけんまで相手のHPを残す。
+    const power = cardDamage(config, playerCard, state.player.attack);
+    const lesson = tutorialStep(state);
+    let amount = power;
+    if (lesson && state.turn < TUTORIAL_TURNS) amount = Math.min(power, state.cpu.hp - 1);
+    // 封じ手の練習に成功した最後の一撃だけ、通常カードで相手の残りHPを削り切る。
+    if (lesson?.seal && state.cpu.sealedHand === lesson.seal && playerCard.hand === lesson.play && cpuCard.hand === lesson.cpu) {
+      amount = state.cpu.hp;
+    }
     const cpu = { ...state.cpu, hp: Math.max(0, state.cpu.hp - amount) };
     return closeTurn({ ...state, cpu }, [...events, { type: 'damage', target: 'cpu', amount }]);
   }
@@ -460,6 +482,13 @@ export function resolveRendan(state: BattleState, playerPresses: number, cpuPres
   need(state, 'rendan');
   const pending = state.pending ?? fail('連打勝負のカードがありません');
   const duel = decideMashDuel(playerPresses, cpuPresses);
+  if (tutorialStep(state)?.merge && duel !== 'player') {
+    // 実際の連打数を保存し、足りない分だけモンモンが加勢する。
+    const assist = cpuPresses + 1 - playerPresses;
+    return strike(state, 'player', pending.playerCard, pending.cpuCard, [
+      { type: 'rendan', playerPresses, cpuPresses, winner: 'player', assist },
+    ]);
+  }
   if (duel === 'none') {
     return splitStrike(state, pending.playerCard, pending.cpuCard, [{ type: 'rendan', playerPresses, cpuPresses, winner: 'none' }]);
   }
@@ -505,9 +534,11 @@ export function beginNextTurn(state: BattleState, random: RandomSource = Math.ra
   const events: BattleEvent[] = [];
   let next: BattleState = { ...state, turn: state.turn + 1, player: { ...state.player, skillsUsed: 0 } };
 
-  if (tutorialStep(next)) {
-    // 指南のあいだの ドローは 決まった1枚(つぎの指南の 合体のペアになる)
-    const { cards, cardSeq } = withIds(next, [TUTORIAL_DRAW]);
+  const lesson = tutorialStep(next);
+  if (lesson) {
+    // 2ターン目は合体用のパー★1、3ターン目は封じ手。
+    const draw: CardFace = lesson.seal ? { kind: 'skill', skill: 'seal' } : TUTORIAL_DRAW;
+    const { cards, cardSeq } = withIds(next, [draw]);
     next = { ...next, cardSeq, player: { ...next.player, hand: sortHand([...next.player.hand, cards[0]]) } };
     events.push({ type: 'draw', card: cards[0] });
   } else {

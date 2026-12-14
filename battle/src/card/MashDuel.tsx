@@ -1,3 +1,4 @@
+import { GUIDE_IMAGE_PATHS } from '../components/GuideMascot';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { AttributeTheme } from '../attributes';
 import { playLeadAccent, startEnergyHum, stopEnergyHum, updateEnergyHum } from '../audio/mashEnergyAudio';
@@ -7,7 +8,7 @@ import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
 import { hitStop } from '../fx/hitStop';
 import { createShaker, type Shaker } from '../fx/shake';
 import { MASH_MAX } from '../game/logic';
-import { MASH_DUEL_MS } from '../timings';
+import { CARD_TUTORIAL_PUSH_MS, MASH_DUEL_MS } from '../timings';
 import type { Winner } from '../types';
 import { EnergyRenderer, type EnergyIntensity } from './mashEnergyRenderer';
 import './mashDuel.css';
@@ -76,6 +77,7 @@ export const CLASH_TUNING = {
 export function MashDuel({
   phase,
   playerCount,
+  assist = 0,
   cpuCount,
   winner,
   byMax,
@@ -89,6 +91,7 @@ export function MashDuel({
 }: {
   phase: 'mash-duel' | 'mash-result';
   playerCount: number;
+  assist?: number;
   cpuCount: number;
   winner: Winner | null;
   byMax: boolean;
@@ -104,7 +107,8 @@ export function MashDuel({
   /** 持続音・アクセント音を 鳴らすか(消音・音量は 効果音の設定に 従う) */
   hum?: boolean;
 }) {
-  const done = phase === 'mash-result';
+  const pushing = phase === 'mash-result' && assist > 0 && winner === null;
+  const done = phase === 'mash-result' && !pushing;
   const reduce = reduceMotion ?? prefersReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -113,12 +117,13 @@ export function MashDuel({
   const rendererRef = useRef<EnergyRenderer | null>(null);
   const prevCount = useRef(playerCount);
   const live = useRef({
-    player: playerCount, cpuTarget: cpuCount, done, winner, byMax,
+    player: playerCount, cpuTarget: cpuCount, done, winner, byMax, pushing,
     presses: [] as number[], cpuCountAt, hum, kick: 0,
   });
   live.current.player = playerCount;
   live.current.cpuTarget = cpuCount;
   live.current.done = done;
+  live.current.pushing = pushing;
   live.current.winner = winner;
   live.current.byMax = byMax;
   live.current.cpuCountAt = cpuCountAt;
@@ -177,6 +182,9 @@ export function MashDuel({
     let tag = '';
     let tagUntil = 0;
     let finished = false;
+    let pushStart: number | null = null;
+    let pushFrom = 0;
+    let pushBeat = -1;
     let frame = 0;
     let lastVars = '';
 
@@ -196,7 +204,7 @@ export function MashDuel({
       const elapsed = now - start;
 
       // CPU の今の回数(本編と同じ式。時間なしモードだけ 外から)
-      if (!state.done) {
+      if (!state.done && !state.pushing) {
         const next = state.cpuCountAt
           ? state.cpuCountAt(elapsed)
           : Math.floor(state.cpuTarget * Math.min(1, elapsed / MASH_DUEL_MS));
@@ -210,8 +218,29 @@ export function MashDuel({
       const target = state.done
         ? state.winner === 'player' ? 100 : state.winner === 'cpu' ? 0 : 50
         : ropePosition(state.player, cpuNow);
-      velocity = (velocity + (target - x) * 0.28) * 0.62;
-      x = Math.max(0, Math.min(100, x + velocity));
+      if (state.pushing) {
+        if (pushStart === null) {
+          pushStart = now;
+          pushFrom = x;
+          velocity = 0;
+        }
+        // 登場後、接点を3回押し込む。マスコットとビームは同じ位置を参照する。
+        const progress = Math.max(0, Math.min(1, (now - pushStart - 360) / (CARD_TUTORIAL_PUSH_MS - 440)));
+        const beat = Math.min(2, Math.floor(progress * 3));
+        const t = progress * 3 - beat;
+        const pushed = (beat + t * t * (3 - 2 * t)) / 3;
+        x = pushFrom + (100 - pushFrom) * (reduce ? progress : pushed);
+        if (progress > 0 && beat !== pushBeat) {
+          pushBeat = beat;
+          boostP = 1;
+          state.kick = 1;
+          renderer.pulse('player', 1);
+          if (!reduce) renderer.burst(14, 1, 1);
+        }
+      } else {
+        velocity = (velocity + (target - x) * 0.28) * 0.62;
+        x = Math.max(0, Math.min(100, x + velocity));
+      }
 
       // 勢い:本編の式(直近 0.5秒に 何回)を、上がるときは すばやく・下がるときは ゆっくり なめらかに
       state.presses = state.presses.filter((time) => now - time < HEAT_WINDOW_MS);
@@ -224,7 +253,7 @@ export function MashDuel({
       state.kick = Math.max(0, state.kick - dt * 3);
 
       // 接戦:押し合いが はじまってから(はじめは かならず 中央なので すぐには 出さない)
-      const engaged = !state.done && state.player >= CLASH_TUNING.engagePresses && elapsed >= CLASH_TUNING.engageMs;
+      const engaged = !state.done && !state.pushing && state.player >= CLASH_TUNING.engagePresses && elapsed >= CLASH_TUNING.engageMs;
       engage += ((engaged ? 1 : 0) - engage) * (1 - Math.exp(-dt / 0.35));
       const d = Math.abs(x - 50);
       const closeness = Math.max(0, Math.min(1, (CLASH_TUNING.edge - d) / (CLASH_TUNING.edge - CLASH_TUNING.peak)));
@@ -255,7 +284,7 @@ export function MashDuel({
       boostC = Math.max(0, boostC - dt * 2.4);
 
       // 札:押し返した!(少しのあいだ)> 接戦 > 押されている
-      if (state.done) setTag('', 'none');
+      if (state.done || state.pushing) setTag('', 'none');
       else if (now < tagUntil) { /* おしかえした！ を 出したまま */ }
       else if (clash > 0.6) setTag('ぎりぎり！', 'clash');
       else if (engaged && x < 40) setTag('おしかえせ！', 'cpu');
@@ -349,8 +378,8 @@ export function MashDuel({
     }
   }, { dependencies: [done], scope: rootRef });
 
-  const cheer = !done ? cheerFor(playerCount) : null;
-  const title = !done ? 'れんだ で おしかえせ！' : winnerMessage(winner, 'いたみわけ！');
+  const cheer = !done && !pushing ? cheerFor(playerCount) : null;
+  const title = pushing ? 'モンモンが おてつだい！' : done && assist ? 'いっしょに 勝った！' : !done ? 'れんだ で おしかえせ！' : winnerMessage(winner, 'いたみわけ！');
   return (
     <div
       ref={rootRef}
@@ -358,7 +387,8 @@ export function MashDuel({
         'mash-duel mash-duel--energy',
         `mash-energy--${intensity}`,
         reduce && 'mash-energy--reduce',
-        playerCount === 0 && !done && 'mash-duel--waiting',
+        pushing && 'mash-duel--pushing',
+        playerCount === 0 && !done && !pushing && 'mash-duel--waiting',
         done && `mash-duel--done mash-duel--winner-${winner ?? 'none'}`,
         done && byMax && 'mash-duel--max',
       )}
@@ -367,8 +397,8 @@ export function MashDuel({
       aria-live="polite"
     >
       <span className="mash-duel__same">おなじ て！</span>
-      <strong className="mash-duel__title" key={done ? 'done' : 'go'}>{title}</strong>
-      {!done && (
+      <strong className="mash-duel__title" key={pushing ? 'push' : done ? 'done' : 'go'}>{title}</strong>
+      {!done && !pushing && (
         <span className="mash-duel__timer" aria-hidden="true">
           {/* 時間なしモード(試作ページ)は バーを 止めて いっぱいのまま */}
           <span className="mash-duel__timer-fill" style={cpuCountAt ? { animation: 'none' } : { animationDuration: `${MASH_DUEL_MS}ms` }} />
@@ -384,6 +414,11 @@ export function MashDuel({
         </div>
         <button type="button" className="mash-energy__lane" onClick={onMash} aria-label={`あなたの れんだ ${playerCount}かい`}>
           <span className="mash-energy__point" aria-hidden="true">
+            {pushing && (
+              <span className="mash-energy__helper" data-testid="monmon-push">
+                <img src={GUIDE_IMAGE_PATHS.talk} alt="" />
+              </span>
+            )}
             {cheer && <span className="mash-duel__cheer" key={cheer[0]}>{cheer[1]}</span>}
             <span ref={leadRef} className="mash-energy__lead" />
           </span>
@@ -397,7 +432,9 @@ export function MashDuel({
       </div>
 
       <div className="mash-duel__foot">
-        {!done ? (
+        {pushing ? (
+          <span className="mash-duel__score">いっしょに おしかえすよ！</span>
+        ) : !done ? (
           <>
             <span className="mash-duel__buttons" key={playerCount} aria-hidden="true">
               <i className="mash-duel__key--left">◀</i><i className="mash-duel__key--center">●</i><i className="mash-duel__key--right">▶</i>
@@ -405,7 +442,12 @@ export function MashDuel({
             <span className="mash-duel__keys-text" aria-hidden="true">どれでも れんだ！</span>
           </>
         ) : (
-          (byMax || winner === 'none') && (
+          assist > 0 ? (
+            <span className="mash-duel__score">
+              <img src={GUIDE_IMAGE_PATHS.idle} width={112} height={112} alt="" />
+              モンモンの れんだ <b>＋{assist}回</b>
+            </span>
+          ) : (byMax || winner === 'none') && (
             <span className="mash-duel__score">
               {byMax ? 'パーフェクト！' : 'おたがいに はんぶん ダメージ'}
             </span>

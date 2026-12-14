@@ -20,7 +20,7 @@ import {
   type RoundDestination,
   type Side,
 } from '../game/engine';
-import { nextSkillTip, type TutorialStep, type TutorialTipId } from '../game/tutorial';
+import { TUTORIAL_TURNS, nextSkillTip, tutorialCardMatches, type TutorialTipId } from '../game/tutorial';
 import { MASH_MAX, pickCpuMash, type RandomSource } from '../game/logic';
 import { useTimers } from '../hooks/useTimers';
 import { AUTOPLAY_RETRY_MS } from '../timings';
@@ -73,9 +73,13 @@ import {
   CARD_RESET_MS,
   CARD_RESET_DISCARD_S,
   CARD_RESET_STAGGER_S,
-  CARD_TUTORIAL_END_MS,
+  CARD_TUTORIAL_MASH_MS,
+  CARD_TUTORIAL_ASSIST_MS,
+  CARD_TUTORIAL_PUSH_MS,
+  CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS,
   CARD_TUTORIAL_HOLD_MS,
   CARD_TUTORIAL_MERGE_MS,
+  CARD_TUTORIAL_SEAL_MS,
   CARD_TUTORIAL_REVEAL_EXTRA_MS,
   CARD_TUTORIAL_PLACE_MS,
   CARD_TUTORIAL_THINK_MS,
@@ -103,7 +107,7 @@ import {
 //   → draw →(相手のスキルは notice)→ cpu-turn → player …
 //   必殺技は player → finisher(カットイン)→ finisher-ready(決定受付)→ attack → damage。
 //   どちらかの HP が 0 になったら round-end。次のラウンドがあれば「つぎへ」で encounter → pack(パック選びなしなら cpu-turn)から
-//   1体目の はじめの2ターンは 指南(game/tutorial.ts):決定は 指南の カード にしか効かない。終わると「ここからは じぶんで!」
+//   1体目は3ターンの指南。合体・連打のあと封じ手とチョキで決着。
 
 export type CardBattleView =
   | 'pack'
@@ -171,9 +175,7 @@ export type Notice =
   | { type: 'skill-draw'; cards: Card[] }
   | { type: 'reset'; discarded: Card[]; cards: Card[] }
   // 相手のスキル(ターンのはじめ):回復
-  | { type: 'cpu-heal'; amount: number }
-  // 指南が終わった(次のターンの はじめに1回。「ここからは じぶんで!」)
-  | { type: 'tutorial-end' };
+  | { type: 'cpu-heal'; amount: number };
 
 // 次のターンのはじめに起きた 相手のスキルを、順に見せる ひとことにする
 function cpuNotices(events: BattleEvent[]): Notice[] {
@@ -183,7 +185,7 @@ function cpuNotices(events: BattleEvent[]): Notice[] {
   });
 }
 
-/** 指南の2ターンは 命中・ドロー・合体を 長く見せる(モンモンの セリフを 読む時間。2026年12月12日) */
+/** 指南の序盤は 命中・ドローを 長く見せる(モンモンの セリフを 読む時間。2026年12月12日) */
 function tutorialHold(state: BattleState): number {
   return tutorialStep(state) ? CARD_TUTORIAL_HOLD_MS : 0;
 }
@@ -194,7 +196,6 @@ export function noticeMs(notice: Notice): number {
   if (notice.type === 'merge') return CARD_MERGE_MS;
   if (notice.type === 'skill-draw') return CARD_SKILL_DRAW_MS + rareDrawExtra(notice.cards);
   if (notice.type === 'reset') return CARD_RESET_MS + rareDrawExtra(notice.cards);
-  if (notice.type === 'tutorial-end') return CARD_TUTORIAL_END_MS;
   return CARD_SKILL_MS;
 }
 
@@ -223,18 +224,6 @@ export function shownDrawCard(cards: Card[]): Card | null {
 export function packFlipAt(cards: CardFace[], index: number): number {
   const rareBefore = cards.slice(0, index).filter(isStar3).length;
   return CARD_PACK_SPREAD_MS + CARD_PACK_FLIP_MS * index + CARD_PACK_RARE_EXTRA_MS * rareBefore;
-}
-
-/** 指南で いま えらばせる 手札の位置(指南の手の カード。合体のターンは 合体してできた ★の多い カード)。指南でない・見つからないときは -1 */
-export function tutorialTarget(items: HandItem[], step: TutorialStep | null): number {
-  if (!step) return -1;
-  let best = -1;
-  items.forEach((item, index) => {
-    if (!isJanken(item.card) || item.card.hand !== step.play) return;
-    const current = items[best]?.card;
-    if (best < 0 || (current && isJanken(current) && item.card.star > current.star)) best = index;
-  });
-  return best;
 }
 
 type PlaySound =(sound: GameSound, options?: GameSoundOptions) => void;
@@ -402,6 +391,7 @@ export function useCardBattle({
   const [beat, setBeat] = useState(0);
   const [damage, setDamage] = useState<DamageShown | null>(null);
   // 連打勝負:自分の回数(数えるのは ref。表示のために state にも入れる)・CPU の回数・勝った側
+  const [mashAssist, setMashAssist] = useState(0);
   const [mash, setMash] = useState(0);
   const mashRef = useRef(0);
   const [cpuMash, setCpuMash] = useState(0);
@@ -428,8 +418,9 @@ export function useCardBattle({
   const items = handItems(state.player.hand);
   const pairs = mergeablePairs(state.player.hand);
   // 指南:いまのターンの手順と、えらばせる位置(手札をえらんでいるときだけ)
-  const tutorial = tutorialStep(state);
-  const guideIndex = view === 'player' ? tutorialTarget(items, tutorial) : -1;
+  const tutorial = state.phase === 'round_end' ? null : tutorialStep(state);
+  const guideIndex = view === 'player' && tutorial
+    ? items.findIndex(item => tutorialCardMatches(item.card, tutorial, state.cpu.sealedHand)) : -1;
   const cursor = guideIndex >= 0 ? guideIndex : freeCursor;
 
   // 手札えらびの 時間制限(config.handTimeLimitMs):数えるのは player のあいだだけ。合体・スキルの notice のあいだは止めて、もどったら つづきから。
@@ -451,11 +442,11 @@ export function useCardBattle({
   };
 
   // 相手のターン:考える(「カードを えらんでいる…」)→ ふせる(裏向きのカードが場へ飛んで置かれる)→ 自分のターンへ
-  const startCpuTurn = () => {
-    // 指南の2ターンは ゆっくり(モンモンの セリフを 読む時間)
-    const slow = tutorialStep(stateRef.current) !== null;
-    const thinkMs = slow ? CARD_TUTORIAL_THINK_MS : CARD_CPU_THINK_MS;
-    const placeMs = slow ? CARD_TUTORIAL_PLACE_MS : CARD_CPU_PLACE_MS;
+  const startCpuTurn = (base: BattleState) => {
+    const lesson = tutorialStep(base);
+    // 2ターン目は同じ説明を出したまま、相手の思考だけ通常の長さに戻す。
+    const thinkMs = lesson && base.turn === 1 ? CARD_TUTORIAL_THINK_MS : CARD_CPU_THINK_MS;
+    const placeMs = lesson && base.turn < TUTORIAL_TURNS ? CARD_TUTORIAL_PLACE_MS : CARD_CPU_PLACE_MS;
     setView('cpu-turn');
     setCpuStep('think');
     schedule(() => {
@@ -474,7 +465,7 @@ export function useCardBattle({
         schedule(() => setTurnBanner(false), CARD_PLAYER_TURN_BANNER_MS);
       };
       // ペアがあれば 先に 自動で合体(れんさ こみ)→ はじめて手札にある スキルの説明 → 自分のターン
-      mergeThen(stateRef.current, (merged) => {
+      mergeThen(base, (merged) => {
         // 指南のあと:はじめて手札にある スキルの説明(1回に1つ。種類ごとに 1回だけ。ボス戦でも)
         const skillTip = tutorialStep(merged) ? null : nextSkillTip(merged.player.hand, seenTipsRef.current);
         if (skillTip) pauseForTip(skillTip, toPlayer);
@@ -558,7 +549,7 @@ export function useCardBattle({
     packBaseRef.current = null;
     setState(opened);
     placeCursor(opened);
-    enterFirstTurn();
+    enterFirstTurn(opened);
   };
 
   // エンカウント:白く2回光る → 斜めの帯で 画面が割れる → 相手が あらわれる → 自分が出る → VS → 相手のターン。
@@ -621,15 +612,15 @@ export function useCardBattle({
       showPack();
       return;
     }
-    enterFirstTurn();
+    enterFirstTurn(stateRef.current);
   };
 
   // ラウンドの 最初の相手のターンへ(エンカウント・パック選びのあと)
-  const enterFirstTurn = () => {
+  const enterFirstTurn = (base: BattleState) => {
     // 本番の道(エンカウント → 指南のラウンドの ターン1)だけ、その時の説明(TUTORIAL_TIPS)を出す。
     // ルール・カードの種類・画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx)で 説明ずみ
-    if (tutorialStep(stateRef.current) && stateRef.current.turn === 1) tipsOnRef.current = true;
-    startCpuTurn();
+    if (tutorialStep(base) && base.turn === 1) tipsOnRef.current = true;
+    startCpuTurn(base);
   };
 
   // その時の説明(game/tutorial.ts の TUTORIAL_TIPS):スキルが はじめて手札に来たときに 試合を止めて 1回だけ 見せる。
@@ -664,21 +655,21 @@ export function useCardBattle({
   useEffect(() => {
     if (demo) schedule(() => runDemo(demo), CARD_DEV_DEMO_LEAD_MS);
     else if (packIntro || encounter) beginEncounter(state.round);
-    else startCpuTurn();
+    else startCpuTurn(stateRef.current);
   }, []);
 
-  // 相手のスキル(回復)・指南の終わりを1つずつ見せてから、相手のターンへ
-  const showCpuNotices = (list: Notice[]) => {
+  // 相手のスキル(回復)を1つずつ見せてから、相手のターンへ
+  const showCpuNotices = (base: BattleState, list: Notice[]) => {
     const [first, ...rest] = list;
     if (!first) {
       setNotice(null);
-      startCpuTurn();
+      startCpuTurn(base);
       return;
     }
     setNotice(first);
     setView('notice');
     playSound(first.type === 'cpu-heal' ? 'heal' : 'start');
-    schedule(() => showCpuNotices(rest), noticeMs(first));
+    schedule(() => showCpuNotices(base, rest), noticeMs(first));
   };
 
   // 攻撃する側の タイプ(相手は ラウンドごとに かわる)
@@ -801,15 +792,15 @@ export function useCardBattle({
       // 必殺技のカードは 金色に光って来る(専用の音)
       playSound(card?.kind === 'finisher' ? 'star-showdown' : 'select');
       playRareDraws(cards, 0, CARD_SKILL_DRAW_STAGGER_S * 1000);
-      // 指南が このターンで終わったら、相手のターンの前に「ここからは じぶんで!」
       const notices = cpuNotices(step.events);
-      if (tutorialStep(after) && !tutorialStep(next)) notices.unshift({ type: 'tutorial-end' });
+      const lesson = tutorialStep(next);
+      const drawExtra = lesson?.seal ? CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS : lesson?.merge ? CARD_TUTORIAL_HOLD_MS : 0;
       schedule(() => {
         setDrawn(null);
         setDrawnCards([]);
-        showCpuNotices(notices);
-      }, drawDuration(cards) + tutorialHold(next));
-    }, CARD_DAMAGE_MS + (finisher ? 0 : tutorialHold(after)));
+        showCpuNotices(next, notices);
+      }, drawDuration(cards) + drawExtra);
+    }, CARD_DAMAGE_MS + (finisher || after.phase === 'round_end' ? 0 : tutorialHold(after)));
   };
 
   // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
@@ -817,6 +808,7 @@ export function useCardBattle({
     const cpuPresses = pickCpuMash(random);
     mashRef.current = 0;
     setMash(0);
+    setMashAssist(0);
     setCpuMash(cpuPresses);
     setRendanWinner(null);
     setRendanByMax(false);
@@ -830,15 +822,25 @@ export function useCardBattle({
       const step = resolveRendan(pending, mashRef.current, cpuPresses);
       const result = step.events.find((event) => event.type === 'rendan');
       const winner: Side | 'none' = result && result.type === 'rendan' ? result.winner : 'player';
-      setRendanWinner(winner);
+      const assist = result?.assist ?? 0;
+      setMashAssist(assist);
+      // 助けが入るときは、モンモンが押し切るまで勝利表示と音を待つ。
+      setRendanWinner(assist ? null : winner);
       setRendanByMax(byMax);
       if (mashRef.current >= MASH_MAX) achievementsRef.current.maxedMash += 1;
       setView('rendan-result');
       // いたみわけ(none)は 負けの音を使わない
-      playSound(byMax ? 'impact-big' : winner === 'player' ? 'victory' : 'reveal');
+      if (assist) {
+        playSound('start');
+        schedule(() => {
+          setRendanWinner(winner);
+          playSound('victory');
+        }, CARD_TUTORIAL_PUSH_MS);
+      } else playSound(byMax ? 'impact-big' : winner === 'player' ? 'victory' : 'reveal');
       if (byMax) schedule(() => playSound('victory'), 250);
       // いたみわけは ワンテンポ長く 結果を見せてから 撃ち合いへ
-      schedule(() => strike(step.state, step.events, pending), winner === 'none' ? MASH_TIE_RESULT_MS : MASH_RESULT_MS);
+      const resultMs = assist ? CARD_TUTORIAL_ASSIST_MS : winner === 'none' ? MASH_TIE_RESULT_MS : MASH_RESULT_MS;
+      schedule(() => strike(step.state, step.events, pending), resultMs);
     };
     finishRendanRef.current = () => finish(true);
     schedule(() => finish(false), MASH_DUEL_MS);
@@ -902,10 +904,13 @@ export function useCardBattle({
     schedule(() => {
       setView('reveal');
       playSound('reveal');
+      const lesson = tutorialStep(step.state);
+      const revealExtra = !lesson || lesson.seal ? 0
+        : step.state.phase === 'rendan' ? CARD_TUTORIAL_MASH_MS : CARD_TUTORIAL_REVEAL_EXTRA_MS;
       schedule(() => {
         if (step.state.phase === 'rendan') startRendan(step.state);
         else strike(step.state, step.events);
-      }, CARD_REVEAL_MS + (tutorialStep(step.state) ? CARD_TUTORIAL_REVEAL_EXTRA_MS : 0));
+      }, CARD_REVEAL_MS + revealExtra);
     }, beatAt(4));
   };
 
@@ -923,13 +928,20 @@ export function useCardBattle({
     setState(next);
     setArmed(false);
     setNotice(shown);
+    const lesson = tutorialStep(next);
+    let duration = noticeMs(shown);
+    if (lesson && shown.type === 'merge') duration = CARD_TUTORIAL_MERGE_MS;
+    if (lesson?.seal && shown.type === 'seal') {
+      duration = CARD_TUTORIAL_SEAL_MS;
+      seenTipsRef.current.add('skill-seal');
+    }
     placeCursor(next, focusId);
     setView('notice');
     schedule(() => {
       setNotice(null);
       if (after) after();
       else setView('player');
-    }, shown.type === 'merge' && tutorialStep(next) ? CARD_TUTORIAL_MERGE_MS : noticeMs(shown));
+    }, duration);
   };
 
   // 自動の合体(2026年12月12日):ペアがあれば ぜんぶ同時に合体して notice で見せ、
@@ -1082,7 +1094,7 @@ export function useCardBattle({
       return;
     }
     playSound('start');
-    startCpuTurn();
+    startCpuTurn(opened);
   };
 
   /** はじめから(パックを開けたところから)やり直す */
@@ -1107,7 +1119,7 @@ export function useCardBattle({
       return;
     }
     playSound('start');
-    startCpuTurn();
+    startCpuTurn(started);
   };
 
   // パック選び:←→ で えらぶ(端で止まる)、決定1回で 開ける。めくり終わったら 決定で バトル スタート
@@ -1340,6 +1352,7 @@ export function useCardBattle({
     beat,
     damage,
     mash,
+    mashAssist,
     cpuMash,
     rendanWinner,
     rendanByMax,

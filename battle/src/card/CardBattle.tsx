@@ -13,7 +13,7 @@ import { Backdrop, Logo } from '../components/Scenery';
 import { cx } from '../cx';
 import type { JankenCard } from '../game/cards';
 import { attackFromLegacy, attackIcons, hpFromLegacy, loadBattleConfig, type BattleConfig } from '../game/config';
-import { isLastRound, type BattleState, type Side } from '../game/engine';
+import { isLastRound, tutorialStep, type BattleState, type Side } from '../game/engine';
 import type { RandomSource } from '../game/logic';
 import { assetUrl, usePadButtons } from '../integration';
 import type { AttackStyle, Hand, Monster } from '../types';
@@ -34,7 +34,7 @@ import type { CeremonyBgm } from './ceremony';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
 import { Flip, gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
-import { CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S, SPECIAL_QUIET_MS } from '../timings';
+import { CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS, CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S, SPECIAL_QUIET_MS } from '../timings';
 import { star3Burst } from './star3Fx';
 import { PadText } from '../components/PadMark';
 import {
@@ -120,6 +120,7 @@ function fieldCopy(battle: CardBattleApi): FieldCopy | null {
   if (view === 'player' && turnBanner) return { main: 'あなたの ターン！', sub: 'カードを えらぼう' };
   // じゃんけんと めくった結果は 見せ場(ClashStage)が出す
   if (!clash || !['rendan-result', 'attack', 'damage'].includes(view)) return null;
+  if (tutorialStep(battle.state)?.seal) return null;
   // 連打が同じ数:いたみわけ(順番に 撃ち合う あいだも 出しつづける)
   if (clash.winner === 'rendan' && rendanWinner === 'none') return { main: 'いたみわけ！', sub: 'おたがいに はんぶん ダメージ' };
   if (clash.winner === 'rendan') return { main: 'あいこ！', sub: '★も おなじ！ れんだで しょうぶ' };
@@ -256,11 +257,14 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
   // (2026年12月11日 依頼者と決めた「中」。音は useCardBattle.ts の playRareDraws が 同じ時刻に鳴らす)
   const drawFromDeck = (cell: HTMLElement, deck: HTMLElement, delay = 0) => {
     const star3 = cell.querySelector('.cb-card--star3') !== null;
-    const hold = star3 ? CARD_RARE_DRAW_EXTRA_MS / 1000 : 0;
+    const sealDraw = cell.querySelector('.cb-hand__slot--seal-draw') !== null;
+    const hold = sealDraw ? CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS / 1000 : star3 ? CARD_RARE_DRAW_EXTRA_MS / 1000 : 0;
     const peak = CARD_RARE_DRAW_PEAK_MS / 1000;
     const scale = stageScale(cell);
     const box = cell.getBoundingClientRect();
     const pile = deck.getBoundingClientRect();
+    // 封じ手は山札から来た実物を盤面の中央に一度止め、そのまま手札へ送る。
+    const stage = sealDraw ? cell.closest('.cb-screen')?.getBoundingClientRect() : null;
     const dx = (pile.left + pile.width / 2 - (box.left + box.width / 2)) / scale;
     const dy = (pile.top + pile.height / 2 - (box.top + box.height / 2)) / scale;
     // 山札のカード(124×166)と 手札のカード(168×226)の 大きさの比
@@ -279,7 +283,13 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
     tl.call(() => cell.classList.add('cb-hand__cell--drawing'), undefined, 0)
       .set(cell, { zIndex: 10 }, 0)
       .fromTo(cell, { x: dx, y: dy - 22, scaleX: 0, scaleY: small, rotation: 0, opacity: 1 }, { scaleX: small, duration: 0.12, ease: 'power1.out', immediateRender: false }, 0.15)
-      .to(cell, { x: dx * 0.45, y: -210, scale: 1.3, duration: 0.3, ease: 'back.out(1.4)' }, 0.27);
+      .to(cell, {
+        x: stage ? (stage.left + stage.width / 2 - box.left - box.width / 2) / scale : dx * 0.45,
+        y: stage ? (stage.top - box.top - box.height / 2) / scale + 430 : -210,
+        scale: sealDraw ? 1.85 : 1.3,
+        duration: 0.3,
+        ease: 'back.out(1.4)',
+      }, 0.27);
     if (star3) {
       // 頂点で つぶれて もう一段 大きく はずむ + 光の輪・放射・「★3 だ！」・粒
       tl.call(() => star3Burst(cell, { fire: sparkle?.fire.current, canvas: sparkle?.canvas.current }), undefined, peak)
@@ -403,6 +413,10 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
     gsap.fromTo(card, squash, { scaleX: 1, scaleY: 1, duration: armed ? 0.5 : 0.35, ease: 'elastic.out(1, 0.4)' });
   }, { scope: sectionRef, dependencies: [cursor, armed, choosing] });
 
+  // 同じ種類が複数あっても、説明するのは左端の1枚だけ。
+  const tipId = view === 'tutorial-tip' ? battle.tipId : null;
+  const tipIndex = tipId ? items.findIndex(({ card }) => card.kind === 'skill' && 'skill-' + card.skill === tipId) : -1;
+
   const slotFor = ({ item, index }: { item: HandItem; index: number }, position: number) => {
     const { card } = item;
     const selected = choosing && index === cursor;
@@ -414,17 +428,21 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
           style={fan(position + usedOffset)}
           className={cx(
             'cb-hand__slot',
+            index === tipIndex && 'cb-hand__slot--tip',
             selected && 'cb-hand__slot--selected',
             selected && armed && 'cb-hand__slot--armed',
             // 指南で えらばせる カード(光って 目印になる)
             index === battle.guideIndex && 'cb-hand__slot--guide',
             newCardIds.has(card.id) && 'cb-hand__slot--new',
+            battle.tutorial?.seal && card.kind === 'skill' && card.skill === 'seal' &&
+              (view === 'draw' || view === 'cpu-turn') && 'cb-hand__slot--seal-draw',
             skillBlockedReason(state, card) && 'cb-hand__slot--blocked',
           )}
           data-testid={`hand-item-${index}`}
           aria-current={selected ? 'true' : undefined}
         >
           <CardView card={card} />
+          {tipId && index === tipIndex && <TutorialSpotlight text={TUTORIAL_TIPS[tipId].text} />}
           {/* 指南:押させる カードの 水色の ▼ */}
           {index === battle.guideIndex && <TutorialPointer battle={battle} />}
           {/* 指南では モンモンが 2回目の決定を 案内する。 */}
@@ -512,6 +530,9 @@ function CpuHand({
     <div className={cx('cb-cpu-hand', focus && 'cb-cpu-hand--tutorial')} aria-label="あいての てふだ">
       {/* うっすら桃色の暗い板。見出しは 板の上のふち(読み上げは 上の aria-label) */}
       <p className="cb-cpu-hand__title" aria-hidden="true">あいての てふだ</p>
+      {view === 'notice' && sealed && (
+        <div className="cb-tour__hole cb-tour__hole--seal" data-testid="seal-spotlight" aria-hidden="true" />
+      )}
       <div className="cb-cpu-hand__cards">
         {state.cpu.hand.map((card: JankenCard, index) => (
           // --i:相手のターンに 1枚ずつ ずらして ゆらす
@@ -674,7 +695,7 @@ export function CardBattle({
 
   const themes: Record<Side, AttributeTheme> = { player: getAttributeTheme(player.attribute), cpu: getAttributeTheme(opponent.attribute) };
   const guideLine = tutorialLine(battle);
-  const guideResult = view === 'reveal' && guideLine !== null;
+  const guideResult = view === 'reveal' && (guideLine !== null || Boolean(battle.tutorial?.seal));
   const guideAttack = view === 'attack' && guideLine !== null;
   const guideHp = view === 'damage' && guideLine !== null;
   const { canvasRef, fireRef } = useCardParticles(view, damage, themes, notice, guideAttack || guideHp);
@@ -716,7 +737,7 @@ export function CardBattle({
   // 立て札の横の ターンの札(相手のターン:考えている・相手のスキル / 自分のターン:えらぶ・自分のスキル)
   const turnSide: Side | null = view === 'cpu-turn' || (view === 'notice' && notice?.type.startsWith('cpu-'))
     ? 'cpu'
-    : view === 'player' || (view === 'notice' && notice?.type !== 'tutorial-end') ? 'player' : null;
+    : view === 'player' || view === 'notice' ? 'player' : null;
   // じゃんけんの見せ場を出しているあいだ(場の小さなカードは隠す)
   const staging = clash !== null && (view === 'janken' || view === 'reveal');
   // 当たりの揺れ(main と同じ 1〜3。必殺技は いちばん強い special)
@@ -737,7 +758,9 @@ export function CardBattle({
         'cb-screen',
         `cb-screen--${view}`,
         guideLine && 'cb-screen--guided',
+        view === 'draw' && battle.tutorial?.seal && 'cb-screen--seal-draw',
         guideResult && 'cb-screen--guide-result',
+        guideResult && clash?.winner === 'rendan' && 'cb-screen--guide-tie',
         guideHp && 'cb-screen--guide-hp',
         view === 'cpu-turn' && `cb-screen--cpu-${battle.cpuStep}`,
         notice && `cb-screen--notice-${notice.type}`,
@@ -844,7 +867,8 @@ export function CardBattle({
 
       {/* 真ん中:相手の手札(箱なし)・場の円の中の2枚(自分の出したカード・相手の ふせたカード)・場の ひとこと */}
       <section className="cb-center">
-        <CpuHand state={state} clash={clash} revealed={revealed} view={view} focus={tutorialCpuFocus(battle)} />
+        <CpuHand state={state} clash={clash} revealed={revealed} view={view}
+          focus={tutorialCpuFocus(battle)} />
         {/* 場:自分(緑の枠)と 相手(ピンクの枠)。上に「あなた」「あいて」の札 */}
         <div className={cx('cb-field', staging && 'cb-field--staging')}>
           <div className="cb-field__side cb-field__side--player">
@@ -917,8 +941,6 @@ export function CardBattle({
       {view === 'encounter' && (boss
         ? <BossEncounter key={state.round} player={player} cpu={opponent} step={battle.encounterStep} />
         : <EncounterIntro key={state.round} player={player} cpu={opponent} step={battle.encounterStep} boss={boss} />)}
-      {/* スキルが はじめて手札に来た瞬間:1つだけ 照らして モンモンが 説明(● で つづき)。ルールは バトルの前の あそびかた で */}
-      {view === 'tutorial-tip' && battle.tipId && <TutorialSpotlight step={TUTORIAL_TIPS[battle.tipId]} stepKey={battle.tipId} nextLabel="● OK" />}
 
       {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} guidedResult={guideResult} />}
 
@@ -926,6 +948,7 @@ export function CardBattle({
         <MashDuel
           phase={view === 'rendan' ? 'mash-duel' : 'mash-result'}
           playerCount={mash}
+          assist={battle.mashAssist}
           cpuCount={cpuMash}
           winner={rendanWinner}
           byMax={battle.rendanByMax}
@@ -955,6 +978,7 @@ export function CardBattle({
           done={battle.ceremonyDone}
           player={player}
           finisher={battle.endByFinisher}
+          tutorialClear={state.config.rounds[state.round - 1].tutorial}
           nextIsBoss={state.round + 1 >= roundCount}
           boss={boss}
           cheer={cheerLines({ boss, defeated: state.round - 1, cpuHpRatio: state.cpu.maxHp > 0 ? state.cpu.hp / state.cpu.maxHp : 1 })}

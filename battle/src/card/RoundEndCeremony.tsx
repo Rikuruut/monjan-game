@@ -44,6 +44,7 @@ export function RoundEndCeremony({
   player,
   finisher,
   nextIsBoss,
+  tutorialClear = false,
   boss,
   cheer,
   buttonLabel,
@@ -57,6 +58,7 @@ export function RoundEndCeremony({
   finisher: boolean;
   /** next:次の相手が ボス */
   nextIsBoss: boolean;
+  tutorialClear?: boolean;
   /** いまの相手が ボス(clear の帯の ことば) */
   boss: boolean;
   /** lose:モンモンの はげまし(2行。game/titles.ts の cheerLines) */
@@ -322,7 +324,7 @@ export function RoundEndCeremony({
   }, [done]);
 
   const title: ReactNode = kind === 'next'
-    ? <GoldText text="かった！" size={170} className="cr-title" />
+    ? <GoldText text={tutorialClear ? 'チュートリアル クリア！' : 'かった！'} size={tutorialClear ? 88 : 170} className="cr-title" />
     : kind === 'clear'
       ? <GoldText text="かんぜんしょうり！" tone="rainbow" size={118} className="cr-title cr-title--clear" />
       : (

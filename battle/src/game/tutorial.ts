@@ -1,26 +1,27 @@
-// 1体目の はじめの指南(チュートリアル。2026年11月19日 依頼者と決めた)。
-// 1体目(RoundConfig の tutorial が true のラウンド)の はじめの数ターンだけ、相手の手・パック・ドローを決めておき、
-// 画面は 案内役の モンモンが 短く話して やることを教える(card/TutorialGuide.tsx。2026年12月12日に 作り直した)。そのあとは 同じ相手が ふつうの敵になる。
-//   ターン1:相手は チョキ だけ → グー で かつ
-//   ターン1のドローで パー★1 が来て、パー★1 が2枚になる → 自分のターンの前に 自動で合体して パー★2
-//   ターン2:相手は グー だけ → パー★2 で かつ
-// パックに パーが2枚あると ターン1から合体できてしまうので、パーは1枚だけ(チョキは★がちがうので 合体できない)
+// 1体目はグーで勝つ → 合体したパー★2であいこ・連打 → グーを封じてチョキ★1で決着。
 import type { Hand } from '../types';
 import type { CardFace, SkillName } from './cards';
 
 export interface TutorialStep {
-  /** 相手の手札(全部 この手。ふせるのも この手) */
-  cpu: Hand;
-  /** 出させる手(相手の手に勝つ手) */
   play: Hand;
-  /** このターンの前に 出す手の ペアが 自動で合体する(モンモンが「がったい」を 話す・出す手を ★つきで言う) */
+  cpu: Hand;
+  cpuStar: 1 | 2;
   merge: boolean;
+  /** このターンだけ指定の手を封じてからじゃんけんする。 */
+  seal?: Hand;
 }
 
 export const TUTORIAL_STEPS: TutorialStep[] = [
-  { cpu: 'scissors', play: 'rock', merge: false },
-  { cpu: 'rock', play: 'paper', merge: true },
+  { cpu: 'scissors', cpuStar: 1, play: 'rock', merge: false },
+  { cpu: 'paper', cpuStar: 2, play: 'paper', merge: true },
+  { cpu: 'paper', cpuStar: 1, play: 'scissors', merge: false, seal: 'rock' },
 ];
+
+/** 画面とシミュレーションで同じ順番のカードを使う。 */
+export function tutorialCardMatches(card: CardFace, step: TutorialStep, sealed: Hand | null): boolean {
+  if (step.seal && !sealed) return card.kind === 'skill' && card.skill === 'seal';
+  return card.kind === 'janken' && card.hand === step.play && card.star === (step.merge ? 2 : 1);
+}
 
 /** 指南のターン数 */
 export const TUTORIAL_TURNS = TUTORIAL_STEPS.length;
@@ -46,16 +47,6 @@ export function tutorialStepAt(tutorial: boolean, turn: number): TutorialStep | 
   return TUTORIAL_STEPS[turn - 1];
 }
 
-/**
- * その時の説明の 1つ(card/TutorialSpotlight.tsx が スポットライトで 切りぬいて、そばに 吹き出しを出す)。
- * target は 切りぬく部品の CSS セレクタ、place は 吹き出しを 部品の どちら側に出すか
- */
-export interface TutorialTourStep {
-  target: string;
-  text: string;
-  place: 'right' | 'left' | 'above' | 'below';
-}
-
 // ルール・カードの種類・画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx。2026年11月30日)で見せる。
 // 試合を止める説明(スポットライト)は スキルだけ(はじめて手札に来た その時に 1つずつ)。
 // ⚔・HP・山札・合体の説明は 2026年12月12日に やめ、指南の モンモンの セリフ(TutorialGuide.tsx)で 止めずに 流す
@@ -67,12 +58,12 @@ export type TutorialTipId = SkillTipId;
 /** スキルの その時の説明:指南のあと、そのスキルが はじめて手札にあるターンの はじめ(1回に1つ) */
 export type SkillTipId = `skill-${SkillName}`;
 
-export const TUTORIAL_TIPS: Record<TutorialTipId, TutorialTourStep> = {
+export const TUTORIAL_TIPS: Record<TutorialTipId, { text: string }> = {
   // スキル(指南のあと、はじめて手札にある その種類の カード。決定2回で つかう。ターンは すすまない)
-  'skill-heal': { target: '.cb-hand__cell[data-skill="heal"]', text: '回復：自分の HP が もどる！', place: 'above' },
-  'skill-seal': { target: '.cb-hand__cell[data-skill="seal"]', text: 'ふうじて：相手の 手を 1つ 使えなくする！', place: 'above' },
-  'skill-draw3': { target: '.cb-hand__cell[data-skill="draw3"]', text: '3まい ひく：カードが 3枚 増える！', place: 'above' },
-  'skill-reset': { target: '.cb-hand__cell[data-skill="reset"]', text: 'いれかえ：手札を 全部 引き直す！', place: 'above' },
+  'skill-heal': { text: '回復：自分の HP が もどる！' },
+  'skill-seal': { text: 'ふうじて：相手の 手を 1つ 使えなくする！' },
+  'skill-draw3': { text: '3まい ひく：カードが 3枚 増える！' },
+  'skill-reset': { text: 'いれかえ：手札を 全部 引き直す！' },
 };
 
 /** 手札の スキルのうち、まだ 説明していない いちばん左の 種類(なければ null) */

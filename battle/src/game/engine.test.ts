@@ -612,7 +612,7 @@ describe('CPU のスキル', () => {
   });
 });
 
-describe('指南(1体目の はじめの2ターン)', () => {
+describe('指南(1体目の3ターン)', () => {
   // 指南どおりに打つ:合体できれば合体して、指南の手を出す
   const playStep = (state: BattleState, hand: Hand) => {
     const pairs = state.player.hand.filter((card): card is JankenCard => card.kind === 'janken' && card.hand === hand && card.star === 1);
@@ -622,9 +622,9 @@ describe('指南(1体目の はじめの2ターン)', () => {
     return playCard(merged, card.id);
   };
 
-  it('ターン1は相手がチョキ → グーで勝つ → パー★1 を引いて ターン2は相手がグー → 合体した パー★2 で勝つ → ターン3から ランダムな手', () => {
+  it.each([[12, 8, 0], [0, 8, 9], [8, 8, 1]])('合体 → あいこ（自分%d回、相手%d回、助け%d回）→ 通常のじゃんけんで決着', (ours, theirs, assist) => {
     const first = openPack(startMatch(realConfig, ATTACK, seededRandom(1)), seededRandom(2)).state;
-    expect(tutorialStep(first)).toEqual({ cpu: 'scissors', play: 'rock', merge: false });
+    expect(tutorialStep(first)).toEqual({ cpu: 'scissors', cpuStar: 1, play: 'rock', merge: false });
     // パックの中では 合体できない(ターン1から合体させない)
     expect(first.player.hand.filter((card) => card.kind === 'janken' && card.hand === 'paper')).toHaveLength(1);
 
@@ -634,23 +634,49 @@ describe('指南(1体目の はじめの2ターン)', () => {
 
     const second = beginNextTurn(hit1.state, seededRandom(3));
     expect(second.events[0]).toMatchObject({ type: 'draw', card: { kind: 'janken', hand: 'paper', star: 1 } });
-    expect(tutorialStep(second.state)).toEqual({ cpu: 'rock', play: 'paper', merge: true });
-    expect(second.state.cpu.hand.map((card) => card.hand)).toEqual(['rock', 'rock', 'rock']);
-
-    const hit2 = playStep(second.state, 'paper');
-    expect(hit2.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: 25 + ATTACK });
+    expect(tutorialStep(second.state)).toEqual({ cpu: 'paper', cpuStar: 2, play: 'paper', merge: true });
+    expect(second.state.cpu.hand.map(card => card.hand)).toEqual(['rock', 'scissors', 'paper']);
+    expect(second.state.cpu.hand.find(card => card.id === second.state.cpu.placedId)).toMatchObject({ hand: 'paper', star: 2 });
+    const duel = playStep(second.state, 'paper');
+    expect(duel.state.phase).toBe('rendan');
+    const hit2 = resolveRendan(duel.state, ours, theirs);
+    expect(hit2.events[0]).toMatchObject({ type: 'rendan', winner: 'player', playerPresses: ours, cpuPresses: theirs });
+    expect(hit2.events.find(event => event.type === 'rendan')?.assist ?? 0).toBe(assist);
+    expect(hit2.state.player.hp).toBe(first.player.hp);
     expect(hit2.state.cpu.hp).toBe(first.cpu.hp - (10 + ATTACK) - (25 + ATTACK));
-    expect(hit2.state.phase).toBe('turn_end');
-
     const third = beginNextTurn(hit2.state, seededRandom(4)).state;
-    expect(tutorialStep(third)).toBeNull();
-    // 指南の手(グーだけ)は 残さず 3枚とも 配り直す
-    expect(third.cpu.hand).toHaveLength(3);
-    expect(third.cpu.hand.some((card) => second.state.cpu.hand.some((old) => old.id === card.id))).toBe(false);
+    expect(third.player.hand.some(card => card.kind === 'finisher' || (card.kind === 'janken' && card.star === 3))).toBe(false);
+    expect(third.cpu.hand.map(card => card.hand)).toEqual(['rock', 'rock', 'paper']);
+    expect(third.cpu.hand.find(card => card.id === third.cpu.placedId)?.hand).toBe('rock');
+    const sealCard = third.player.hand.find(card => card.kind === 'skill' && card.skill === 'seal')!;
+    const sealed = useSkill(third, sealCard.id, () => 0.999).state;
+    expect(sealed.cpu.sealedHand).toBe('rock');
+    expect(sealed.cpu.hand.find(card => card.id === sealed.cpu.placedId)?.hand).toBe('paper');
+    const final = playStep(sealed, 'scissors');
+    expect(final.events[0]).toMatchObject({
+      type: 'janken', by: 'hand', winner: 'player', playerCard: { hand: 'scissors', star: 1 }, cpuCard: { hand: 'paper' },
+    });
+    expect(final.events[1]).toEqual({ type: 'damage', target: 'cpu', amount: third.cpu.hp });
+    expect(final.state).toMatchObject({ turn: 3, phase: 'round_end', roundResult: 'win', finisherUsed: false, cpu: { hp: 0 } });
+  });
+
+  it('最低攻撃力・相手の最大HP・連打0回でも3手目の通常攻撃で倒せる', () => {
+    const attack = Math.min(...realConfig.legacyAttack);
+    const first = openPack(startMatch(realConfig, attack, () => 0.999), seededRandom(9)).state;
+    expect(first.cpu.hp).toBe(realConfig.rounds[0].cpuHp[1]);
+    const second = beginNextTurn(playStep(first, 'rock').state, seededRandom(10)).state;
+    const assisted = resolveRendan(playStep(second, 'paper').state, 0, 22);
+    const third = beginNextTurn(assisted.state, seededRandom(11)).state;
+    expect(third.cpu.hp).toBeGreaterThan(0);
+    const sealCard = third.player.hand.find(card => card.kind === 'skill' && card.skill === 'seal')!;
+    const sealed = useSkill(third, sealCard.id, () => 0).state;
+    expect(playStep(sealed, 'scissors').state).toMatchObject({
+      phase: 'round_end', roundResult: 'win', turn: 3, cpu: { hp: 0 }, finisherUsed: false,
+    });
   });
 
   it('指南が終わったら 自分の HP は 0 まで下がる', () => {
-    const start = playerTurn({ round: 1, turn: 3, hand: [janken('c', 'scissors', 1)], cpuHand: [janken('x', 'rock', 3)], playerHp: 5 });
+    const start = playerTurn({ round: 1, turn: 4, hand: [janken('c', 'scissors', 1)], cpuHand: [janken('x', 'rock', 3)], playerHp: 5 });
     expect(playCard(start, 'c').state).toMatchObject({ phase: 'round_end', roundResult: 'lose' });
   });
 });

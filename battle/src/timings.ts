@@ -115,8 +115,11 @@ export const CARD_HP_COUNT_MS = 800;
 // 合体:ペアの2枚が 寄って 回りながら重なる → できたカードが ポンと出る(設計書8章「合成 約1.5秒」)。
 // 2026年12月12日から 自動(自分のターンの前・3まい ひく / いれかえ のあと)。気づかせる「がったい できるよ!」は 要らなくなった
 export const CARD_MERGE_MS = 1500;
-// 指南(1体目の はじめの2ターン)が終わったあと、相手のターンの前に「ここからは じぶんで!」を出す時間
-export const CARD_TUTORIAL_END_MS = 3800;
+// 連打前の説明に足す時間と、モンモンが助けたときの結果の表示時間
+export const CARD_TUTORIAL_MASH_MS = 5200;
+export const CARD_TUTORIAL_PUSH_MS = 2100;
+export const CARD_TUTORIAL_ASSIST_MS = CARD_TUTORIAL_PUSH_MS + 1400;
+export const CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS = 1800;
 // 指南の2ターンだけ ゆっくり(2026年12月12日。モンモンの セリフを 読み終わる前に 場面が 変わって「テンポが はやい」と言われた):
 // 読む時間は指南だけ延ばす。合体は図と説明を一緒に見るため専用の長さ。
 export const CARD_TUTORIAL_THINK_MS = 2600;
@@ -124,6 +127,7 @@ export const CARD_TUTORIAL_PLACE_MS = 3400;
 export const CARD_TUTORIAL_HOLD_MS = 3000; // 命中・ドローに加算
 export const CARD_TUTORIAL_REVEAL_EXTRA_MS = 1500;
 export const CARD_TUTORIAL_MERGE_MS = 6500;
+export const CARD_TUTORIAL_SEAL_MS = 4200;
 // パック開封:あける(えらばなかったパックが消える → ため → 袋が破れる → カードが せり上がる)・
 // 破れる瞬間(音と粒)・5枚が横に広がる・1枚めくる間隔・めくり終わって 押さなくても バトルへ進むまで
 // (設計書8章は「選ぶ時間 + 約4秒」。2026年11月16日に 依頼者が「テンポが速い」と言ったので、約1.8倍の 約7秒にした。

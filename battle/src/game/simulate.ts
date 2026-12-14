@@ -18,6 +18,7 @@ import {
   useSkill,
   type BattleState,
 } from './engine';
+import { tutorialCardMatches } from './tutorial';
 import { decideWinner, type RandomSource } from './logic';
 
 /** smart:相手のマークを見て一番得な手を選ぶ「考えて遊ぶ子」 / random:ランダムに選ぶ「なんとなく選ぶ子」 */
@@ -92,8 +93,18 @@ function playTurn(start: BattleState, policy: Policy, random: RandomSource, mash
   // 指南のターン:画面は 指南の手しか出させないので、どちらの子も 指南どおり
   const step = tutorialStep(state);
   if (step) {
-    const card = state.player.hand.find((item) => isJanken(item) && item.hand === step.play);
-    if (card) return playCard(state, card.id).state;
+    const target = () => state.player.hand.find(item => tutorialCardMatches(item, step, state.cpu.sealedHand));
+    let card = target();
+    if (card?.kind === 'skill') {
+      state = useSkill(state, card.id, random).state;
+      card = target();
+    }
+    if (card) {
+      const played = playCard(state, card.id).state;
+      if (played.phase !== 'rendan') return played;
+      const win = random() < mashWinRate;
+      return resolveRendan(played, win ? 1 : 0, win ? 0 : 1).state;
+    }
   }
 
   // スキル:考えて遊ぶ子は HP が減ったら回復 → 封じ手 → ドロー → 得になるカードがないときだけ リセット(必殺技があれば リセットしない)。

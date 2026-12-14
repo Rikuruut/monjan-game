@@ -10,8 +10,8 @@ export interface RoundConfig {
   cpuHp: Range;
   cpuAttack: Range;
   /**
-   * はじめの2ターンが 指南(チュートリアル。game/tutorial.ts)。指南のあいだは 相手の手・パック・ドローが決まっていて、
-   * 自分の HP は 1 より下がらない。そのあとは この設定の ふつうの敵になる
+   * 3ターンで完結する 指南(チュートリアル。game/tutorial.ts)。指南のあいだは 相手の手・パック・ドローが決まっていて、
+   * 自分の HP は 1 より下がらない。最後は封じ手とチョキで決着する。
    */
   tutorial: boolean;
   /** CPU が回復を1回使う */
@@ -128,8 +128,7 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   // ゴッドパック(2026年11月19日 依頼者が決めた):20%
   godPackRate: 0.2,
   rounds: [
-    // 1体目(2026年11月19日 依頼者と決めた。それまでは 練習・2体目・ボス の3体):はじめの2ターンは 指南(game/tutorial.ts)、
-    // そのあとは ふつうの敵(これまでの 2体目と同じ 攻撃力・必殺技の確率)。指南の2ターンで 47〜63 減るので、HP は そのぶん多い。
+    // 1体目は3ターンの指南。HPは調整前の値を維持。
     // くらべた結果は npm.cmd run sim
     { cpuHp: [80, 90], cpuAttack: [10, 14], tutorial: true, cpuHeal: false, finisherChance: 0.1, comebackChance: 0.5, extraSkills: true },
     // ボス:相手の HP が半分以下になったら、次のドローで必殺技が かならず来る。

@@ -147,3 +147,35 @@
   .mash-energy__aura i,
   .mash-energy__lead { animation: none; }
 }
+
+/* モンモンの右手がビームの接点に届くよう、接点の左に置く。 */
+.mash-duel--pushing .mash-energy__lane { z-index: 3; }
+.mash-duel--pushing .mash-duel__title { color: var(--guide-hi); animation: none; }
+.mash-energy__helper {
+  position: absolute;
+  right: -8px;
+  bottom: -60px;
+  width: 194px;
+  height: 194px;
+  pointer-events: none;
+  animation: mashHelperIn .36s ease-out both;
+}
+.mash-energy__helper img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: 90% 58%;
+  filter: drop-shadow(0 0 5px white) drop-shadow(0 0 16px #38c6f4);
+  animation: mashHelperPush .54s .36s ease-in-out 3;
+}
+@keyframes mashHelperIn {
+  from { opacity: 0; transform: translate(-150px, 70px) scale(.45); }
+  72% { transform: translate(0, -12px) scale(1.08); }
+}
+@keyframes mashHelperPush {
+  0%, 100% { transform: rotate(0); }
+  22% { transform: rotate(-8deg) scale(.94, 1.04); }
+  56% { transform: rotate(12deg) scale(1.1, .9); }
+}
+.mash-energy--reduce .mash-energy__helper,
+.mash-energy--reduce .mash-energy__helper img { animation: none; }

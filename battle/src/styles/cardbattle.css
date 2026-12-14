@@ -1838,14 +1838,28 @@
   font-size: 30px;
 }
 /* 相手の手を見るときと手札を選ぶときで、明るく残す部分を切り替える。 */
+.cb-screen--seal-draw .cb-monmon::before,
 .cb-monmon--focus::before {
   content: '';
   position: absolute;
   inset: 0;
   background: #031426ad;
 }
+
+/* 「ふうじて」の絵と名前を見せ、手札に戻ったあとも同じ水色の枠を残す。 */
+.cb-screen--seal-draw .cb-hand { z-index: 13; }
+.cb-screen--seal-draw .cb-hand__slot:not(.cb-hand__slot--seal-draw) { filter: brightness(.45); }
+.cb-hand__cell:has(.cb-hand__slot--seal-draw) { z-index: 4; }
+.cb-hand--locked .cb-hand__slot--seal-draw { opacity: 1; transform: none; }
+.cb-hand__slot--seal-draw .cb-card {
+  outline: 5px solid var(--guide-hi);
+  box-shadow: 0 0 0 9px var(--guide-deep), 0 0 36px 12px #38c6f4bb;
+}
+.cb-screen--seal-draw .cb-monmon:not(.cb-monmon--focus) .cb-monmon__text { font-size: 42px; }
+.cb-screen--player.cb-screen--guided .cb-center,
 .cb-screen--cpu-turn.cb-screen--guided .cb-center,
 .cb-hand--tutorial { z-index: 13; }
+.cb-screen--player.cb-screen--guided .cb-field,
 .cb-screen--cpu-turn.cb-screen--guided .cb-field { visibility: hidden; }
 .cb-monmon--focus .cb-monmon__mascot.intro__guide {
   left: 342px;
@@ -1910,6 +1924,33 @@
 .cb-monmon--focus .cb-monmon__text { font-size: 50px; line-height: 1.48; }
 /* [ ] の語(手の名前・がったい):導入と同じ 橙(.intro__mark) */
 .cb-monmon__text .pad-mark { vertical-align: -0.12em; }
+
+
+/* ぽんで2枚が開いてから、同じ手・同じ星を比べて連打に進む。 */
+.cb-screen--guide-tie .cb-clash--guided-result { top: 232px; }
+.cb-screen--guide-tie .cb-center { visibility: hidden; }
+.cb-monmon__tie {
+  position: absolute;
+  top: 108px;
+  left: 50%;
+  translate: -50% 0;
+  font: 900 104px/1.1 var(--font-title);
+  color: var(--sun);
+  -webkit-text-stroke: 12px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 9px var(--ink);
+}
+.cb-screen--guide-tie .cb-monmon__speech {
+  top: 670px;
+  left: 470px;
+  right: 205px;
+  min-height: 286px;
+}
+.cb-screen--guide-tie .cb-monmon__mascot.intro__guide {
+  left: 148px;
+  bottom: 110px;
+}
+.cb-screen--guide-tie .cb-monmon__text { font-size: 52px; line-height: 1.42; }
 
 /* めくったときは 手の比較、命中したときは 相手の HP に 視線を移す。 */
 .cb-screen--guided .drift-layer { visibility: hidden; }
@@ -2010,30 +2051,38 @@
 }
 
 /* ==================================================================
-   その時の説明(TutorialSpotlight.tsx。いまは スキルが はじめて手札に来たときだけ)
-     画面を暗くして、説明する部品だけを 水色のふちの穴で 切りぬく(穴の外を 大きな影で 暗くする)。
-     そばに モンモンと 吹き出し(下に「● OK」)
+   スキルの初回説明と封じ手のスポットライト
    ================================================================== */
 @keyframes cbIntroFade { from { opacity: 0; } }
+.cb-screen--tutorial-tip .cb-hand { z-index: 30; }
+.cb-hand__cell:has(.cb-hand__slot--tip) { z-index: 12; }
+/* 枠とカードは同じ要素内で動かす。下端が切れない位置まで持ち上げる。 */
+.cb-hand--locked .cb-hand__slot--tip {
+  transform: translateY(-44px);
+  transition: none;
+  opacity: 1;
+}
+.cb-hand__slot--tip.cb-hand__slot--blocked .cb-card { filter: none; }
 .cb-tour {
   position: absolute;
-  z-index: 30;
   inset: 0;
-  overflow: hidden;
+  z-index: 1;
   pointer-events: none;
-  animation: cbIntroFade 0.3s ease-out both;
+  animation: cbIntroFade .2s ease-out both;
 }
-/* 部品が見つからないときは 全体を暗く */
-.cb-tour--dim { background: #000000b8; }
 .cb-tour__hole {
   position: absolute;
+  inset: -6px;
   border: 6px solid var(--guide);
   border-radius: 24px;
-  box-shadow: 0 0 0 9999px #000000b8, 0 0 28px 8px #38c6f4aa, inset 0 0 18px 2px #38c6f466;
-  transition: left 0.35s cubic-bezier(.3, 1.2, .5, 1), top 0.35s cubic-bezier(.3, 1.2, .5, 1), width 0.35s cubic-bezier(.3, 1.2, .5, 1), height 0.35s cubic-bezier(.3, 1.2, .5, 1);
+  box-shadow: 0 0 0 2400px #02101bd1, 0 0 28px 8px #38c6f4aa, inset 0 0 18px 2px #38c6f466;
+  pointer-events: none;
 }
 .cb-tour__tip {
   position: absolute;
+  bottom: calc(100% + 36px);
+  left: 50%;
+  translate: -50% 0;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -2059,12 +2108,50 @@
   text-align: center;
   white-space: nowrap;
 }
-.cb-tour__foot { display: flex; align-items: center; gap: 22px; font-family: var(--font-title); font-size: 24px; line-height: 1.2; white-space: nowrap; }
-.cb-tour__next { padding: 4px 20px 6px; border-radius: 999px; background: var(--ink); color: var(--guide-hi); }
-.cb-tour__back { color: #2a5a6b; }
-.cb-tour__count { color: #2a5a6b; font-size: 20px; }
-@media (prefers-reduced-motion: reduce) {
-  .cb-tour__hole { transition: none; }
+.cb-tour__next {
+  padding: 4px 20px 6px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--guide-hi);
+  font: 800 24px/1.2 var(--font-title);
+  white-space: nowrap;
+}
+
+/* 発動した瞬間だけ相手の手札を拡大。鎖が付いたカードと残った手を一緒に見せる。 */
+.cb-screen--notice-seal .cb-center { z-index: 11; }
+.cb-screen--notice-seal .cb-cpu-hand {
+  z-index: 1;
+  transform-origin: top center;
+  scale: 1.45;
+  background: #26172b;
+}
+.cb-tour__hole--seal {
+  inset: -10px;
+  border-width: 5px;
+  animation: cbIntroFade .16s ease-out both;
+}
+.cb-screen--notice-seal .cb-cpu-hand__slot--sealed .cb-card {
+  filter: grayscale(.9) brightness(.62);
+  outline: 4px solid #ff7590;
+}
+.cb-screen--notice-seal .cb-chain {
+  filter: drop-shadow(0 2px 3px #15071c) drop-shadow(0 0 5px white);
+}
+.cb-screen--notice-seal .cb-copy-area {
+  position: absolute;
+  top: 334px;
+  z-index: 2;
+}
+.cb-screen--notice-seal .cb-monmon:not(.cb-monmon--focus) .cb-monmon__speech {
+  top: 486px;
+  min-height: 160px;
+}
+.cb-screen--notice-seal .cb-monmon:not(.cb-monmon--focus) .cb-monmon__mascot {
+  bottom: 430px;
+}
+.cb-screen--notice-seal .cb-monmon:not(.cb-monmon--focus) .cb-monmon__text {
+  font-size: 43px;
+  line-height: 1.35;
 }
 
 /* ------------------------------------------------------------------ */
