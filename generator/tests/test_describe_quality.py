@@ -27,7 +27,9 @@ def test_prompt_has_new_rules():
     assert "description_idea" in text
     assert "技は1つだけ" in text
     assert "〜を 〜にして" in text            # 作り方を書かない
-    assert "動きを止める" in text             # どれにも使える終わり方に たよらない
+    # 「動きを止める」など どれにも使える終わり方に たよらない、の行は 2026年12月14日に 友人が わざと外した
+    assert "動きを止める" not in text
+    assert "グロそうな言葉は書かない" in text
     assert "タイプ・力(火)" in text
     assert "たたかいかた" in text
 

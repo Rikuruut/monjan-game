@@ -162,10 +162,11 @@ def test_describe_prompt_tells_weapon_part():
 
 
 def test_describe_instructions_use_easy_kanji():
-    # 説明文は、小学3年までの漢字を使う(ひらがなだけだと読みにくかった。2026年11月9日)
+    # 説明文は、漢字を使う(ひらがなだけだと読みにくかった。2026年11月9日に 小学3年まで。
+    # 2026年12月14日に 友人が わざと 小学生まで に広げた)
     from app.prompts import build_describe_instructions
     text = build_describe_instructions()
-    assert "小学3年生までに習う漢字" in text and "ひらがな中心" not in text
+    assert "小学生までに習う漢字" in text and "ひらがな中心" not in text
 
 
 def test_describe_prompt_without_part_keeps_old_line():
