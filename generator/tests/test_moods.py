@@ -120,7 +120,7 @@ def test_image_prompt_text_only_version_has_mood():
 
 
 def test_describe_prompt_mood_paragraph():
-    assert mood_describe_paragraph("cool") == ""
+    assert "かっこいい! 使ってみたい!" in mood_describe_paragraph("cool")
     assert mood_describe_paragraph(None) == ""
     cute = build_describe_prompt("ウサギ", "はさみ", mood="cute")
     assert "【このモンスターの系統:かわいい】" in cute
@@ -128,7 +128,9 @@ def test_describe_prompt_mood_paragraph():
     scary = build_describe_prompt("クモ", "はさみ", mood="scary")
     assert "【このモンスターの系統:こわい】" in scary
     assert "こわすぎる言葉は 使わない" in scary
-    assert "系統" not in build_describe_prompt("ライオン", "はさみ", mood="cool")
+    cool = build_describe_prompt("ライオン", "はさみ", mood="cool")
+    assert "【このモンスターの系統:かっこいい】" in cool
+    assert cool.endswith(mood_describe_paragraph("cool"))
 
 
 def test_generate_saves_mood(client, monkeypatch):
