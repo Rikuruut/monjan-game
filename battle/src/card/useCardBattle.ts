@@ -75,6 +75,8 @@ import {
   CARD_RESET_STAGGER_S,
   CARD_TUTORIAL_END_MS,
   CARD_TUTORIAL_HOLD_MS,
+  CARD_TUTORIAL_MERGE_MS,
+  CARD_TUTORIAL_REVEAL_EXTRA_MS,
   CARD_TUTORIAL_PLACE_MS,
   CARD_TUTORIAL_THINK_MS,
   MASH_DUEL_MS,
@@ -389,7 +391,7 @@ export function useCardBattle({
   const [cpuStep, setCpuStep] = useState<'think' | 'place'>('think');
   // 自分のターンに入ったところ(「あなたの ターン!」を少し出す)
   const [turnBanner, setTurnBanner] = useState(false);
-  const [cursor, setCursor] = useState(() => itemCursor(handItems(state.player.hand)));
+  const [freeCursor, setCursor] = useState(() => itemCursor(handItems(state.player.hand)));
   // 決定の1回目で カードが浮いている(2回目で使う。←→で取り消し)
   const [armed, setArmed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -425,10 +427,10 @@ export function useCardBattle({
 
   const items = handItems(state.player.hand);
   const pairs = mergeablePairs(state.player.hand);
-  // 指南:いまのターンの手順と、えらばせる位置(手札をえらんでいるときだけ)。違うところで決定を押すと 吹き出しが はずむ(nudge)
+  // 指南:いまのターンの手順と、えらばせる位置(手札をえらんでいるときだけ)
   const tutorial = tutorialStep(state);
   const guideIndex = view === 'player' ? tutorialTarget(items, tutorial) : -1;
-  const [tutorialNudge, setTutorialNudge] = useState(0);
+  const cursor = guideIndex >= 0 ? guideIndex : freeCursor;
 
   // 手札えらびの 時間制限(config.handTimeLimitMs):数えるのは player のあいだだけ。合体・スキルの notice のあいだは止めて、もどったら つづきから。
   // 指南のターン・演出を見る(demo)では なし。useTimers に 取り消しが無いので、世代(token)がちがう予約は 何もしない
@@ -903,7 +905,7 @@ export function useCardBattle({
       schedule(() => {
         if (step.state.phase === 'rendan') startRendan(step.state);
         else strike(step.state, step.events);
-      }, CARD_REVEAL_MS);
+      }, CARD_REVEAL_MS + (tutorialStep(step.state) ? CARD_TUTORIAL_REVEAL_EXTRA_MS : 0));
     }, beatAt(4));
   };
 
@@ -927,7 +929,7 @@ export function useCardBattle({
       setNotice(null);
       if (after) after();
       else setView('player');
-    }, noticeMs(shown) + (shown.type === 'merge' ? tutorialHold(next) : 0));
+    }, shown.type === 'merge' && tutorialStep(next) ? CARD_TUTORIAL_MERGE_MS : noticeMs(shown));
   };
 
   // 自動の合体(2026年12月12日):ペアがあれば ぜんぶ同時に合体して notice で見せ、
@@ -1055,7 +1057,6 @@ export function useCardBattle({
     setBeat(0);
     setTurnBanner(false);
     setMergedFrom(null);
-    setTutorialNudge(0);
     setHandOpen(false);
   };
 
@@ -1160,6 +1161,8 @@ export function useCardBattle({
       return;
     }
     if (view !== 'player') return;
+    // 練習中は指定カードに固定。決定の1回目の後も左右では動かさない。
+    if (guideIndex >= 0 && button !== 'center') return;
 
     if (button !== 'center') {
       // ←→:カードが浮いていれば取り消し。そうでなければカーソルを動かす(端で止まる)
@@ -1176,13 +1179,6 @@ export function useCardBattle({
       return;
     }
 
-    // 指南:えらばせる カード のほかで 決定を押しても 何も起きない(モンモンの吹き出しが ゆれる)
-    if (guideIndex >= 0 && cursor !== guideIndex) {
-      setArmed(false);
-      setTutorialNudge((count) => count + 1);
-      playSound('toggle');
-      return;
-    }
     const item = items[cursor];
     if (!item) return;
     // 使えないスキルは 浮かない(理由は 手札の上に出ている)
@@ -1357,7 +1353,6 @@ export function useCardBattle({
     handTimer,
     tutorial,
     guideIndex,
-    tutorialNudge,
     tipId,
     destination,
     ceremony: currentCeremony(),

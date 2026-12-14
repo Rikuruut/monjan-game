@@ -777,7 +777,7 @@ export function CardBattle({
           </span>
           <span className="round-chip cb-topbar__turn">ターン <b>{state.turn}</b></span>
         </div>
-        {turnSide && (
+        {turnSide && !battle.tutorial && (
           <span key={turnSide} className={`cb-turn-chip cb-turn-chip--${turnSide}`} role="status">
             {turnSide === 'cpu' ? 'あいての ターン' : 'あなたの ターン'}
           </span>

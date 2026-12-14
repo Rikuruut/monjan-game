@@ -1811,7 +1811,62 @@
   color: var(--ink);
   white-space: nowrap;
 }
-.cb-monmon__name small { padding: 0 10px 1px; border-radius: 999px; background: var(--ink); color: var(--guide-hi); font-size: 16px; }
+
+/* 練習中はターンの札の位置に、演出中も残る見出しを置く。 */
+.cb-monmon__heading {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 6px 14px 6px 32px;
+  border: 5px solid var(--guide);
+  border-radius: 48px;
+  background: #092b47;
+  color: white;
+  box-shadow: 0 6px 0 #041420, 0 10px 30px #0007;
+  font: 900 46px/1.2 var(--font-title);
+  white-space: nowrap;
+}
+.cb-monmon__heading span {
+  padding: 6px 20px;
+  border-radius: 36px;
+  background: var(--guide-hi);
+  color: var(--ink);
+  font-size: 30px;
+}
+/* 相手の手を見るときと手札を選ぶときで、明るく残す部分を切り替える。 */
+.cb-monmon--focus::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #031426ad;
+}
+.cb-screen--cpu-turn.cb-screen--guided .cb-center,
+.cb-hand--tutorial { z-index: 13; }
+.cb-screen--cpu-turn.cb-screen--guided .cb-field { visibility: hidden; }
+.cb-monmon--focus .cb-monmon__mascot.intro__guide {
+  left: 342px;
+  bottom: 424px;
+  scale: .82;
+}
+.cb-monmon--focus .cb-monmon__speech {
+  left: 660px;
+  right: 342px;
+  top: 406px;
+  min-height: 220px;
+  padding: 28px 32px 16px;
+  border-width: 8px;
+  border-radius: 38px;
+  justify-content: center;
+  text-align: center;
+}
+.cb-monmon--focus .cb-monmon__name { font-size: 28px; top: -36px; }
+.cb-monmon--focus .cb-monmon__speech::before { top: 86px; left: -34px; }
+.cb-monmon--focus .cb-monmon__speech::after { top: 91px; }
+
 .cb-monmon__text {
   margin: 0;
   font-family: var(--font-body);
@@ -1821,6 +1876,38 @@
   color: var(--ink);
   white-space: pre-line;
 }
+
+/* 盤面を見る場面は手札の上で、2行を読める大きさにする。 */
+.cb-monmon:not(.cb-monmon--focus) .cb-monmon__speech {
+  left: 636px;
+  right: 480px;
+  top: 702px;
+  min-height: 102px;
+  justify-content: center;
+  text-align: center;
+}
+.cb-monmon:not(.cb-monmon--focus) .cb-monmon__mascot {
+  left: 444px;
+  scale: .49;
+}
+.cb-monmon:not(.cb-monmon--focus) .cb-monmon__text { font-size: 36px; }
+.cb-monmon--focus .cb-monmon__speech--merge {
+  top: 252px;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 28px;
+}
+.cb-monmon__merge { color: var(--ink); font: 800 40px/1.3 var(--font-body); }
+.cb-monmon__equation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  font-size: 58px;
+  padding: 16px 0 28px;
+}
+.cb-monmon__equation .cb-card:last-child { outline: 7px solid var(--guide); }
+.cb-monmon--focus .cb-monmon__text { font-size: 50px; line-height: 1.48; }
 /* [ ] の語(手の名前・がったい):導入と同じ 橙(.intro__mark) */
 .cb-monmon__text .pad-mark { vertical-align: -0.12em; }
 
@@ -1851,34 +1938,29 @@
   font-size: 55px;
   text-shadow: 0 3px 0 var(--ink);
 }
-/* 違うところで 決定を押した:左右に ゆれる */
-.cb-monmon__speech--nudge { animation: cbCopyIn 0.3s cubic-bezier(.2, 1.5, .4, 1) both, cbTutorialNudge 0.45s ease-out both; }
-@keyframes cbTutorialNudge {
-  20% { translate: -16px 0; }
-  45% { translate: 14px 0; }
-  70% { translate: -8px 0; }
-  100% { translate: 0 0; }
-}
-
 /* 相手の手札:水色の ふち(相手の手が 1つだけ なのを モンモンが 話す) */
 .cb-cpu-hand { position: relative; }
 .cb-cpu-hand--tutorial { border-color: var(--guide); box-shadow: 0 6px 16px #0006, 0 0 0 4px var(--guide), 0 0 30px 6px #38c6f499; }
 
 /* 指南のあいだ:えらばせる カードのほかは 暗く */
-.cb-hand--tutorial.cb-hand--choosing .cb-hand__slot:not(.cb-hand__slot--guide):not(.cb-hand__slot--selected) { filter: brightness(0.5) saturate(0.7); }
+.cb-hand--tutorial.cb-hand--choosing .cb-hand__slot:not(.cb-hand__slot--guide) { filter: brightness(.42) saturate(.45); }
+.cb-hand--tutorial .cb-hand__cell:has(.cb-hand__slot--guide) { z-index: 4; }
+.cb-hand--tutorial .cb-hand__slot--selected::before,
+.cb-hand--tutorial .cb-hand__slot--selected::after { content: none; }
 /* えらばせる カード:水色に ゆっくり光る(点滅ではない。1秒に1回より遅い) */
 .cb-hand__slot--guide .cb-card { animation: cbGuideGlow 1.4s ease-in-out infinite alternate; }
 @keyframes cbGuideGlow {
   from { box-shadow: 0 0 0 4px var(--ink), 0 0 0 9px var(--guide), 0 0 18px 6px #38c6f488; }
   to { box-shadow: 0 0 0 4px var(--ink), 0 0 0 11px var(--guide-hi), 0 0 44px 18px #38c6f4cc; }
 }
-/* 押させる カードの左上。星と 吹き出しを避ける。 */
+/* 指定カードの真上 */
 .cb-monmon-pointer {
   position: absolute;
   z-index: 4;
-  left: 12px;
-  top: 20px;
-  font-size: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  top: -86px;
+  font-size: 64px;
   line-height: 1;
   color: var(--guide);
   -webkit-text-stroke: 4px var(--ink);
