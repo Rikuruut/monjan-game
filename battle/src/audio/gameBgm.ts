@@ -13,18 +13,13 @@ interface TrackSpec {
   volume: number;
 }
 
-// 音量の係数(2026年11月30日。「曲ごとに差がある・基準は すこし大きめに」と言われて そろえた)。
-// 曲の大きさ(音のある部分の RMS。Edge の decodeAudioData で測った):タイトル -18.5dB・勝利 -18.3dB・リザルト -18.3dB・
-// 敗北 -16.1dB・戦闘 -18.5dB。差は ほぼ係数だった(戦闘 0.9・ほか 0.5 で 戦闘だけ 約5dB 大きかった)ので、
-// 基準を 戦闘の 0.9 から +1.7dB の 1.1 にして、どれも同じ大きさになるように 敗北だけ 2.3dB 下げた。
-// 曲を差しかえたら 測りなおす。HTMLAudio の volume は 1 までなので、つまみを最大近くにすると 1 で止まる
+// 曲全体のラウドネスを測り、既定のつまみ（0.55）で戦闘・撮影と同じ -21.5 LUFS に合わせる。
 export const GAME_BGM_TRACKS: Record<GameBgmTrack, TrackSpec> = {
-  title: { path: assetUrl('/audio/title-bgm.mp3'), loop: true, volume: 1.1 },
-  win: { path: assetUrl('/audio/win-bgm.mp3'), loop: false, volume: 1.1 },
-  lose: { path: assetUrl('/audio/lose-bgm.mp3'), loop: false, volume: 0.85 },
-  result: { path: assetUrl('/audio/result-bgm.mp3'), loop: true, volume: 1.1 },
-  // あそびかた の スライド(2026年11月30日。依頼者が入れた曲。大きさは まだ測っていないので 仮に ほかと同じ 1.1)
-  tutorial: { path: assetUrl('/audio/tutorial-bgm.mp3'), loop: true, volume: 1.1 },
+  title: { path: assetUrl('/audio/title-bgm.mp3'), loop: true, volume: 0.914 },
+  win: { path: assetUrl('/audio/win-bgm.mp3'), loop: false, volume: 0.809 },
+  lose: { path: assetUrl('/audio/lose-bgm.mp3'), loop: false, volume: 0.72 },
+  result: { path: assetUrl('/audio/result-bgm.mp3'), loop: true, volume: 0.943 },
+  tutorial: { path: assetUrl('/audio/tutorial-bgm.mp3'), loop: true, volume: 0.943 },
 };
 
 /** HTMLAudio に入れる音量(1 をこえると エラーになるので 止める) */

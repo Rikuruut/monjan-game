@@ -307,7 +307,7 @@ function Preview() {
           ) : (
             <MashDuel key={runKey} phase={duelPhase} playerCount={playerCount} cpuCount={cpuTarget}
               winner={winner} byMax={byMax} player={player} cpu={cpu} onMash={mash}
-              intensity={intensity} reduceMotion={reduce} hum={sound}
+              intensity={intensity} reduceMotion={reduce} hum={sound} showStats
               cpuCountAt={effectiveMode === 'endless' ? endlessCpu : undefined} />
           ))}
           {phase !== 'mash-duel' && (

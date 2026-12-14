@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>もんジャン！｜SE試聴</title>
+<style>
+body{max-width:740px;margin:5vh auto;padding:1rem;background:#10192e;color:#fff;font:16px system-ui}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+button{padding:18px 12px;border-radius:12px;border:1px solid #647897;background:#213658;color:white;font:inherit;text-align:left;cursor:pointer}
+button:hover,button:focus-visible{border-color:#ffda72}button[aria-pressed=true]{background:#ffda72;color:#14284b}
+h2{font-size:1rem;margin-top:2rem;color:#ffda72}p{color:#bbcce7}
+</style>
+<h1>もんジャン！ SE試聴</h1>
+<p>ボタンを押すと加工後の音が鳴ります。ゲーム内の音量調整は含みません。</p>
+<main></main>
+<p role="status"></p>
+<script>
+const groups = {
+ "操作とカード": {select:"カード選択",arm:"持ち上げ",toggle:"切り替え",reveal:"カード公開","card-get":"カード獲得","rare-draw":"★3を引く"},
+ "バトルと表彰": {"hp-loss":"HP減少","title-slam":"タイトルの着地",whoosh:"表彰の風切り音",stamp:"スタンプ"},
+ "合体と誕生": {tick:"進行の合図",crack:"卵が割れる音"}
+};
+let active;
+for(const [title,items] of Object.entries(groups)){
+ const heading=document.createElement('h2'),section=document.createElement('section');
+ heading.textContent=title;
+ document.querySelector('main').append(heading,section);
+ for(const [name,label] of Object.entries(items)){
+  const button=document.createElement('button'),audio=new Audio('../static/sfx/cue-'+name+'.wav');
+  button.textContent='▶　'+label;
+  const reset=()=>button.setAttribute('aria-pressed','false');
+  reset();
+  audio.onended=reset;
+  button.onclick=()=>{
+   active?.();
+   active=()=>{audio.pause();audio.currentTime=0;reset()};
+   button.setAttribute('aria-pressed','true');
+   const status=document.querySelector('[role=status]');
+   status.textContent=label;
+   audio.play().catch(error=>{if(error.name!=='AbortError'){reset();status.textContent='再生できません　'+name}});
+  };
+  section.append(button);
+ }
+}
+</script>
+</html>

@@ -140,7 +140,13 @@ export function createCeremonyParticles(canvases: Partial<Record<Layer, HTMLCanv
   }
   // 「動きを減らす」は 粒を 4割
   const mult = prefersReducedMotion() ? 0.4 : 1;
-  let list: Particle[] = [];
+  const list: Particle[] = [];
+  // 前のフレームに描いた層だけ消す。粒が尽きたら tick 自体を止める。
+  const dirty = new Set<CanvasRenderingContext2D>();
+  const clearLayers = () => {
+    for (const ctx of dirty) ctx.clearRect(0, 0, STAGE_W, STAGE_H);
+    dirty.clear();
+  };
   let muted = false;
   const add = (p: Partial<Particle> & Pick<Particle, 'layer' | 'shape' | 'x' | 'y' | 'color' | 'life'>) => {
     if (muted || list.length >= PARTICLE_CAP || !layers[p.layer]) return;
@@ -149,22 +155,19 @@ export function createCeremonyParticles(canvases: Partial<Record<Layer, HTMLCanv
       rot: random(0, 6.28), vr: random(-6, 6), flip: random(0, 6.28), vflip: random(4, 10), delay: 0, twinkle: false,
       ...p,
     });
+    if (list.length === 1) gsap.ticker.add(tick);
   };
   const scaled = (count: number) => Math.round(count * mult);
-  const hasLayers = Object.keys(layers).length > 0;
 
   const tick = (_time: number, deltaMs: number) => {
     const dt = Math.min(deltaMs, 50) / 1000;
-    for (const ctx of Object.values(layers)) ctx!.clearRect(0, 0, STAGE_W, STAGE_H);
-    if (!list.length) return;
-    const keep: Particle[] = [];
+    clearLayers();
+    let kept = 0;
     for (const p of list) {
       p.age += dt;
       if (p.age >= p.life) continue;
-      if (p.delay && p.age < p.delay) {
-        keep.push(p);
-        continue;
-      }
+      list[kept++] = p;
+      if (p.delay && p.age < p.delay) continue;
       if (p.tx !== undefined && p.ty !== undefined) {
         // 集まる粒:メダルの位置へ 吸いこまれる
         const k = Math.min(1, dt * (4 + p.age * 10));
@@ -184,6 +187,7 @@ export function createCeremonyParticles(canvases: Partial<Record<Layer, HTMLCanv
       p.rot += p.vr * dt;
       p.flip += p.vflip * dt;
       const ctx = layers[p.layer]!;
+      dirty.add(ctx);
       const t = p.age / p.life;
       const alpha = p.twinkle ? Math.sin(Math.PI * t) : t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
       ctx.globalAlpha = Math.max(0, alpha);
@@ -216,15 +220,11 @@ export function createCeremonyParticles(canvases: Partial<Record<Layer, HTMLCanv
         ctx.stroke();
       }
       ctx.restore();
-      keep.push(p);
     }
-    for (const ctx of Object.values(layers)) {
-      ctx!.globalAlpha = 1;
-      ctx!.globalCompositeOperation = 'source-over';
-    }
-    list = keep;
+    for (const ctx of dirty) ctx.globalAlpha = 1;
+    list.length = kept;
+    if (!kept) gsap.ticker.remove(tick);
   };
-  if (hasLayers) gsap.ticker.add(tick);
 
   return {
     confettiRain(count, colors, layer = 'back') {
@@ -285,9 +285,10 @@ export function createCeremonyParticles(canvases: Partial<Record<Layer, HTMLCanv
       muted = value;
     },
     dispose() {
-      if (hasLayers) gsap.ticker.remove(tick);
-      list = [];
-      for (const ctx of Object.values(layers)) ctx!.clearRect(0, 0, STAGE_W, STAGE_H);
+      muted = true;
+      gsap.ticker.remove(tick);
+      list.length = 0;
+      clearLayers();
     },
   };
 }

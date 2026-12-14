@@ -13,7 +13,7 @@ import type { CardBattleView, PackStep } from './useCardBattle';
 // それまでは App.tsx が 0.7秒ごとに でたらめなキーを送るだけで、エンカウントを すぐ飛ばす・指南で ほかのカードを押して はじかれる・
 // 連打勝負で いつも負ける など、あとから足した画面・操作を 通っていなかった。
 // いまは 画面の状態(view・カーソル・指南の目当て など)を見て 次に押すボタンを決め、会場のボタンと同じキーを送る(本物の操作の道を通る)。
-// 押すたびに 状態が変わるので、1回押すごとに 決め直す(useCardBattle.ts の autoplay の effect)
+// 連打勝負は同じ間隔で押し、それ以外は1回押すごとに決め直す(useCardBattle.ts の autoplay の effect)
 
 /** 次の手を決めるのに使う 画面の状態 */
 export interface AutoSnapshot {

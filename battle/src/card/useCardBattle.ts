@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import { canSeal, hit, isJanken, mergeablePairs, pickIndex, sortHand, type Card, type CardFace, type JankenCard, type JankenFace, type PackKind } from '../game/cards';
 import type { BattleConfig } from '../game/config';
@@ -254,6 +254,23 @@ export function skillBlockedReason(state: BattleState, card: Card): string | nul
   return 'いまは つかえない';
 }
 
+// 入力と勝敗判定は同じ値を同期的に読む。1打ごとの描き直しは連打の表示だけにする。
+function createMashCounter() {
+  let count = 0;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => count,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    set(value: number) {
+      count = value;
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
 export function useCardBattle({
   config,
   playerAttack,
@@ -390,10 +407,9 @@ export function useCardBattle({
   // じゃん(1)・けん(2)・ぽん(3)
   const [beat, setBeat] = useState(0);
   const [damage, setDamage] = useState<DamageShown | null>(null);
-  // 連打勝負:自分の回数(数えるのは ref。表示のために state にも入れる)・CPU の回数・勝った側
+  // 連打勝負:自分の回数・CPU の回数・勝った側
   const [mashAssist, setMashAssist] = useState(0);
-  const [mash, setMash] = useState(0);
-  const mashRef = useRef(0);
+  const [mash] = useState(createMashCounter);
   const [cpuMash, setCpuMash] = useState(0);
   // none:同じ数(いたみわけ)
   const [rendanWinner, setRendanWinner] = useState<Side | 'none' | null>(null);
@@ -411,12 +427,12 @@ export function useCardBattle({
   const fireFinisherRef = useRef<(() => void) | null>(null);
   const finisherAudioRef = useRef<AbortController | null>(null);
   useEffect(() => () => finisherAudioRef.current?.abort(), []);
-  // ボスの登場の 警報(飛ばしたら 止める)
+  // 敵の登場音はスキップ時に止める
   const encounterAudioRef = useRef<AbortController | null>(null);
   useEffect(() => () => encounterAudioRef.current?.abort(), []);
 
-  const items = handItems(state.player.hand);
-  const pairs = mergeablePairs(state.player.hand);
+  const items = useMemo(() => handItems(state.player.hand), [state.player.hand]);
+  const pairs = useMemo(() => mergeablePairs(state.player.hand), [state.player.hand]);
   // 指南:いまのターンの手順と、えらばせる位置(手札をえらんでいるときだけ)
   const tutorial = state.phase === 'round_end' ? null : tutorialStep(state);
   const guideIndex = view === 'player' && tutorial
@@ -518,6 +534,8 @@ export function useCardBattle({
     playSound('select');
     // 2回 引っぱって じりっと さける(PackOpening.tsx の 引っぱりと 同じ時刻)→ ビリッ!
     CARD_PACK_TUG_MS.forEach((at, step) => schedule(() => playSound('pack-rip', { step }), at));
+    // 破れる瞬間に録音の強い部分を合わせる。
+    schedule(() => playSound('pack-split'), CARD_PACK_TEAR_MS - 90);
     schedule(() => {
       playSound('pack-tear');
       // ゴッドパックは 破れたところで 登場の音を重ねる
@@ -560,13 +578,13 @@ export function useCardBattle({
     setView('encounter');
     setEncounterStep('flash');
     const bossStyle = roundBossStyles?.[round - 1] ?? null;
+    encounterAudioRef.current?.abort();
+    const encounterAudio = new AbortController();
+    encounterAudioRef.current = encounterAudio;
     if (bossStyle) {
       // flash の段 = 警告(wipe の段は ない)。警報(boss-alarm。2026年12月14日)は 約2秒で 消える。
       // 着地(land)に 衝撃音(boss-impact。同じ日。いちばん大きい所が 頭から 約0.5秒 なので BOSS_IMPACT_LEAD_MS 先に 鳴らす)。
       // 飛ばしたら 止める(endEncounter)。ほかの音は まだ 通常戦と同じもの
-      encounterAudioRef.current?.abort();
-      const encounterAudio = new AbortController();
-      encounterAudioRef.current = encounterAudio;
       playSound('boss-alarm', { signal: encounterAudio.signal });
       const times = bossIntroTimes(bossStyle).ms;
       schedule(() => playSound('boss-impact', { signal: encounterAudio.signal }), Math.max(0, times.land - BOSS_IMPACT_LEAD_MS));
@@ -585,10 +603,19 @@ export function useCardBattle({
     }
     playSound('start');
     schedule(() => setEncounterStep('wipe'), CARD_ENCOUNTER_WIPE_MS);
-    schedule(() => {
-      setEncounterStep('cpu');
-      playSound('summon');
-    }, CARD_ENCOUNTER_CPU_MS);
+    if (round === 1) {
+      const options = { signal: encounterAudio.signal };
+      schedule(() => setEncounterStep('cpu'), CARD_ENCOUNTER_CPU_MS);
+      // EncounterIntro の落下後半で風が強まり、380msで着地。名前の音は強拍の90ms前から。
+      schedule(() => playSound('enemy-drop', options), CARD_ENCOUNTER_CPU_MS + 150);
+      schedule(() => playSound('enemy-land', options), CARD_ENCOUNTER_CPU_MS + 380);
+      schedule(() => playSound('enemy-name', options), CARD_ENCOUNTER_CPU_MS + 950 - 90);
+    } else {
+      schedule(() => {
+        setEncounterStep('cpu');
+        playSound('summon');
+      }, CARD_ENCOUNTER_CPU_MS);
+    }
     schedule(() => {
       setEncounterStep('player');
       playSound('select');
@@ -806,8 +833,7 @@ export function useCardBattle({
   // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
   const startRendan = (pending: BattleState) => {
     const cpuPresses = pickCpuMash(random);
-    mashRef.current = 0;
-    setMash(0);
+    mash.set(0);
     setMashAssist(0);
     setCpuMash(cpuPresses);
     setRendanWinner(null);
@@ -819,7 +845,7 @@ export function useCardBattle({
     const finish = (byMax: boolean) => {
       if (finishRendanRef.current === null) return;
       finishRendanRef.current = null;
-      const step = resolveRendan(pending, mashRef.current, cpuPresses);
+      const step = resolveRendan(pending, mash.read(), cpuPresses);
       const result = step.events.find((event) => event.type === 'rendan');
       const winner: Side | 'none' = result && result.type === 'rendan' ? result.winner : 'player';
       const assist = result?.assist ?? 0;
@@ -827,7 +853,7 @@ export function useCardBattle({
       // 助けが入るときは、モンモンが押し切るまで勝利表示と音を待つ。
       setRendanWinner(assist ? null : winner);
       setRendanByMax(byMax);
-      if (mashRef.current >= MASH_MAX) achievementsRef.current.maxedMash += 1;
+      if (mash.read() >= MASH_MAX) achievementsRef.current.maxedMash += 1;
       setView('rendan-result');
       // いたみわけ(none)は 負けの音を使わない
       if (assist) {
@@ -1147,11 +1173,11 @@ export function useCardBattle({
     }
     if (view === 'rendan') {
       // 連打勝負は どのボタンでも1回。押すたびに 音程が上がる。MAX に届いたら その場で終わる
-      if (mashRef.current >= MASH_MAX) return;
-      mashRef.current += 1;
-      setMash(mashRef.current);
-      if (mashRef.current >= MASH_MAX) finishRendanRef.current?.();
-      else playSound('mash', { step: mashRef.current });
+      if (!finishRendanRef.current || mash.read() >= MASH_MAX) return;
+      const count = mash.read() + 1;
+      mash.set(count);
+      if (count >= MASH_MAX) finishRendanRef.current();
+      else playSound('mash', { step: count });
       return;
     }
     if (view === 'round-end') {
@@ -1316,6 +1342,11 @@ export function useCardBattle({
       ceremonyDone,
     }, autoMemoRef.current, Math.random);
     if (!next) return;
+    // 連打中は親の再描画がない。勝負ごとに決めた間隔で、結果に移るまで押す。
+    if (view === 'rendan') {
+      const interval = window.setInterval(() => sendAutoKey(next.button), next.delayMs);
+      return () => window.clearInterval(interval);
+    }
     let retry = 0;
     const timer = window.setTimeout(() => {
       sendAutoKey(next.button);
@@ -1325,7 +1356,7 @@ export function useCardBattle({
       window.clearTimeout(timer);
       window.clearTimeout(retry);
     };
-  }, [autoplay, view, packStep, packCursor, cursor, armed, handKey, guideIndex, mash, autoRetry, ceremonyDone]);
+  }, [autoplay, view, packStep, packCursor, cursor, armed, handKey, guideIndex, autoRetry, ceremonyDone]);
 
   /** 連打勝負の画面のゲージを押した(マウス) */
   const pressMash = () => {

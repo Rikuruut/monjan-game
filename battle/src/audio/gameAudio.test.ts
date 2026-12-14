@@ -5,6 +5,7 @@ import {
   setSfxMuted,
   setSfxVolume,
   unlockGameAudio,
+  warmGameAudio,
   type GameSound,
 } from './gameAudio';
 
@@ -183,6 +184,19 @@ describe('会場用効果音', () => {
     expect(oscillators.every((oscillator) => oscillator.stop.mock.calls.length === 1)).toBe(true);
   });
 
+  it('開封の2回の引っぱりと破れに別の録音を使い、宝箱だけ150ms遅らせる', async () => {
+    const { bufferSources, oscillators } = installFakeAudioContext({ voice: true });
+    await warmGameAudio();
+    await playGameSound('pack-rip', { step: 0 });
+    await playGameSound('pack-rip', { step: 1 });
+    await playGameSound('pack-split');
+    await playGameSound('pack-tear');
+    expect(oscillators).toHaveLength(0);
+    expect(new Set(bufferSources.map(source => source.buffer)).size).toBe(4);
+    const times = bufferSources.map(source => source.start.mock.calls[0][0]);
+    expect(times[3] - times[2]).toBeCloseTo(0.15);
+  });
+
   it('パックの カードを めくる音:1枚ごとに 音程が上がり、レアは 高い音を重ねる', () => {
     const { oscillators } = installFakeAudioContext();
     playGameSound('card-flip', { step: 0 });
@@ -350,7 +364,7 @@ describe('会場用効果音', () => {
 
     expect(gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.84 * 5, 1);
     expect(gains[0].connect).toHaveBeenCalledWith(compressors[0]);
-    expect(compressors[0].threshold.setValueAtTime).toHaveBeenCalledWith(-1, 1);
+    expect(compressors[0].threshold.setValueAtTime).toHaveBeenCalledWith(-4, 1);
     expect(compressors[0].knee.setValueAtTime).toHaveBeenCalledWith(0, 1);
     expect(compressors[0].ratio.setValueAtTime).toHaveBeenCalledWith(20, 1);
     expect(compressors[0].attack.setValueAtTime).toHaveBeenCalledWith(0.001, 1);

@@ -280,7 +280,7 @@ function trexIntro({ tl, front, hero, parts, shaker, effects, one }: IntroContex
   shake(tl, shaker, T, 1.0, effects, { dur: 0.75 });
 }
 
-// ---------- 共通(これから増えるボス。いまは オオカミ × 人形):金の光が まんなかへ 集まる → 光の球 → 丸く 開いて 姿が出る
+// ---------- 共通(個別の演出がないボス):金の光が まんなかへ 集まる → 光の球 → 丸く 開いて 姿が出る
 function commonIntro({ tl, fx, hero, one, shaker, effects }: IntroContext) {
   const tint = el('cx-tint', fx);
   tl.fromTo(tint, { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, 1.25);

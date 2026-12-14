@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { MonsterCard } from '../components/MonsterCard';
 import { cx } from '../cx';
@@ -89,7 +89,7 @@ const HEAL_PLUS = [14, 72, 34, 88, 52, 24, 64];
  * 左右のモンスター(カード・下の2段:HP / こうげき)。位置は これまでのバトルの .monster-panel と同じ(cardbattle.css で 0.8倍)。
  * 攻撃と命中の動きは main のバトルと同じ class(effects.css の .monster-panel--attacking / --hit。.monster-card-motion が動く)
  */
-export function FighterPanel({
+export const FighterPanel = memo(function FighterPanel({
   monster,
   side,
   hp,
@@ -198,4 +198,4 @@ export function FighterPanel({
       {healed !== null && <span className="cb-heal-burst" aria-label={`${healed}かいふく`}>+{healed}</span>}
     </article>
   );
-}
+});

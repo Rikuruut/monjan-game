@@ -92,6 +92,19 @@ function emojiShape(text: string, scalar: number) {
   return shape;
 }
 
+// 最初に命中した瞬間のフォント計測と画像化を避ける。参加する2体の分だけ空き時間に作る。
+export function prepareImpactEmoji(themes: AttributeTheme[]) {
+  if (!canUseParticles() || typeof window.requestIdleCallback !== 'function') return;
+  const idle = window.requestIdleCallback(() => {
+    for (const theme of new Set(themes)) {
+      for (const shot of IMPACT[theme]) {
+        shot.emoji?.forEach((text) => emojiShape(text, shot.scalar * SIZE));
+      }
+    }
+  });
+  return () => window.cancelIdleCallback(idle);
+}
+
 // 発射台ごとの、カードの絵の中心の高さ(カードバトルは カードを小さくしているので ちがう。なければ CENTER_Y)
 const centerYs = new WeakMap<ParticleFire, number>();
 // 発射台ごとの、カードの絵の中心の横の位置(カードバトルは パネルの並びが ちがう。なければ CENTER_X)
@@ -113,10 +126,12 @@ export function canUseParticles() {
  */
 export function createParticleFire(
   canvas: HTMLCanvasElement,
-  { centerY, centerX }: { centerY?: number; centerX?: Record<BurstAt, number> } = {},
+  { centerY, centerX, useWorker = false }: { centerY?: number; centerX?: Record<BurstAt, number>; useWorker?: boolean } = {},
 ): ParticleFire | null {
   if (!canUseParticles()) return null;
-  const fire = confetti.create(canvas, { resize: false, useWorker: false });
+  // canvas-confetti の Worker は全発射台で1つ。常設の戦闘用だけで使い、
+  // 同時に存在するパック開封用には渡さない。非対応環境ではライブラリが通常描画に戻す。
+  const fire = confetti.create(canvas, { resize: false, useWorker });
   if (centerY !== undefined) centerYs.set(fire, centerY);
   if (centerX !== undefined) centerXs.set(fire, centerX);
   return fire;
@@ -144,14 +159,20 @@ function fireShot(fire: ParticleFire, shot: Shot, at: BurstAt, dir: number, mult
  * 命中:当たったカードの上で、タイプの粒をはじけさせる。
  * dir は攻撃の向き(左から右へ = 1、右から左へ = −1、あいこ = 0)。power はダメージ(1〜3)、final は最後の一撃
  */
-export function burstAt(fire: ParticleFire | null, at: BurstAt, theme: AttributeTheme, { dir = 0, power = 1, final = false } = {}) {
+export function burstAt(fire: ParticleFire | null, at: BurstAt, theme: AttributeTheme, { dir = 0, power = 1, final = false, finisher = false } = {}) {
   if (!fire) return;
-  const multiplier = (0.7 + 0.3 * Math.min(3, Math.max(1, power))) * (final ? 1.6 : 1);
-  IMPACT[theme].forEach((shot) => fireShot(fire, shot, at, dir, multiplier));
-  // 最後の一撃は、少しおいて もう1回(大きく)
-  if (final) {
-    later(fire, () => IMPACT[theme].forEach((shot) => fireShot(fire, { ...shot, velocity: shot.velocity * 1.3 }, at, dir, multiplier)), 220);
-  }
+  const last = final || finisher;
+  const multiplier = (0.7 + 0.3 * Math.min(3, Math.max(1, power))) * (last ? 1.6 : 1);
+  // 必殺技は同じ位置・同じ時刻に2組ずつ重なっていた。2波の速さと間隔は保ち、
+  // 重い絵文字は各波1組にまとめ、色の粒を増やして通常のとどめより派手にする。
+  const wave = (speed: number) => {
+    for (const shot of IMPACT[theme]) {
+      const density = finisher && !shot.emoji ? 1.5 : 1;
+      fireShot(fire, { ...shot, velocity: shot.velocity * speed }, at, dir, multiplier * density);
+    }
+  };
+  wave(1);
+  if (last) later(fire, () => wave(1.3), 220);
 }
 
 // 少しおいて出す粒の予約(発射台ごと)。stopParticleFire でまとめて取り消す

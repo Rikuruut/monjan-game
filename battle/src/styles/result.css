@@ -404,14 +404,15 @@
   white-space: nowrap;
   opacity: 0;
 }
-.rs-stats { position: absolute; left: 1340px; top: 196px; width: 520px; display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.rs-stats, .rs-subs { position: absolute; right: 60px; width: 580px; }
+.rs-stats { top: 196px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .rs-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   height: 86px;
-  padding: 0 26px;
+  padding: 0 16px;
   background: var(--panel);
   border: 4px solid var(--leaf);
   border-radius: 24px;
@@ -422,10 +423,10 @@
 .rs-row strong { font: 400 34px var(--font-title); white-space: nowrap; color: var(--white); }
 .rs-row b { display: inline-block; font-size: 52px; font-weight: 400; color: var(--sun); }
 .rs-cpu { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.rs-cpu strong { font-size: 30px; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
+.rs-cpu strong { font-size: 26px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; text-align: center; }
 .rs-cpu__image { flex: none; width: 96px; height: 72px; overflow: hidden; border: 4px solid var(--ink); border-radius: 16px; background: #fff; }
 .rs-cpu__image .monster-image { display: block; width: 100%; height: 100%; object-fit: cover; }
-.rs-subs { position: absolute; left: 1340px; width: 520px; box-sizing: border-box; padding: 12px 14px 8px; border-radius: 24px; background: #0d2219cc; border: 4px solid #ffd75a; opacity: 0; }
+.rs-subs { box-sizing: border-box; padding: 12px 14px 8px; border-radius: 24px; background: #0d2219cc; border: 4px solid #ffd75a; opacity: 0; }
 .rs-subs h3 { margin: 0 0 6px; text-align: center; font: 400 28px var(--font-title); color: #ffd75a; }
 .rs-subs ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
 .rs-subs li { width: 156px; display: flex; flex-direction: column; align-items: center; opacity: 0; }

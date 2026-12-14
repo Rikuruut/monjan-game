@@ -90,7 +90,7 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
     カードゲットの画面に「おうちでも みられるよ!」の QR(来場者の スマホで 読むと 公開版で その子の カードが 開く)。くわしくは `generator/CLAUDE.md` の 1. の「公開版」。
     撮影も クラウドへ 移す案(Workers + Durable Objects の 中継・1プレイごとの ペアリング。来場者の スマホで モバイル回線のまま 撮れる)は、会場の ネットが 不安定なので **試作して 決める**(会場の1台は ローカルのまま 残す 前提)。会場 PC を トンネルで 外に出す案は 勧めない
     **スマホ(`/phone`)は 撮る専用**(2026年12月11日。依頼者が決めた):みんなのカードの 重ね窓・「おうちでも みられるよ」の リンクを 外した(待機中・動物えらび・撮影・たまご・カードを めくる・カードを ほぞん は そのまま)。前のファイルは `generator/archive/20261211_before_phone_shoot_only/`。アイコンと ホーム画面の 名前も 撮影用の「モンじゃんカメラ」(角の生えた カメラ・空色の地。`generator/tools/make_shoot_icons.py`)にした。対になる みんなのカードの アプリ名・アイコンは「モンじゃんずかん」(扇に 広げた カード3枚と「モ」の 角・深緑の地。`generator/tools/make_zukan_icons.py`。ページの 見出しなどは「みんなの カード」のまま)
-  - **ボス(本番の CPU)は 看板モンスター3体 + ガルルモフガ(`battle/public/data/bosses.json` の `bosses`:ライオン×車・イルカ×かさ・ティラノ×はさみ・オオカミ×人形)からランダム**(2026年12月3日。依頼者と決めた。撮影の道も 見本の道も。ガルルモフガ(闇。MON-0013。元は `generator/outputs/20261211_140234`。`boss_wolf_doll`)は 2026年12月11日に 依頼者が足した)。
+  - **ボス(本番の CPU)は 看板モンスター3体からランダム**(撮影・見本ともに `battle/public/data/bosses.json` の `bosses`。ライオン×車・イルカ×かさ・ティラノ×はさみ)。2026年12月14日に ガルルモフガをボスから外した。
     絵は `battle/public/monsters/boss_lion_car.png`・`boss_dolphin_umbrella.png`・`boss_trex_scissors.png`(ライオン・イルカは `generator/outputs/mascot_20261202_141852/` の 元の 1024×768(`tools/make_mascots.py` で作った)。ティラノは 直下の `もんジャン看板モンスター/` の 922×684)。絵の読めるものだけから選び、1体も読めなければ `fallback`(パックの外装の3体:ドライオン・チョキチョキザウルス・サメラソル)から。
     看板の JSON(`boss_*.json`。MON-0007〜0009)の名前・タイプ・説明・⚔♡ は 仮。`bosses.json` が読めないときは これまでどおり(撮影の道は 見本から ランダム・見本の道は `sampleCpuMonsterId`)。`battle/src/data/loadGameData.ts` の `pickBoss`。
     **1体目(round 1。はじめに指南)の相手は 専用の一覧 `battle/public/data/round1.json` の `opponents` からランダム**(2026年12月8日。依頼者と決めた。それまでの見本からは 出さない):

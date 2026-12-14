@@ -325,6 +325,34 @@ describe('カードバトル:手札と じゃんけん', () => {
     expect(screen.queryByLabelText('MAX')).toBeNull();
   });
 
+  it('自動プレイの連打は手札の描き直しを待たずに続き、勝負が終わると止まる', () => {
+    const playSound = vi.fn();
+    const props = {
+      player: monster('p', 'ゴリザミ', 2000), cpu: monster('c', 'ドライオン', 1000),
+      config: oneRound(), playSound, random: seededRandom(1), setup: basic,
+    };
+    const { rerender } = render(<CardBattle {...props} />);
+    wait(CARD_CPU_TURN_MS);
+    press('Enter');
+    press('Enter');
+    wait(TO_REVEAL);
+    rerender(<CardBattle {...props} autoplay />);
+    const key = vi.fn();
+    window.addEventListener('keydown', key);
+    try {
+      wait(1000);
+      expect(key.mock.calls.length).toBeGreaterThan(1);
+      expect(screen.getByLabelText('あなたの れんだ ' + key.mock.calls.length + 'かい')).toBeInTheDocument();
+      for (let i = key.mock.calls.length; i < MASH_MAX; i++) press('Enter');
+      expect(screen.getByLabelText('MAX')).toBeInTheDocument();
+      key.mockClear();
+      wait(500);
+      expect(key).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', key);
+    }
+  });
+
   it('連打勝負:同じ数なら いたみわけ。自分 → 相手 の順に 半分ずつ 撃ち合う', () => {
     // random を いつも 0 にして、CPU の連打を いちばん少ない 6回にする(相手の HP・攻撃力も いちばん小さい値)
     render(
@@ -358,13 +386,14 @@ describe('カードバトル:手札と じゃんけん', () => {
     expect(screen.getAllByText('いたみわけ！').length).toBeGreaterThan(0);
   });
 
-  it('連打勝負:MAX(15回)まで押すと 時間を待たずに その場で勝ち、16回目からは数えない', () => {
+  it('連打勝負:MAXまで押すと 時間を待たずに その場で勝ち、それ以降は数えない', () => {
     const { playSound } = renderBattle({ setup: basic });
     press('Enter');
     press('Enter');
     wait(TO_REVEAL);
     for (let count = 0; count < MASH_MAX - 1; count += 1) press('Enter');
     expect(screen.getByText('れんだ で おしかえせ！')).toBeInTheDocument();
+    expect(screen.getByLabelText(`あなたの れんだ ${MASH_MAX - 1}かい`)).toBeInTheDocument();
     // 押すたびに 音程の上がる音(回数を渡す)
     expect(playSound).toHaveBeenCalledWith('mash', { step: MASH_MAX - 1 });
     press('Enter');
@@ -374,7 +403,7 @@ describe('カードバトル:手札と じゃんけん', () => {
     expect(playSound).toHaveBeenCalledWith('impact-big');
     press('Enter');
     press('ArrowLeft');
-    expect(screen.queryByLabelText('あなたの れんだ 16かい')).toBeNull();
+    expect(screen.getByLabelText(`あなたの れんだ ${MASH_MAX}かい`)).toBeInTheDocument();
     // 結果を見せたあと 攻撃 → 命中へ
     wait(MASH_RESULT_MS + CARD_ATTACK_MS);
     expect(document.querySelector('.hit-flash')).not.toBeNull();
@@ -999,7 +1028,10 @@ describe('カードバトル:パック選び・開封', () => {
     const { playSound } = renderPack((state) => ({ ...state, player: { ...state.player, hand } }));
     press('Enter');
     expect(screen.getByText('あけるよ…！')).toBeInTheDocument();
-    wait(CARD_PACK_TEAR_MS);
+    wait(CARD_PACK_TEAR_MS - 90);
+    expect(playSound).toHaveBeenCalledWith('pack-split');
+    expect(playSound).not.toHaveBeenCalledWith('pack-tear');
+    wait(90);
     expect(playSound).toHaveBeenCalledWith('pack-tear');
     wait(CARD_PACK_OPEN_MS - CARD_PACK_TEAR_MS + CARD_PACK_SPREAD_MS);
     expect(screen.getAllByTestId(/^pack-card-/)).toHaveLength(5);
@@ -1107,8 +1139,17 @@ describe('カードバトル:エンカウント', () => {
     expect(copy()).toBe('');
     wait(CARD_ENCOUNTER_CPU_MS);
     expect(copy()).toBe('あいての ドライオン が あらわれた！');
-    expect(playSound).toHaveBeenCalledWith('summon');
-    wait(CARD_ENCOUNTER_PLAYER_MS - CARD_ENCOUNTER_CPU_MS);
+    expect(playSound).not.toHaveBeenCalledWith('summon');
+    const options = expect.objectContaining({ signal: expect.any(AbortSignal) });
+    wait(150);
+    expect(playSound).toHaveBeenCalledWith('enemy-drop', options);
+    wait(229);
+    expect(playSound).not.toHaveBeenCalledWith('enemy-land', options);
+    wait(1);
+    expect(playSound).toHaveBeenCalledWith('enemy-land', options);
+    wait(480);
+    expect(playSound).toHaveBeenCalledWith('enemy-name', options);
+    wait(CARD_ENCOUNTER_PLAYER_MS - CARD_ENCOUNTER_CPU_MS - 860);
     expect(copy()).toBe('いけっ！ ゴリザミ！');
     wait(CARD_ENCOUNTER_VS_MS - CARD_ENCOUNTER_PLAYER_MS);
     expect(copy()).toBe('バトル スタート！');
@@ -1150,6 +1191,17 @@ describe('カードバトル:エンカウント', () => {
     wait(CARD_ENCOUNTER_MS);
     expect(screen.queryByText('あけるよ…！')).not.toBeInTheDocument();
     expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
+  });
+
+  it('1体目の着地で飛ばすと太鼓が止まり、名前の音も鳴らない', () => {
+    const { playSound } = renderBattle({ encounter: true, round: 1 });
+    wait(CARD_ENCOUNTER_CPU_MS + 380);
+    const signal = playSound.mock.calls.find(([kind]) => kind === 'enemy-land')?.[1].signal;
+    expect(signal?.aborted).toBe(false);
+    press('Enter');
+    expect(signal.aborted).toBe(true);
+    wait(600);
+    expect(playSound).not.toHaveBeenCalledWith('enemy-name', expect.anything());
   });
 
   it('1たいめは 通常戦の エンカウント(あいての ○○)・曲は 戦闘の曲のまま', () => {

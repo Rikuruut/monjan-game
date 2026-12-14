@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>もんジャン！｜効果音の聴き比べ</title>
+<style>
+body{background:#101929;color:#f0f6ff;font:16px system-ui;max-width:920px;margin:4vh auto;padding:0 16px 80px}
+h1{font-size:1.6rem}h2{font-size:1.1rem;color:#ffcf65;margin-top:2rem}
+header{position:sticky;top:0;background:#101929;padding:12px 0;border-bottom:1px solid #425371;display:flex;align-items:center;gap:12px;z-index:1}
+output{flex:1}article{display:grid;grid-template-columns:1fr 1.4fr 1.4fr 1fr;gap:8px;padding:9px 0;align-items:center;border-bottom:1px solid #26344c}
+button{font:inherit;cursor:pointer;background:#214363;border:1px solid #41678a;border-radius:9px;color:white;padding:11px 8px}
+.old{background:#322f48;border-color:#544d6d}button:hover,button:focus-visible{border-color:#ffcf65}button.active{background:#ffcf65;color:#101929}
+p,a{color:#b8cbe2;line-height:1.7}
+@media(max-width:640px){article{grid-template-columns:1fr 1fr}strong{grid-column:1/-1}button{font-size:14px}}
+</style>
+<h1>もんジャン！ 効果音の聴き比べ</h1>
+<p>青は効果音ラボの原音、紫は前回の加工音です。再生中に別の音を押すと切り替わります。音量差があるので小さめの音量からお試しください。</p>
+<header><button id="stop">■ 停止</button><output>試聴する音を選択</output></header>
+<main></main>
+<p>制作チーム内の試聴用です。音源の再配布はできません。<a href="https://soundeffect-lab.info/agreement/">効果音ラボ 利用規約</a></p>
+<script>
+const groups={
+'操作とカード':[
+['カード選択','select','cursor7 カーソル7','card-put1 カードを置く'],
+['持ち上げ','arm','card-pick1 カードを引く','card-turn-over1 カードをめくる'],
+['切り替え','toggle','cursor1 カーソル1','cursor9 カーソル9'],
+['カード公開','reveal','card-open1 扇状に開く','match-card1 対戦カード表示'],
+['カード獲得','card-get','item-get1 アイテム獲得','levelup1 レベルアップ'],
+['★3出現','rare-draw','kira1 キラッ1','kira2 キラッ2'],
+['パックを破る','','paper-tear1 紙を破く1','paper-tear2 紙を破く2']],
+'バトルと誕生':[
+['HP減少','hp-loss','punch-middle2 中パンチ','blow4 打撃'],
+['進行の合図','tick','egg-konkon1 卵をコンコン','drum-japanese-kaka1 太鼓のふち'],
+['卵が割れる','crack','egg-break1 卵を割る','stone-break1 石が割れる']],
+'決着と表彰':[
+['タイトル着地','title-slam','drum-japanese1 和太鼓でドン','doon1 ドーン'],
+['風切り音','whoosh','punch-swing1 風切り音','highspeed-movement1 高速移動'],
+['スタンプ','stamp','drum-japanese-kaka1 太鼓のふち','card-put1 カードを置く'],
+['勝利の合図','','trumpet1 ファンファーレ','drum-japanese2 和太鼓でドドン'],
+['花火','','fireworks1 打ち上げ花火1','fireworks2 打ち上げ花火2'],
+['祝福','','cracker1 クラッカー','clapping-hands1 大勢の拍手'],
+['歓声','','people-performance-cheer1 歓声と拍手','people-stadium-cheer1 スタジアム'],
+['結果発表','','drum-roll1 ドラムロール','roll-finish1 シンバル'],
+['メダル','','bell1 鈴','metal1 金属音']]
+};
+let current;
+const statusLine=document.querySelector('output');
+function stop(){
+ if(current){current.audio.pause();current.btn.classList.remove('active');current=null}
+ statusLine.textContent='停止中';
+}
+document.querySelector('#stop').onclick=stop;
+for(const [title,rows] of Object.entries(groups)){
+ const main=document.querySelector('main'),h=document.createElement('h2');
+ h.textContent=title;main.append(h);
+ for(const [scene,old,...choices] of rows){
+  const row=document.createElement('article'),label=document.createElement('strong');
+  label.textContent=scene;row.append(label);main.append(row);
+  function add(name,file,css){
+   const btn=document.createElement('button');
+   btn.textContent='▶ '+name;btn.className=css;row.append(btn);
+   btn.onclick=()=>{
+    stop();
+    const audio=new Audio('../static/sfx/'+file);
+    current={audio,btn};btn.classList.add('active');
+    audio.volume=.5;statusLine.textContent=scene+'　'+name;
+    audio.onended=()=>{if(current?.audio===audio)stop()};
+    audio.play().catch(()=>{if(current?.audio===audio){stop();statusLine.textContent='再生できません '+file}});
+   };
+  }
+  for(const choice of choices){
+   const [id,name]=choice.split(' ');
+   add(name,'candidates/'+id+'.mp3','raw');
+  }
+  if(old)add('前回の音','cue-'+old+'.wav','old');
+ }
+}
+</script>
+</html>

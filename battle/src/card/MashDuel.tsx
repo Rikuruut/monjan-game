@@ -1,5 +1,5 @@
 import { GUIDE_IMAGE_PATHS } from '../components/GuideMascot';
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
 import type { AttributeTheme } from '../attributes';
 import { playLeadAccent, startEnergyHum, stopEnergyHum, updateEnergyHum } from '../audio/mashEnergyAudio';
 import { cx } from '../cx';
@@ -88,6 +88,7 @@ export function MashDuel({
   reduceMotion,
   cpuCountAt,
   hum = true,
+  showStats = false,
 }: {
   phase: 'mash-duel' | 'mash-result';
   playerCount: number;
@@ -106,6 +107,7 @@ export function MashDuel({
   cpuCountAt?: (elapsedMs: number) => number;
   /** 持続音・アクセント音を 鳴らすか(消音・音量は 効果音の設定に 従う) */
   hum?: boolean;
+  showStats?: boolean;
 }) {
   const pushing = phase === 'mash-result' && assist > 0 && winner === null;
   const done = phase === 'mash-result' && !pushing;
@@ -137,7 +139,11 @@ export function MashDuel({
     const arena = canvas.parentElement as HTMLElement;
     const pAvatar = root.querySelector<HTMLElement>('.mash-duel__side--player .mash-duel__avatar');
     const cAvatar = root.querySelector<HTMLElement>('.mash-duel__side--cpu .mash-duel__avatar');
-    if (!pAvatar || !cAvatar) return;
+    const point = root.querySelector<HTMLElement>('.mash-energy__point');
+    const glow = root.querySelector<HTMLElement>('.mash-energy__glow');
+    const playerAura = root.querySelector<HTMLElement>('.mash-duel__side--player .mash-energy__aura');
+    const cpuAura = root.querySelector<HTMLElement>('.mash-duel__side--cpu .mash-energy__aura');
+    if (!pAvatar || !cAvatar || !point || !glow || !playerAura || !cpuAura) return;
     // 位置は offset で測る(舞台の縮小 transform の 影響を受けない)
     const offsetIn = (el: HTMLElement) => {
       let x = 0;
@@ -186,7 +192,8 @@ export function MashDuel({
     let pushFrom = 0;
     let pushBeat = -1;
     let frame = 0;
-    let lastVars = '';
+    let lastPos = '';
+    let lastHeat = -1;
 
     const setTag = (text: string, kind: string) => {
       const el = leadRef.current;
@@ -243,7 +250,7 @@ export function MashDuel({
       }
 
       // 勢い:本編の式(直近 0.5秒に 何回)を、上がるときは すばやく・下がるときは ゆっくり なめらかに
-      state.presses = state.presses.filter((time) => now - time < HEAT_WINDOW_MS);
+      while (state.presses.length && now - state.presses[0] >= HEAT_WINDOW_MS) state.presses.shift();
       while (cpuPresses.length && now - cpuPresses[0] >= HEAT_WINDOW_MS) cpuPresses.shift();
       const rawP = state.done ? 0 : Math.min(1, state.presses.length / HEAT_FULL);
       const rawC = state.done ? 0 : Math.min(1, cpuPresses.length / HEAT_FULL);
@@ -304,14 +311,23 @@ export function MashDuel({
       }
       if (state.done) fade = Math.max(0, fade - dt / 1.4);
 
-      // CSS 変数(変わったときだけ 入れる)
-      const vars = `${x.toFixed(1)}|${rawP.toFixed(2)}|${heatP.toFixed(2)}|${heatC.toFixed(2)}|${clash.toFixed(2)}`;
-      if (vars !== lastVars) {
-        lastVars = vars;
-        root.style.setProperty('--pos', x.toFixed(2));
-        root.style.setProperty('--heat', rawP.toFixed(2));
+      // 接点と背景の光はそれぞれの幅に対する割合で移動。毎フレームの更新は使う要素だけに絞る。
+      const pos = x.toFixed(2);
+      if (pos !== lastPos) {
+        lastPos = pos;
+        point.style.transform = 'translateX(' + pos + '%)';
+        glow.style.transform = 'translateX(' + (x - 50).toFixed(2) + '%)';
+      }
+      if (rawP !== lastHeat) {
+        lastHeat = rawP;
+        glow.style.opacity = String(rawP);
+      }
+      playerAura.style.setProperty('--aura-heat', heatP.toFixed(3));
+      cpuAura.style.setProperty('--aura-heat', heatC.toFixed(3));
+      if (showStats) {
+        // 試作ページの計器だけが読む値。通常の戦闘では子孫全体のスタイルを更新しない。
+        root.style.setProperty('--pos', pos);
         root.style.setProperty('--heat-p', heatP.toFixed(3));
-        root.style.setProperty('--heat-c', heatC.toFixed(3));
         root.style.setProperty('--clash', clash.toFixed(3));
       }
 
@@ -327,7 +343,7 @@ export function MashDuel({
       rendererRef.current = null;
     };
     // 描き手は 1回の勝負に 1つ(タイプ・強さを変えたら 作り直す)
-  }, [player.theme, cpu.theme, intensity, reduce]);
+  }, [player.theme, cpu.theme, intensity, reduce, showStats]);
 
   // 揺らすのは エネルギーの段だけ(見出しの字は ぶらさない)。本編と同じ
   useGSAP(() => {
@@ -392,10 +408,10 @@ export function MashDuel({
         done && `mash-duel--done mash-duel--winner-${winner ?? 'none'}`,
         done && byMax && 'mash-duel--max',
       )}
-      style={{ '--pos': 50, '--heat': 0, '--heat-p': 0, '--heat-c': 0, '--clash': 0 } as CSSProperties}
       role="status"
       aria-live="polite"
     >
+      <span className="mash-energy__backlight" aria-hidden="true"><span className="mash-energy__glow" /></span>
       <span className="mash-duel__same">おなじ て！</span>
       <strong className="mash-duel__title" key={pushing ? 'push' : done ? 'done' : 'go'}>{title}</strong>
       {!done && !pushing && (

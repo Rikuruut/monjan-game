@@ -18,40 +18,37 @@
   // lab:効果音ラボの音(2026年11月18日に依頼者が聴いて選んだ)。static/sfx/ に置き、再配布禁止なので Git に入れない(会場の PC にだけ置く)。
   //   読めたら lab を labVolume で鳴らし、読めなければ src の仮の音。どれが どの音かは static/sounds/README.md
   // maxMs:長い音は 頭から この長さだけ鳴らし、終わりの LAB_FADE_MS で消す
+  // 通常のSEはK特性の120ms最大値で -16 dB 前後、連打・操作・環境音は控えめにする。
   const SOUNDS = {
-    press:   { src: "/static/sounds/press.wav",   volume: 0.5, lab: "/static/sfx/decision34.mp3", labVolume: 0.5 },   // ボタンを押した
-    tick:    { src: "/static/sounds/tick.wav",    volume: 0.7 },   // ひびが増えた・進み具合が上がった
-    crack:   { src: "/static/sounds/crack.wav",   volume: 0.8 },   // 割れる・ひらく(誕生の瞬間)
-    fanfare: { src: "/static/sounds/fanfare.wav", volume: 0.6 },   // モンスターが生まれた
+    press:   { src: "/static/sounds/press.wav",   volume: 0.357, lab: "/static/sfx/decision34.mp3", labVolume: 0.563 },   // ボタンを押した
+    tick:    { src: "/static/sounds/tick.wav", lab: "/static/sfx/cue-tick.wav", labVolume: 0.7, volume: 0.685 },   // ひびが増えた・進み具合が上がった
+    crack:   { src: "/static/sounds/crack.wav", lab: "/static/sfx/cue-crack.wav", labVolume: 0.549, volume: 0.299 },   // 割れる・ひらく(誕生の瞬間)
+    fanfare: { src: "/static/sounds/fanfare.wav", volume: 0.385 },   // モンスターが生まれた
     // がったい中の嵐(fusion のテーマ。2026年11月16日。仮の音は tools/make_storm_sounds.py で合成)
-    thunder: { src: "/static/sounds/thunder.wav", volume: 1.0 },   // 落雷
-    rumble:  { src: "/static/sounds/rumble.wav",  volume: 0.6 },   // 遠くの稲光(ゴロゴロ)
-    gust:    { src: "/static/sounds/gust.wav",    volume: 0.6, lab: "/static/sfx/wind2.mp3", labVolume: 0.7, maxMs: 2500 },   // 突風(wind2 は83秒あるので頭だけ)
-    zap:     { src: "/static/sounds/zap.wav",     volume: 0.45, lab: "/static/sfx/decision15.mp3", labVolume: 0.35 },  // 連打で 雷パワーを ためる(たまるほど 高く鳴らす)
+    thunder: { src: "/static/sounds/thunder.wav", volume: 0.426 },   // 落雷
+    rumble:  { src: "/static/sounds/rumble.wav",  volume: 0.478 },   // 遠くの稲光(ゴロゴロ)
+    gust:    { src: "/static/sounds/gust.wav",    volume: 0.161, lab: "/static/sfx/wind2.mp3", labVolume: 0.488, maxMs: 2500 },   // 突風(wind2 は83秒あるので頭だけ)
+    zap:     { src: "/static/sounds/zap.wav",     volume: 0.334, lab: "/static/sfx/decision15.mp3", labVolume: 0.707 },  // 連打で 雷パワーを ためる(たまるほど 高く鳴らす)
     // がったい中の 連打の 短い打音(2026年12月14日。design/fusion-wait-04.md の ④B。tools/make_tap_sound.py で 合成した 約90ms の「カッ・ポッ」)。
     // zap(decision15)は 約450ms 残り、毎秒6〜8回の 連打で 余韻が 重なっていた。core.js の tapPower が 読めていれば こちら・
     // まだ / 読めなければ zap(?eggpress=0 でも zap)。maxMs は 付けない(LAB_FADE_MS の 700ms で 頭から 消えてしまう)
-    tap:     { src: "/static/sounds/fusion_tap.wav", volume: 0.55 },
+    tap:     { src: "/static/sounds/fusion_tap.wav", volume: 0.562 },
     // 効果音ラボの素材を重ねたゲーム用SE。素材がない環境では合成音を使用。
-    mashClear1: { src: "/static/sounds/mash_clear_1.wav", lab: "/static/sfx/mash_clear_1.wav", volume: .68, labVolume: .81 },
-    mashClear2: { src: "/static/sounds/mash_clear_2.wav", lab: "/static/sfx/mash_clear_2.wav", volume: .68, labVolume: .81 },
-    mashClear3: { src: "/static/sounds/mash_clear_3.wav", lab: "/static/sfx/mash_clear_3.wav", volume: .68, labVolume: .81 },
-    mashClear4: { src: "/static/sounds/mash_clear_4.wav", lab: "/static/sfx/mash_clear_4.wav", volume: .68, labVolume: .81 },
-    limitBreak: { src: "/static/sounds/mash_clear_4.wav", lab: "/static/sfx/limit_break.wav", volume: .72 },
-    mashMax:    { src: "/static/sounds/mash_max.wav", lab: "/static/sfx/mash_max.wav", volume: .76 },
+    mashClear1: { src: "/static/sounds/mash_clear_1.wav", lab: "/static/sfx/mash_clear_1.wav", labVolume: 0.312, volume: 0.274 },
+    mashClear2: { src: "/static/sounds/mash_clear_2.wav", lab: "/static/sfx/mash_clear_2.wav", labVolume: 0.297, volume: 0.258 },
+    mashClear3: { src: "/static/sounds/mash_clear_3.wav", lab: "/static/sfx/mash_clear_3.wav", labVolume: 0.294, volume: 0.274 },
+    mashClear4: { src: "/static/sounds/mash_clear_4.wav", lab: "/static/sfx/mash_clear_4.wav", labVolume: 0.275, volume: 0.27 },
+    limitBreak: { src: "/static/sounds/mash_clear_4.wav", lab: "/static/sfx/limit_break.wav", labVolume: 0.321, volume: 0.303 },
+    mashMax:    { src: "/static/sounds/mash_max.wav", lab: "/static/sfx/mash_max.wav", labVolume: 0.394, volume: 0.251 },
   };
   const LAB_FADE_MS = 700;
   // 嵐の環境音(雨と風。くり返し)。window.sfx.storm(大きさ) で流す・0 で止める。
-  // がったい中の BGM(FUSION_BGM_VOLUMES)の上に重ねるので、大きさは STORM_MAX_VOLUME を上限に その割合
+  // がったい中の BGM(FUSION_BGM_VOLUMES)の上に重ねるので、大きさは stormMaxVolume を上限に その割合
   const STORM = { src: "/static/sounds/storm.wav", lab: "/static/sfx/thunderstorm1.mp3" };
-  const STORM_MAX_VOLUME = 0.45;
-  // 撮影・合体の BGM(2026年11月30日に 依頼者が入れた曲に差しかえた。前は「光差し込む森」bgm.mp3)。
-  // 曲の大きさ(音のある部分の RMS)は -17.2dB で 前の曲より 5.5dB 大きいので、聞こえる大きさが 前と同じになるよう 0.3 → 0.16。
-  // がったい中の曲の音量(FUSION_BGM_VOLUMES)は この大きさを基準に そろえてある。
-  // 同じ日に「大きくして」と言われて 0.16 → 0.25 → 0.4 → 1.0(「まだ小さい・3倍ほどに」。Howler の音量は 1 が上限なので 2.5倍で止めた)。
-  // これより大きくするには 曲のファイルそのものを大きくする。がったい中に下げる音量(BGM_DUCK_VOLUME)は そのまま
-  const BGM = { src: "/static/sounds/generator-bgm.mp3", volume: 1.0 };
-  const BGM_DUCK_VOLUME = 0.045;   // がったい中の、いつもの BGM の音量(前の 0.08 と同じ大きさ)
+  let stormMaxVolume = 0.39; // 雨風は -31 LUFS。予備の storm.wav は録音より約12dB大きい。
+  // 通常の撮影曲・合体曲ともバトルの既定音量と同じ -21.5 LUFS。
+  const BGM = { src: "/static/sounds/generator-bgm.mp3", volume: 0.47 };
+  const BGM_DUCK_VOLUME = 0.035;
 
   // がったい中の BGM(番号 → ファイル)。2026年11月2日に依頼者が足した3曲
   const FUSION_BGMS = {
@@ -59,10 +56,7 @@
     2: "/static/sounds/fusion2.mp3",
     3: "/static/sounds/fusion3.mp3",
   };
-  // 音量は曲ごと(2026年11月30日。「がったい中の BGM が大きい」と言われて 0.5 から下げた)。
-  // 音のある部分の RMS は bgm.mp3 -22.6dB・fusion1 -16.2dB・fusion2 -18.5dB・fusion3 -12.6dB で、0.5 のときは
-  // いつもの BGM(0.3)より 約11〜14dB 大きく鳴っていた。いまは どれも いつもの BGM より 約3dB 大きいだけにそろえた。曲を替えたら測りなおす
-  const FUSION_BGM_VOLUMES = { 1: 0.2, 2: 0.27, 3: 0.135 };
+  const FUSION_BGM_VOLUMES = { 1: 0.391, 2: 0.543, 3: 0.286 };
   const DEFAULT_FUSION_BGM = 1;
   const FUSION_BGM_KEY = "monjan-fusion-bgm";   // localStorage。開発者メニューで選んだ番号
   const FADE_MS = 600;   // BGM の切りかえのフェード
@@ -70,17 +64,17 @@
   // 誕生の音(play("fanfare") で鳴る音。番号 → ファイル)。0 は いままでの仮の音。
   // 1〜3 は tools/make_birth_sounds.py で合成した案(2026年11月26日)。開発者メニューで選び、localStorage に残す
   const BIRTH_SES = {
-    0: { src: "/static/sounds/fanfare.wav", volume: 0.6, label: "いまの音" },
-    1: { src: "/static/sounds/birth_fanfare.wav", volume: 0.6, label: "案1 ファンファーレ" },
-    2: { src: "/static/sounds/birth_chiptune.wav", volume: 0.45, label: "案2 ピコピコ" },
-    3: { src: "/static/sounds/birth_mystic.wav", volume: 0.6, label: "案3 ふしぎ" },
+    0: { src: "/static/sounds/fanfare.wav", volume: 0.385, label: "いまの音" },
+    1: { src: "/static/sounds/birth_fanfare.wav", volume: 0.518, label: "案1 ファンファーレ" },
+    2: { src: "/static/sounds/birth_chiptune.wav", volume: 0.385, label: "案2 ピコピコ" },
+    3: { src: "/static/sounds/birth_mystic.wav", volume: 0.421, label: "案3 ふしぎ" },
     // 4・5 は 案2 の流れを たんじょうのもり の音色にしたもの(2026年11月26日)
-    4: { src: "/static/sounds/birth_forest.wav", volume: 0.6, label: "案4 もりのマリンバ" },
-    5: { src: "/static/sounds/birth_harp.wav", volume: 0.6, label: "案5 まほうのハープ" },
+    4: { src: "/static/sounds/birth_forest.wav", volume: 0.399, label: "案4 もりのマリンバ" },
+    5: { src: "/static/sounds/birth_harp.wav", volume: 0.411, label: "案5 まほうのハープ" },
     // 6 は 依頼者が Suno で作った「光が立ちのぼって 明るい和音で終わる」音(2026年11月27日)。約5秒。
     // 前奏(上がっていく ヒュー)が 約1.25秒あり、そこで メインの和音が鳴る(波形を測った。1.22〜1.25秒で立ち上がり、1.35秒で いちばん大きい)。
     // leadMs:前奏の長さ。鳴らす側(effects.js の birth)は 卵が割れる瞬間より これだけ前に鳴らし、割れる瞬間に メインの音を合わせる
-    6: { src: "/static/sounds/birth_light.mp3", volume: 0.8, label: "光の誕生", leadMs: 1250 },
+    6: { src: "/static/sounds/birth_light.mp3", volume: 0.476, label: "光の誕生", leadMs: 1250 },
   };
   const DEFAULT_BIRTH_SE = 6;
   // 既定を 6 にしたので、前に選んだ番号(monjan-birth-se)は読まない(2026年11月27日)
@@ -158,7 +152,7 @@
     if (!bgm || !src) return;
     fusionHowl = new Howl({ src: [src], volume: 0, loop: true, html5: true });
     fusionHowl.play();
-    fusionHowl.fade(0, FUSION_BGM_VOLUMES[fusionNumber] ?? 0.2, FADE_MS);
+    fusionHowl.fade(0, FUSION_BGM_VOLUMES[fusionNumber] ?? FUSION_BGM_VOLUMES[DEFAULT_FUSION_BGM], FADE_MS);
   }
 
   function stopFusionBgm() {
@@ -180,12 +174,14 @@
   let stormVolume = 0;
   function setStorm(level) {
     if (!bgm) return;
-    const target = Math.max(0, Math.min(1, level)) * STORM_MAX_VOLUME;
+    const target = Math.max(0, Math.min(1, level)) * stormMaxVolume;
     if (target === stormVolume) return;
     if (target > 0 && !stormHowl) {
       // 読めなかったら 仮の音に差しかえ、そのときの大きさで流しなおす
       stormHowl = loadWithFallback(STORM, { volume: 0, loop: true }, (howl) => {
         stormHowl = howl;
+        stormVolume *= 0.095 / stormMaxVolume;
+        stormMaxVolume = 0.095;
         if (stormVolume > 0) {
           howl.play();
           howl.fade(0, stormVolume, FADE_MS);
@@ -297,7 +293,11 @@
       if (!h) return;
       const id = h.play();
       if (rate !== 1) h.rate(rate, id);
-      if (volume !== undefined) h.volume(volume, id);
+      // 演出側の強弱を、音源ごとに補正済みの基準音量へ反映する。
+      if (volume !== undefined) {
+        const base = h.volume();
+        h.volume(Math.min(1, base * volume), id);
+      }
       if (offset > 0) h.seek(offset, id);
       // 前奏を絞るときも、この再生だけを操作する(試聴や次の誕生には影響させない)。
       if (name === "fanfare") {

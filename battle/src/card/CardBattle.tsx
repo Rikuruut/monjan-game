@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { burstAt, chargeAt, createParticleFire, healAt, stopParticleFire, type ParticleFire } from '../attackParticles';
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type RefObject } from 'react';
+import { burstAt, chargeAt, createParticleFire, healAt, prepareImpactEmoji, stopParticleFire, type ParticleFire } from '../attackParticles';
 import { getAttributeTheme, specialWord, type AttributeTheme } from '../attributes';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import { setBattleBgmFinisherGain, type BattleBgmSong } from '../audio/battleBgm';
@@ -493,7 +493,7 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
 // 封じ手の鎖が 割れる長さ(cardbattle.css の .cb-chain--break と そろえる)
 const CHAIN_BREAK_MS = 700;
 
-function CpuHand({
+const CpuHand = memo(function CpuHand({
   state,
   clash,
   revealed,
@@ -562,6 +562,11 @@ function CpuHand({
       </div>
     </div>
   );
+});
+
+function BattleMashDuel({ counter, ...props }: Omit<ComponentProps<typeof MashDuel>, 'playerCount'> & { counter: CardBattleApi['mash'] }) {
+  const count = useSyncExternalStore(counter.subscribe, counter.read);
+  return <MashDuel {...props} playerCount={count} />;
 }
 
 // ---- 攻撃の粒(main の BattleScreen.tsx の useParticleFx と同じ作り) ----
@@ -577,7 +582,7 @@ function useCardParticles(
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fireRef = useRef<ParticleFire | null>(null);
   useEffect(() => {
-    if (canvasRef.current) fireRef.current = createParticleFire(canvasRef.current, { centerY: CARD_IMAGE_Y, centerX: CARD_CENTER_X });
+    if (canvasRef.current) fireRef.current = createParticleFire(canvasRef.current, { centerY: CARD_IMAGE_Y, centerX: CARD_CENTER_X, useWorker: true });
     return () => {
       stopParticleFire(fireRef.current);
       fireRef.current = null;
@@ -594,9 +599,7 @@ function useCardParticles(
       if (damage.finisher) chargeAt(fire, attacker, theme);
     } else if (view === 'damage') {
       const dir = attacker === 'player' ? 1 : -1;
-      burstAt(fire, damage.target, theme, { dir, power: damage.power, final: damage.final || damage.finisher });
-      // 必殺技は 当たった相手の上で もう1回(画面の真ん中は 場なので 出さない)
-      if (damage.finisher) burstAt(fire, damage.target, theme, { dir, power: 3, final: true });
+      burstAt(fire, damage.target, theme, { dir, power: damage.power, final: damage.final, finisher: damage.finisher });
     }
   }, [view, damage, guidedAttack]);
   // 回復:回復した側の足もとから 粒が立ちのぼる
@@ -731,6 +734,7 @@ export function CardBattle({
   useEffect(() => {
     preloadStyleArt(styles.player, themes.player);
     preloadStyleArt(styles.cpu, themes.cpu);
+    return prepareImpactEmoji([themes.player, themes.cpu]);
   }, [styles.player, styles.cpu, themes.player, themes.cpu]);
   const art = striking ? damage?.art : null;
   const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false, damage?.power ?? 1);
@@ -956,9 +960,9 @@ export function CardBattle({
       {staging && clash && <ClashStage clash={clash} view={view} beat={battle.beat} themes={themes} guidedResult={guideResult} />}
 
       {(view === 'rendan' || view === 'rendan-result') && (
-        <MashDuel
+        <BattleMashDuel
           phase={view === 'rendan' ? 'mash-duel' : 'mash-result'}
-          playerCount={mash}
+          counter={mash}
           assist={battle.mashAssist}
           cpuCount={cpuMash}
           winner={rendanWinner}

@@ -1,14 +1,24 @@
 /* ------------------------------------------------------------------ */
 /* 連打勝負「エネルギー対決」(2026年12月13日。styles/effects.css の .mash-duel の上に 重ねて 変える) */
-/*   --pos(ぶつかる所 0〜100)・--heat(本編の勢い)・--heat-p / --heat-c(なめらかな勢い)・--clash(接戦) */
+/*   光と接点の位置・--aura-heat(なめらかな勢い) */
 /*   は MashDuel.tsx が 毎フレーム 入れる。ビームと粒は canvas(mashEnergyRenderer.ts)            */
 /* ------------------------------------------------------------------ */
-.mash-duel--energy {
-  /* エネルギーを 目立たせるため、盤の まわりを 少し暗く・盤の中も 暗く */
-  background:
-    radial-gradient(ellipse 34% 60% at calc(var(--pos) * 1%) 60%, color-mix(in srgb, #fff4c8 calc(var(--clash) * 14%), transparent), transparent 70%),
-    radial-gradient(ellipse 80% 70% at 50% 60%, #12301f, #07130df7 75%);
-  box-shadow: 0 0 0 4px var(--sun), 0 12px 0 4px #061510, 0 30px 80px #000a, 0 0 0 2400px #0006;
+/* 本編で適用される effects.css の背景を地色と光に分離。光だけを移動・明滅させる。 */
+.mash-duel.mash-duel--energy { background: #102a1ff2; }
+.mash-energy__backlight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 30px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mash-energy__glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 80% at 50% 58%, rgb(255 177 59 / 45%), transparent 70%);
+  opacity: 0;
+  will-change: transform, opacity;
 }
 
 /* エネルギーの段:[自分の絵] ビーム [相手の絵]。canvas は 段 全体の うしろ */
@@ -32,13 +42,12 @@
   z-index: 2;
   align-self: center;
 }
-.mash-duel--energy .mash-duel__side--player { --aura-heat: var(--heat-p); }
-.mash-duel--energy .mash-duel__side--cpu { --aura-heat: var(--heat-c); }
 .mash-duel--energy .mash-duel__avatar { position: relative; z-index: 1; }
 .mash-duel--energy .mash-duel__label { position: relative; z-index: 1; }
 
 /* 絵のまわりの オーラ:勢いで 大きく・明るく。速く押すと うしろから 光が 放たれる(回る すじ) */
 .mash-energy__aura {
+  --aura-heat: 0;
   position: absolute;
   z-index: 0;
   top: 85px;
@@ -82,8 +91,10 @@
 .mash-energy__point {
   position: absolute;
   top: 50%;
-  left: calc(var(--pos) * 1%);
-  width: 0;
+  left: 0;
+  width: 100%;
+  transform: translateX(50%);
+  pointer-events: none;
   height: 0;
 }
 /* はげまし(本編と同じ字)は ぶつかる所の 上 */
@@ -153,7 +164,7 @@
 .mash-duel--pushing .mash-duel__title { color: var(--guide-hi); animation: none; }
 .mash-energy__helper {
   position: absolute;
-  right: -8px;
+  right: calc(100% - 8px);
   bottom: -60px;
   width: 194px;
   height: 194px;

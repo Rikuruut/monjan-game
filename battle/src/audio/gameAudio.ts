@@ -7,6 +7,9 @@ export type GameSound =
   // 決定の1回目で カードが浮いた(「もういちど ● で だす」を 音でも知らせる。上がる2音。2026年12月12日)
   | 'arm'
   | 'summon'
+  | 'enemy-drop'
+  | 'enemy-land'
+  | 'enemy-name'
   | 'janken-jan'
   | 'janken-ken'
   | 'janken-pon'
@@ -28,7 +31,8 @@ export type GameSound =
   // 回復:下から上へ すべり上がる音 + キラキラ(カードバトルの回復カード・相手の回復)
   | 'heal'
   // パック開封:袋が ビリッと破れる / カードを1枚めくる(step で音程が上がる。rare は 高い音を重ねる)
-  | 'pack-tear'
+  | 'pack-split'   // 袋が裂ける直前から鳴らす
+  | 'pack-tear'    // 開封後の宝箱
   | 'pack-rip'     // パックを 引っぱって 少し さける(step 0 = 1回目・1 = 2回目。2回目は 長く)
   | 'card-flip'
   | 'rare-draw'    // ★3 を引いた(キラキラと上がる和音)
@@ -93,8 +97,8 @@ let warnedUnsupported = false;
 
 // ---- じゃんけんぽんの声(録音) ----
 export const JANKEN_VOICE_PATH = assetUrl('/audio/jankenpon_01.wav');
-// 声の音量(masterGain で ×5 されるので、ここで下げる。耳で決める)
-const JANKEN_VOICE_VOLUME = 0.22;
+// 掛け声は通常の効果音より少し前に出す。
+const JANKEN_VOICE_VOLUME = 0.12;
 // 出力の遅れ(スピーカーに届くまで)を 声の頭を飛ばして取りかえす上限。wav の頭は 約60ms 無音
 const JANKEN_VOICE_MAX_SKIP_SEC = 0.06;
 let jankenVoice: AudioBuffer | null = null;
@@ -149,43 +153,63 @@ function playJankenVoice(context: AudioContext): boolean {
 // ---- 録音の効果音(効果音ラボ。2026年11月18日に依頼者が聴いて選んだ) ----
 // ファイルは generator/static/sfx/ に置く(再配布禁止なので Git に入れない。会場の PC にだけ置く。どれが どの音かは generator/static/sounds/README.md)。
 // サーバーが /static/sfx/ で配る。読めないとき(npm run dev・テスト・ファイルがない)は これまでの合成音で鳴らす。
-// gain は耳で決める(masterGain で 約4倍されるので小さめ)。maxSec をこえる長い音は、終わりの FADE_SEC で消して止める
+// 既定のマスター倍率 3.78 で、K特性の120ms最大値を通常 -17、操作 -19、強打 -15 dB 付近に合わせる。
 type SampleSpec = { file: string; gain?: number; maxSec?: number; fadeSec?: number };
 const SAMPLE_BASE = '/static/sfx/';
 const SAMPLE_GAIN = 0.22;
 const SAMPLE_FADE_SEC = 0.25;
-type SampleKey = GameSound | `attack-${string}`;
+type SampleKey = GameSound | 'pack-rip-second' | `attack-${string}`;
 export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
-  start: { file: 'decision10.mp3', maxSec: 1.2 },
-  'pack-tear': { file: 'treasure-chest1.mp3' },
-  merge: { file: 'magic-statusup2.mp3' },
-  shuffle: { file: 'card-shuffle1.mp3', maxSec: 1.6 },
-  'cpu-put': { file: 'card-pick1.mp3' },
+  // 1体目の落下・着地・名前。効果音ラボの原音を自分の登場までにフェードアウト。
+  'enemy-drop': { file: 'highspeed-movement1.mp3', gain: 0.118, maxSec: 0.32, fadeSec: 0.13 },
+  'enemy-land': { file: 'drum-japanese1.mp3', gain: 0.274, maxSec: 1.1, fadeSec: 0.45 },
+  'enemy-name': { file: 'match-card1.mp3', gain: 0.243, maxSec: 0.66, fadeSec: 0.24 },
+  // generator/tools/mix_game_cues.py で作る。未配置なら下の合成音を使う。
+  'select': { file: 'cue-select.wav', gain: 0.17 },
+  'arm': { file: 'cue-arm.wav', gain: 0.128 },
+  'toggle': { file: 'cue-toggle.wav', gain: 0.178 },
+  'reveal': { file: 'cue-reveal.wav', gain: 0.126 },
+  'card-get': { file: 'cue-card-get.wav', gain: 0.087 },
+  'rare-draw': { file: 'cue-rare-draw.wav', gain: 0.107 },
+  'hp-loss': { file: 'cue-hp-loss.wav', gain: 0.191 },
+  'whoosh': { file: 'cue-whoosh.wav', gain: 0.117 },
+  'stamp': { file: 'cue-stamp.wav', gain: 0.15 },
+  'title-slam': { file: 'cue-title-slam.wav', gain: 0.213 },
+  start: { file: 'decision10.mp3', gain: 0.143, maxSec: 1.2 },
+  // Kenney Casino Audio (CC0) の cards-pack-open-2、1、1 から切り出した開封音。
+  'pack-rip': { file: 'pack-tug1.wav', gain: 0.765 },
+  'pack-rip-second': { file: 'pack-tug2.wav', gain: 0.968 },
+  'pack-split': { file: 'pack-split.wav', gain: 0.19 },
+  'pack-tear': { file: 'treasure-chest1.mp3', gain: 0.217, maxSec: 1.04, fadeSec: 0.07 },
+  merge: { file: 'magic-statusup2.mp3', gain: 0.225 },
+  shuffle: { file: 'card-shuffle1.mp3', gain: 0.475, maxSec: 1.6 },
+  'cpu-put': { file: 'card-pick1.mp3', gain: 0.303 },
   // 攻撃(タイプは attributes.ts の getAttributeTheme。無 = default は合成音のまま)
-  'attack-fire': { file: 'magic-flame1.mp3' },
-  'attack-water': { file: 'sprinkle-water1.mp3' },
-  'attack-nature': { file: 'dash-fallen-leaves1.mp3', maxSec: 1.2 },
-  'attack-light': { file: 'magic-attack-holy1.mp3', maxSec: 1.5 },
-  'attack-thunder': { file: 'magic-electron2.mp3' },
-  'attack-dark': { file: 'magic-gravity1.mp3', maxSec: 1.4 },
-  'attack-wind': { file: 'magic-wind1.mp3' },
-  'attack-earth': { file: 'blow4.mp3' },
-  impact: { file: 'blow2.mp3' },
-  'impact-big': { file: 'super-arts-hit1.mp3' },
-  'star-showdown': { file: 'aura2.mp3', maxSec: 2.5 },
-  'finisher-charge': { file: 'aura2.mp3', maxSec: 0.55 },
-  seal: { file: 'metal1.mp3' },
-  crown: { file: 'metal1.mp3', gain: 0.16 },
-  heal: { file: 'gauge-recovery1.mp3' },
+  'attack-fire': { file: 'magic-flame1.mp3', gain: 0.099 },
+  'attack-water': { file: 'sprinkle-water1.mp3', gain: 0.27 },
+  'attack-nature': { file: 'dash-fallen-leaves1.mp3', gain: 0.247, maxSec: 1.2 },
+  'attack-light': { file: 'magic-attack-holy1.mp3', gain: 0.153, maxSec: 1.5 },
+  'attack-thunder': { file: 'magic-electron2.mp3', gain: 0.107 },
+  'attack-dark': { file: 'magic-gravity1.mp3', gain: 0.153, maxSec: 1.4 },
+  'attack-wind': { file: 'magic-wind1.mp3', gain: 0.159 },
+  'attack-earth': { file: 'blow4.mp3', gain: 0.153 },
+  impact: { file: 'blow2.mp3', gain: 0.222 },
+  'impact-big': { file: 'super-arts-hit1.mp3', gain: 0.177 },
+  'star-showdown': { file: 'aura2.mp3', gain: 0.158, maxSec: 2.5 },
+  'finisher-charge': { file: 'aura2.mp3', gain: 0.173, maxSec: 0.55 },
+  seal: { file: 'metal1.mp3', gain: 0.11 },
+  crown: { file: 'metal1.mp3', gain: 0.078 },
+  heal: { file: 'gauge-recovery1.mp3', gain: 0.177 },
   // 約4秒 鳴り続ける 警報。警告の帯が はけて ボスが出る直前(bossIntro.ts の pre。約2.5秒)までに 消えるよう、
-  // 1.7秒から 0.5秒で 消す。大きさは 耳で(波形の RMS が 約 -21dB と 大きめなので 少し下げた)
-  'boss-alarm': { file: 'boss-alarm.mp3', gain: 0.17, maxSec: 2.2, fadeSec: 0.5 },
+  'boss-alarm': { file: 'boss-alarm.mp3', gain: 0.223, maxSec: 2.2, fadeSec: 0.5 },
   // 約3.3秒(0.5秒で ふくらみ → 0.5〜1.35秒が いちばん大きい → 3.1秒まで 消えていく)。そのまま 最後まで。
-  // いちばん大きい所の RMS が 約 -10dB と 大きいので 下げた。鳴らす時刻は timings.ts の BOSS_IMPACT_LEAD_MS
-  'boss-impact': { file: 'boss-impact.mp3', gain: 0.15 },
+  'boss-impact': { file: 'boss-impact.mp3', gain: 0.195 },
 };
 // 録音が読めないときに鳴らす合成音(新しく足した場面)
 const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
+  'enemy-drop': 'whoosh',
+  'enemy-land': 'summon',
+  'enemy-name': 'chime',
   merge: 'card-get',
   shuffle: 'card-get',
   'cpu-put': 'select',
@@ -272,8 +296,8 @@ function applyMasterVolume() {
 
 function configureOutputLimiter(context: AudioContext, limiter: DynamicsCompressorNode) {
   const now = context.currentTime;
-  // 5倍した信号はほぼそのまま通し、0dB付近だけを強く抑えて音割れを防ぐ。
-  limiter.threshold.setValueAtTime(-1, now);
+  // BGM は別の出力なので、SE が重なったときにも合流用の余裕を残す。
+  limiter.threshold.setValueAtTime(-4, now);
   limiter.knee.setValueAtTime(0, now);
   limiter.ratio.setValueAtTime(20, now);
   limiter.attack.setValueAtTime(0.001, now);
@@ -481,9 +505,25 @@ function playAttributeAttack(context: AudioContext, output: AudioNode, now: numb
   }
 }
 
+// 和音や雑音は同時発音数で強さが変わるため、合成後の音ごとに補正する。
+const SYNTH_LEVELS: Partial<Record<GameSound, number>> = {
+  summon: 0.8, tie: 0.75, attack: 0.72, victory: 0.5, 'card-flip': 1.2,
+  'ceremony-jingle': 0.34, hop: 0.45, confetti: 0.48, 'boss-omen': 0.35,
+  'ceremony-boom': 0.23, firework: 1.4, shimmer: 0.58, chime: 0.28,
+  rise: 0.48, cheer: 0.56, drumroll: 0.8, medal: 0.2, crown: 0.18, pop: 0.66,
+};
+
 function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameSound, options: GameSoundOptions, synthOnly = false): boolean {
-  const tone = scheduleTone.bind(null, context, output);
-  const noise = scheduleNoise.bind(null, context, output);
+  let synthOutput = output;
+  const level = SYNTH_LEVELS[kind];
+  if (level !== undefined) {
+    const trim = context.createGain();
+    trim.gain.setValueAtTime(level, context.currentTime);
+    trim.connect(output);
+    synthOutput = trim;
+  }
+  const tone = scheduleTone.bind(null, context, synthOutput);
+  const noise = scheduleNoise.bind(null, context, synthOutput);
   const now = context.currentTime + 0.008;
   // 声が鳴っているあいだは 合成音の かけ声を重ねない
   if ((kind === 'janken-jan' || kind === 'janken-ken' || kind === 'janken-pon') && context.currentTime < jankenVoiceUntil) {
@@ -503,7 +543,10 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
     return true;
   }
   const sampleKey: SampleKey = kind === 'attack' ? `attack-${getAttributeTheme(options.attribute)}` : kind;
-  if (!synthOnly && playSample(context, output, sampleKey, now)) return true;
+  const key = kind === 'pack-rip' && (options.step ?? 0) >= 1 ? 'pack-rip-second' : sampleKey;
+  // 裂けた音が先に聞こえるよう、宝箱だけを150ms遅らせる。
+  if (!synthOnly && playSample(context, output, key, kind === 'pack-tear' ? now + 0.15 : now)) return true;
+  if (kind === 'pack-split') return false; // 未配置なら従来の開封音だけを鳴らす
   const fallback = SYNTH_FALLBACK[kind];
   if (fallback) return scheduleGameSound(context, output, fallback, options, true);
 
@@ -547,7 +590,7 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
         tone(now + index * 0.08, frequency, 0.18, 0.045, 'sine'));
       break;
     case 'attack':
-      playAttributeAttack(context, output, now, options.attribute);
+      playAttributeAttack(context, synthOutput, now, options.attribute);
       break;
     case 'combo-tap':
       if (getAttributeTheme(options.attribute) === 'fire') {

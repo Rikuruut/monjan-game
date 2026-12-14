@@ -2,8 +2,7 @@
   "bosses": [
     "/data/monsters/boss_lion_car.json",
     "/data/monsters/boss_dolphin_umbrella.json",
-    "/data/monsters/boss_trex_scissors.json",
-    "/data/monsters/boss_wolf_doll.json"
+    "/data/monsters/boss_trex_scissors.json"
   ],
   "fallback": [
     "/data/monsters/cpu_lion_dryer.json",
@@ -13,7 +12,6 @@
   "attack_styles": {
     "/data/monsters/boss_lion_car.json": "tackle",
     "/data/monsters/boss_dolphin_umbrella.json": "dive",
-    "/data/monsters/boss_trex_scissors.json": "bite",
-    "/data/monsters/boss_wolf_doll.json": "headbutt"
+    "/data/monsters/boss_trex_scissors.json": "bite"
   }
 }

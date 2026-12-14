@@ -123,9 +123,12 @@ export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme
     if (styleArtRequested.has(url)) continue;
     styleArtRequested.add(url);
     const img = new Image();
+    img.decoding = 'async';
     img.onload = () => styleArtLoaded.add(url);
     img.onerror = () => styleArtRequested.delete(url);
     img.src = url;
+    // 攻撃開始のフレームに大きなシートの展開が重ならないよう先に依頼する。
+    void img.decode?.().catch(() => {});
   }
 }
 

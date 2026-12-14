@@ -1,4 +1,4 @@
-import { createContext, useContext, type CSSProperties } from 'react';
+import { createContext, memo, useContext, type CSSProperties } from 'react';
 import { HAND_META, HandIcon } from '../components/HandIcon';
 import { cx } from '../cx';
 import type { CardFace, SkillName } from '../game/cards';
@@ -71,7 +71,7 @@ export function cardName(card: CardFace): string {
  * back:裏向き / hideStar:手のマークだけ見せる(相手の手札。★は めくるまで わからない)
  * size:hand(手札)・field(場)・small(相手の手札)・tiny(説明パネルの見本)・clash(じゃんけんの見せ場)
  */
-export function CardView({
+export const CardView = memo(function CardView({
   card,
   back = false,
   hideStar = false,
@@ -123,7 +123,7 @@ export function CardView({
       )}
     </div>
   );
-}
+});
 
 function FinisherName() {
   const word = useContext(FinisherArtContext).word || 'わざ';

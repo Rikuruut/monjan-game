@@ -176,7 +176,7 @@ export function CardResultScreen({
       popInAt(tl, subBox, 2.2);
       popInAt(tl, subBox.querySelectorAll('li'), 2.28, { stagger: 0.08 });
     }
-    tl.fromTo(root.querySelectorAll('.rs-row'), { opacity: 0, x: 80 }, { opacity: 1, x: 0, duration: 0.28, ease: 'power2.out', stagger: ROW_STEP_MS / 1000 }, ROW_START_MS / 1000);
+    tl.fromTo(root.querySelectorAll('.rs-row'), { opacity: 0, x: 50 }, { opacity: 1, x: 0, duration: 0.28, ease: 'power2.out', stagger: ROW_STEP_MS / 1000 }, ROW_START_MS / 1000);
     root.querySelectorAll<HTMLElement>('.rs-row b[data-value]').forEach((number) => {
       const row = Number(number.dataset.row);
       const value = Number(number.dataset.value);
