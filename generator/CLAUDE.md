@@ -609,6 +609,7 @@ outputs/  YYYYMMDD_HHMMSS/ に photo.jpg・monster.png・result.json(判定・�
 - コンテンツフィルターで止められたら、同じ入力でリトライしない
 
 ### プロンプト(`prompts.py`。`IMAGE_PROMPT_STYLE` で切りかえ)
+- **既定は simple**(2026年12月14日。依頼者と決めた。`prompts.DEFAULT_IMAGE_PROMPT_STYLE`・`.env.example`):本番は simple だが 既定が detailed だったので、友人の PC では 説明文が detailed の「ひらがな中心」(`_RULE_DESCRIPTION`)で作られていた。`.env` に `IMAGE_PROMPT_STYLE=detailed` と書いてある PC は その行を simple に直す
 - 依頼者の基本:動物と写真を合成 / かっこよさ70%・かわいさ30% / 写真を最大限に生かす / 武器にしてもよい / 背景はモンスターに合うもの /
   画風「セミリアルなアニメ調、ハイファンタジー系、厚塗り、重厚な金属質感、シネマティックなライティング」/ 文字・ロゴ・数字なし
 - **系統**(2026年12月12日):画風の2行(「画風は2Dデジタル風…親しみやすいデザインにして。」)は `{mood_style_line}`、detailed の「かっこよさ70%…」「画風:…」は `{mood_style_lines}`(`MOOD_STYLES`)。かっこいい は 前の文のまま。くわしくは 4. の 1b

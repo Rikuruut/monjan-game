@@ -1874,8 +1874,10 @@ def background_line(animal: str, scene: str | None, place: str | None) -> str:
 # 画像プロンプトの書き方(.env の IMAGE_PROMPT_STYLE)
 #   detailed:設計図つきの詳しいプロンプト(IMAGE_PROMPT_TEMPLATE)
 #   simple  :Playground と同じ短いプロンプト(SIMPLE_IMAGE_PROMPT_TEMPLATE)
+# 既定は simple(2026年12月14日。依頼者と決めた。本番は simple だが 既定が detailed だったので、
+# .env に この行がない PC(友人の PC)では 説明文が「ひらがな中心」の 古い決まりで 作られていた)
 IMAGE_PROMPT_STYLES = ("detailed", "simple")
-DEFAULT_IMAGE_PROMPT_STYLE = "detailed"
+DEFAULT_IMAGE_PROMPT_STYLE = "simple"
 
 
 def normalize_image_prompt_style(style: str | None) -> str:
