@@ -23,10 +23,18 @@ import {
   setBattleBgmVolume,
   startBattleBgm,
   stopBattleBgm,
+  type BattleBgmSong,
 } from '../audio/battleBgm';
 
-/** どの BGM を流すか:battle = battle-bgm.mp3(バトルの画面)/ title(タイトル)・win・lose(リザルト)・result(カードゲット)は gameBgm.ts */
-export type BgmTrack = 'battle' | GameBgmTrack;
+/**
+ * どの BGM を流すか:battle = battle-bgm.mp3(バトルの画面)/ boss = boss-bgm.mp3(ボス戦。battleBgm.ts)/
+ * silent = 鳴らさない(ボスの登場の 警告のあいだ)/ title(タイトル)・win・lose(リザルト)・result(カードゲット)は gameBgm.ts
+ */
+export type BgmTrack = BattleBgmSong | 'silent' | GameBgmTrack;
+
+function isBattleSong(track: BgmTrack): track is BattleBgmSong {
+  return track === 'battle' || track === 'boss';
+}
 
 /**
  * 効果音と BGM(音のオン・オフ、音量、最初の操作で音を出せるようにする、画面を閉じたら止める)。
@@ -49,8 +57,8 @@ export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
   const startCurrentBgm = useCallback(() => {
     if (!enabledRef.current || !readyRef.current) return;
     const current = trackRef.current;
-    if (current === 'battle') void startBattleBgm();
-    else void startGameBgm(current);
+    if (isBattleSong(current)) void startBattleBgm(current);
+    else if (current !== 'silent') void startGameBgm(current);
   }, []);
 
   // 操作する前に始まったときは、ブラウザが音を止めていることがあるので、最初の操作で音を出せるようにする
@@ -73,16 +81,21 @@ export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
   // 自動再生が止められた場合も、スタートボタンやミュート解除のユーザー操作で必ず再試行する。
   useEffect(() => {
     if (!ready) return;
-    preloadBattleBgm();
-    if (track === 'battle') {
+    preloadBattleBgm('battle');
+    // バトルの画面に入ったら ボス戦の曲も 先に読んでおく(ボスの登場で すぐ鳴るように)
+    if (isBattleSong(track) || track === 'silent') preloadBattleBgm('boss');
+    if (isBattleSong(track)) {
       pauseGameBgm();
       if (!enabledRef.current) return;
       if (seamPendingRef.current) {
         seamPendingRef.current = false;
-        void previewBattleBgmSeam();
+        void previewBattleBgmSeam(track);
       } else {
-        void startBattleBgm();
+        void startBattleBgm(track);
       }
+    } else if (track === 'silent') {
+      stopBattleBgm();
+      stopGameBgm();
     } else {
       stopBattleBgm();
       // 画面が変わったら その曲を頭から(リザルトの勝利・敗北は 1回だけ)
@@ -120,7 +133,7 @@ export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
     if (nextEnabled) {
       playGameSound('toggle');
       startCurrentBgm();
-    } else if (trackRef.current !== 'battle') {
+    } else if (!isBattleSong(trackRef.current)) {
       pauseGameBgm();
     }
   }, [startCurrentBgm]);
@@ -138,7 +151,8 @@ export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
 
   /** 開発用:戦闘 BGM の つなぎ目(ループの終わりの4秒前から)を聴く。バトルの画面でなければ 移ったあとに鳴らす */
   const previewBgmSeam = useCallback(() => {
-    if (trackRef.current === 'battle') void previewBattleBgmSeam();
+    const current = trackRef.current;
+    if (isBattleSong(current)) void previewBattleBgmSeam(current);
     else seamPendingRef.current = true;
   }, []);
 

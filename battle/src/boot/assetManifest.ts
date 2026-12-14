@@ -1,5 +1,5 @@
 import { GAME_BGM_TRACKS } from '../audio/gameBgm';
-import { BATTLE_BGM_PATH } from '../audio/battleBgm';
+import { BATTLE_BGM_PATH, BOSS_BGM_PATH } from '../audio/battleBgm';
 import { FX_ART_PATHS } from '../BattleEffects';
 import { JANKEN_VOICE_PATH, SAMPLES } from '../audio/gameAudio';
 import { HAND_META } from '../components/HandIcon';
@@ -46,6 +46,7 @@ export const BATTLE_IMAGES = [
 /** バトルの音(キャッシュだけ。タイトル BGM と 効果音は 別に 展開まで読む) */
 export const BATTLE_AUDIO = [
   BATTLE_BGM_PATH,
+  BOSS_BGM_PATH,
   JANKEN_VOICE_PATH,
   ...Object.entries(GAME_BGM_TRACKS).filter(([track]) => track !== 'title').map(([, spec]) => spec.path),
   ...[...new Set(Object.values(SAMPLES).map((spec) => spec!.file))].map((file) => `/static/sfx/${file}`),

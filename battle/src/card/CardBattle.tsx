@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObjec
 import { burstAt, chargeAt, createParticleFire, healAt, stopParticleFire, type ParticleFire } from '../attackParticles';
 import { getAttributeTheme, specialWord, type AttributeTheme } from '../attributes';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
-import { setBattleBgmFinisherGain } from '../audio/battleBgm';
+import { setBattleBgmFinisherGain, type BattleBgmSong } from '../audio/battleBgm';
 import { SpecialCutin } from './SpecialCutin';
 import { MashDuel } from './MashDuel';
 import { AttackProjectile, impactField, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
@@ -629,6 +629,7 @@ export function CardBattle({
   encounter,
   autoplay,
   onCeremonyBgm,
+  onBattleBgm,
 }: {
   player: Monster;
   /** 相手(opponents がないときは どのラウンドも この相手) */
@@ -658,6 +659,8 @@ export function CardBattle({
   autoplay?: boolean;
   /** 決着の演出で 勝ち・負けの曲に かえる(App の BGM) */
   onCeremonyBgm?: (track: CeremonyBgm) => void;
+  /** いま流す 戦闘の曲(ボス戦は boss。ボスの登場の 警告のあいだは silent)。App の BGM */
+  onBattleBgm?: (song: BattleBgmSong | 'silent') => void;
 }) {
   const battle = useCardBattle({
     config,
@@ -692,6 +695,14 @@ export function CardBattle({
   const roundCount = state.config.rounds.length;
   // 最後のラウンド(ボス。1ラウンドだけのときは ボスと呼ばない)
   const boss = roundCount > 1 && isLastRound(state);
+  // 戦闘の曲(2026年12月14日。依頼者が入れた ボス戦の曲):1体目までは battle、ボス戦は boss。
+  // ボスの登場は 警告(警報が鳴る flash の段)のあいだ 曲を止めて、着地(cpu の段)から ボスの曲。飛ばしたら すぐ
+  const bgmSong: BattleBgmSong | 'silent' = !boss
+    ? 'battle'
+    : view === 'encounter' && battle.encounterStep === 'flash' ? 'silent' : 'boss';
+  useEffect(() => {
+    onBattleBgm?.(bgmSong);
+  }, [bgmSong, onBattleBgm]);
 
   const themes: Record<Side, AttributeTheme> = { player: getAttributeTheme(player.attribute), cpu: getAttributeTheme(opponent.attribute) };
   const guideLine = tutorialLine(battle);
@@ -1013,11 +1024,14 @@ export function CardBattleEntry({
   encounter,
   autoplay,
   onCeremonyBgm,
+  onBattleBgm,
 }: {
   player: Monster;
   cpu: Monster;
   /** 決着の演出で 勝ち・負けの曲に かえる */
   onCeremonyBgm?: (track: CeremonyBgm) => void;
+  /** ボス戦の曲に かえる(ボスの登場の 警告のあいだは 止める) */
+  onBattleBgm?: (song: BattleBgmSong | 'silent') => void;
   /** 開発者メニューの「通しの自動プレイ」(card/autoplay.ts) */
   autoplay?: boolean;
   godPack?: GodPackLook | null;
@@ -1050,5 +1064,5 @@ export function CardBattleEntry({
     [config, cpu, practiceCpu],
   );
   if (!config) return <main className="screen loading-screen"><div className="loader" /><p>カードを じゅんびしているよ…</p></main>;
-  return <CardBattle player={player} cpu={cpu} opponents={opponents} config={config} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} autoplay={autoplay} onCeremonyBgm={onCeremonyBgm} />;
+  return <CardBattle player={player} cpu={cpu} opponents={opponents} config={config} playSound={playSound} packIntro={packIntro && !demo} round={round} onFinish={onFinish} demo={demo} setup={setup} forced={forced} godPack={godPack} encounter={encounter} autoplay={autoplay} onCeremonyBgm={onCeremonyBgm} onBattleBgm={onBattleBgm} />;
 }

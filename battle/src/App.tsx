@@ -10,6 +10,7 @@ import { loadGameData, type GameData } from './data/loadGameData';
 import { DevMenu, type DevJump } from './DevMenu';
 import { readAutoplay, writeAutoplay, type Autoplay } from './devTools';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
+import type { BattleBgmSong } from './audio/battleBgm';
 import {
   BASE_URL,
   DEMO_PHOTO_ID,
@@ -112,6 +113,8 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
   // 決着の演出で 流しはじめた 勝ち・負けの曲(リザルトで 頭から かけ直さずに つづける)
   const [endingBgm, setEndingBgm] = useState<CeremonyBgm | null>(null);
+  // 戦闘の曲(ボス戦は boss-bgm.mp3。ボスの登場の 警告のあいだは silent)。CardBattle が 知らせる
+  const [battleSong, setBattleSong] = useState<BattleBgmSong | 'silent'>('battle');
   // 開発者メニュー(D キー・⚙)。開く・閉じるは 共通パネル(DevMenu.tsx → common/dev-menu/shell.js)が受け、ここは 開いているかを 知るだけ
   const [devOpen, setDevOpen] = useState(false);
   const [forced, setForced] = useState<ForcedResult>('normal');
@@ -136,11 +139,11 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     if (data) preloadBattleImages(data);
   }, [data]);
 
-  // BGM:タイトル = title / バトルの画面 = battle-bgm.mp3 / リザルト = 勝利・敗北(1回だけ)/ カードゲット = result
+  // BGM:タイトル = title / バトルの画面 = battle-bgm.mp3(ボス戦は boss-bgm.mp3)/ リザルト = 勝利・敗北(1回だけ)/ カードゲット = result
   // あそびかた = tutorial-bgm.mp3
   // 決着の演出(ボスを たおした・負け)からは 勝ち・負けの曲(リザルトも 同じ曲なので 切れずに つづく)
   const bgmTrack: BgmTrack = screen === 'battle'
-    ? endingBgm ?? 'battle'
+    ? endingBgm ?? battleSong
     : screen === 'howto'
       ? 'tutorial'
       : screen === 'result'
@@ -164,6 +167,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     }));
     setOutcome(null);
     setEndingBgm(null);
+    setBattleSong('battle');
     setScreen('battle');
   };
 
@@ -361,6 +365,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         playSound={playSound}
         onFinish={finishBattle}
         onCeremonyBgm={setEndingBgm}
+        onBattleBgm={setBattleSong}
         demo={run.demo}
         setup={run.demo ? demoSetup(run.demo, run.demoStar) : undefined}
         forced={forced}

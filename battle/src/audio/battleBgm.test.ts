@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BATTLE_BGM_PATH,
   BATTLE_BGM_VOLUME,
+  BOSS_BGM_PATH,
+  BOSS_BGM_VOLUME,
   computeLoopPoints,
   disposeBattleBgm,
   previewBattleBgmSeam,
@@ -173,6 +175,26 @@ describe('戦闘 BGM', () => {
     expect(source.connect).toHaveBeenCalledWith(gains[0]);
     expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(BATTLE_BGM_VOLUME * 0.5, expect.any(Number));
     expect(audioInstances).toHaveLength(0);
+  });
+
+  it('ボス戦の曲:別の mp3 を 曲ごとの音量で', async () => {
+    const { gains } = installFakeAudioContext();
+    await startBattleBgm('boss');
+    expect(fetch).toHaveBeenCalledWith(BOSS_BGM_PATH);
+    expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(BOSS_BGM_VOLUME * 0.5, expect.any(Number));
+  });
+
+  it('戦闘の曲 → ボスの曲:前の曲を フェードアウトしてから 頭から(同じ曲なら そのまま)', async () => {
+    const { gains, sources } = installFakeAudioContext();
+    await startBattleBgm('battle');
+    await startBattleBgm('boss');
+    expect(sources).toHaveLength(2);
+    expect(sources[0].stop).toHaveBeenCalledWith(2.4);
+    expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 2.4);
+    expect(sources[1].start).toHaveBeenCalledWith(2.4, expect.closeTo(0.012));
+    expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(BOSS_BGM_VOLUME * 0.5, expect.closeTo(2.8));
+    await startBattleBgm('boss');
+    expect(sources).toHaveLength(2);
   });
 
   it('鳴っているときに もう一度 start しても 頭にもどさない', async () => {

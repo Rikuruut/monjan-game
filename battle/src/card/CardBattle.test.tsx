@@ -1083,7 +1083,7 @@ describe('カードバトル:エンカウント', () => {
   const TO_READY_MAX = TO_READY + CARD_PACK_RARE_EXTRA_MS * config.packSize;
   const copy = () => screen.queryByTestId('encounter-copy')?.textContent ?? '';
 
-  function renderBattle(props: { packIntro?: boolean; encounter?: boolean; round?: number; config?: BattleConfig } = {}) {
+  function renderBattle(props: { packIntro?: boolean; encounter?: boolean; round?: number; config?: BattleConfig; onBattleBgm?: (song: string) => void } = {}) {
     const playSound = vi.fn();
     render(
       <CardBattle
@@ -1152,8 +1152,10 @@ describe('カードバトル:エンカウント', () => {
     expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
   });
 
-  it('1たいめは 通常戦の エンカウント(あいての ○○)', () => {
-    renderBattle({ encounter: true, round: 1, config: { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 } });
+  it('1たいめは 通常戦の エンカウント(あいての ○○)・曲は 戦闘の曲のまま', () => {
+    const onBattleBgm = vi.fn();
+    renderBattle({ encounter: true, round: 1, config: { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 }, onBattleBgm });
+    expect(onBattleBgm).toHaveBeenLastCalledWith('battle');
     expect(document.querySelector('.cb-encounter')).not.toBeNull();
     wait(CARD_ENCOUNTER_CPU_MS);
     expect(copy()).toBe('あいての ドライオン が あらわれた！');
@@ -1164,6 +1166,7 @@ describe('カードバトル:エンカウント', () => {
     const bossConfig = { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 };
     function renderBoss(cpuId: string, props: { packIntro?: boolean } = {}) {
       const playSound = vi.fn();
+      const onBattleBgm = vi.fn();
       render(
         <CardBattle
           player={monster('p', 'ゴリザミ', 2000)}
@@ -1174,10 +1177,29 @@ describe('カードバトル:エンカウント', () => {
           round={2}
           encounter={!props.packIntro}
           packIntro={props.packIntro}
+          onBattleBgm={onBattleBgm}
         />,
       );
-      return { playSound };
+      return { playSound, onBattleBgm };
     }
+
+    it('ボス戦の曲:警告のあいだは 止めて、着地から ボスの曲(2026年12月14日)', () => {
+      const { onBattleBgm } = renderBoss('MON-0007', { packIntro: true });
+      const times = bossIntroTimes('lion').ms;
+      expect(onBattleBgm).toHaveBeenLastCalledWith('silent');
+      expect(onBattleBgm).not.toHaveBeenCalledWith('battle');
+      wait(times.land - 1);
+      expect(onBattleBgm).toHaveBeenLastCalledWith('silent');
+      wait(1);
+      expect(onBattleBgm).toHaveBeenLastCalledWith('boss');
+    });
+
+    it('ボス戦の曲:登場を 飛ばしたら すぐ ボスの曲', () => {
+      const { onBattleBgm } = renderBoss('MON-0009', { packIntro: true });
+      press('Enter');
+      expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+      expect(onBattleBgm).toHaveBeenLastCalledWith('boss');
+    });
 
     it.each([
       ['MON-0007', 'lion'],
