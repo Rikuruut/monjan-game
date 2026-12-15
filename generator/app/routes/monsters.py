@@ -5,10 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel
 
 from .. import config
 from ..battle import DEMO_ID, demo_battle_monster, output_image_url, recent_monster_entry, to_battle_monster
@@ -16,11 +19,16 @@ from ..card import (
     CARD_PDF_NAME, CARD_PNG_NAME, card_number, card_png_filename, card_png_is_fresh, make_card_pdf, make_card_png, to_card,
 )
 from ..kiosk import find_browser
-from .. import winprint
+from ..data_usage import storage_usage
+from ..image_store import image_path, png_bytes, save_image
+from .. import print_calibration, winprint
 from ..publish import mark_for_publish, publisher
-from ..printing import SHEET_PDF_NAME, make_back_pdf, make_sheet_pdf, print_queue, printer_info, printer_name
+from ..printing import (
+    SENT, SHEET_PDF_NAME, make_back_pdf, make_calibration_sheet, make_sheet_pdf, print_queue, printer_info, printer_name,
+    read_print_state, resolved_printer,
+)
 from ..session import find_monster
-from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs
+from ..storage import OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs, monster_path
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +147,9 @@ async def api_card_sheet_pdf(out_name: str, make: bool = False) -> FileResponse:
     if not OUTPUT_NAME_PATTERN.match(out_name or ""):
         raise HTTPException(status_code=400, detail="フォルダの名前の形が正しくありません")
     path = config.OUTPUTS_DIR / out_name / SHEET_PDF_NAME
+    if not make and not path.is_file():
+        state = read_print_state(out_name)
+        make = bool(isinstance(state, dict) and state.get("status") == SENT and state.get("sent_pdf_mtime_ns"))
     if make:
         if not (config.OUTPUTS_DIR / out_name / RESULT_NAME).is_file():
             raise HTTPException(status_code=404, detail="そのモンスターは 見つかりませんでした")
@@ -185,8 +196,57 @@ async def api_card_back_print(copies: int = 10) -> JSONResponse:
     return JSONResponse(res, status_code=200 if res["ok"] else 400)
 
 
+# 大きさと位置の補正(2026年12月15日。app/print_calibration.py):面ごとに ものさしを 補正なしで 刷り、
+# 紙の ふちから 4本の線まで 測った値を 覚える。gdi は 刷るときに その面の 倍率・ずれの 逆で 置く
+def _check_side(side: str) -> None:
+    if side not in print_calibration.SIDES:
+        raise HTTPException(status_code=400, detail="面は front か back です")
+
+
+@router.post("/api/print-calibration-sheet/{side}")
+async def api_print_calibration_sheet(side: str) -> JSONResponse:
+    """ものさしを 1枚 刷る列に積んで すぐ返す(補正なし。表用は 光沢の面・うら用は 宛名面に)。"""
+    _check_side(side)
+    res = await run_in_threadpool(print_queue.submit_calibration, side)
+    return JSONResponse(res, status_code=200 if res["ok"] else 400)
+
+
+@router.get("/api/print-calibration-sheet/{side}")
+async def api_print_calibration_sheet_image(side: str) -> FileResponse:
+    """ものさしの 絵(刷らずに 見る)。"""
+    _check_side(side)
+    path = await run_in_threadpool(make_calibration_sheet, side)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+class CalibrationMeasured(BaseModel):
+    """紙の ふちから 線の まんなか までの mm(A 左→左の線・B 左→右の線・C 上→上の線・D 上→下の線)。"""
+
+    left: float
+    right: float
+    top: float
+    bottom: float
+
+
+@router.post("/api/print-calibration/{side}")
+async def api_print_calibration(side: str, measured: CalibrationMeasured | None = None, forget: bool = False) -> JSONResponse:
+    """測った値を 覚える(forget=true で 消す = 補正なし)。おかしな値は 400(理由つき)。"""
+    _check_side(side)
+    if forget:
+        print_calibration.forget(side)
+        return JSONResponse({"ok": True, "side": side, "forgot": True})
+    if measured is None:
+        raise HTTPException(status_code=400, detail="測った値(left・right・top・bottom)が ありません")
+    printer = await run_in_threadpool(resolved_printer)
+    try:
+        record = print_calibration.save(side, printer, measured.model_dump())
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    return JSONResponse({"ok": True, **record, "info": print_calibration.info(printer)})
+
+
 # スマホの「ほぞん」(2026年12月2日):カードの表を PNG にして返す。
-# はじめの1回は ブラウザで撮って outputs/<フォルダ>/card.png に残し(約6秒)、つぎからは それを返す。
+# 初回はブラウザで撮り、原寸で保存。スマホには保存形式によらず PNG を渡す。
 # 同じフォルダを 同時に撮らないよう、フォルダごとに 鍵をかける(スマホが 先に頼んだのと ほぞんを押したのが 重なっても1回)
 _png_locks: dict[str, asyncio.Lock] = {}
 # 撮るブラウザは 1つずつ(2026年12月10日):PNG のプロフィールは 1つなので、ちがうフォルダでも 同時に撮ると
@@ -194,17 +254,29 @@ _png_locks: dict[str, asyncio.Lock] = {}
 _png_browser_lock = asyncio.Lock()
 
 
+def _capture_card(browser: Path, url: str, folder: Path) -> bytes:
+    # 再撮影に失敗しても前のカードを失わないよう、一時フォルダで撮る。
+    with TemporaryDirectory(dir=folder) as tmp:
+        shot = Path(tmp) / CARD_PNG_NAME
+        make_card_png(browser, url, shot)
+        data = shot.read_bytes()
+    save_image(folder / CARD_PNG_NAME, data)
+    return data
+
+
 @router.get("/api/card-image/{monster_id}")
-async def api_card_image(monster_id: str) -> FileResponse:
+async def api_card_image(monster_id: str) -> Response:
     """カードの表の PNG(スマホで 長押しして カメラロールに ほぞんする)。API は使わない。"""
     if monster_id == DEMO_ID:
         raise HTTPException(status_code=400, detail="見本のモンスターは 画像にしません")
     out_name, result, _ = await run_in_threadpool(find_monster, monster_id)
     out_dir = config.OUTPUTS_DIR / out_name
-    png_path = out_dir / CARD_PNG_NAME
     lock = _png_locks.setdefault(out_name, asyncio.Lock())
     async with lock:
-        if not card_png_is_fresh(png_path, out_dir / RESULT_NAME):
+        cached = image_path(out_dir / CARD_PNG_NAME)
+        if card_png_is_fresh(cached, out_dir / RESULT_NAME):
+            data = await run_in_threadpool(png_bytes, cached)
+        else:
             browser = find_browser()
             if browser is None:
                 raise HTTPException(status_code=500, detail="ブラウザ(Edge / Chrome)が見つかりません")
@@ -212,14 +284,14 @@ async def api_card_image(monster_id: str) -> FileResponse:
             try:
                 # ブラウザがこのサーバーからカードのページを読むので、待つあいだもサーバーが止まらないよう別のスレッドで
                 async with _png_browser_lock:
-                    await run_in_threadpool(make_card_png, browser, url, png_path)
-            except RuntimeError as e:
+                    data = await run_in_threadpool(_capture_card, browser, url, out_dir)
+            except (OSError, RuntimeError) as e:
                 logger.warning("カードの PNG を作れませんでした(%s): %s", out_name, e)
                 raise HTTPException(status_code=500, detail=str(e)) from e
-            logger.info("カードの PNG を保存しました: %s", png_path)
+            logger.info("カードの原画を保存しました: %s", out_name)
     filename = card_png_filename(card_number(config.OUTPUTS_DIR, out_name, result))
-    return FileResponse(
-        png_path,
+    return Response(
+        data,
         media_type="image/png",
         headers={"Content-Disposition": f'inline; filename="{filename}"', "Cache-Control": "no-cache"},
     )
@@ -239,6 +311,11 @@ def _recent_monsters() -> list[dict]:
     return monsters
 
 
+@router.get("/api/storage-usage")
+async def api_storage_usage() -> JSONResponse:
+    return JSONResponse(await run_in_threadpool(storage_usage), headers={"Cache-Control": "no-store"})
+
+
 @router.get("/api/recent-monsters")
 async def api_recent_monsters() -> dict:
     """outputs/ にある、絵までできたモンスター(新しい順に最大30件)。"""
@@ -250,8 +327,7 @@ async def api_output_image(out_name: str) -> FileResponse:
     """outputs/<out_name>/ のモンスターの絵。フォルダ名の形を確かめて、outputs/ の外は読ませない。"""
     if not OUTPUT_NAME_PATTERN.match(out_name or ""):
         raise HTTPException(status_code=400, detail="フォルダの名前の形が正しくありません")
-    path = config.OUTPUTS_DIR / out_name / MONSTER_NAME
+    path = monster_path(config.OUTPUTS_DIR / out_name)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="その絵は見つかりませんでした")
-    # 「ほかの すがた」で monster.png が入れかわるので、毎回 新しさを確かめさせる(2026年12月7日)
-    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
+    return FileResponse(path, media_type="image/" + path.suffix[1:], headers={"Cache-Control": "no-cache"})

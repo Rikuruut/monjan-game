@@ -50,3 +50,24 @@ export function writeAutoplay(autoplay: Autoplay, storage: Storage | null = sess
 export function battleUrlFor(monsterId: string): string {
   return `${BASE_URL}?photo=${encodeURIComponent(monsterId)}`;
 }
+
+// 1体目の チュートリアル(指南の3ターン)を 飛ばす(開発者メニューの「バトル操作」。2026年12月15日)。
+// このタブの あいだだけ(sessionStorage)。撮影の画面へ行って「たたかう!」で もどっても つづき、キオスクを閉じると もとに もどる
+export const SKIP_TUTORIAL_KEY = 'monjan-skip-tutorial';
+
+export function readSkipTutorial(storage: Storage | null = session()): boolean {
+  try {
+    return storage?.getItem(SKIP_TUTORIAL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writeSkipTutorial(skip: boolean, storage: Storage | null = session()) {
+  try {
+    if (skip) storage?.setItem(SKIP_TUTORIAL_KEY, '1');
+    else storage?.removeItem(SKIP_TUTORIAL_KEY);
+  } catch {
+    // 保存できなくても、このページの中では動く
+  }
+}

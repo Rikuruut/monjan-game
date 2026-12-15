@@ -39,7 +39,8 @@ def test_generate_in_dry_run_saves_result(client):
     assert not data["usage"]["total_cost_usd"]
 
     out_dir = config.OUTPUTS_DIR / data["output_dir"]
-    for name in ("photo.jpg", "monster.png", "result.json"):
+    assert not (out_dir / "photo.jpg").exists()
+    for name in ("monster.webp", "result.json"):
         assert (out_dir / name).exists(), name
     result = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
     assert result["animal"] == "ライオン"
@@ -102,6 +103,8 @@ def test_unreadable_recognize_response_is_retake(client, monkeypatch):
     data = client.post("/api/generate", data={"photo_id": photo_id}).json()
     assert data["ok"] is True and data["needs_retake"] is True
     assert data["retake_reason"]
+    assert not list(config.OUTPUTS_DIR.glob("*/photo.jpg"))
+    assert not list(config.UPLOADS_DIR.glob("*.jpg"))
 
 
 def test_photo_and_monster_image_routes(client):
@@ -111,8 +114,8 @@ def test_photo_and_monster_image_routes(client):
 
     data = client.post("/api/generate", data={"photo_id": photo_id}).json()
     res = client.get(data["monster_url"])
-    assert res.status_code == 200 and res.headers["content-type"] == "image/png"
-    # 生成が終わった写真は uploads/ に残さない(outputs/ に保存してある)
+    assert res.status_code == 200 and res.headers["content-type"] == "image/webp"
+    # 生成が終わった写真は uploads/ に残さない
     assert not (config.UPLOADS_DIR / f"{photo_id}.jpg").exists()
     assert client.get(up["photo_url"]).status_code == 404
 

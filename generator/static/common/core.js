@@ -294,26 +294,25 @@ async function runNaming(monster, { afterLook = false } = {}) {
 // ----------------------------------------------------------------------
 // ほかの すがた(2026年12月7日。依頼者と決めた)。サーバーは 1枚目と同時に 絵の候補を作る(.env の IMAGE_CANDIDATES。既定 2)。
 // 誕生は 1枚目のまま・ふつうの大きさ。そのあと なまええらびの前に「この すがたで いい?」とたずねる(mode ask):
-//   中「これにする」→ なまええらび / 右「ほかの すがた」→ すがたえらび(mode look)。押さなければ ASK_AUTO_SECONDS で「これにする」。
+//   中「これにする」→ なまええらび / 右「ほかの すがた」→ すがたえらび(mode look)。押すまで 待つ
+//   (2026年12月15日。依頼者と決めた。それまでは 押さなければ 20秒で「これにする」)。
 //   ※ はじめは 誕生のすぐあとに 3枚を並べていたが、本番で試した依頼者に「カードが小さい・いつも全部見えてしまう」と言われ、
 //     子供が ほかにしたいときだけ見せる形にした(同じ日)
 // すがたえらび:カードを隠し、1枚目と候補を大きく並べて ←→ で見くらべ、● 2回で決める(守りは なまええらびと同じ)。
 // 候補は 生成時間に差があり あとから届くので、まだの枠は「かいているよ…」で待つ。開いてから LOOK_WAIT_MS たっても届かない枠・
-// 失敗した枠は 消す(1枚目しか残らなければ 1枚目のまま なまええらびへ)。押さなければ LOOK_AUTO_SECONDS で カーソルの絵(まだなら 1枚目)。
+// 失敗した枠は 消す(1枚目しか残らなければ 1枚目のまま なまええらびへ)。押すまで 待つ(2026年12月15日に 40秒の自動決定を外した)。
 // 候補が全部 失敗と分かっていれば「ほかの すがた」は出さない。
 // 選んだ絵は POST /api/choose-image で monster.png になる(カード・バトル・印刷も その絵。見本では 送らない)
 // ----------------------------------------------------------------------
-const ASK_AUTO_SECONDS = 20;       // たずねる段で 押さなければ「これにする」
 const LOOK_WAIT_MS = 20000;        // すがたえらびを開いてから、まだの候補を この時間まで待つ
-const LOOK_AUTO_SECONDS = 40;      // すがたえらびで 押さなければ 決める
 const LOOK_OPEN_LOCK_MS = 400;     // すがたえらびを開いた直後は 押せない(右ボタンの押しっぱなしで 動かないように)
 const LOOK_DONE_MS = 900;          // 決めてから なまええらびへ 切りかえるまで(選んだ絵が はじけるのを見せる)
 // looks[i] = { index(0 = 1枚目), url, status: "wait" | "ready" | "failed" }
 state.looks = [];
 state.chosenLook = null;
 let lookWaiter = null;
-let lookAutoTimer = null;
 let lookWaitTimer = null;
+let lookSave = null;
 
 function lookReady(look) { return !!look && look.status === "ready"; }
 function visibleLooks() { return state.looks.filter((l) => l && l.status !== "failed"); }
@@ -464,8 +463,6 @@ async function runLooks(data) {
   if (run !== fusionRun || state.scene !== "s4" || state.chosenLook !== null) return false;
   if (!hasOtherLooks()) return false;
   const done = new Promise((resolve) => { lookWaiter = resolve; });
-  clearTimeout(lookAutoTimer);
-  lookAutoTimer = setTimeout(keepFirstLook, ASK_AUTO_SECONDS * 1000);
   openNaming("ask");
   await done;
   return run === fusionRun;
@@ -486,16 +483,11 @@ function openLookPicker() {
     state.looks.forEach((l) => { if (l && l.status === "wait") l.status = "failed"; });
     afterLooksChanged();
   }, LOOK_WAIT_MS);
-  clearTimeout(lookAutoTimer);
-  lookAutoTimer = setTimeout(() => {
-    const cur = visibleLooks()[naming.cursor];
-    finishLook(lookReady(cur) ? cur : state.looks[0]);
-  }, LOOK_AUTO_SECONDS * 1000);
   renderNaming();
   scheduleNamingUnlock();
 }
 
-// 中「これにする」(たずねる段)・自動:1枚目のまま なまええらびへ
+// 中「これにする」(たずねる段)・候補が全部 描けなかった:1枚目のまま なまええらびへ
 function keepFirstLook() {
   if (!naming.active || naming.mode !== "ask") return;
   state.chosenLook = 0;
@@ -514,9 +506,8 @@ function chooseLook(look) {
   setTimeout(() => finishLook(look, { quiet: true }), LOOK_DONE_MS);
 }
 
-// すがたえらび・たずねる段を終える(自動で決めた・1枚目しか残らなかったときは 演出なしで)
+// すがたえらび・たずねる段を終える(1枚目しか残らなかったときは 演出なしで)
 function finishLook(look, { quiet = false } = {}) {
-  clearTimeout(lookAutoTimer);
   clearTimeout(lookWaitTimer);
   const target = lookReady(look) ? look : state.looks[0];
   if (!quiet && state.chosenLook === null && target) {
@@ -534,13 +525,15 @@ function finishLook(look, { quiet = false } = {}) {
 // 選んだ絵をサーバーに知らせる(monster.png になる)。1枚目のままなら送らない。見本(写真の ID がない)も送らない
 function sendChosenLook(index) {
   if (!index || cardId() === "demo") return;
-  postForm("/api/choose-image", { photo_id: state.photoId, index }).catch((e) => {
+  lookSave = postForm("/api/choose-image", { photo_id: state.photoId, index }).then((res) => {
+    if (!res.ok) throw new Error(String(res.status));
+  }).catch((e) => {
     showDevError("えらんだ すがたを 送れませんでした: " + e.message);
   });
 }
 
 function stopLooks() {
-  clearTimeout(lookAutoTimer);
+  lookSave = null;
   clearTimeout(lookWaitTimer);
   lookWaiter = null;
   state.looks = [];
@@ -1668,8 +1661,11 @@ async function birth(data) {
 // PC で誕生の演出が終わったことをサーバーに知らせる(サーバーがスマホに revealed を送り、スマホが絵を見せる)
 async function reportRevealed(photoId) {
   if (!photoId) return;
+  const chosen = state.chosenLook ?? 0;
   try {
-    await postForm("/api/revealed", { photo_id: photoId });
+    // 絵と名前の確定を知らせる。保存された絵と選択が一致したときだけ候補が片付く。
+    if (lookSave) await lookSave;
+    await postForm("/api/revealed", { photo_id: photoId, chosen_image: chosen });
   } catch (e) {
     // 送れなくても、スマホは少し待てば絵を見せる(phone.js の REVEAL_FALLBACK_SECONDS)
   }
@@ -1971,7 +1967,7 @@ function clearNamed() {
   stage.classList.remove("named");
 }
 
-// 子供が なまええらびで名前を選んだ(自動で決めたときも)。サーバーに送って、保存する名前にする(バトル・カードもこの名前)。
+// 子供が なまええらびで名前を選んだ。サーバーに送って、保存する名前にする(バトル・カードもこの名前)。
 // テストプレイ・見本(写真の ID がない)は送らない。送れなくても止めない(最初の名前のまま進む)
 function chooseName(name) {
   if (state.chosenName || !name) return;
@@ -1987,25 +1983,17 @@ function onNameChosen(msg) {
   if (msg.name && msg.name !== state.chosenName) applyChosenName(msg.name);
 }
 
-// なまええらびで 名前が決まるまで待つ(決まるまで s4 のボタンは出さない)。
-// 子供がいなくなったときのために、AUTO_NAME_SECONDS たったら カーソルの名前に決める(2026年11月2日にスマホで 60秒にしたのと同じ)
-const AUTO_NAME_SECONDS = 60;
+// なまええらびで 名前が決まるまで待つ(決まるまで s4 のボタンは出さない)。押すまで 待つ
+// (2026年12月15日。依頼者と決めた。それまでは 押さなければ 60秒で カーソルの名前に決めていた)
 let nameWaiter = null;      // 名前を待っている Promise を終わらせる関数
-let autoNameTimer = null;
 let fusionRun = 0;          // 何回目の「がったい!」か(取り消したあとに、待っていた誕生が動かないように見分ける)
 
 function waitForName() {
   if (state.chosenName || !state.nameChoices.length) return Promise.resolve();
-  return new Promise((resolve) => {
-    nameWaiter = resolve;
-    clearTimeout(autoNameTimer);
-    autoNameTimer = setTimeout(() => chooseName(state.nameChoices[naming.cursor] || state.nameChoices[0]), AUTO_NAME_SECONDS * 1000);
-  });
+  return new Promise((resolve) => { nameWaiter = resolve; });
 }
 
 function finishNameWait() {
-  clearTimeout(autoNameTimer);
-  autoNameTimer = null;
   const resolve = nameWaiter;
   nameWaiter = null;
   if (resolve) resolve();
@@ -2013,8 +2001,6 @@ function finishNameWait() {
 
 // 待つのをやめる(誕生には進まない)
 function stopNameWait() {
-  clearTimeout(autoNameTimer);
-  autoNameTimer = null;
   nameWaiter = null;
 }
 

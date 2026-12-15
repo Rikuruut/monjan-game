@@ -162,19 +162,19 @@
   z-index: 1;
 }
 
-/* カード1枚(実寸 66×92mm を 0.34倍 = 22.4×31.3mm) */
+/* カード1枚(実寸 63×88mm を 0.34倍 = 21.4×29.9mm) */
 .g-step__card {
   position: relative;
-  width: 22.4mm;
-  height: 31.3mm;
+  width: 21.4mm;
+  height: 29.9mm;
   overflow: hidden;
   border-radius: 1.2mm;
   box-shadow: 0 0.8mm 1.6mm rgb(10 24 58 / 0.35), 0 0 0 0.5mm var(--gold);
 }
 .g-step__card iframe {
   display: block;
-  width: 66mm;
-  height: 92mm;
+  width: 63mm;
+  height: 88mm;
   border: 0;
   transform: scale(0.34);
   transform-origin: top left;

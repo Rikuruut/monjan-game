@@ -1,7 +1,7 @@
 """Hugging Face の無料デモ(TRELLIS.2 / Hunyuan3D-2.1)で モンスターの絵から 3D(GLB)を作る試し。
 
 使い方:.venv\\Scripts\\python.exe gen.py trellis 20261208_231603
-送るのは generator/outputs/<フォルダ>/monster.png だけ。結果は out/<エンジン>_<フォルダ>.glb
+送るのは generator/outputs/<フォルダ>/ の原画だけ。結果は out/<エンジン>_<フォルダ>.glb
 """
 import json
 import shutil
@@ -72,7 +72,9 @@ def hunyuan2_all(img: Path) -> tuple[Path, dict]:
 
 def main() -> None:
     engine, folder = sys.argv[1], sys.argv[2]
-    img = OUTPUTS / folder / "monster.png"
+    img = OUTPUTS / folder / "monster.webp"
+    if not img.is_file():
+        img = img.with_suffix(".png")
     OUT.mkdir(exist_ok=True)
     t = time.perf_counter()
     path, info = {"trellis": trellis, "hunyuan": hunyuan, "sf3d": sf3d, "hy2shape": hunyuan2_shape, "hy2": hunyuan2_all}[engine](img)

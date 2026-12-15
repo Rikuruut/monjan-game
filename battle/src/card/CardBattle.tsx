@@ -1026,12 +1026,15 @@ export function CardBattleEntry({
   forced,
   godPack,
   encounter,
+  skipTutorial = false,
   autoplay,
   onCeremonyBgm,
   onBattleBgm,
 }: {
   player: Monster;
   cpu: Monster;
+  /** 開発者メニュー:チュートリアル(指南の3ターン)を 飛ばす。どのラウンドも 指南なしにする */
+  skipTutorial?: boolean;
   /** 決着の演出で 勝ち・負けの曲に かえる */
   onCeremonyBgm?: (track: CeremonyBgm) => void;
   /** ボス戦の曲に かえる(ボスの登場の 警告のあいだは 止める) */
@@ -1058,7 +1061,9 @@ export function CardBattleEntry({
   useEffect(() => {
     let alive = true;
     void loadBattleConfig(assetUrl('/data/battle-config.json')).then((loaded) => {
-      if (alive) setConfig(loaded);
+      // チュートリアルを 飛ばすときは 指南を 切る(1体目は ふつうの 相手の手・パックの抽選になる)。
+      // 対戦の途中では 変わらない(App が はじめた時の 値を 渡し、値が変わるときは バトルごと 作り直す)
+      if (alive) setConfig(skipTutorial ? { ...loaded, rounds: loaded.rounds.map((round) => ({ ...round, tutorial: false })) } : loaded);
     });
     return () => { alive = false; };
   }, []);

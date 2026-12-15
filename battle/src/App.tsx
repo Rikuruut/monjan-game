@@ -8,7 +8,7 @@ import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type Fo
 import { SoundControls } from './components/SoundControls';
 import { loadGameData, type GameData } from './data/loadGameData';
 import { DevMenu, type DevJump } from './DevMenu';
-import { readAutoplay, writeAutoplay, type Autoplay } from './devTools';
+import { readAutoplay, readSkipTutorial, writeAutoplay, writeSkipTutorial, type Autoplay } from './devTools';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import type { BattleBgmSong } from './audio/battleBgm';
 import {
@@ -69,6 +69,8 @@ interface BattleRun {
   godPack: GodPackLook | null;
   /** 開発者メニューの「エンカウント」:パックを飛ばして エンカウントから */
   encounter: boolean;
+  /** 開発者メニュー:1体目の チュートリアル(指南の3ターン)を 飛ばす。対戦の途中では 変えない(はじめた時に 決める) */
+  skipTutorial: boolean;
 }
 
 
@@ -109,6 +111,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     attribute: null,
     godPack: null,
     encounter: false,
+    skipTutorial: readSkipTutorial(),
   });
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
   // 決着の演出で 流しはじめた 勝ち・負けの曲(リザルトで 頭から かけ直さずに つづける)
@@ -122,6 +125,12 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   const setAutoplay = (next: Autoplay) => {
     writeAutoplay(next);
     setAutoplayState(next);
+  };
+  // 開発者メニューの「チュートリアルを 飛ばす」(このタブの あいだ。次に はじめる対戦から 効く)
+  const [skipTutorial, setSkipTutorialState] = useState(() => readSkipTutorial());
+  const setSkipTutorial = (skip: boolean) => {
+    writeSkipTutorial(skip);
+    setSkipTutorialState(skip);
   };
 
   useEffect(() => {
@@ -164,6 +173,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       attribute: options.attribute ?? null,
       godPack: options.godPack ?? null,
       encounter: options.encounter ?? false,
+      skipTutorial: options.skipTutorial ?? skipTutorial,
     }));
     setOutcome(null);
     setEndingBgm(null);
@@ -371,6 +381,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         forced={forced}
         godPack={run.godPack}
         encounter={run.encounter}
+        skipTutorial={run.skipTutorial}
         autoplay={autoplay.on && !devOpen}
       />
     );
@@ -404,6 +415,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         onDemo={showDemo}
         onGodPack={showGodPack}
         onEncounter={showEncounter}
+        skipTutorial={skipTutorial}
+        onSkipTutorial={setSkipTutorial}
+        onSkipTutorialNow={() => startBattle({ round: 1, packIntro: true, skipTutorial: true })}
         onBgmSeam={showBgmSeam}
         onCommand={sendCommand}
         onForced={setForced}

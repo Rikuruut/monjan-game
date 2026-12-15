@@ -5,7 +5,7 @@
 //   ?dev=1:大きく見せたとき 横に 作り方の記録(/api/gallery-detail/<フォルダ>。画像のプロンプトなど)
 //   ?open=<フォルダ名>:そのカードを 大きく見せた状態から
 //   ?from=title:PC のタイトルの → から来た(「もどる」で /battle/ へ。90秒 押されなければ 自動で もどる)
-//   ?from=dev:開発者メニューから来た(もどるは 出さない)
+//   ?from=dev・?dev=1:一覧から 開発者メニューへ戻れる
 //   開発者メニュー(D キー・⚙。共通パネル common/dev-menu/)は ?from=title・?from=dev・?dev=1 のときだけ 読む。
 //   スマホ・一般の人が見る 素の /gallery では 読まない(2026年12月14日。design/dev-menu.md)
 // 操作は タップ・クリックと、会場の3つのボタン(← / Enter・Space / →)だけで できる
@@ -15,7 +15,7 @@ const params = new URLSearchParams(location.search);
 const DEV = params.get("dev") === "1";
 const PAGE = 60;
 const FROM = params.get("from");
-const HAS_BACK = FROM === "title";
+const HAS_BACK = FROM === "title" || FROM === "dev" || DEV;
 // PC で 放っておかれたら タイトルへ もどる(キオスクが 一覧のまま止まらないように)
 const IDLE_BACK_MS = 90_000;
 
@@ -33,6 +33,11 @@ const devEl = document.getElementById("g-dev");
 const prevEl = document.getElementById("g-prev");
 const nextEl = document.getElementById("g-next");
 const backEl = document.getElementById("g-back");
+const closeEl = document.getElementById("g-close");
+if (DEV) {
+  viewerEl.classList.add("g-viewer--record");
+  closeEl.textContent = "← 一覧に戻る";
+}
 
 const monsters = [];   // 読んだぶん(新しい順)
 let total = 0;
@@ -169,11 +174,12 @@ function closeViewer() {
   cardEl.src = "about:blank";
   document.body.classList.remove("viewer-open");
   setCursor(cursor);
+  tileAt(cursor)?.focus({ preventScroll: true });
 }
 
 prevEl.addEventListener("click", () => moveCursor(-1));
 nextEl.addEventListener("click", () => moveCursor(1));
-document.getElementById("g-close").addEventListener("click", closeViewer);
+closeEl.addEventListener("click", closeViewer);
 // カードの外(暗いところ)を押しても とじる
 viewerEl.addEventListener("click", (e) => {
   if (e.target === viewerEl) closeViewer();
@@ -207,17 +213,28 @@ async function showDetail(m) {
 }
 
 // ---- もどる ----
+let pendingMenu = false;
+let menuLoadFailed = false;
 function goBack() {
-  if (FROM === "title") {
+  if (FROM === "title" || menuLoadFailed) {
     // 葉のカーテン(common/curtain.js)で 閉じてから タイトルへ。読めていなければ すぐ移る
     if (window.monjanCurtain) window.monjanCurtain.leave("/battle/");
     else location.href = "/battle/";
+  } else if (window.monjanDev?.shell) {
+    window.monjanDev.shell.open();
+    if (DEV) window.monjanDev.shell.select("monsters");
+  } else {
+    pendingMenu = true;
   }
 }
 if (HAS_BACK) {
   backEl.hidden = false;
   // ◀ は 会場の 左の 黄色い ボタンの しるし(gallery.css の .pad-mark)
-  backEl.innerHTML = '<span class="pad-mark pad-mark--left"><span class="pad-mark__glyph">◀</span></span> タイトルへ';
+  if (FROM === "title") {
+    backEl.innerHTML = '<span class="pad-mark pad-mark--left"><span class="pad-mark__glyph">◀</span></span> タイトルへ';
+  } else {
+    backEl.textContent = "← 開発者メニューに戻る";
+  }
   backEl.addEventListener("click", goBack);
 }
 
@@ -265,7 +282,6 @@ document.addEventListener("pointerdown", () => {
 
 // ---- 開発者メニュー(共通パネル)----
 // 会場の PC の一覧(タイトルから・開発者メニューから)だけに 付ける。カードを 大きく見せているときも この画面(親)で開く
-const WITH_DEV_MENU = FROM === "title" || FROM === "dev" || DEV;
 function devMenuOpen() {
   return !!(window.monjanDev && window.monjanDev.shell && window.monjanDev.shell.isOpen());
 }
@@ -281,6 +297,10 @@ function loadDevMenu() {
     const script = document.createElement("script");
     script.src = dir + files[i];
     script.addEventListener("load", () => next(i + 1));
+    script.addEventListener("error", () => {
+      menuLoadFailed = true;
+      backEl.textContent = "← タイトルへ";
+    });
     document.head.append(script);
   };
   next(0);
@@ -301,8 +321,9 @@ function attachDevMenu() {
     onOpenChange: () => resetIdle(),
   });
   dev.shell.receive();   // ほかのページから「このカテゴリーを開く」で 来たとき
+  if (pendingMenu) goBack();
 }
-if (WITH_DEV_MENU) loadDevMenu();
+if (HAS_BACK) loadDevMenu();
 
 // ?open=<フォルダ名>:そのカードを 大きく見せた状態から はじめる(はじめの60件の中にあるときだけ)
 loadMore().then(() => {

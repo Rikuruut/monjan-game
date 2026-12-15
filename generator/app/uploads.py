@@ -1,7 +1,7 @@
 """スマホから届いた写真の一時置き場(uploads/)。
 
 写真は `uploads/<photo_id>.jpg`、スマホで選ばれた動物は `uploads/<photo_id>.json` に置き、
-生成が終わったら消す(写真は outputs/ に保存してあるので、ここにはためない)。
+生成が終わったら消す。途中で止まったものは、受け付け時の印で識別して整理する。
 ファイルを読み書きする関数はイベントループを止めないよう、`run_in_threadpool` で呼ぶ。
 """
 
@@ -65,8 +65,9 @@ def save_upload(data: bytes, animal: str, mood: str = "") -> tuple[str, str, str
 
     # 保存する(IDはランダムな文字列)。動物の名前を写真と一緒に覚えておく
     photo_id = uuid.uuid4().hex
+    meta = {"animal": animal_name, "mood": mood_key, "temporary": True}
+    _meta_path(photo_id).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     photo_path(photo_id).write_bytes(data)
-    _meta_path(photo_id).write_text(json.dumps({"animal": animal_name, "mood": mood_key}, ensure_ascii=False), encoding="utf-8")
 
     logger.info("写真を受け取りました: photo_id=%s animal=%s mood=%s size=%dKB",
                 photo_id, animal_name, mood_key, len(data) // 1024)
@@ -93,8 +94,9 @@ def load_photo(photo_id: str) -> tuple[str, bytes, str]:
 
 def remove_upload(photo_id: str) -> None:
     """生成が終わった写真を uploads/ から消す。"""
-    for path in (photo_path(photo_id), _meta_path(photo_id)):
-        try:
-            path.unlink(missing_ok=True)
-        except OSError as e:
-            logger.warning("届いた写真を消せませんでした(処理は続けます): %s", e)
+    try:
+        photo_path(photo_id).unlink(missing_ok=True)
+        # 写真が使用中のときは、次の巡回で再試行できるよう印を残す。
+        _meta_path(photo_id).unlink(missing_ok=True)
+    except OSError as e:
+        logger.warning("届いた写真を消せませんでした(処理は続けます): %s", e)

@@ -263,12 +263,14 @@ function replayClass(node, cls) {
 }
 
 // 次の子のために、はじめの状態へもどす
+// ※ 2026年12月15日:カテゴリは ぜんぶ閉じた状態で出す(依頼者:陸が開いていると その下の帯が見にくい)。
+//   選んでおく動物(陸の先頭 = ライオン)は これまでどおりで、下の えらんだ札に出る
 function resetPicker() {
   stopRoll();
   moodAnimal = "";   // 系統も 次に開いたとき おすすめに もどす
   const first = animalCategories[0];
   if (!first) return;
-  openCategory(first.id);
+  openCategory("");
   if (first.animals[0]) selectAnimal(first.animals[0].name, false);
   el("pick-list").scrollTop = 0;
 }
@@ -562,9 +564,9 @@ let barTimer = null;
 let backTimer = null;   // 少ししてから待機中に戻すタイマー(撮影の合図・次の生成が来たら取り消す)
 let pendingResult = null;        // できあがったが、まだ見せていない絵(PC の登場が終わるのを待っている)
 let revealFallbackTimer = null;
-// PC から登場の知らせが来なくても、この秒数たったら絵を見せる。
-// PC で名前を選ぶまで誕生を待つので、PC の自動決定(core.js の AUTO_NAME_SECONDS = 60秒)より長くする
-const REVEAL_FALLBACK_SECONDS = 90;
+// PC から登場の知らせが来なくても(PC の画面を読みこみ直したときなど)、この秒数たったら絵を見せる。
+// PC は すがた・名前を 押すまで待つ(2026年12月15日に 自動決定を外した)ので、ふつうに 選び終わる時間より 十分 長くする
+const REVEAL_FALLBACK_SECONDS = 180;
 
 function setStage(html) { el("ph-stage").innerHTML = html; }
 

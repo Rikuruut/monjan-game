@@ -22,7 +22,7 @@ def client():
 def _fake_render(out_name):
     """Edge の代わりに カードの PNG を作る(result.json より新しく)。"""
     d = config.OUTPUTS_DIR / out_name
-    Image.new("RGBA", (1496, 2086), (200, 50, 50, 255)).save(d / "card.png")
+    Image.new("RGBA", (1428, 1996), (200, 50, 50, 255)).save(d / "card.png")
     later = time.time() + 1
     os.utime(d / "card.png", (later, later))
 

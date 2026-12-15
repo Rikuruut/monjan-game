@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>3D の見くらべ(無料の前回 と 有料の道具)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #101b25; color: #fff6e4; font: 600 15px/1.45 "Yu Gothic UI", sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr; }
+  header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid #ffffff1f; }
+  header h1 { font-size: 18px; margin: 0 12px 0 0; }
+  #monsters { display: flex; gap: 6px; flex-wrap: wrap; }
+  #monsters button { display: flex; gap: 6px; align-items: center; font: inherit; font-size: 13px; padding: 3px 10px 3px 3px; border-radius: 10px; border: 1px solid #577181; background: #233847; color: inherit; cursor: pointer; }
+  #monsters button img { width: 48px; height: 36px; object-fit: cover; border-radius: 6px; }
+  #monsters button.on { background: #ffdb83; color: #1c2931; }
+  .seg { display: flex; gap: 4px; margin-left: auto; }
+  .seg button { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 8px; border: 1px solid #577181; background: #233847; color: inherit; cursor: pointer; }
+  .seg button.on { background: #ffdb83; color: #1c2931; }
+  main { position: relative; overflow: auto; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; padding: 10px; }
+  .cell { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: radial-gradient(#2a4153, #142431); border: 1px solid #ffffff1a; }
+  .cell img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .cell .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px; background: linear-gradient(transparent, #000a); font-size: 12px; color: #dfe9ee; pointer-events: none; }
+  .cell .cap b { color: #ffe4a7; font-size: 14px; }
+  .cell a { position: absolute; right: 8px; top: 8px; font-size: 12px; color: #1c2931; background: #9fd8ff; border-radius: 8px; padding: 2px 8px; text-decoration: none; }
+  .cell .busy { position: absolute; inset: 0; display: grid; place-items: center; color: #bdd2dc; }
+  #c { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  #empty { padding: 20px; color: #bdd2dc; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three-mindar.js", "three/addons/": "./vendor/" } }
+</script>
+</head>
+<body>
+<header>
+  <h1>3D の見くらべ</h1>
+  <div id="monsters"></div>
+  <div class="seg" id="look">
+    <button data-v="color" class="on">色つき</button>
+    <button data-v="clay">形だけ(粘土)</button>
+    <button data-v="wire">網目</button>
+  </div>
+  <div class="seg" id="spin">
+    <button data-s="on" class="on">回す</button>
+    <button data-s="off">止める</button>
+  </div>
+</header>
+<main id="main"><div id="grid"></div><div id="empty" hidden></div></main>
+<canvas id="c"></canvas>
+<script type="module" src="compare.js"></script>
+</body>
+</html>

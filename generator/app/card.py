@@ -7,7 +7,7 @@ No. は「その日に作った順」。絵ができたときに決めて result
 
 PDF は Edge(なければ Chrome)を画面に出さずに起動し、カードのページを PDF にして
 outputs/<フォルダ>/card.pdf に残す(あとで見直す・刷り直すため)。API は使わない。
-PNG(スマホで カメラロールに ほぞんする画像。2026年12月2日)も 同じ作りで、表の はめこみ(embed=1)を撮って card.png に残す。
+スマホ用には表のはめこみ(embed=1)を撮り、可逆 WebP または PNG で保存して PNG で返す。
 """
 
 from __future__ import annotations
@@ -32,10 +32,10 @@ PDF_PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "monjan-ca
 # PNG も 同じ理由で 別のプロフィール(PDF と同時に撮っても ぶつからないように)
 PNG_PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "monjan-card-png"
 
-# PNG の大きさ:窓は カード(66×92mm)の 3倍の CSS ピクセル(card.js の fitPreview が 窓いっぱいに広げる)、
-# それを 2倍の細かさで撮る → 1496×2086px(2026年12月8日に 63×88mm の 1428×1996px から)。
+# PNG の大きさ:窓は カード(63×88mm)の 3倍の CSS ピクセル(card.js の fitPreview が 窓いっぱいに広げる)、
+# それを 2倍の細かさで撮る → 1428×1996px(2026年12月15日に 66×92mm の 1496×2086px から もどした)。
 # 2026年12月2日に(63×88mm で)撮って 余白なし・角は透明・約3MB・約6秒を確かめた
-PNG_WINDOW_SIZE = (748, 1043)
+PNG_WINDOW_SIZE = (714, 998)
 PNG_SCALE = 2
 
 # カードのページが絵とフォントを読み終えるまで待つ時間(ミリ秒。ブラウザの中の時間)

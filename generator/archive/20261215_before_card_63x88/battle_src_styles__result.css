@@ -1,0 +1,435 @@
+/* ==================================================================
+   勝ち・負け・引き分けと、ありがとう
+   ------------------------------------------------------------------
+   上に大きな見出し、真ん中にモンスターのカード(fusion の誕生カードと同じ作り)、下に操作盤
+   ================================================================== */
+
+/* 左上のロゴの立て札 */
+.result-signboard { position: absolute; z-index: 5; top: 26px; left: 40px; }
+
+/* うしろの光(勝ち:回る金の光の筋 / 負け:やわらかい青い光 / 引き分け:花びら色) */
+.result-rays {
+  position: absolute;
+  z-index: 0;
+  left: 960px;
+  top: 600px;
+  width: 1800px;
+  height: 1800px;
+  margin: -900px 0 0 -900px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fffbe0dd 0 12%, transparent 46%),
+    repeating-conic-gradient(from 0deg, #ffe9a866 0 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 62%);
+          mask-image: radial-gradient(circle, #000 20%, transparent 62%);
+  animation: spin 40s linear infinite;
+  pointer-events: none;
+}
+.result-screen--defeat .result-rays {
+  background: radial-gradient(circle, #d6e8ffcc 0 14%, #9fc2ff44 34%, transparent 50%);
+  animation: none;
+}
+.result-screen--draw .result-rays {
+  background:
+    radial-gradient(circle, #fff 0 10%, transparent 44%),
+    repeating-conic-gradient(from 0deg, #f7a8c455 0 8deg, transparent 8deg 22deg);
+}
+
+/* ありがとう:光をカードのうしろ(左の枠の中心)から出す。
+   ※ 2026年11月9日:画面のまん中から出ていて、カードと関係なく光って見えた(依頼者)。
+   カードの中心 = 左の枠(left 150px・幅 800px)の中央、上 70px + カードの高さ 816px の半分 */
+.thanks-screen .result-rays {
+  left: 550px;
+  top: 478px;
+  background:
+    radial-gradient(circle, #fffbe0ee 0 20%, #fff3c0aa 27%, transparent 48%),
+    repeating-conic-gradient(from 0deg, #ffe9a877 0 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 24%, transparent 64%);
+          mask-image: radial-gradient(circle, #000 24%, transparent 64%);
+}
+
+.result-card { position: absolute; z-index: 2; inset: 0; }
+.result-card__header {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.result-eyebrow {
+  margin: 0;
+  padding: 4px 30px 6px;
+  background: var(--panel);
+  border: 3px solid var(--leaf);
+  border-radius: 999px;
+  font-family: var(--font-title);
+  font-size: 30px;
+  color: var(--sun);
+}
+.result-card__header h1 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 150px;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--sun);
+  text-shadow:
+    -5px -5px 0 var(--ink), 5px -5px 0 var(--ink), -5px 5px 0 var(--ink), 5px 5px 0 var(--ink),
+    0 12px 0 var(--ink);
+  /* 1文字ずつ たたきつける動きは ResultScreen.tsx(GSAP の SplitText)。止まったときの 少しの傾きは これまでと同じ */
+  rotate: -2deg;
+}
+.result-screen--defeat .result-card__header h1 { color: #cfe3ff; }
+.result-screen--draw .result-card__header h1 { color: var(--petal); }
+.result-message {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 800;
+  text-shadow: 0 3px 0 var(--ink), 0 0 10px var(--ink);
+}
+
+.result-card__visual {
+  position: absolute;
+  left: 50%;
+  top: 340px;
+  width: 620px;
+  transform: translateX(-50%);
+}
+.result-monster { box-shadow: 0 0 0 4px var(--ink), 0 0 60px 20px #fff2c0, 0 0 120px #c8f0c099; }
+/* 登場は ResultScreen.tsx(GSAP。外の .result-card__visual が落ちてくる)。ここは そのあとの はねる・ゆれる だけ */
+.result-monster--victory, .result-monster--practice { animation: victoryHop 1.6s ease-in-out 1.2s infinite; }
+.result-monster--defeat { box-shadow: 0 0 0 4px var(--ink), 0 0 50px 10px #d6e8ff99; animation: defeatSway 3s ease-in-out 1.2s infinite alternate; }
+@keyframes victoryHop { 0%, 100% { transform: none; } 20% { transform: translateY(-24px) rotate(-1deg); } 40% { transform: none; } }
+@keyframes defeatSway { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+
+/* 引き分け:会場のおとなと本物のじゃんけん */
+.real-janken {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding: 40px 30px;
+  background: var(--panel);
+  border: 4px solid var(--petal);
+  border-radius: 28px;
+  box-shadow: 0 10px 0 var(--forest-deep);
+  text-align: center;
+}
+.real-janken__hands { display: flex; gap: 30px; font-size: 130px; line-height: 1; }
+.real-janken__hands span { animation: jankenBounce 0.9s ease-in-out infinite; }
+.real-janken__hands span:nth-child(2) { animation-delay: 0.15s; }
+.real-janken__hands span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes jankenBounce { 50% { transform: translateY(-30px); } }
+.real-janken p { margin: 0; font-family: var(--font-title); font-size: 46px; line-height: 1.35; color: var(--white); }
+
+/* ------------------------------------------------------------------ */
+/* ありがとう:もらえるカード(左)と、ことば(右)                          */
+/* ------------------------------------------------------------------ */
+.thanks-card { position: absolute; z-index: 2; inset: 0; }
+.thanks-card__visual { position: absolute; left: 150px; top: 70px; width: 800px; }
+/* もらえるカードの登場は ThanksScreen.tsx(GSAP。外の .thanks-card__visual が落ちてくる) */
+.acquired-card__card { box-shadow: 0 0 0 4px var(--ink), 0 0 60px #fff2c0, 0 0 120px #c8f0c099; }
+/* 絵の上を、光沢の帯がときどき流れる(撮影・合体の画面の誕生カードと同じ) */
+/* ※ 2026年11月9日:background-position を動かしていたのを、3倍の幅の帯を transform で動かす形にした
+     (毎フレームの描き直しがなくなる。帯の大きさは元の背景と同じなので、斜めの角度も見た目も同じ) */
+.acquired-card .monster-frame::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 300%;
+  background: linear-gradient(115deg,
+    transparent 45%, #ffffff80 48.5%, #ffffffd9 50%, #ffffff80 51.5%, transparent 55%,
+    transparent 56.5%, #ffffff8c 57.3%, transparent 58.1%);
+  content: '';
+  mix-blend-mode: screen;
+  pointer-events: none;
+  transform: translateX(-66.6667%);
+  animation: glossSweep 3.6s ease-in-out 1.2s infinite;
+}
+@keyframes glossSweep {
+  0%        { transform: translateX(-66.6667%); }
+  40%, 100% { transform: translateX(0); }
+}
+/* 実際に刷ったカード(縦 66×92mm。generator の /card?embed=1 を iframe で)。左の枠の中央に大きく */
+.thanks-card__visual--printed { display: flex; justify-content: center; }
+.printed-card {
+  width: 585px;
+  height: 816px;   /* カードと同じ 66:92 */
+  border-radius: 30px;
+  box-shadow: 0 0 0 4px var(--ink), 0 0 60px #fff2c0, 0 0 120px #c8f0c099;
+  /* 登場は ThanksScreen.tsx(GSAP) */
+}
+.printed-card__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 30px;
+  background: transparent;
+  pointer-events: none;
+}
+.acquired-card__stats {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  margin-top: 22px;
+}
+.acquired-card__stats > span {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 24px;
+  background: var(--panel);
+  border: 3px solid var(--leaf);
+  border-radius: 999px;
+  font-size: 46px;
+}
+.acquired-card__stats small { font-family: var(--font-title); font-size: 24px; color: var(--white); }
+
+.thanks-card__side {
+  position: absolute;
+  left: 1010px;
+  right: 60px;
+  top: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+/* 見出しは 小「せかいに 1まいだけの」→ 中(lead)→ 大「ゲット！」(2026年12月13日。英字の札「SPECIAL MONSTER CARD」は 外した) */
+.thanks-card__side h1 {
+  margin: 0 0 30px;
+  font-family: var(--font-title);
+  font-size: 64px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--white);
+  text-shadow: var(--ink-outline);
+}
+.thanks-title__pre {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 40px;
+  color: var(--sun);
+}
+.thanks-title__get {
+  display: inline-block;
+  font-size: 140px;
+  color: var(--sun);
+  /* 1文字ずつ たたきつける動きは ThanksScreen.tsx(GSAP の SplitText)。止まったときの 少しの傾きは これまでと同じ */
+  rotate: -2deg;
+}
+.thanks-message {
+  margin: 0;
+  padding: 22px 34px;
+  background: var(--panel);
+  border: 3px solid var(--leaf);
+  border-radius: 20px;
+  box-shadow: 0 6px 0 var(--forest-deep);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+/* 受け渡しの案内は いちばん目立たせる(スタッフの所へ 行ってもらう) */
+.thanks-message strong { font-size: 1.12em; font-weight: 900; color: var(--sun); }
+
+/* カードが着地した瞬間の祝福(ThanksScreen.tsx の landingFx。GSAP で transform・opacity だけ動かす)。
+   カード(.thanks-card。z-index 2)の うしろの層なので、カードの絵・No.・QR・ことば には かからない。
+   中心は カードの中心(--fx-x・--fx-y。ThanksScreen.tsx が カードを測って入れる。既定は 刷ったカードの 550・478) */
+.thanks-fx { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.thanks-fx > * { position: absolute; opacity: 0; will-change: transform, opacity; }
+.thanks-fx__halo {
+  left: var(--fx-x, 550px);
+  top: var(--fx-y, 478px);
+  width: 1500px;
+  height: 1500px;
+  margin: -750px 0 0 -750px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fffbe0 0 22%, #ffe9a8cc 30%, transparent 52%),
+    repeating-conic-gradient(from 3deg, #ffe08add 0 5deg, transparent 5deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 26%, transparent 66%);
+          mask-image: radial-gradient(circle, #000 26%, transparent 66%);
+}
+.thanks-fx__ring {
+  left: var(--fx-x, 550px);
+  top: var(--fx-y, 478px);
+  width: var(--fx-ring, 816px);
+  height: var(--fx-ring, 816px);
+  margin: calc(var(--fx-ring, 816px) / -2) 0 0 calc(var(--fx-ring, 816px) / -2);
+  border: 10px solid #ffd75a;
+  border-radius: 50%;
+  box-shadow: 0 0 40px #ffe9a8, inset 0 0 40px #ffe9a8;
+}
+.thanks-fx__star {
+  left: var(--fx-x, 550px);
+  top: var(--fx-y, 478px);
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  background: radial-gradient(circle, #fff6c2 0 25%, #ffd75a 55%, #e0921c);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.thanks-fx__star--white { background: radial-gradient(circle, #fff 0 45%, #fff6c2); }
+.thanks-fx__confetti { left: 0; top: 0; width: 18px; height: 11px; border-radius: 2px; }
+
+/* 「おうちで みる」QR(ThanksScreen の homeLinkUrl。公開版の みんなのカードで その子の カードが 開く) */
+/* QR を出すときは 下の操作盤に かからないよう、列を上へ寄せ 見出しを少し詰める */
+.thanks-card__side--home { top: 70px; }
+.thanks-card__side--home h1 { margin: 0 0 18px; }
+.thanks-card__side--home .thanks-title__get { font-size: 120px; }
+.thanks-card__side--home .thanks-message { padding: 16px 30px; font-size: 30px; }
+.thanks-home {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-top: 20px;
+  padding: 14px 30px 14px 14px;
+  background: var(--panel);
+  border: 3px solid var(--sun);
+  border-radius: 20px;
+  box-shadow: 0 6px 0 var(--forest-deep);
+}
+.thanks-home__qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  padding: 8px;
+  background: #fff;
+  border-radius: 12px;
+}
+.thanks-home__text { display: flex; flex-direction: column; gap: 10px; margin: 0; text-align: left; }
+.thanks-home__text strong { font-family: var(--font-title); font-size: 38px; font-weight: 400; color: var(--sun); }
+.thanks-home__text span { font-size: 26px; font-weight: 800; line-height: 1.4; }
+
+/* ------------------------------------------------------------------ */
+/* カードバトルのリザルト(CardResultScreen.tsx。⑪ 表彰式。2026年12月13日):                 */
+/* 左に 自分のモンスター・まんなかに 称号の メダル・右に 戦績と ほかの称号。部品は card/ceremony.css */
+/* ------------------------------------------------------------------ */
+.rs-shaker { position: absolute; inset: 0; z-index: 2; }
+.rs-rays { left: 990px; top: 420px; }
+.rs-spot--l { left: 40px; }
+.rs-spot--r { left: 700px; }
+.rs-eyebrow {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  translate: -50% 0;
+  margin: 0;
+  padding: 4px 30px 6px;
+  background: var(--panel);
+  border: 3px solid var(--leaf);
+  border-radius: 999px;
+  font: 400 28px var(--font-title);
+  color: var(--sun);
+  white-space: nowrap;
+  opacity: 0;
+}
+.rs-heading { position: absolute; left: 0; right: 0; top: 60px; margin: 0; font-weight: 400; }
+.rs-heading .cr-gold__ch, .rs-title .cr-gold__ch { opacity: 0; }
+.rs-hero { left: 400px; top: 476px; }
+.rs-kicker {
+  position: absolute;
+  left: 990px;
+  top: 196px;
+  translate: -50% 0;
+  margin: 0;
+  padding: 6px 30px 8px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 4px solid #ffd75a;
+  font: 400 34px var(--font-title);
+  color: #fff;
+  white-space: nowrap;
+  opacity: 0;
+}
+.rs-kicker em { font-style: normal; color: #ffd75a; }
+.rs-medal-stage { position: absolute; left: 990px; top: 262px; width: 300px; height: 375px; margin-left: -150px; perspective: 900px; opacity: 0; }
+.rs-medal-rays {
+  position: absolute;
+  left: 50%;
+  top: 150px;
+  width: 760px;
+  height: 760px;
+  margin: -380px 0 0 -380px;
+  border-radius: 50%;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg, #ffe27a66 0 5deg, transparent 5deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 14%, transparent 56%);
+  mask-image: radial-gradient(circle, #000 14%, transparent 56%);
+}
+.rs-medal-glow {
+  position: absolute;
+  left: 50%;
+  top: 150px;
+  width: 520px;
+  height: 520px;
+  margin: -260px 0 0 -260px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, #fff8d6 0 18%, #ffd75a99 36%, transparent 64%);
+}
+.rs-medal { position: relative; width: 300px; height: 375px; transform-style: preserve-3d; }
+.rs-medal svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 10px 0 #0007); }
+.rs-medal .cr-gloss-band, .rs-subs .cr-gloss-band { transform: translateX(-260px); }
+.rs-shock {
+  position: absolute;
+  left: 150px;
+  top: 150px;
+  width: 400px;
+  height: 400px;
+  margin: -200px 0 0 -200px;
+  border-radius: 50%;
+  border: 14px solid #ffe27a;
+  box-shadow: 0 0 40px #ffb02e, inset 0 0 30px #ffb02e;
+  opacity: 0;
+  pointer-events: none;
+}
+.rs-title { position: absolute; left: 990px; top: 640px; width: 640px; height: 80px; margin-left: -320px; opacity: 0; }
+.rs-title .cr-gold { top: 0; }
+.rs-msg {
+  position: absolute;
+  left: 990px;
+  top: 730px;
+  translate: -50% 0;
+  margin: 0;
+  padding: 10px 34px 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 4px solid var(--leaf);
+  font: 800 32px var(--font-body);
+  white-space: nowrap;
+  opacity: 0;
+}
+.rs-stats, .rs-subs { position: absolute; right: 60px; width: 580px; }
+.rs-stats { top: 196px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.rs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 86px;
+  padding: 0 16px;
+  background: var(--panel);
+  border: 4px solid var(--leaf);
+  border-radius: 24px;
+  box-shadow: 0 6px 0 var(--forest-deep);
+  opacity: 0;
+}
+.rs-row > span:first-child { font: 400 30px var(--font-title); color: var(--sun); white-space: nowrap; }
+.rs-row strong { font: 400 34px var(--font-title); white-space: nowrap; color: var(--white); }
+.rs-row b { display: inline-block; font-size: 52px; font-weight: 400; color: var(--sun); }
+.rs-cpu { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.rs-cpu strong { font-size: 26px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; text-align: center; }
+.rs-cpu__image { flex: none; width: 96px; height: 72px; overflow: hidden; border: 4px solid var(--ink); border-radius: 16px; background: #fff; }
+.rs-cpu__image .monster-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rs-subs { box-sizing: border-box; padding: 12px 14px 8px; border-radius: 24px; background: #0d2219cc; border: 4px solid #ffd75a; opacity: 0; }
+.rs-subs h3 { margin: 0 0 6px; text-align: center; font: 400 28px var(--font-title); color: #ffd75a; }
+.rs-subs ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+.rs-subs li { width: 156px; display: flex; flex-direction: column; align-items: center; opacity: 0; }
+.rs-subs li svg { width: 78px; height: 98px; overflow: visible; filter: drop-shadow(0 5px 0 #0007); }
+.rs-subs li span { font: 800 17px/1.2 var(--font-body); text-align: center; white-space: nowrap; color: var(--white); }
+.rs-subs--many li svg { width: 70px; height: 88px; }

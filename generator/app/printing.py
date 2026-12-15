@@ -4,7 +4,7 @@
 遊び終わったら スタッフが 切って 手渡しする。
 
 - 用紙は 両面に刷れる インクジェット用の はがき(100×148mm。2026年12月7日に L判の写真用紙から変えた)。
-  カード(66×92mm)を 実寸で置き(左右は 真ん中・上下は 宛名面の 切手の枠を よけて 12mm 下)、塗り足し 3mm・トンボ・No.・名前・大きさを付ける
+  カード(63×88mm。2026年12月15日に 66×92mm から もどした)を 実寸で置き(左右は 真ん中・上は 宛名面の 切手の枠を よけて 38mm)、塗り足し 3mm・トンボ・No.・名前・大きさを付ける
   (カードのページ /card?id=<フォルダ>&sheet=hagaki。static/card/)。プリンターは Canon TS3730(会場に持ちこむルーターの Wi-Fi。USB は予備)
 - カードの うらは 全員同じなので、前の日に まとめて刷っておく(/card?sheet=hagaki&side=back。submit_back で 枚数を指定)。
   TS3730 は 自動の両面印刷が できないので、当日は うらを刷った はがきに 表だけを刷る
@@ -26,6 +26,8 @@
   Windows の プリンターの「印刷設定」の既定
 - 同じモンスターは 1回だけ(outputs/<フォルダ>/print.json に残す)。刷り直しは 開発者メニューから(force)。
   result.json に書かないのは、書くと スマホの カードの PNG が「古い」とみなされて 撮り直しになるため
+- 大きさと位置の補正(2026年12月15日。print_calibration.py):面ごとに「ものさし」を 補正なしで 刷り(submit_calibration)、
+  紙の ふちから 線まで 測った値を 覚えると、gdi は その面の 倍率・ずれの 逆で 置く。sumatra は 補正しない
 """
 
 from __future__ import annotations
@@ -33,25 +35,33 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import stat
 import subprocess
 import threading
+import time
 from collections import deque
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from . import config
-from .card import make_card_pdf
+from . import print_calibration
+from .card import card_design_mtime, make_card_pdf
 from .env import env_str
 from . import winprint
 from .kiosk import find_browser
+from .storage import OUTPUT_NAME_PATTERN, RESULT_NAME, monster_path, read_result
 
 logger = logging.getLogger(__name__)
 
 SHEET_PDF_NAME = "card-hagaki.pdf"   # はがきに面付けした 表の PDF(刷るのは これ)
 BACK_PDF_NAME = "card-back-hagaki.pdf"   # カードの うらの PDF(全員同じ。outputs/ の すぐ下に1つ)
+CALIB_SHEET_NAME = "print-calibration-sheet-{side}.png"   # ものさし(outputs/ の すぐ下。面ごと)
 PRINT_STATE_NAME = "print.json"
+SHEET_RETENTION = 24 * 60 * 60
 
 PRINT_MODES = ("off", "pdf", "printer")
 PRINT_ENGINES = ("gdi", "sumatra")
@@ -148,11 +158,17 @@ def sumatra_command(sumatra: Path, pdf: Path, printer: str, settings: str, copie
     return [str(sumatra), *target, "-print-settings", settings, "-silent", str(pdf)]
 
 
-def send_to_printer(pdf: Path, copies: int = 1, side: str = "front") -> None:
-    """PDF をプリンターへ送る(copies 枚。side は 表 front / うら back)。できなかったら RuntimeError。"""
+def send_to_printer(pdf: Path, copies: int = 1, side: str = "front", raw: bool = False) -> dict[str, Any] | None:
+    """PDF をプリンターへ送る(copies 枚。side は 表 front / うら back)。できなかったら RuntimeError。
+
+    raw:補正なし(ものさし。PRINT_OFFSET_* も 足さない)。gdi は 置いた所・補正を 返す(sumatra は None)。
+    """
     if print_engine() == "gdi":
-        winprint.print_pdf(pdf, side=side, copies=copies, offset_mm=offset_mm(), printer=printer_name())
-        return
+        if raw:
+            return winprint.print_pdf(pdf, side=side, copies=copies, offset_mm=(0.0, 0.0), printer=printer_name(), calibrate=False)
+        return winprint.print_pdf(pdf, side=side, copies=copies, offset_mm=offset_mm(), printer=printer_name(), calibrate=True)
+    if raw or pdf.suffix.lower() != ".pdf":
+        raise RuntimeError("ものさしは PRINT_ENGINE=gdi のときだけ 刷れます")
     sumatra = sumatra_path()
     if not sumatra.is_file():
         raise RuntimeError(f"SumatraPDF が見つかりません({sumatra})")
@@ -166,6 +182,21 @@ def send_to_printer(pdf: Path, copies: int = 1, side: str = "front") -> None:
         raise RuntimeError(f"プリンターへ送れませんでした({e})") from e
     if done.returncode != 0:
         raise RuntimeError(f"プリンターへ送れませんでした(SumatraPDF の終了コード {done.returncode})")
+    return None
+
+
+def resolved_printer() -> str:
+    """刷る先の プリンター名(.env が 空なら 既定のプリンター。読めなければ .env の値のまま)。"""
+    try:
+        return winprint.resolve_printer(printer_name())
+    except Exception:   # Windows でない・既定のプリンターが ない
+        return printer_name()
+
+
+def make_calibration_sheet(side: str) -> Path:
+    """ものさしの PNG を outputs/print-calibration-sheet-<面>.png に作る(毎回 作り直す)。"""
+    out_path = config.OUTPUTS_DIR / CALIB_SHEET_NAME.format(side=side)
+    return print_calibration.make_sheet_png(side, out_path, resolved_printer())
 
 
 def make_sheet_pdf(out_name: str) -> Path:
@@ -215,18 +246,21 @@ class PrintQueue:
     テストでは autostart=False にして、drain() で 積んだ分を その場でこなす。
     make_pdf・make_back_pdf・send は 差しかえられる(テストで ブラウザ・プリンターを使わないため)。
     うら(submit_back)も 同じ列に積む(プリンターへ 同時に 送らないため)。うらの仕事は kind が "back"・output_dir が 空。
+    ものさし(submit_calibration)も 同じ(kind が "calib"・side に 面)。
     """
 
     def __init__(
         self,
         autostart: bool = True,
         make_pdf: Callable[[str], Path] = make_sheet_pdf,
-        send: Callable[..., None] = send_to_printer,
+        send: Callable[..., Any] = send_to_printer,
         make_back_pdf: Callable[[], Path] = make_back_pdf,
+        make_calib: Callable[[str], Path] = make_calibration_sheet,
     ) -> None:
         self._autostart = autostart
         self._make_pdf = make_pdf
         self._make_back_pdf = make_back_pdf
+        self._make_calib = make_calib
         self._send = send
         self._queue: queue.Queue[dict[str, Any]] = queue.Queue()
         self._jobs: deque[dict[str, Any]] = deque(maxlen=RECENT_JOBS_LIMIT)
@@ -278,6 +312,26 @@ class PrintQueue:
             self._ensure_thread()
         return {"ok": True, "queued": True, "mode": mode, "job": dict(job)}
 
+    def submit_calibration(self, side: str) -> dict[str, Any]:
+        """ものさし(大きさと位置の補正を 測る紙)を 補正なしで 1枚 刷る列に積む。"""
+        mode = print_mode()
+        if side not in print_calibration.SIDES:
+            return {"ok": False, "queued": False, "mode": mode, "error": "面は front か back です"}
+        if mode == "off":
+            return {"ok": True, "queued": False, "mode": mode, "reason": "PRINT_MODE=off なので 刷りません"}
+        job = {
+            "kind": "calib", "side": side, "output_dir": "", "no": None, "copies": 1, "mode": mode,
+            "name": "ものさし " + print_calibration.SIDE_LABELS[side],
+            "status": QUEUED, "error": "", "queued_at": _now(), "finished_at": "", "count": 1,
+        }
+        with self._lock:
+            self._jobs.appendleft(job)
+        self._queue.put(job)
+        logger.info("ものさし(%s)を 刷る列に積みました(%s)", side, mode)
+        if self._autostart:
+            self._ensure_thread()
+        return {"ok": True, "queued": True, "mode": mode, "job": dict(job)}
+
     def recover_interrupted(self) -> list[str]:
         """サーバーを起動したときに呼ぶ。前のサーバーで 刷り終わらなかったもの(print.json が 待っている・作っている・送っている)を
         失敗に直し、開発者メニューの「印刷」に出す(スタッフが 刷りなおせるように)。直したフォルダ名を返す。
@@ -307,6 +361,50 @@ class PrintQueue:
         with self._lock:
             return [dict(j) for j in self._jobs]
 
+    def clean_sent_pdfs(self, *, now: float | None = None) -> int:
+        """送信成功から24時間後、同じ原画とデザインで刷り直せる自動印刷の表だけを整理する。"""
+        cutoff = (time.time() if now is None else now) - SHEET_RETENTION
+        design = card_design_mtime()
+        removed = 0
+        for folder in config.OUTPUTS_DIR.iterdir():
+            if not OUTPUT_NAME_PATTERN.fullmatch(folder.name):
+                continue
+            try:
+                info = folder.lstat()
+                if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    continue
+                pdf = folder / SHEET_PDF_NAME
+                if not pdf.is_file() or pdf.is_symlink() or pdf.stat().st_mtime > cutoff:
+                    continue
+                with self._lock:
+                    # 再印刷の受付と排他。手動で作り直したものや旧版の印刷記録も残す。
+                    state = read_print_state(folder.name)
+                    if not isinstance(state, dict) or state.get("mode") != "printer" or state.get("status") != SENT:
+                        continue
+                    if any(j["output_dir"] == folder.name and j["status"] in ACTIVE for j in self._jobs):
+                        continue
+                    stamp = pdf.stat()
+                    if state.get("sent_pdf_mtime_ns") != stamp.st_mtime_ns or state.get("output_dir") != folder.name:
+                        continue
+                    if datetime.fromisoformat(state["finished_at"]).timestamp() > cutoff:
+                        continue
+                    source = monster_path(folder)
+                    result = read_result(folder)
+                    if not source.is_file() or not isinstance(result, dict) or not result.get("monster"):
+                        continue
+                    if max(design, source.stat().st_mtime, (folder / RESULT_NAME).stat().st_mtime) > stamp.st_mtime:
+                        continue
+                    # 壊れた原画からは再印刷できないので、読めないときは PDF を残す。
+                    with Image.open(source) as original:
+                        original.load()
+                    if pdf.stat().st_mtime_ns != stamp.st_mtime_ns:
+                        continue
+                    pdf.unlink()
+                    removed += 1
+            except (OSError, ValueError, TypeError, KeyError, OverflowError, Image.DecompressionBombError) as e:
+                logger.warning("印刷用PDFの整理を見送りました (%s): %s", folder.name, e)
+        return removed
+
     def drain(self) -> None:
         """積んである分を その場で こなす(テスト用)。"""
         while True:
@@ -330,22 +428,34 @@ class PrintQueue:
     def _set(self, job: dict[str, Any], **changes: Any) -> None:
         with self._lock:
             job.update(changes)
-            if job.get("kind") != "back":   # うらは モンスターの フォルダが ないので 記録しない
+            if job.get("kind") not in ("back", "calib"):   # うら・ものさしは モンスターの フォルダが ないので 記録しない
                 _write_print_state(job["output_dir"], job)
 
     def _run(self, job: dict[str, Any]) -> None:
-        out_name = job["output_dir"] or "カードの うら"
-        back = job.get("kind") == "back"
+        kind = job.get("kind")
+        back, calib = kind == "back", kind == "calib"
+        out_name = job["output_dir"] or job["name"]
         try:
             self._set(job, status=MAKING)
-            pdf = self._make_back_pdf() if back else self._make_pdf(out_name)
+            if calib:
+                pdf = self._make_calib(job["side"])
+            else:
+                pdf = self._make_back_pdf() if back else self._make_pdf(out_name)
             if job["mode"] == "printer":
                 self._set(job, status=SENDING)
-                if back:
-                    self._send(pdf, copies=job["copies"], side="back")
+                sent_pdf_mtime_ns = None
+                if calib:
+                    placed = self._send(pdf, side=job["side"], raw=True)
+                elif back:
+                    placed = self._send(pdf, copies=job["copies"], side="back")
                 else:
-                    self._send(pdf, side="front")
-                self._set(job, status=SENT, finished_at=_now())
+                    sent_pdf_mtime_ns = pdf.stat().st_mtime_ns
+                    placed = self._send(pdf, side="front")
+                extra = {}
+                if isinstance(placed, dict):   # gdi:どこに 置いたか・補正(あとで 確かめられるように)
+                    extra["placed"] = {"box": list(placed.get("box") or []), "calibrated": bool(placed.get("calibrated")),
+                                       "scale": placed.get("scale")}
+                self._set(job, status=SENT, finished_at=_now(), sent_pdf_mtime_ns=sent_pdf_mtime_ns, **extra)
                 logger.info("カードを プリンターへ送りました: %s", out_name)
             else:
                 self._set(job, status=SAVED, finished_at=_now())
@@ -362,10 +472,13 @@ def printer_info() -> dict[str, Any]:
     """いまの印刷の設定(開発者メニューに出す)。"""
     sumatra = sumatra_path()
     engine = print_engine()
+    gdi = winprint.setup_info(printer_name()) if engine == "gdi" and print_mode() == "printer" else None
+    target = gdi["printer"] if gdi and gdi.get("ok") else printer_name()
     return {
         "mode": print_mode(),
         "engine": engine,
-        "gdi": winprint.setup_info(printer_name()) if engine == "gdi" and print_mode() == "printer" else None,
+        "gdi": gdi,
+        "calibration": print_calibration.info(target),   # 大きさと位置の補正(面ごと)
         "printer": printer_name() or "(既定のプリンター)",
         "settings": print_settings(),
         "sumatra": str(sumatra),

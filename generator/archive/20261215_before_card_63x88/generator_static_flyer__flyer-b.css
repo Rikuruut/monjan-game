@@ -1,0 +1,94 @@
+/* 案B 森(2026年12月11日)。flyer.css(案A)を 土台に、色と 配置を 上書きする。
+   色は カードの うら・公開ページと 同じ 森(static/card/card.css の --forest など) */
+
+.page--b {
+  --forest: #1F4D3A;
+  --forest-deep: #0f2a1f;
+  --moss: #3F8F4A;
+  justify-content: space-evenly;
+  padding: 12mm 14mm 14mm;
+  background:
+    radial-gradient(circle at 30% 58%, rgb(255 233 168 / 0.2), transparent 40%),
+    radial-gradient(circle at 50% 0%, rgb(143 216 108 / 0.25), transparent 55%),
+    linear-gradient(180deg, #2a6248 0%, var(--forest) 45%, var(--forest-deep) 100%);
+}
+
+/* 四すみの 金の葉(カードの うらの 葉と 同じ考え。CSS の 形だけ) */
+.b-leaf {
+  position: absolute;
+  width: 22mm;
+  height: 22mm;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23F2C14E'%3E%3Cpath d='M4 44C4 22 18 6 44 4C42 28 26 44 4 44Z'/%3E%3C/g%3E%3Cpath d='M6 42L40 8M16 32h9M24 24v-9M30 18h7' stroke='%230f2a1f' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  z-index: 1;
+}
+.b-leaf--tl { top: 3mm; left: 3mm; transform: scaleY(-1); }
+.b-leaf--tr { top: 3mm; right: 3mm; transform: scale(-1, -1); }
+.b-leaf--bl { bottom: 3mm; left: 3mm; }
+.b-leaf--br { bottom: 3mm; right: 3mm; transform: scaleX(-1); }
+
+.page--b .flyer-logo {
+  width: 120mm;
+  filter: drop-shadow(0 1.2mm 0 rgb(6 21 16 / 0.7));
+}
+
+/* ---- カード + QR ---- */
+.b-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7mm;
+  margin-top: 0;
+}
+
+/* カード1枚を 大きく(66×92mm の 1.35倍)。箱は 大きくした分を 取る */
+.b-card-slot {
+  position: relative;
+  width: 89mm;
+  height: 124mm;
+  flex: none;
+  transform: rotate(-4deg);
+}
+.page--b .flyer-card {
+  left: 0;
+  top: 0;
+  margin: 0;
+  transform: scale(1.35);
+  transform-origin: top left;
+}
+
+.b-qr {
+  flex: none;
+  width: 80mm;
+  padding: 6mm 4mm 6mm;
+  border-radius: 4mm;
+  background: var(--cream);
+  border: 1mm solid var(--gold);
+  box-shadow: 0 2mm 5mm rgb(0 0 0 / 0.35);
+  color: var(--forest-deep);
+  text-align: center;
+}
+.b-qr__title {
+  margin: 0 0 3mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 8.2mm;
+  line-height: 1.2;
+  color: var(--forest);
+}
+.page--b .flyer-qr__img {
+  width: 70mm;
+  height: 70mm;
+  margin: 0 auto 2.5mm;
+}
+.page--b .flyer-qr__scan { color: var(--forest); font-size: 3.6mm; white-space: nowrap; }
+.page--b .flyer-qr__url { font-size: 3.9mm; }
+
+.b-lead {
+  margin: 0;
+  text-align: center;
+  font-size: 6mm;
+  font-weight: 800;
+  line-height: 1.5;
+  color: var(--sun);
+  text-shadow: 0 0.8mm 0 rgb(6 21 16 / 0.8);
+}

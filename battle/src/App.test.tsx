@@ -14,6 +14,7 @@ import {
   AUTOPLAY_KEY_MS,
   AUTOPLAY_TITLE_MS,
   CARD_CLASH_IN_MS,
+  CARD_CPU_TURN_MS,
   CARD_TUTORIAL_PLACE_MS,
   CARD_TUTORIAL_THINK_MS,
   CARD_DEV_DEMO_LEAD_MS,
@@ -105,6 +106,10 @@ function mockDataFetch() {
     '/cpu.json': cpu,
     '/api/battle-monster/abc': player,
     '/api/battle-monster/demo': player,
+    '/api/storage-usage': {
+      monsters: 1234, outputs_bytes: 1048576, uploads_bytes: 524288, free_bytes: 2147483648,
+      candidate_bytes: 2048, photo_bytes: 512, keep_candidates: false, keep_photos: false,
+    },
   };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const body = byPath[String(input)];
@@ -402,6 +407,27 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
 });
 
 describe('開発者メニュー(D キー)', () => {
+  it('計測・記録で保存容量と空き容量を表示し、手動更新できる', async () => {
+    await renderTitle();
+    openMenu();
+    expect(fetch).not.toHaveBeenCalledWith('/api/storage-usage', expect.anything());
+    openTab('計測・記録');
+    await flush();
+    expect(menu()).toHaveTextContent('1,234体');
+    expect(menu()).toHaveTextContent('1.5 MiB');
+    expect(menu()).toHaveTextContent('2 GiB');
+    expect(menu()).toHaveTextContent('候補画像 2 KiB');
+    expect(menu()).toHaveTextContent('撮影写真 512 B');
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+    const update = within(menu()).getByRole('button', { name: '容量を更新' });
+    fireEvent.click(update);
+    await flush();
+    expect(menu()).toHaveTextContent('容量を取得できません');
+    fireEvent.click(update);
+    await flush();
+    expect(menu()).toHaveTextContent('1.5 MiB');
+  });
+
   it('D で開き・閉じる。最後に開いたタブを覚えていて、モンスターの中身が見える', async () => {
     await renderTitle();
     openMenu();
@@ -460,6 +486,29 @@ describe('開発者メニュー(D キー)', () => {
     press('Enter');
     await advance(CARD_PLAYER_PLACE_MS + CARD_CLASH_IN_MS + CARD_JANKEN_TOTAL_MS + 10);
     expect(screen.getAllByText('あいての かち…').length).toBeGreaterThan(0);
+  });
+
+  it('チュートリアルを 飛ばす:✓ で 次の対戦から 1体目も 指南なし(このタブの あいだ・画面の上に 札)', async () => {
+    await renderTitle('?pack=0');
+    openMenu();
+    openTab('バトル操作');
+    fireEvent.click(within(menu()).getByRole('checkbox', { name: /チュートリアルを 飛ばす/ }));
+    expect(window.sessionStorage.getItem('monjan-skip-tutorial')).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'とじる' }));
+    expect(screen.getByText(/チュートリアル なし/)).toBeInTheDocument();
+    press('Enter');
+    await flush();
+    // 相手のターンは ふだんの長さで 終わり(指南の ゆっくりではない)・モンモンは 出ない
+    expect(screen.queryByTestId('tutorial-guide')).toBeNull();
+    await advance(CARD_CPU_TURN_MS);
+    expect(document.querySelector('.cb-screen--cpu-turn')).toBeNull();
+    expect(screen.queryByTestId('tutorial-guide')).toBeNull();
+    // ✓ を はずすと 札も 消える
+    openMenu();
+    openTab('バトル操作');
+    fireEvent.click(within(menu()).getByRole('checkbox', { name: /チュートリアルを 飛ばす/ }));
+    expect(window.sessionStorage.getItem('monjan-skip-tutorial')).toBeNull();
+    expect(screen.queryByText(/チュートリアル なし/)).not.toBeInTheDocument();
   });
 
   it('手札に足す:相手のターンに押しても、次の自分のターンで手札に入る', async () => {

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 
 from .. import config
 from ..gallery import ensure_thumb, gallery_detail, gallery_entries
-from ..storage import MONSTER_NAME, OUTPUT_NAME_PATTERN
+from ..storage import OUTPUT_NAME_PATTERN, monster_path
 
 router = APIRouter()
 
@@ -21,7 +21,7 @@ def _out_dir(out_name: str):
     if not OUTPUT_NAME_PATTERN.match(out_name or ""):
         raise HTTPException(status_code=400, detail="フォルダの名前の形が正しくありません")
     out_dir = config.OUTPUTS_DIR / out_name
-    if not (out_dir / MONSTER_NAME).is_file():
+    if not monster_path(out_dir).is_file():
         raise HTTPException(status_code=404, detail="そのモンスターは見つかりませんでした")
     return out_dir
 

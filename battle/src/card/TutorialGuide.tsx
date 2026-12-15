@@ -1,4 +1,6 @@
 import { HAND_META } from '../components/HandIcon';
+import { PadText } from '../components/PadMark';
+import { cx } from '../cx';
 import { GUIDE_NAME, GuideMascot, plainText, TypedText, useTypewriter } from '../components/GuideMascot';
 import { isJanken } from '../game/cards';
 import { CardView } from './CardView';
@@ -84,10 +86,12 @@ export function TutorialGuideSpeech({ battle }: { battle: CardBattleApi }) {
       {tie && <strong className="cb-monmon__tie">あいこ！</strong>}
       {!(battle.tutorial.seal && !line) && <GuideMascot talking={Boolean(line) && typer.typing} className="cb-monmon__mascot" testId="tutorial-guide-mascot" />}
       {line && <div
-        className={merged ? 'cb-monmon__speech cb-monmon__speech--merge' : 'cb-monmon__speech'}
+        className={cx('cb-monmon__speech', merged && 'cb-monmon__speech--merge', battle.tutorialSkippable && 'cb-monmon__speech--next')}
         role="status"
         aria-live="polite"
         aria-label={plainText(line).replace('\n', ' ')}
+        // 会場の ボタン(● / ▶)のほか、吹き出しを 押しても つぎへ(useCardBattle.ts の scheduleLesson)
+        onClick={battle.tutorialSkippable ? () => battle.skipTutorialWait() : undefined}
       >
         <span className="cb-monmon__name">{GUIDE_NAME}</span>
         <p className="cb-monmon__text" data-testid="tutorial-line">
@@ -100,6 +104,7 @@ export function TutorialGuideSpeech({ battle }: { battle: CardBattleApi }) {
           </div>
           <strong><FuriganaText text="★が 増えて、こうげきが 強くなるよ！" /></strong>
         </div>}
+        {battle.tutorialSkippable && <span className="cb-monmon__next" data-testid="tutorial-next"><PadText text="● つぎへ" /></span>}
       </div>}
     </div>
   );

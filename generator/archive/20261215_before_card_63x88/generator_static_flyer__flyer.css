@@ -1,0 +1,210 @@
+/* 文化祭の フライヤー(A4 縦。2026年12月10日)。配置は すべて mm(刷ったときの大きさが そのまま決まる)。
+   色は タイトル画面の「スタート！」の札(紺の地に金。battle/src/styles/title.css の .title-start)と そろえた。
+   字・QR は 紙の端から 8mm より内側(プリンターの ふちなしを 使わないので 端は 少し 白く残ってもよい) */
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+:root {
+  --navy-hi: #3a5aa8;
+  --navy: #24438c;
+  --navy-deep: #142a5e;
+  --night: #0a183a;
+  --gold: #F2C14E;
+  --sun: #FFE9A8;
+  --cream: #fff8e6;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  /* 背景の紺を 刷る(ふつうは 印刷で 消される) */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* ---- 紙 1枚 ---- */
+.page {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 13mm 14mm 12mm;
+  color: var(--cream);
+  font-family: "M PLUS Rounded 1c", sans-serif;
+  /* 夜空:上が明るい紺 → 下が深い紺。小さな星は 3つの大きさの 点を ずらして 散らす(画像なし) */
+  background:
+    radial-gradient(circle at 50% 38%, rgb(255 233 168 / 0.22), transparent 42%),
+    radial-gradient(0.5mm 0.5mm at 12mm 9mm, #fff 50%, transparent 100%) 0 0 / 31mm 27mm,
+    radial-gradient(0.35mm 0.35mm at 23mm 19mm, rgb(255 255 255 / 0.8) 50%, transparent 100%) 0 0 / 37mm 23mm,
+    radial-gradient(0.6mm 0.6mm at 6mm 15mm, rgb(255 233 168 / 0.9) 50%, transparent 100%) 0 0 / 53mm 41mm,
+    linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 55%, var(--night) 100%);
+}
+
+/* 金の ふち線(2本) */
+.page-frame {
+  position: absolute;
+  inset: 6mm;
+  border: 0.8mm solid var(--gold);
+  border-radius: 4mm;
+  box-shadow: inset 0 0 0 1.4mm transparent, inset 0 0 0 1.8mm rgb(242 193 78 / 0.45);
+  pointer-events: none;
+}
+
+/* ---- ロゴ・紹介 ---- */
+.flyer-logo {
+  display: block;
+  width: 116mm;
+  height: auto;
+  filter: drop-shadow(0 1.2mm 0 rgb(10 24 58 / 0.7));
+}
+
+.flyer-intro {
+  margin: 2mm 0 0;
+  text-align: center;
+  font-size: 4.3mm;
+  font-weight: 800;
+  line-height: 1.6;
+  color: var(--cream);
+}
+
+/* ---- カード3枚(扇形) ---- */
+.flyer-cards {
+  position: relative;
+  width: 100%;
+  height: 112mm;
+  margin-top: 5mm;
+}
+
+/* カード1枚の 箱(66×92mm = 実寸。iframe の中で /card が 実寸で 描く)。大きさ・向きは transform で */
+.flyer-card {
+  position: absolute;
+  left: 50%;
+  top: 6mm;
+  width: 66mm;
+  height: 92mm;
+  margin-left: -33mm;
+  border-radius: 3mm;
+  overflow: hidden;
+  box-shadow: 0 2mm 5mm rgb(0 0 0 / 0.45), 0 0 0 0.6mm rgb(255 233 168 / 0.85);
+}
+.flyer-card iframe {
+  display: block;
+  width: 66mm;
+  height: 92mm;
+  border: 0;
+  background: transparent;
+}
+.flyer-card--left   { transform: translate(-55mm, 9mm) rotate(-10deg); }
+.flyer-card--right  { transform: translate(55mm, 9mm) rotate(10deg); }
+.flyer-card--center { transform: translateY(-1mm) scale(1.08); z-index: 1; }
+
+/* まんなかの カードの うしろの 光 */
+.flyer-cards::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150mm;
+  height: 110mm;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgb(255 233 168 / 0.35), transparent);
+}
+
+/* ---- QR ---- */
+.flyer-qr {
+  margin-top: auto;
+  width: 100%;
+  text-align: center;
+}
+
+.flyer-qr__title {
+  margin: 0 0 4mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 10.5mm;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: var(--sun);
+  text-shadow: 0 0.8mm 0 var(--night);
+}
+
+/* 白い 札(QR は 白い地の上で 読む) */
+.flyer-qr__row {
+  display: flex;
+  align-items: center;
+  gap: 6mm;
+  padding: 4mm 7mm 4mm 4mm;
+  border-radius: 4mm;
+  background: var(--cream);
+  border: 1mm solid var(--gold);
+  color: var(--night);
+  text-align: left;
+}
+
+.flyer-qr__img {
+  flex: none;
+  display: block;
+  width: 60mm;
+  height: 60mm;
+}
+/* ふつうの QR(?qr=plain。PNG)を 大きく 刷るので、ぼかさず 四角のまま */
+.flyer-qr__img--plain { image-rendering: pixelated; }
+
+.flyer-qr__text { flex: 1; }
+
+.flyer-qr__lead {
+  margin: 0 0 5mm;
+  font-size: 5.2mm;
+  font-weight: 800;
+  line-height: 1.55;
+}
+
+.flyer-qr__scan {
+  margin: 0 0 2.5mm;
+  font-size: 4mm;
+  font-weight: 700;
+  color: var(--navy);
+}
+.flyer-qr__scan::before { content: "▶ "; color: var(--gold); }
+
+.flyer-qr__url {
+  margin: 0;
+  font-size: 4.2mm;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  word-break: break-all;
+}
+
+/* ---- 画面で 見るとき:紙を 暗い机の上に置いたように ---- */
+@media screen {
+  body {
+    min-height: 100vh;
+    padding: 6mm 0 12mm;
+    background: #1d2330;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .page { box-shadow: 0 3mm 10mm rgb(0 0 0 / 0.6); }
+  /* 見くらべ(/flyer?design=all)の 中の 窓:紙だけを 左上から(flyer.js が html に bare を付ける) */
+  .bare body { padding: 0; min-height: 0; background: transparent; }
+  .bare .flyer-howto { display: none; }
+  .bare .page { box-shadow: none; }
+  .flyer-howto {
+    margin: 0 0 4mm;
+    font: 700 14px/1.5 "M PLUS Rounded 1c", sans-serif;
+    color: #d8dde8;
+  }
+}
+
+@media print {
+  .flyer-howto { display: none; }
+}

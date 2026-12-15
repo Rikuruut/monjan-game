@@ -108,7 +108,8 @@ def main() -> None:
     index = []
     for folder in sys.argv[1:]:
         src = OUTPUTS / folder
-        img = Image.open(src / "monster.png").convert("RGB")
+        original = src / "monster.webp"
+        img = Image.open(original if original.is_file() else src / "monster.png").convert("RGB")
         mask = mask_of(img)
         scene = trimesh.load(HERE / "out" / f"hy2shape_{folder}.glb")
         mesh = trimesh.util.concatenate(list(scene.geometry.values())) if hasattr(scene, "geometry") else scene
