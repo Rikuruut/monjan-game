@@ -174,7 +174,7 @@ main { max-width: 1400px; margin: 0 auto; padding: 4px 12px 24px; }
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 66 / 92;
+  aspect-ratio: 63 / 88;
   border-radius: 6%/4.3%;
   background: rgba(0, 0, 0, 0.18);
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
@@ -199,7 +199,7 @@ main { max-width: 1400px; margin: 0 auto; padding: 4px 12px 24px; }
 
 /* ---- 読みこみ中の うすい枠(カードの形。下に No. と 名前の 2行分) ---- */
 .p-skel {
-  aspect-ratio: 66 / 92;
+  aspect-ratio: 63 / 88;
   margin-bottom: 44px;
   border-radius: 6%/4.3%;
   background: linear-gradient(100deg, rgba(255, 255, 255, 0.06) 30%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.06) 70%) 0 0 / 300% 100%;
@@ -271,8 +271,8 @@ body.viewer-open .p-top { display: none; }
 /* カードの幅:上の行(52px)・下の行(56px)・案内(22px)・すきま・ふちの分(約 200px)を 高さから引く。
    dvh を知らない古い端末のために vh を先に書く */
 .p-viewer {
-  --card-w: min(92vw, calc((100vh - 200px) * 66 / 92), 560px);
-  --card-w: min(92vw, calc((100dvh - 200px) * 66 / 92), 560px);
+  --card-w: min(92vw, calc((100vh - 200px) * 63 / 88), 560px);
+  --card-w: min(92vw, calc((100dvh - 200px) * 63 / 88), 560px);
   --bar-w: max(var(--card-w), min(92vw, 340px));
 }
 .p-viewer-head, .p-viewer-foot {
@@ -296,7 +296,7 @@ body.viewer-open .p-top { display: none; }
 .p-card-box {
   position: relative;
   width: var(--card-w);
-  aspect-ratio: 66 / 92;
+  aspect-ratio: 63 / 88;
   border-radius: 4.5%/3.2%;
 }
 .p-card-box.is-loading {
@@ -315,7 +315,7 @@ body.viewer-open .p-top { display: none; }
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 66 / 92;
+  aspect-ratio: 63 / 88;
   -webkit-touch-callout: default;
   filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.6));
 }
@@ -361,8 +361,8 @@ body.viewer-open .p-top { display: none; }
 /* 背の低い画面(横向き など)は 案内を出さず カードを 大きく */
 @media (max-height: 560px) {
   .p-viewer {
-    --card-w: min(92vw, calc((100vh - 150px) * 66 / 92), 560px);
-    --card-w: min(92vw, calc((100dvh - 150px) * 66 / 92), 560px);
+    --card-w: min(92vw, calc((100vh - 150px) * 63 / 88), 560px);
+    --card-w: min(92vw, calc((100dvh - 150px) * 63 / 88), 560px);
     gap: 6px;
   }
   .p-viewer-hint { display: none; }

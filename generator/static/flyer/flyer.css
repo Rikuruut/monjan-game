@@ -83,22 +83,22 @@ html, body {
   margin-top: 5mm;
 }
 
-/* カード1枚の 箱(66×92mm = 実寸。iframe の中で /card が 実寸で 描く)。大きさ・向きは transform で */
+/* カード1枚の 箱(63×88mm = 実寸。iframe の中で /card が 実寸で 描く)。大きさ・向きは transform で */
 .flyer-card {
   position: absolute;
   left: 50%;
   top: 6mm;
-  width: 66mm;
-  height: 92mm;
-  margin-left: -33mm;
+  width: 63mm;
+  height: 88mm;
+  margin-left: -31.5mm;
   border-radius: 3mm;
   overflow: hidden;
   box-shadow: 0 2mm 5mm rgb(0 0 0 / 0.45), 0 0 0 0.6mm rgb(255 233 168 / 0.85);
 }
 .flyer-card iframe {
   display: block;
-  width: 66mm;
-  height: 92mm;
+  width: 63mm;
+  height: 88mm;
   border: 0;
   background: transparent;
 }

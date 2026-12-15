@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 from . import config, session
 from .battle import make_battle_stats, monster_image_url
 from .card import next_card_number
+from .env import env_flag
 from .generator import GenerationResult, PartialCallback, get_generator
 from .openai_client import allow_person, character_mode, image_candidates, image_prompt_style
 from .pricing import format_cost, to_yen
@@ -29,7 +30,7 @@ from .prompts import element_effect_text
 from .recognizer import (Plan, apply_element, carrier_parts, choose_plan, combine, describe, image_design_plan,
                          object_parts, quick_check, recognize, variant_plan)
 from .validator import uses_photo
-from .storage import append_usage_log, candidate_name, save_result
+from .storage import append_usage_log, save_result
 from .uploads import load_photo, remove_upload
 from .ws_manager import ws_manager
 
@@ -366,9 +367,7 @@ async def _finish_candidates(run: _Run, candidates: list[_Candidate], out_name: 
                 log_cost, cost, kind="candidate", photo_id=run.photo_id, index=c.index,
                 generate_tokens=generation.usage.get("total_tokens"),
             ))
-        if out_name:
-            path = config.OUTPUTS_DIR / out_name / candidate_name(c.index)
-            await run_in_threadpool(path.write_bytes, generation.image_bytes)
+        if out_name and await run_in_threadpool(session.save_candidate, out_name, c.index, generation.image_bytes):
             await ws_manager.notify_progress("candidate", photo_id=run.photo_id, index=c.index, ok=True,
                                              image_url=candidate_image_url(run.photo_id, c.index))
         return entry
@@ -458,7 +457,7 @@ async def _finish_retake(run: _Run, monster: dict[str, Any], notes: list[str]) -
     """撮り直し:画像生成は呼ばずに終わる(判定の分だけ料金がかかる)。"""
     report = await run.report(monster, notes, needs_retake=True)
     result = {"created_at": now_iso(), "animal": run.animal, **report}
-    await run_in_threadpool(save_result, config.OUTPUTS_DIR, run.photo_bytes, None, result)
+    await run_in_threadpool(save_result, config.OUTPUTS_DIR, None, None, result)
     await run_in_threadpool(remove_upload, run.photo_id)
 
     logger.info("撮り直しと判定されました: %s", monster["retake_reason"])
@@ -496,17 +495,16 @@ async def _save_success(
         "battle": make_battle_stats(),
         "card": {"no": card_no},
     }
-    out_dir = await run_in_threadpool(
-        save_result, config.OUTPUTS_DIR, run.photo_bytes, generation.image_bytes, result
-    )
-    session.photo_outputs[run.photo_id] = out_dir.name
+    photo = run.photo_bytes if env_flag("KEEP_SOURCE_PHOTOS") else None
+    out_dir = await run_in_threadpool(save_result, config.OUTPUTS_DIR, photo, generation.image_bytes, result)
     await run_in_threadpool(remove_upload, run.photo_id)
     monster_url = monster_image_url(run.photo_id)
     candidate_count = len(candidates or [])
     if candidate_count:
-        # 1枚目の控え(「ほかの すがた」で 1枚目に もどすとき monster.png へ写し直す)。候補は 裏で 届いた順に保存する
-        await run_in_threadpool((out_dir / candidate_name(0)).write_bytes, generation.image_bytes)
+        # 1枚目に戻せるよう控えを保存する。ほかの候補は裏で届いた順に保存する。
+        await run_in_threadpool(session.save_candidate, out_dir.name, 0, generation.image_bytes)
         _watch_candidates(run, candidates, out_dir.name)
+    session.photo_outputs[run.photo_id] = out_dir.name
 
     # ローディング:終わり。スマホにもモンスターの絵を見せるため、画像のURLも送る
     await ws_manager.notify_progress(

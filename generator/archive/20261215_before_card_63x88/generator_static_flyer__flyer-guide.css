@@ -1,0 +1,202 @@
+/* あそびかたの紙(2026年12月11日。/flyer?design=guide)。flyer.css(土台)+ flyer-c.css(白地と 紺の帯)の上に 重ねる。
+   読むのは 保護者なので 字は ふつうの大きさで、遠目でも 段の見出しと 番号が 目に入るように */
+
+.page--guide {
+  --line: #d9deea;   /* 段の 区切りの 線 */
+}
+
+/* ---- 上の帯:ロゴと 見出しを 横に並べて 高さを おさえる ---- */
+.g-top {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 6mm;
+  padding: 6mm 12mm 5mm;
+  text-align: left;
+}
+.page--guide .g-top .flyer-logo {
+  grid-row: 1 / 3;
+  width: 68mm;
+  margin: 0;
+}
+.g-title {
+  margin: 0;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 13mm;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  color: var(--sun);
+}
+.g-lead {
+  margin: 2mm 0 0;
+  font-size: 4.1mm;
+  font-weight: 800;
+  line-height: 1.55;
+  color: var(--cream);
+}
+
+/* ---- 3つの要点 ---- */
+.g-facts {
+  display: flex;
+  gap: 4mm;
+  width: 100%;
+  margin: 5mm 0 0;
+  padding: 0 12mm;
+  list-style: none;
+}
+.g-fact {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1mm;
+  padding: 2.5mm 2mm;
+  border: 0.6mm solid var(--navy);
+  border-radius: 3mm;
+  text-align: center;
+}
+.g-fact--buttons { flex: 1.5; }
+.g-fact__label {
+  font-size: 3.4mm;
+  font-weight: 800;
+  color: var(--navy);
+}
+.g-fact__value {
+  display: flex;
+  align-items: center;
+  gap: 1.6mm;
+  font-size: 5.6mm;
+  font-weight: 800;
+  color: var(--night);
+}
+.g-fact__note {
+  margin-left: 1.5mm;
+  font-size: 4.2mm;
+}
+
+/* 会場の 3つのボタンの 絵(実物と同じ 左から 黄・緑・赤の 丸い ボタン。字は 入れない)。
+   上の 明るい つやと 下の 濃い影で 押せるボタンに 見せる */
+.g-btn {
+  display: inline-block;
+  width: 8.5mm;
+  height: 8.5mm;
+  border-radius: 50%;
+  border: 0.4mm solid rgb(10 24 58 / 0.55);
+  background: radial-gradient(circle at 38% 30%, rgb(255 255 255 / 0.75) 0 14%, transparent 34%), var(--btn);
+  box-shadow: 0 0.8mm 0 var(--btn-deep);
+}
+.g-btn--yellow { --btn: #f7cf2a; --btn-deep: #b8920a; }
+.g-btn--green  { --btn: #35b04a; --btn-deep: #1d7a2e; }
+.g-btn--red    { --btn: #e23b3b; --btn-deep: #9e1f1f; }
+
+/* ---- 流れ 5段 ---- */
+.g-steps {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  width: 100%;
+  margin: 3mm 0 3mm;
+  padding: 0 12mm;
+  list-style: none;
+}
+.g-step {
+  display: grid;
+  grid-template-columns: 12mm 36mm 1fr;
+  align-items: center;
+  column-gap: 5mm;
+  padding: 3mm 0;
+  border-bottom: 0.4mm dashed var(--line);
+}
+.g-step:last-child { border-bottom: 0; }
+
+/* 番号:紺の丸に 金の字 */
+.g-step__no {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12mm;
+  height: 12mm;
+  border-radius: 50%;
+  background: var(--navy);
+  border: 0.7mm solid var(--gold);
+  color: var(--sun);
+  font-family: "Dela Gothic One", sans-serif;
+  font-size: 6.5mm;
+  line-height: 1;
+}
+
+/* 絵の 枠(36 × 32mm に 収める) */
+.g-step__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32mm;
+}
+.g-step__art img { display: block; }
+.g-step__icon {
+  width: 27mm;
+  height: 27mm;
+  border-radius: 6mm;
+}
+.g-step__egg {
+  height: 31mm;
+  width: auto;
+}
+/* 動物3つを 少し 重ねて 並べる */
+.g-step__art--animals img {
+  width: 16mm;
+  height: 16mm;
+  margin: 0 -2.5mm;
+  border-radius: 50%;
+  border: 0.6mm solid var(--gold);
+  background: #fff;
+}
+.g-step__art--animals img:nth-child(2) {
+  width: 19mm;
+  height: 19mm;
+  position: relative;
+  z-index: 1;
+}
+
+/* カード1枚(実寸 66×92mm を 0.34倍 = 22.4×31.3mm) */
+.g-step__card {
+  position: relative;
+  width: 22.4mm;
+  height: 31.3mm;
+  overflow: hidden;
+  border-radius: 1.2mm;
+  box-shadow: 0 0.8mm 1.6mm rgb(10 24 58 / 0.35), 0 0 0 0.5mm var(--gold);
+}
+.g-step__card iframe {
+  display: block;
+  width: 66mm;
+  height: 92mm;
+  border: 0;
+  transform: scale(0.34);
+  transform-origin: top left;
+}
+
+.g-step__text h2 {
+  margin: 0 0 1.5mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 6.6mm;
+  line-height: 1.2;
+  color: var(--navy);
+}
+.g-step__text p {
+  margin: 0;
+  font-size: 4mm;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--night);
+}
+.g-step__text strong { color: #c0392b; }
+.g-step__text small {
+  font-size: 3.4mm;
+  color: #4a5677;
+}

@@ -3,10 +3,12 @@
 API は呼ばない(料金0円)。ブラウザ・プリンター(SumatraPDF)は 起動せずに 差しかえる。
 """
 
+import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 import app.main as main
 from app import config, printing, session
@@ -83,6 +85,55 @@ def test_pdf_mode_does_not_send(client, fake_queue, monkeypatch):
     assert fake_queue.made == [FOLDER] and fake_queue.sent == []
     assert fake_queue.jobs()[0]["status"] == "saved"
     assert client.get(f"/api/card-sheet-pdf/{FOLDER}").content == b"%PDF-1.4"
+
+
+def test_sent_pdf_expires_and_can_be_previewed_and_reprinted(client, fake_queue, monkeypatch):
+    monkeypatch.setenv("PRINT_MODE", "printer")
+    make_output(FOLDER)
+    folder = config.OUTPUTS_DIR / FOLDER
+    Image.new("RGB", (16, 16)).save(folder / "monster.webp", lossless=True)
+    fake_queue.submit(FOLDER, 1, "見本")
+    fake_queue.drain()
+    sheet = folder / SHEET_PDF_NAME
+    manual = folder / "card.pdf"
+    manual.write_bytes(b"manual")
+    assert fake_queue.clean_sent_pdfs() == 0 and sheet.exists()
+    assert fake_queue.clean_sent_pdfs(now=time.time() + 23 * 3600) == 0
+    assert fake_queue.clean_sent_pdfs(now=time.time() + 25 * 3600) == 1
+    assert not sheet.exists() and manual.read_bytes() == b"manual"
+    assert read_print_state(FOLDER)["status"] == "sent"
+    monkeypatch.setattr(monsters, "make_sheet_pdf", fake_queue._make_pdf)
+    assert client.get(f"/api/card-sheet-pdf/{FOLDER}").content == b"%PDF-1.4"
+    assert len(fake_queue.sent) == 1
+    assert fake_queue.submit(FOLDER, 1, "見本", force=True)["queued"]
+    fake_queue.drain()
+    assert len(fake_queue.sent) == 2
+
+
+@pytest.mark.parametrize("scenario", ["failed", "saved", "legacy", "manual", "design", "queued", "missing", "broken", "recent"])
+def test_preserve_non_expiring_pdfs(fake_queue, monkeypatch, scenario):
+    monkeypatch.setenv("PRINT_MODE", "printer")
+    make_output(FOLDER)
+    folder = config.OUTPUTS_DIR / FOLDER
+    if scenario != "broken":
+        Image.new("RGB", (16, 16)).save(folder / "monster.png")
+    fake_queue.submit(FOLDER, 1, "見本")
+    fake_queue.drain()
+    state = read_print_state(FOLDER)
+    if scenario == "legacy":
+        del state["sent_pdf_mtime_ns"]
+    elif scenario == "manual":
+        state["sent_pdf_mtime_ns"] -= 1
+    elif scenario == "design":
+        monkeypatch.setattr(printing, "card_design_mtime", lambda: float("inf"))
+    elif scenario == "missing":
+        (folder / "monster.png").unlink()
+    elif scenario == "recent":
+        state["finished_at"] = "2099-01-01T00:00:00"
+    elif scenario != "broken":
+        state["status"] = scenario
+    printing._write_print_state(FOLDER, state)
+    assert fake_queue.clean_sent_pdfs(now=time.time() + 25 * 3600) == 0 and (folder / SHEET_PDF_NAME).exists()
 
 
 def test_same_monster_only_once_unless_forced(client, fake_queue, monkeypatch):
@@ -170,11 +221,68 @@ def test_gdi_does_not_shift_pdf_and_sends_side(monkeypatch, tmp_path):
     assert printing.print_engine() == "gdi"
     assert sheet_url("x").endswith("/card?id=x&sheet=hagaki")
     calls = []
-    monkeypatch.setattr(printing.winprint, "print_pdf", lambda pdf, **kw: calls.append(kw))
-    printing.send_to_printer(tmp_path / "a.pdf", copies=3, side="back")
-    assert calls == [{"side": "back", "copies": 3, "offset_mm": (1.5, -0.5), "printer": "EPSON"}]
+    monkeypatch.setattr(printing.winprint, "print_pdf", lambda pdf, **kw: calls.append(kw) or {"box": (1, 2, 3, 4)})
+    assert printing.send_to_printer(tmp_path / "a.pdf", copies=3, side="back") == {"box": (1, 2, 3, 4)}
+    assert calls == [{"side": "back", "copies": 3, "offset_mm": (1.5, -0.5), "printer": "EPSON", "calibrate": True}]
+    # ものさしは 補正なし(測った補正も .env の ずれも 足さない)
+    printing.send_to_printer(tmp_path / "s.png", side="front", raw=True)
+    assert calls[-1] == {"side": "front", "copies": 1, "offset_mm": (0.0, 0.0), "printer": "EPSON", "calibrate": False}
     monkeypatch.setenv("PRINT_ENGINE", "nani")   # 知らない値は gdi
     assert printing.print_engine() == "gdi"
+
+
+def test_sumatra_cannot_print_calibration_sheet(monkeypatch, tmp_path):
+    monkeypatch.setenv("PRINT_ENGINE", "sumatra")
+    with pytest.raises(RuntimeError, match="gdi のときだけ"):
+        printing.send_to_printer(tmp_path / "s.png", raw=True)
+
+
+def test_calibration_sheet_is_queued_and_sent_raw(client, fake_queue, monkeypatch):
+    sheets, sent = [], []
+
+    def make_calib(side):
+        path = config.OUTPUTS_DIR / f"sheet-{side}.png"
+        path.write_bytes(b"png")
+        sheets.append(side)
+        return path
+
+    fake_queue._make_calib = make_calib
+    fake_queue._send = lambda path, **kw: sent.append((path.name, kw)) or {"box": (-80, -70, 2362, 3496), "calibrated": False, "scale": [1, 1]}
+    assert not client.post("/api/print-calibration-sheet/front").json()["queued"]   # off は 刷らない
+    assert client.post("/api/print-calibration-sheet/ura").status_code == 400
+    monkeypatch.setenv("PRINT_MODE", "printer")
+    res = client.post("/api/print-calibration-sheet/back").json()
+    assert res["queued"] and res["job"]["kind"] == "calib" and res["job"]["name"] == "ものさし うら用(宛名面)"
+    fake_queue.drain()
+    assert sheets == ["back"] and sent == [("sheet-back.png", {"side": "back", "raw": True})]
+    job = fake_queue.jobs()[0]
+    assert job["status"] == "sent" and job["placed"] == {"box": [-80, -70, 2362, 3496], "calibrated": False, "scale": [1, 1]}
+    assert not list(config.OUTPUTS_DIR.glob(f"*/{PRINT_STATE_NAME}"))   # モンスターの 記録は 書かない
+
+
+def test_calibration_api_saves_checks_and_forgets(client, monkeypatch):
+    monkeypatch.setattr(monsters, "resolved_printer", lambda: "Canon TS3700 series")
+    measured = {"left": 10.4, "right": 90.8, "top": 10.2, "bottom": 138.9}
+    res = client.post("/api/print-calibration/front", json=measured).json()
+    assert res["ok"] and res["printer"] == "Canon TS3700 series" and res["measured"] == measured
+    assert res["info"]["sides"]["front"]["scale_pct"] == [100.5, 100.55]
+    # 線を まちがえた値は 理由つきで 400(前の値は 残る)
+    bad = client.post("/api/print-calibration/front", json={**measured, "right": 50})
+    assert bad.status_code == 400 and "B が 50mm" in bad.json()["error"]
+    assert client.post("/api/print-calibration/front").status_code == 400          # 値が ない
+    assert client.post("/api/print-calibration/omote", json=measured).status_code == 400
+    monkeypatch.setenv("PRINT_MODE", "pdf")
+    info = client.get("/api/print-jobs").json()["calibration"]
+    assert info["sides"]["front"]["measured"] == measured and info["sides"]["back"] is None
+    assert client.post("/api/print-calibration/front", params={"forget": "true"}).json()["forgot"]
+    assert client.get("/api/print-jobs").json()["calibration"]["sides"]["front"] is None
+
+
+def test_calibration_sheet_image_api(client, monkeypatch):
+    monkeypatch.setattr(printing, "resolved_printer", lambda: "Canon TS3700 series")
+    res = client.get("/api/print-calibration-sheet/front")
+    assert res.status_code == 200 and res.headers["content-type"] == "image/png" and res.content[:4] == b"\x89PNG"
+    assert (config.OUTPUTS_DIR / "print-calibration-sheet-front.png").is_file()
 
 
 def test_queue_tells_side(client, fake_queue, monkeypatch):

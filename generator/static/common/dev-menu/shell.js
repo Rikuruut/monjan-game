@@ -488,23 +488,47 @@
     done(result);
   }
 
-  // ---- カードを 重ねて見る ----
-  function preview(url) {
+  // ---- カード・PDF・配布資料を メニューの上に重ねて見る ----
+  let previewFocus = null;
+  function preview(url, documentTitle) {
+    previewFocus = document.activeElement;
     dom.preview.textContent = "";
+    dom.preview.classList.toggle("mdm-preview--document", !!documentTitle);
     const frame = h("iframe", "mdm-preview__frame");
-    frame.title = "カード";
+    frame.title = documentTitle || "カード";
+    if (url.startsWith("/flyer?")) {
+      frame.addEventListener("load", () => {
+        // 見くらべから個別の案を開くときも、戻るボタンを残す。
+        frame.contentDocument?.querySelectorAll("a.item").forEach((a) => { a.target = "_self"; });
+        frame.contentWindow.addEventListener("keydown", onDocumentKey);
+      });
+    }
     frame.src = url;
-    const close = h("button", "mdm-preview__close", "× とじる(Esc)");
+    const close = h("button", "mdm-preview__close", "← 開発者メニューに戻る");
     close.type = "button";
     close.addEventListener("click", closePreview);
-    dom.preview.append(frame, close);
+    dom.preview.append(close, frame);
     dom.preview.hidden = false;
+    dom.panel.inert = true;
     close.focus();
+  }
+  function onDocumentKey(ev) {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      closePreview();
+    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "p") {
+      // メニュー全体ではなく、配布資料だけを印刷する。
+      ev.preventDefault();
+      dom.preview.querySelector("iframe").contentWindow.print();
+    }
   }
   function closePreview() {
     if (!dom || dom.preview.hidden) return false;
     dom.preview.hidden = true;
     dom.preview.textContent = "";
+    dom.panel.inert = false;
+    if (open && previewFocus?.isConnected) previewFocus.focus({ preventScroll: true });
+    previewFocus = null;
     return true;
   }
 
@@ -530,6 +554,10 @@
     // 開いているあいだは 左右・決定を うしろのゲームへ 渡さない(パネルの中の 入力・ボタンは ブラウザが そのまま動かす)
     ev.stopImmediatePropagation();
     if (ev.type !== "keydown") return;
+    if (dom.preview.querySelector('iframe[src^="/flyer?"]')) {
+      onDocumentKey(ev);
+      return;
+    }
     const inside = ev.target && ev.target.nodeType === 1 && (dom.panel.contains(ev.target) || dom.preview.contains(ev.target));
     if (ev.key === "Escape") {
       ev.preventDefault();

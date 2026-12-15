@@ -330,7 +330,56 @@ export function useCardBattle({
   /** 決着の演出で 勝ち・負けの曲に かえる(card/ceremony.ts の CEREMONY_BGM。App が 曲を かえる) */
   onCeremonyBgm?: (track: CeremonyBgm) => void;
 }) {
-  const { schedule, clearTimers } = useTimers();
+  const { schedule, clearTimers: clearScheduled } = useTimers();
+
+  // 指南の 待ちを ボタンで 進める(2026年12月15日。依頼者:時間だけで 進むので ボタンでも 進めたい)。
+  // 指南の場面は モンモンの セリフを 読むために ふだんより 長く 待つ(CARD_TUTORIAL_*)。その 足した分だけを ● / ▶ で 飛ばせる:
+  // ふだんの長さ(minMs。カードが飛ぶ・めくる・合体の 動き)が 終わるまでは 押しても 進まない(動きを 途中で 切らない・連打で 飛ばしすぎない)。
+  // 押さなければ これまでどおり 時間で 進む
+  const lessonWaitRef = useRef<{ run: () => void; ready: boolean } | null>(null);
+  const [lessonSkippable, setLessonSkippable] = useState(false);
+  const clearTimers = () => {
+    clearScheduled();
+    lessonWaitRef.current = null;
+    setLessonSkippable(false);
+  };
+  /** fn を ms 後に。lesson(指南の 待ち)なら minMs を すぎたあと ボタンでも すぐ進める */
+  const scheduleLesson = (fn: () => void, ms: number, lesson: boolean, minMs: number) => {
+    if (!lesson || minMs >= ms) {
+      schedule(fn, ms);
+      return;
+    }
+    let done = false;
+    const wait = {
+      ready: false,
+      run: () => {
+        if (done) return;
+        done = true;
+        if (lessonWaitRef.current === wait) {
+          lessonWaitRef.current = null;
+          setLessonSkippable(false);
+        }
+        fn();
+      },
+    };
+    lessonWaitRef.current = wait;
+    setLessonSkippable(false);
+    schedule(() => {
+      if (done || lessonWaitRef.current !== wait) return;
+      wait.ready = true;
+      setLessonSkippable(true);
+    }, minMs);
+    // 時間で 進むとき(押さなかったとき)。先に 押して 進んでいたら 何もしない
+    schedule(wait.run, ms);
+  };
+  /** 指南の 待ちを ボタンで 進める(進めたら true) */
+  const skipLessonWait = () => {
+    const wait = lessonWaitRef.current;
+    if (!wait?.ready) return false;
+    playSound('select');
+    wait.run();
+    return true;
+  };
   // パックを開ける(setup があれば そのあとの状態を差しかえる)
   const openWith = (base: BattleState, kind: PackKind = 'normal') => {
     const opened = openPack(base, random, kind).state;
@@ -465,11 +514,13 @@ export function useCardBattle({
     const placeMs = lesson && base.turn < TUTORIAL_TURNS ? CARD_TUTORIAL_PLACE_MS : CARD_CPU_PLACE_MS;
     setView('cpu-turn');
     setCpuStep('think');
-    schedule(() => {
+    // 指南の あいだは 考える・ふせる の それぞれで ボタンでも 進める(scheduleLesson)
+    scheduleLesson(() => {
       setCpuStep('place');
       playSound('cpu-put');
-    }, thinkMs);
-    schedule(() => {
+      scheduleLesson(() => placeDone(), placeMs, Boolean(lesson), CARD_CPU_PLACE_MS);
+    }, thinkMs, Boolean(lesson), CARD_CPU_THINK_MS);
+    const placeDone = () => {
       const toPlayer = () => {
         // 手札えらびの 時間制限は ここから 0 で数えはじめる
         handElapsedRef.current = 0;
@@ -487,7 +538,7 @@ export function useCardBattle({
         if (skillTip) pauseForTip(skillTip, toPlayer);
         else toPlayer();
       });
-    }, thinkMs + placeMs);
+    };
   };
 
   const toPackStep = (step: PackStep) => {
@@ -786,7 +837,8 @@ export function useCardBattle({
       playSound('hp-loss');
     }
 
-    schedule(() => {
+    const hold = finisher || after.phase === 'round_end' ? 0 : tutorialHold(after);
+    scheduleLesson(() => {
       if (then) {
         // いたみわけの 1回目のあと:見せ場(clash)は 残したまま 2回目の攻撃へ
         setDamage(null);
@@ -822,12 +874,12 @@ export function useCardBattle({
       const notices = cpuNotices(step.events);
       const lesson = tutorialStep(next);
       const drawExtra = lesson?.seal ? CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS : lesson?.merge ? CARD_TUTORIAL_HOLD_MS : 0;
-      schedule(() => {
+      scheduleLesson(() => {
         setDrawn(null);
         setDrawnCards([]);
         showCpuNotices(next, notices);
-      }, drawDuration(cards) + drawExtra);
-    }, CARD_DAMAGE_MS + (finisher || after.phase === 'round_end' ? 0 : tutorialHold(after)));
+      }, drawDuration(cards) + drawExtra, drawExtra > 0, drawDuration(cards));
+    }, CARD_DAMAGE_MS + hold, hold > 0, CARD_DAMAGE_MS);
   };
 
   // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
@@ -888,7 +940,8 @@ export function useCardBattle({
       finisherAudioRef.current = audio;
       const options = { signal: audio.signal };
       playSound('select', options);
-      schedule(() => playSound('reveal', options), SPECIAL_CARD_MS);
+      // モンスターと技名が出る(SpecialCutin の --card-ms)
+      schedule(() => playSound('finisher-reveal', options), SPECIAL_CARD_MS);
       schedule(() => playSound('finisher-charge', options), SPECIAL_CHARGE_MS);
       schedule(() => {
         setView('finisher-ready');
@@ -933,10 +986,10 @@ export function useCardBattle({
       const lesson = tutorialStep(step.state);
       const revealExtra = !lesson || lesson.seal ? 0
         : step.state.phase === 'rendan' ? CARD_TUTORIAL_MASH_MS : CARD_TUTORIAL_REVEAL_EXTRA_MS;
-      schedule(() => {
+      scheduleLesson(() => {
         if (step.state.phase === 'rendan') startRendan(step.state);
         else strike(step.state, step.events);
-      }, CARD_REVEAL_MS + revealExtra);
+      }, CARD_REVEAL_MS + revealExtra, revealExtra > 0, CARD_REVEAL_MS);
     }, beatAt(4));
   };
 
@@ -963,11 +1016,12 @@ export function useCardBattle({
     }
     placeCursor(next, focusId);
     setView('notice');
-    schedule(() => {
+    // 指南の 合体・ふうじての 説明は、ふだんの長さ(noticeMs)の 動きが 終わったら ボタンでも 進める
+    scheduleLesson(() => {
       setNotice(null);
       if (after) after();
       else setView('player');
-    }, duration);
+    }, duration, Boolean(lesson), noticeMs(shown));
   };
 
   // 自動の合体(2026年12月12日):ペアがあれば ぜんぶ同時に合体して notice で見せ、
@@ -1198,7 +1252,11 @@ export function useCardBattle({
       if (button === 'center') resumeTip();
       return;
     }
-    if (view !== 'player') return;
+    if (view !== 'player') {
+      // 指南の モンモンの 説明は ● / ▶ で つぎへ(時間でも 進む。scheduleLesson)
+      if (button !== 'left') skipLessonWait();
+      return;
+    }
     // 練習中は指定カードに固定。決定の1回目の後も左右では動かさない。
     if (guideIndex >= 0 && button !== 'center') return;
 
@@ -1397,6 +1455,9 @@ export function useCardBattle({
     handTimer,
     tutorial,
     guideIndex,
+    /** 指南の 説明を いま ボタンで 進められるか(モンモンの 吹き出しに「● つぎへ」) */
+    tutorialSkippable: lessonSkippable && tutorial !== null,
+    skipTutorialWait: skipLessonWait,
     tipId,
     destination,
     ceremony: currentCeremony(),

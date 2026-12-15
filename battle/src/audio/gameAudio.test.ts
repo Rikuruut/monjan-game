@@ -40,6 +40,7 @@ const ALL_SOUNDS: GameSound[] = [
   'janken-pon',
   'reveal',
   'star-showdown',
+  'finisher-reveal',
   'attack',
   'impact',
   'hp-loss',

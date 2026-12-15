@@ -17,7 +17,7 @@ from PIL import Image
 
 from .validator import DEFAULT_MONSTER_NAME
 from .card import is_numbered
-from .storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, iter_finished_outputs, read_result
+from .storage import OUTPUT_NAME_PATTERN, iter_finished_outputs, monster_path, read_result
 
 THUMB_NAME = "thumb.webp"
 # 一覧の絵の幅(px)。スマホの3列・PC の大画面でも ぼやけない大きさ。元の monster.png(約1.5MB)は 何百枚も読むと重いため
@@ -83,11 +83,11 @@ def gallery_detail(out_dir: Path) -> dict[str, Any] | None:
 
 
 def ensure_thumb(out_dir: Path) -> Path:
-    """outputs/<フォルダ>/thumb.webp を返す。ないか、monster.png のほうが新しければ 作り直す。
+    """outputs/<フォルダ>/thumb.webp を返す。ないか、原画のほうが新しければ 作り直す。
 
     同時に頼まれても こわれないよう、別の名前に書いてから 置きかえる。
     """
-    src = out_dir / MONSTER_NAME
+    src = monster_path(out_dir)
     thumb = out_dir / THUMB_NAME
     if thumb.is_file() and thumb.stat().st_mtime >= src.stat().st_mtime:
         return thumb

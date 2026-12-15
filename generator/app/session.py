@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import stat
 import threading
 from typing import Any, Callable
 
@@ -16,7 +17,10 @@ from fastapi import HTTPException
 
 from . import config
 from .battle import output_image_url
-from .storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, candidate_name, read_result, write_result
+from .env import env_flag
+from .openai_client import MAX_IMAGE_CANDIDATES
+from .image_store import same_pixels, save_image
+from .storage import MONSTER_NAME, OUTPUT_NAME_PATTERN, candidate_name, monster_path, read_result, write_result
 from .uploads import check_photo_id
 
 logger = logging.getLogger(__name__)
@@ -28,6 +32,7 @@ candidate_counts: dict[str, int] = {}
 
 # result.json を 読んで書きかえる処理は 1つずつ(名前えらび・絵の候補の保存・すがたえらびが 別のスレッドで重なっても 消し合わないように)
 _result_lock = threading.Lock()
+_image_lock = threading.Lock()
 
 
 def edit_result(out_name: str, change: Callable[[dict[str, Any]], None]) -> bool:
@@ -75,23 +80,74 @@ def save_chosen_name(out_name: str, name: str) -> None:
     edit_result(out_name, change)
 
 
-def choose_image(out_name: str, index: int) -> None:
-    """「ほかの すがた」で選んだ絵の候補を monster.png に写し、result.json に `chosen_image` を残す(2026年12月7日)。
+def save_candidate(out_name: str, index: int, png: bytes) -> bool:
+    """1枚目の控えで受付を開始。確定後に描き終わった絵は、料金と生成記録だけを残す。"""
+    with _image_lock:
+        if not env_flag("KEEP_CANDIDATES"):
+            marker = config.UPLOADS_DIR / f"{out_name}.candidates"
+            if index == 0:
+                marker.touch()
+            elif not marker.is_file():
+                return False
+        (config.OUTPUTS_DIR / out_name / candidate_name(index)).write_bytes(png)
+        return True
 
-    0 は 1枚目(candidate_0.png の控え)。カード・バトル・ギャラリー・印刷は monster.png を読むので そのまま動く。
-    write_bytes で書くので 更新時刻が新しくなり、ギャラリーの thumb.webp・カードの card.png は 作り直される。
+
+def finish_candidates(out_name: str, expected: int | None = None) -> None:
+    """今回の一時保存の印があり、選択した絵が原寸で保存済みのときだけ整理する。"""
+    if not OUTPUT_NAME_PATTERN.fullmatch(out_name):
+        return
+    folder = config.OUTPUTS_DIR / out_name
+    marker = config.UPLOADS_DIR / f"{out_name}.candidates"
+    with _image_lock:
+        try:
+            if not marker.is_file() or marker.is_symlink():
+                return
+            info = folder.lstat()
+            if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                return
+            # 選択の送信が保存より先に届いたときも、次の巡回で別の絵を消さない。
+            if expected is not None:
+                marker.write_text(str(expected), encoding="ascii")
+            selection = marker.read_text(encoding="ascii")
+            result = read_result(folder)
+            if not isinstance(result, dict) or not result:
+                return
+            index = result.get("chosen_image", 0)
+            if index not in range(MAX_IMAGE_CANDIDATES + 1) or (selection and selection != str(index)):
+                return
+            chosen = folder / candidate_name(index)
+            image = monster_path(folder)
+            original = chosen.read_bytes()
+            if not original or not (original == image.read_bytes() or same_pixels(original, image)):
+                return
+            # 確認に使った1枚を最後に消す。使用中のファイルがあったら次の巡回で再試行する。
+            for i in range(MAX_IMAGE_CANDIDATES + 1):
+                if i != index:
+                    (folder / candidate_name(i)).unlink(missing_ok=True)
+            chosen.unlink()
+            marker.unlink()
+        except (OSError, UnicodeError) as e:
+            logger.warning("候補を整理できませんでした (%s): %s", out_name, e)
+
+
+def choose_image(out_name: str, index: int) -> None:
+    """「ほかの すがた」で選んだ絵を原画として保存し、result.json に `chosen_image` を残す。
+
+    0 は 1枚目(candidate_0.png の控え)。更新後はサムネイルとカードが作り直される。
     候補のファイルがなければ FileNotFoundError。
     """
     out_dir = config.OUTPUTS_DIR / out_name
     src = out_dir / candidate_name(index)
-    if not src.is_file():
-        raise FileNotFoundError(src.name)
-    (out_dir / MONSTER_NAME).write_bytes(src.read_bytes())
 
     def change(data: dict[str, Any]) -> None:
         data["chosen_image"] = index
 
-    edit_result(out_name, change)
+    with _image_lock:
+        if not 0 <= index <= MAX_IMAGE_CANDIDATES or not src.is_file():
+            raise FileNotFoundError(src.name)
+        save_image(out_dir / MONSTER_NAME, src.read_bytes())
+        edit_result(out_name, change)
 
 
 def find_monster(monster_id: str) -> tuple[str, dict[str, Any], str | None]:

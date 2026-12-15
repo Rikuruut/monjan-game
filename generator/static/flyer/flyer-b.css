@@ -40,11 +40,11 @@
   margin-top: 0;
 }
 
-/* カード1枚を 大きく(66×92mm の 1.35倍)。箱は 大きくした分を 取る */
+/* カード1枚を 大きく(63×88mm の 1.35倍)。箱は 大きくした分を 取る */
 .b-card-slot {
   position: relative;
-  width: 89mm;
-  height: 124mm;
+  width: 85mm;
+  height: 119mm;
   flex: none;
   transform: rotate(-4deg);
 }

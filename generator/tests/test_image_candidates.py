@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app import config, generator, openai_client, recognizer, session
+from app.image_store import same_pixels
+from app.storage import monster_path
 from app.recognizer import choose_plan, variant_plan
 from app.ws_manager import ws_manager
 from tests.helpers import upload
@@ -72,7 +74,7 @@ def test_candidates_are_saved_and_announced(client, stages, monkeypatch):
     assert data["candidate_urls"] == [f"/api/candidate-image/{photo_id}/{i}" for i in range(3)]
     out_dir = config.OUTPUTS_DIR / data["output_dir"]
     # 1枚目の控えは 返事の前に 保存してある
-    assert (out_dir / "candidate_0.png").read_bytes() == (out_dir / "monster.png").read_bytes()
+    assert same_pixels((out_dir / "candidate_0.png").read_bytes(), monster_path(out_dir))
     # done にも 候補の数が入る
     assert dict(stages)["done"]["candidates"] == 2
 
@@ -112,7 +114,7 @@ def test_choose_image_swaps_monster_png(client, stages, monkeypatch):
 
     # 1枚目に もどせる
     client.post("/api/choose-image", data={"photo_id": photo_id, "index": "0"})
-    assert (out_dir / "monster.png").read_bytes() == (out_dir / "candidate_0.png").read_bytes()
+    assert same_pixels((out_dir / "candidate_0.png").read_bytes(), monster_path(out_dir))
     # ない候補は 404
     assert client.post("/api/choose-image", data={"photo_id": photo_id, "index": "7"}).status_code == 404
 

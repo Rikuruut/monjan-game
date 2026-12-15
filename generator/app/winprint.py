@@ -11,6 +11,15 @@
   (`remember_devmode`。開発者メニューの「印刷」)。覚えていなければ Windows の「印刷設定」の既定のまま
   (用紙サイズだけ はがきにする)
 - Windows 専用。ctypes だけで書く(pywin32 は 使わない)
+
+2026年12月15日(Canon TS3730 に替えて「少し大きい・うらと 合わない」と 言われて 作り直した。控えは archive/20261215_before_canon_calibration/):
+- **大きさと位置の補正**(print_calibration.py):面ごとに ものさしを 刷って 測った 倍率・ずれの 逆で 置く
+- **刷れる範囲の中だけを 等倍で 送る**:前は 絵を 紙の角(刷れる範囲の外 = マイナスの座標)から 置き、ドライバーに 切らせていた。
+  いまは 絵を 置く大きさに 作り直し(倍率の補正も ここで)、刷れる範囲に 入る所だけを 切り出して 1画素 = 1画素で 送る
+  (ドライバーの 拡大縮小・マイナスの座標の 扱いに たよらない)
+- **実寸に ならない設定は 刷らずに 止める**:フチなし・拡大/縮小・出力用紙サイズが 用紙サイズと ちがう(Canon の「用紙に合わせる」)・
+  割り付け・ポスター・用紙が はがきでない。設定は PrintTicket(prntvpt.dll)で 読む(読めない ドライバーは 調べない)
+- ものさし(PNG・600dpi)も 同じ道で 刷る(補正なし)
 """
 
 from __future__ import annotations
@@ -22,12 +31,16 @@ import logging
 import sys
 import threading
 import time
+import xml.etree.ElementTree as ET
 from ctypes import wintypes
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from . import config
+from . import print_calibration as calib
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +86,10 @@ SRCCOPY = 0x00CC0020
 
 INFO_CACHE_SECONDS = 60   # 開発者メニューは 2秒ごとに 状態を読むので、プリンターへの問い合わせは ためておく
 
+# 用紙(はがき)の大きさの 許す差(mm)。ドライバーの 丸めで 0.01mm ほど ずれる
+PAPER_MM = calib.PAPER_MM
+PAPER_TOLERANCE_MM = 1.0
+
 
 # ---------------------------------------------------------------- 計算(テストする)
 
@@ -81,17 +98,96 @@ def mm_to_px(mm: float, dpi: float) -> int:
 
 
 def placement(page_pt: tuple[float, float], dpi: tuple[float, float],
-              phys_offset_px: tuple[int, int], offset_mm: tuple[float, float]) -> tuple[int, int, int, int]:
+              phys_offset_px: tuple[int, int], offset_mm: tuple[float, float],
+              correction: calib.Correction = calib.IDENTITY) -> tuple[int, int, int, int]:
     """ページを 紙の左上の角に 実寸で置くときの (x, y, 幅, 高さ)(プリンターの座標。刷れる範囲の左上が 0)。
 
     page_pt:ページの大きさ(pt)/ dpi:プリンターの解像度 / phys_offset_px:刷れないふち(左・上。プリンターの画素)/
-    offset_mm:位置合わせの補正(右・下が +)
+    offset_mm:位置合わせの補正(紙の上で 右・下へ。.env の PRINT_OFFSET_*)/
+    correction:測った 倍率と ずれ(print_calibration)。紙の上で ページの左上が offset_mm に・実寸に 出るよう、逆に 置く
     """
-    w = round(page_pt[0] / PT_PER_INCH * dpi[0])
-    h = round(page_pt[1] / PT_PER_INCH * dpi[1])
-    x = -phys_offset_px[0] + mm_to_px(offset_mm[0], dpi[0])
-    y = -phys_offset_px[1] + mm_to_px(offset_mm[1], dpi[1])
+    w = round(page_pt[0] / PT_PER_INCH * dpi[0] / correction.scale[0])
+    h = round(page_pt[1] / PT_PER_INCH * dpi[1] / correction.scale[1])
+    x = -phys_offset_px[0] + mm_to_px(correction.to_draw(offset_mm[0], 0), dpi[0])
+    y = -phys_offset_px[1] + mm_to_px(correction.to_draw(offset_mm[1], 1), dpi[1])
     return x, y, w, h
+
+
+def visible_part(box: tuple[int, int, int, int], area: tuple[int, int],
+                 image_size: tuple[int, int]) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]] | None:
+    """box(置く所)のうち 刷れる範囲 (0, 0)〜area に 入る所:(置く所, 絵の中の所)。どちらも (x, y, 幅, 高さ)。
+    入らなければ None。絵が box と 同じ大きさなら 1画素 = 1画素(ドライバーに 拡大縮小させない)。"""
+    x, y, w, h = box
+    iw, ih = image_size
+    x0, y0 = max(x, 0), max(y, 0)
+    x1, y1 = min(x + w, area[0]), min(y + h, area[1])
+    if x1 <= x0 or y1 <= y0 or w <= 0 or h <= 0:
+        return None
+    sx0, sx1 = round((x0 - x) * iw / w), round((x1 - x) * iw / w)
+    sy0, sy1 = round((y0 - y) * ih / h), round((y1 - y) * ih / h)
+    return (x0, y0, x1 - x0, y1 - y0), (sx0, sy0, sx1 - sx0, sy1 - sy0)
+
+
+def geometry_problems(geo: dict[str, Any]) -> list[str]:
+    """紙の大きさ・刷れないふちから 分かる「実寸に ならない」設定(どの プリンターでも 調べられる)。"""
+    problems = []
+    w, h = geo.get("paper_mm") or (0, 0)
+    if abs(w - PAPER_MM[0]) > PAPER_TOLERANCE_MM or abs(h - PAPER_MM[1]) > PAPER_TOLERANCE_MM:
+        problems.append(f"用紙サイズが はがき(100×148mm)では ありません(いまは {w:g}×{h:g}mm)")
+    m = geo.get("margins_mm") or {}
+    if m and m.get("left", 1) <= 0 and m.get("top", 1) <= 0:
+        problems.append("フチなし に なっています(フチあり に)")
+    return problems
+
+
+def _local(name: str | None) -> str:
+    return (name or "").split(":", 1)[-1]
+
+
+def ticket_features(xml: str) -> dict[str, dict[str, Any]]:
+    """PrintTicket の いちばん上の Feature:{名前: {"option": 選んだ値, "props": {名前: 値}}}(名前は 前置きを外す)。"""
+    root = ET.fromstring(xml)
+    features: dict[str, dict[str, Any]] = {}
+    for el in root:
+        if not el.tag.endswith("}Feature"):
+            continue
+        opt = el.find("{*}Option")
+        props = {}
+        if opt is not None:
+            for sp in opt.findall("{*}ScoredProperty"):
+                value = sp.find("{*}Value")
+                props[_local(sp.get("name"))] = value.text if value is not None else None
+        features[_local(el.get("name"))] = {"option": _local(opt.get("name")) if opt is not None else "", "props": props}
+    return features
+
+
+def problems_from_ticket(xml: str) -> list[str]:
+    """PrintTicket から 分かる「実寸に ならない」設定(Canon の「用紙に合わせる」・拡大/縮小・フチなし・割り付け・ポスター)。"""
+    f = ticket_features(xml)
+    problems = []
+    if (f.get("PageBorderless", {}).get("option") or "None") != "None":
+        problems.append("フチなし に なっています(フチあり に)")
+    if (f.get("PageScaling", {}).get("option") or "None") != "None":
+        problems.append("拡大/縮小 が 入っています(等倍 に)")
+
+    def size(name: str) -> tuple[int, int] | None:
+        props = f.get(name, {}).get("props", {})
+        try:
+            return int(props["MediaSizeWidth"]), int(props["MediaSizeHeight"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    page, out = size("PageMediaSize"), size("PageOutputMediaSize")   # 出力用紙サイズは Canon の 独自の項目
+    if page and out and (abs(page[0] - out[0]) > 500 or abs(page[1] - out[1]) > 500):   # 単位は 1/1000 mm
+        problems.append(f"出力用紙サイズ({out[0] / 1000:g}×{out[1] / 1000:g}mm)が 用紙サイズと ちがいます(用紙に合わせて 拡大縮小される)")
+    for name in ("JobNUpAllDocumentsContiguously", "DocumentNUp"):
+        pages = f.get(name, {}).get("props", {}).get("PagesPerSheet")
+        if pages not in (None, "1"):
+            problems.append("割り付け印刷 に なっています")
+            break
+    if f.get("PagePoster", {}).get("props", {}).get("SheetsPerPage") not in (None, "1"):
+        problems.append("ポスター印刷 に なっています")
+    return problems
 
 
 def render_scale(dpi: float) -> float:
@@ -332,6 +428,104 @@ def media_names(name: str) -> dict[int, str]:
         return {}
 
 
+class _PtApi:
+    """PrintTicket の API(prntvpt.dll)。DEVMODE を XML にして ドライバー独自の 設定(出力用紙サイズ など)まで 読む。"""
+
+    _loaded: "_PtApi | None" = None
+
+    @classmethod
+    def get(cls) -> "_PtApi":
+        if cls._loaded is None:
+            if sys.platform != "win32":
+                raise RuntimeError("Windows だけ")
+            cls._loaded = cls()
+        return cls._loaded
+
+    def __init__(self) -> None:
+        pt = ctypes.WinDLL("prntvpt.dll")
+        ole = ctypes.WinDLL("ole32.dll")
+        k32 = ctypes.WinDLL("kernel32.dll")
+        h = wintypes.HANDLE
+        pt.PTOpenProvider.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(h)]
+        pt.PTOpenProvider.restype = ctypes.c_long
+        pt.PTConvertDevModeToPrintTicket.argtypes = [h, wintypes.ULONG, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        pt.PTConvertDevModeToPrintTicket.restype = ctypes.c_long
+        pt.PTCloseProvider.argtypes = [h]
+        pt.PTCloseProvider.restype = ctypes.c_long
+        ole.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        ole.CoInitializeEx.restype = ctypes.c_long
+        ole.CoUninitialize.argtypes = []
+        ole.CreateStreamOnHGlobal.argtypes = [ctypes.c_void_p, wintypes.BOOL, ctypes.POINTER(ctypes.c_void_p)]
+        ole.CreateStreamOnHGlobal.restype = ctypes.c_long
+        ole.GetHGlobalFromStream.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        ole.GetHGlobalFromStream.restype = ctypes.c_long
+        k32.GlobalLock.argtypes = [ctypes.c_void_p]
+        k32.GlobalLock.restype = ctypes.c_void_p
+        k32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        self.pt, self.ole, self.k32 = pt, ole, k32
+
+
+_PT_JOB_SCOPE = 2          # kPTJobScope(ページ・文書・仕事の 設定 すべて)
+_STREAM_SEEK_CUR = 1
+_STREAM_RELEASE = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)
+_STREAM_SEEK = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_longlong, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulonglong))
+
+
+def devmode_to_ticket(printer: str, devmode: bytes) -> str | None:
+    """DEVMODE を PrintTicket の XML に(読めなければ None。調べるだけで 刷らない)。"""
+    try:
+        api = _PtApi.get()
+    except (OSError, RuntimeError):
+        return None
+    co = api.ole.CoInitializeEx(None, 0)   # COINIT_MULTITHREADED。ほかの形で 始まっていれば そのまま使う
+    provider = wintypes.HANDLE()
+    stream = ctypes.c_void_p()
+    try:
+        if api.pt.PTOpenProvider(printer, 1, ctypes.byref(provider)) < 0:
+            return None
+        try:
+            if api.ole.CreateStreamOnHGlobal(None, True, ctypes.byref(stream)) < 0:
+                return None
+            buf = ctypes.create_string_buffer(bytes(devmode), len(devmode))
+            if api.pt.PTConvertDevModeToPrintTicket(provider, len(devmode), buf, _PT_JOB_SCOPE, stream) < 0:
+                return None
+            vtbl = ctypes.cast(stream, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+            size = ctypes.c_ulonglong(0)
+            if _STREAM_SEEK(vtbl[5])(stream, 0, _STREAM_SEEK_CUR, ctypes.byref(size)) < 0:   # 書いた長さ
+                return None
+            hglobal = ctypes.c_void_p()
+            if api.ole.GetHGlobalFromStream(stream, ctypes.byref(hglobal)) < 0:
+                return None
+            pointer = api.k32.GlobalLock(hglobal)
+            try:
+                data = ctypes.string_at(pointer, size.value)
+            finally:
+                api.k32.GlobalUnlock(hglobal)
+            return data.decode("utf-8", "replace")
+        finally:
+            if stream:
+                _STREAM_RELEASE(ctypes.cast(stream, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0][2])(stream)
+            api.pt.PTCloseProvider(provider)
+    except OSError as e:
+        logger.debug("PrintTicket を 読めませんでした(%s): %s", printer, e)
+        return None
+    finally:
+        if co in (0, 1):   # S_OK / S_FALSE のときだけ 閉じる
+            api.ole.CoUninitialize()
+
+
+def ticket_problems(printer: str, devmode: bytes) -> list[str]:
+    """ドライバーの 設定から 分かる「実寸に ならない」設定(読めない ドライバーは 調べない = 空)。"""
+    xml = devmode_to_ticket(printer, devmode)
+    if not xml:
+        return []
+    try:
+        return problems_from_ticket(xml)
+    except ET.ParseError as e:
+        logger.debug("PrintTicket を 読めませんでした(%s): %s", printer, e)
+        return []
+
+
 def devmode_for(side: str, printer: str) -> tuple[bytes, str]:
     """刷るときの DEVMODE と その出どころ(remembered / default)。"""
     with _Printer(printer) as p:
@@ -371,7 +565,7 @@ class _DC:
             return round(px / d * MM_PER_INCH, 2) if d else 0.0
 
         return {
-            "dpi": dpi, "phys_offset_px": phys,
+            "dpi": dpi, "phys_offset_px": phys, "printable_px": printable,
             "paper_mm": [mm(size[0], dpi[0]), mm(size[1], dpi[1])],
             "margins_mm": {   # 刷れないふち
                 "left": mm(phys[0], dpi[0]), "top": mm(phys[1], dpi[1]),
@@ -408,17 +602,56 @@ def _draw(dc: _DC, image: Any, box: tuple[int, int, int, int]) -> None:
         raise RuntimeError("プリンターへ 絵を送れませんでした(StretchDIBits)")
 
 
+def load_page(path: Path, dpi: float) -> tuple[Any, tuple[float, float]]:
+    """刷る1ページを 絵(PIL の RGB)に。PDF は 1ページ目を dpi で、PNG(ものさし)は そのまま(大きさは 中の dpi から)。
+    戻りは (絵, ページの大きさ pt)。"""
+    if path.suffix.lower() == ".pdf":
+        return render_pdf(path, dpi)
+    with Image.open(path) as src:
+        image = src.convert("RGB")
+        file_dpi = src.info.get("dpi") or (calib.SHEET_DPI, calib.SHEET_DPI)
+    return image, (image.width / float(file_dpi[0]) * PT_PER_INCH, image.height / float(file_dpi[1]) * PT_PER_INCH)
+
+
+def settings_problems(printer: str, devmode: bytes, geo: dict[str, Any]) -> list[str]:
+    """実寸に ならない 設定(紙の大きさ・ふち と ドライバーの設定から。同じ文は 1回だけ)。"""
+    problems: list[str] = []
+    for text in geometry_problems(geo) + ticket_problems(printer, devmode):
+        if text not in problems:
+            problems.append(text)
+    return problems
+
+
 def print_pdf(pdf: Path, side: str = "front", copies: int = 1,
-              offset_mm: tuple[float, float] = (0.0, 0.0), printer: str = "") -> dict[str, Any]:
-    """PDF の1ページ目を 紙の左上の角を基準に 実寸で copies 枚 刷る。できなかったら RuntimeError。"""
+              offset_mm: tuple[float, float] = (0.0, 0.0), printer: str = "",
+              calibrate: bool = True) -> dict[str, Any]:
+    """PDF の1ページ目(か ものさしの PNG)を 紙の左上の角を基準に 実寸で copies 枚 刷る。できなかったら RuntimeError。
+
+    calibrate:面ごとに 測った 大きさと位置の補正を 使う(ものさしを 刷るときは False = 補正なし)。
+    実寸に ならない 設定(フチなし・拡大縮小 など)なら 刷らずに RuntimeError。
+    """
     if side not in SIDES:
         raise ValueError(side)
     name = resolve_printer(printer)
     devmode, source = devmode_for(side, name)
+    correction = calib.load(side, name) if calibrate else None
     with _DC(name, devmode) as dc:
         geo = dc.geometry()
-        image, page_pt = render_pdf(pdf, max(geo["dpi"]))
-        box = placement(page_pt, geo["dpi"], geo["phys_offset_px"], offset_mm)
+        problems = settings_problems(name, devmode, geo)
+        if problems:
+            raise RuntimeError(f"{SIDE_LABELS[side]}の 用紙の設定が 実寸に なっていません:" + "・".join(problems) +
+                               "(「印刷設定」を 直して 開発者メニューの「用紙設定」で 覚え直す)")
+        dpi = geo["dpi"]
+        image, page_pt = load_page(pdf, max(dpi))
+        box = placement(page_pt, dpi, geo["phys_offset_px"], offset_mm, correction or calib.IDENTITY)
+        if max(dpi) <= MAX_RENDER_DPI and image.size != (box[2], box[3]):
+            # 補正の倍率は ここで 絵を 作り直して 入れる(ドライバーに 拡大縮小させない)
+            image = image.resize((box[2], box[3]), Image.Resampling.LANCZOS)
+        part = visible_part(box, geo["printable_px"], image.size)
+        if part is None:
+            raise RuntimeError("刷れる範囲に 何も 入りません(位置の補正が 大きすぎます)")
+        dest, src = part
+        piece = image.crop((src[0], src[1], src[0] + src[2], src[1] + src[3]))
         doc = _DocInfo(cbSize=ctypes.sizeof(_DocInfo), lpszDocName=f"monjan {pdf.name}")
         if dc.win.gdi.StartDocW(dc.hdc, ctypes.byref(doc)) <= 0:
             raise RuntimeError("印刷を 始められませんでした(StartDoc)")
@@ -426,21 +659,24 @@ def print_pdf(pdf: Path, side: str = "front", copies: int = 1,
             for _ in range(max(1, copies)):
                 if dc.win.gdi.StartPage(dc.hdc) <= 0:
                     raise RuntimeError("ページを 始められませんでした(StartPage)")
-                _draw(dc, image, box)
+                _draw(dc, piece, dest)
                 if dc.win.gdi.EndPage(dc.hdc) <= 0:
                     raise RuntimeError("ページを 送れませんでした(EndPage)")
         except Exception:
             dc.win.gdi.AbortDoc(dc.hdc)
             raise
         dc.win.gdi.EndDoc(dc.hdc)
-    logger.info("GDI で刷りました:%s(%s・%s の設定・%d枚・置き場所 %s・ふち %s)",
-                pdf.name, SIDE_LABELS[side], source, copies, box, geo["margins_mm"])
+    scale = list(correction.scale) if correction else [1.0, 1.0]
+    logger.info("GDI で刷りました:%s(%s・%s の設定・%d枚・置き場所 %s → 送った所 %s・補正 %s・ふち %s)",
+                pdf.name, SIDE_LABELS[side], source, copies, box, dest,
+                f"倍率 {scale[0]:.4f}×{scale[1]:.4f}" if correction else "なし", geo["margins_mm"])
     _invalidate()
-    return {"printer": name, "source": source, "box": box, **geo}
+    return {"printer": name, "source": source, "box": box, "drawn": dest, "calibrated": correction is not None,
+            "scale": scale, **geo}
 
 
 def remember_devmode(side: str, printer: str = "") -> dict[str, Any]:
-    """いまの「印刷設定」の既定を side(表 / うら)用に 覚える。"""
+    """いまの「印刷設定」の既定を side(表 / うら)用に 覚える。実寸に ならない設定なら problems に 理由(覚えは する)。"""
     if side not in SIDES:
         raise ValueError(side)
     name = resolve_printer(printer)
@@ -448,7 +684,11 @@ def remember_devmode(side: str, printer: str = "") -> dict[str, Any]:
         devmode = p.user_default()
     save_devmode(side, name, devmode)
     _invalidate()
-    return {"side": side, "printer": name, **devmode_summary(devmode, media_names(name))}
+    with _Printer(name) as p:
+        checked = p.validated(devmode)
+    with _DC(name, checked) as dc:
+        problems = settings_problems(name, checked, dc.geometry())
+    return {"side": side, "printer": name, "problems": problems, **devmode_summary(devmode, media_names(name))}
 
 
 # ---------------------------------------------------------------- 開発者メニューに出す
@@ -478,9 +718,10 @@ def setup_info(printer: str = "") -> dict[str, Any]:
             entry = {"source": source, "saved_at": record.get("saved_at", ""), **devmode_summary(devmode, names)}
             if record and record.get("printer") != name:
                 entry["warning"] = f"覚えた設定は ほかのプリンター({record.get('printer')})のもの"
+            with _DC(name, devmode) as dc:
+                geo = dc.geometry()
+            entry["problems"] = settings_problems(name, devmode, geo)   # あれば 刷らずに 止める
             if side == "front":
-                with _DC(name, devmode) as dc:
-                    geo = dc.geometry()
                 info["margins_mm"] = geo["margins_mm"]
                 info["dpi"] = geo["dpi"]
                 info["paper_mm"] = geo["paper_mm"]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTOPLAY_KEY, battleUrlFor, readAutoplay, writeAutoplay } from './devTools';
+import { AUTOPLAY_KEY, SKIP_TUTORIAL_KEY, battleUrlFor, readAutoplay, readSkipTutorial, writeAutoplay, writeSkipTutorial } from './devTools';
 
 describe('開発者メニューの決まりごと', () => {
   it('自動プレイの状態を sessionStorage に残し、止めたら消す', () => {
@@ -23,6 +23,15 @@ describe('開発者メニューの決まりごと', () => {
     expect(readAutoplay(window.sessionStorage).on).toBe(false);
     expect(readAutoplay(null).on).toBe(false);
     window.sessionStorage.clear();
+  });
+
+  it('チュートリアルを 飛ばす は sessionStorage に残し、はずしたら消す', () => {
+    writeSkipTutorial(true, window.sessionStorage);
+    expect(readSkipTutorial(window.sessionStorage)).toBe(true);
+    writeSkipTutorial(false, window.sessionStorage);
+    expect(window.sessionStorage.getItem(SKIP_TUTORIAL_KEY)).toBeNull();
+    expect(readSkipTutorial(window.sessionStorage)).toBe(false);
+    expect(readSkipTutorial(null)).toBe(false);
   });
 
   it('作ったモンスターで戦うページは ?photo=<フォルダ名>', () => {

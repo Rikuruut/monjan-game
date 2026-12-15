@@ -1,11 +1,11 @@
 """結果の保存。
 
-`outputs/YYYYMMDD_HHMMSS/` のフォルダを作り、次の3つを保存する。
+`outputs/YYYYMMDD_HHMMSS/` のフォルダを作り、結果を保存する。
 
-- photo.jpg   : 元の写真(縮小後)
-- monster.png : 生成されたモンスター画像
+- photo.jpg   : 開発用に保存を指定した場合だけ
+- monster.webp または monster.png : 生成されたモンスターの原画
 - result.json : 判定結果、使ったモデル名、画質、各処理の時間、動物の名前
-- candidate_0〜2.png : 絵の候補(1枚目の控えと、同時に作った ほかの すがた。IMAGE_CANDIDATES が 1以上のとき)
+- candidate_0〜2.png : すがた選択用の一時ファイル
 """
 
 from __future__ import annotations
@@ -20,17 +20,24 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .image_store import image_path, save_image
+
 logger = logging.getLogger(__name__)
 
 PHOTO_NAME = "photo.jpg"
 MONSTER_NAME = "monster.png"
+MONSTER_FILES = (MONSTER_NAME, "monster.webp")
 RESULT_NAME = "result.json"
+
+
+def monster_path(folder: Path) -> Path:
+    return image_path(folder / MONSTER_NAME)
 
 
 def candidate_name(index: int) -> str:
     """絵の候補のファイル名(「ほかの すがた」。2026年12月7日)。0 は 1枚目の控え、1〜 は あとから届く候補。
 
-    選んだ候補は monster.png に写す(カード・バトル・ギャラリー・印刷は monster.png を読むので そのまま動く)。
+    選んだ候補は原画として保存し、カード・バトル・ギャラリー・印刷で共用する。
     """
     return f"candidate_{index}.png"
 
@@ -129,7 +136,7 @@ def make_output_dir(base_dir: Path, now: datetime | None = None) -> Path:
 
 def save_result(
     base_dir: Path,
-    photo_bytes: bytes,
+    photo_bytes: bytes | None,
     monster_bytes: bytes | None,
     result: dict[str, Any],
 ) -> Path:
@@ -139,10 +146,11 @@ def save_result(
     """
     out_dir = make_output_dir(base_dir)
 
-    (out_dir / PHOTO_NAME).write_bytes(photo_bytes)
+    if photo_bytes is not None:
+        (out_dir / PHOTO_NAME).write_bytes(photo_bytes)
 
     if monster_bytes is not None:
-        (out_dir / MONSTER_NAME).write_bytes(monster_bytes)
+        save_image(out_dir / MONSTER_NAME, monster_bytes)
 
     write_result(out_dir, result)
 
@@ -194,7 +202,7 @@ def iter_finished_outputs(
         return
     for d in sorted(outputs_dir.iterdir(), reverse=newest_first):
         m = OUTPUT_NAME_PATTERN.match(d.name)
-        if not m or (day is not None and m.group(1) != day) or not (d / MONSTER_NAME).is_file():
+        if not m or (day is not None and m.group(1) != day) or not monster_path(d).is_file():
             continue
         result = read_result(d)
         if result is not None:

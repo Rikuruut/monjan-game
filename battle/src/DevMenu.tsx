@@ -112,6 +112,11 @@ interface DevMenuProps {
   onGodPack: (look: GodPackLook, round: number) => void;
   /** エンカウント(パックを飛ばして 相手と出会うところから) */
   onEncounter: (round: number) => void;
+  /** 1体目の チュートリアル(指南の3ターン)を 飛ばすか(このタブの あいだ。次に はじめる対戦から) */
+  skipTutorial: boolean;
+  onSkipTutorial: (skip: boolean) => void;
+  /** いますぐ チュートリアルなしで 1体目の パック選びから(この1回だけ) */
+  onSkipTutorialNow: () => void;
   /** 戦闘 BGM の つなぎ目(ループの終わりの4秒前から)を聴く */
   onBgmSeam: (round: number) => void;
   onCommand: (command: CardDevCommand) => void;
@@ -164,6 +169,7 @@ export function DevMenu(props: DevMenuProps) {
         const jump = JUMPS[id];
         if (jump) { p().onJump(jump, round); return; }
         if (id === 'demo-tutorial') { p().onJump('battle', 1); return; }
+        if (id === 'skip-tutorial-now') { p().onSkipTutorialNow(); return; }
         if (id === 'demo-encounter') { replayable('エンカウント', () => p().onEncounter(round)); return; }
         if (id === 'bgm-seam') { p().onBgmSeam(round); return; }
         if (id === 'turn-log-refresh') return;   // 押したあとの 表示の更新で 読み直す
@@ -194,6 +200,7 @@ export function DevMenu(props: DevMenuProps) {
       get(id) {
         if (id === 'round') return p().round >= 2 ? 2 : 1;
         if (id === 'forced') return p().forced;
+        if (id === 'skip-tutorial') return p().skipTutorial;
         // 攻撃の AI の絵の あり / なし(BattleEffects.tsx の FX_ART_KEY)
         if (id === 'fx-art') return readStorage(FX_ART_KEY) === 'off' ? 'off' : 'on';
         // 攻撃の型の 見くらべ(card/attackStyle.ts)。'' = モンスターのまま / 'none' = いつも型なし / 型 = 両方を その型に
@@ -202,6 +209,7 @@ export function DevMenu(props: DevMenuProps) {
       },
       set(id, value) {
         if (id === 'forced') p().onForced(value as ForcedResult);
+        else if (id === 'skip-tutorial') p().onSkipTutorial(Boolean(value));
         else if (id === 'fx-art') writeStorage(FX_ART_KEY, value === 'off' ? 'off' : null);
         else if (id === 'attack-style') writeStorage(ATTACK_STYLE_DEV_KEY, value ? String(value) : null);
       },
@@ -233,15 +241,17 @@ export function DevMenu(props: DevMenuProps) {
   }, []);
 
   // React の状態が 変わったら、開いている パネルの 表示だけ 更新する
-  const { screen, round, autoplay, forced, data } = props;
+  const { screen, round, autoplay, forced, data, skipTutorial } = props;
   useEffect(() => {
     devShell()?.refresh();
-  }, [screen, round, autoplay, forced, data]);
+  }, [screen, round, autoplay, forced, data, skipTutorial]);
 
   const inBattle = screen === 'battle';
   return (
     <>
       {autoplay.on && <p className="dev-autoplay-badge">自動プレイ中 {autoplay.loops}周(D でメニュー → 停止)</p>}
+      {/* 会場で 切り忘れないように、飛ばしているあいだは 画面の上に 小さく出す */}
+      {skipTutorial && <p className="dev-skip-badge">チュートリアル なし(開発者メニュー → バトル操作)</p>}
       {/* 演出を くり返して見る(メニューを閉じているときだけ。バトルの画面を出ていたら消す) */}
       {!open && lastDemo && inBattle && (
         <p className="dev-replay" role="group" aria-label="演出をもう一度">

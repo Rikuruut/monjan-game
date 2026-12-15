@@ -248,6 +248,53 @@
     loadPrint();
   }
 
+  // 「計測・記録」を開いたときと手動更新のときだけ集計する。
+  function fileSize(bytes) {
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let i = 0;
+    while (bytes >= 1024 && i < units.length - 1) { bytes /= 1024; i++; }
+    return bytes.toLocaleString("ja-JP", { maximumFractionDigits: 2 }) + " " + units[i];
+  }
+
+  services.slots["svc-storage"] = function (box) {
+    const reload = button("容量を更新");
+    const status = h("span", "mdm-state");
+    status.setAttribute("role", "status");
+    const stats = h("dl", "mdm-storage");
+    const details = h("div", "mdm-state");
+    box.append(stats, details, row(reload, status));
+    const load = () => guarded(reload, async () => {
+      status.textContent = "集計中…";
+      try {
+        const data = await api("/api/storage-usage", { cache: "no-store" });
+        if (!Number.isFinite(data.outputs_bytes)) throw new Error();
+        stats.replaceChildren();
+        for (const [label, value] of [
+          ["保存モンスター", data.monsters.toLocaleString("ja-JP") + "体"],
+          ["使用容量", fileSize(data.outputs_bytes + data.uploads_bytes)],
+          ["ドライブの空き", fileSize(data.free_bytes)],
+        ]) {
+          const cell = h("div");
+          cell.append(h("dt", null, label), h("dd", null, value));
+          stats.append(cell);
+        }
+        details.replaceChildren(
+          h("div", null, "outputs と uploads の合計のうち、候補画像 " + fileSize(data.candidate_bytes) +
+            "、撮影写真 " + fileSize(data.photo_bytes) + "（過去の分を含む）"),
+          h("div", null, "新規の候補画像は" + (data.keep_candidates ? "保存" : "選択確定後に整理") +
+            "、撮影写真は" + (data.keep_photos ? "生成成功時に保存" : "生成後に整理")),
+        );
+        status.textContent = data.partial ? "読み取れた分のみ表示" : new Date().toLocaleTimeString("ja-JP") + " 更新";
+      } catch {
+        stats.replaceChildren();
+        details.replaceChildren();
+        status.textContent = "容量を取得できません。生成サーバーへの接続を確認してください。";
+      }
+    });
+    reload.addEventListener("click", load);
+    return { show: load };
+  };
+
   // ---- モンスター(outputs/ の 新しい順に 30件)----
   services.slots["svc-monsters"] = function (box, shell) {
     const list = h("ul", "mdm-monsters");
@@ -381,8 +428,49 @@
     const forget = button("覚えた設定を削除", "mdm-btn--danger");
     const paperMsg = h("p", "mdm-msg");
     paper.append(h("summary", null, "用紙設定(表用・うら用を 覚える)"),
-      h("p", "mdm-note", "PRINT_ENGINE=gdi(既定)のとき。覚えていない面は その時の 既定(用紙サイズだけ はがき)で 刷ります。"),
+      h("p", "mdm-note", "PRINT_ENGINE=gdi(既定)のとき。覚えていない面は その時の 既定(用紙サイズだけ はがき)で 刷ります。" +
+        "フチなし・拡大/縮小・出力用紙サイズが はがき以外 などの 実寸に ならない 設定は、刷らずに 止めます(⚠ に 理由)。"),
       paperInfo, row(front, back, forget), paperMsg);
+
+    // 大きさと位置の補正(2026年12月15日。app/print_calibration.py):面ごとに ものさしを 補正なしで 刷り、
+    // 紙の ふちから 4本の線まで 定規で 測って 入れる。gdi は その面の 倍率・ずれの 逆で 置く
+    const calibBox = h("details", "mdm-text");
+    calibBox.open = true;
+    const calibInfo = h("ul", "mdm-info");
+    const calibMsg = h("p", "mdm-msg");
+    const sheetFront = button("ものさしを刷る(表用)", "mdm-btn--danger", "補正なしで 1枚。はがきの 光沢の面に 刷る");
+    const sheetBack = button("ものさしを刷る(うら用)", "mdm-btn--danger", "補正なしで 1枚。同じ はがきを 左右に 裏返して 宛名面に 刷る");
+    const sheetView = button("ものさしを見る", "", "刷らずに 見る(無料)");
+    const MEASURES = [["left", "A 左のふち→左の線", 10], ["right", "B 左のふち→右の線", 90], ["top", "C 上のふち→上の線", 10], ["bottom", "D 上のふち→下の線", 138]];
+    const CALIB_SIDES = [["front", "表用(光沢の面)"], ["back", "うら用(宛名面)"]];
+    const calibForms = {};
+    const calibBlocks = CALIB_SIDES.map(([side, label]) => {
+      const inputs = {};
+      const fields = MEASURES.map(([key, text, guess]) => {
+        const input = h("input");
+        input.type = "number"; input.step = "0.1"; input.placeholder = String(guess);
+        input.style.width = "6.5em";   // 「138.9」が 欠けない 幅
+        input.addEventListener("input", () => { calibForms[side].dirty = true; });
+        inputs[key] = input;
+        const lab = h("label", "mdm-field", text + " ");
+        lab.append(input, " mm");
+        return lab;
+      });
+      const save = button("保存", "mdm-btn--primary", "測った 4つを 覚える(刷るときに 使う)");
+      const clear = button("削除", "", "この面の 補正を 消す(補正なしで 刷る)");
+      const state = h("p", "mdm-note");
+      calibForms[side] = { inputs, state, save, clear, dirty: false };
+      const block = h("div");
+      block.append(h("h5", null, label), row(fields[0], fields[1]), row(fields[2], fields[3]), row(save, clear), state);
+      return block;
+    });
+    calibBox.append(h("summary", null, "大きさと位置の補正(ものさし)"),
+      h("p", "mdm-note", "プリンターは 実寸で 送っても 紙の上で 少し ずれ・わずかに 伸び縮み します。うらは 紙を 左右に 裏返すので 横の ずれは 2倍に 効きます。" +
+        "面ごとに 1回 測ると、カードが 63×88mm ぴったり・表と うらが 重なるように 直します(gdi のとき。プリンター・用紙の種類を 替えたら 測り直す)。"),
+      h("p", "mdm-note", "① 表用を はがきの 光沢の面に 刷る ② 同じ はがきを 左右に 裏返し(郵便番号の辺は 先のまま)うら用を 宛名面に 刷る " +
+        "③ それぞれの面を 上にして(郵便番号の辺が 上)、紙の ふちから 線の まんなか まで 短い棒の所を 定規で 測り、下に 入れて 保存 ④「最新を試し刷り」で トンボが 63×88mm か 確かめる"),
+      row(sheetFront, sheetBack, sheetView), calibInfo, ...calibBlocks, calibMsg);
+
     const table = h("table", "mdm-table");
     table.innerHTML = "<thead><tr><th>No.</th><th>名前</th><th>状態</th><th>時刻</th><th></th></tr></thead><tbody></tbody>";
     const tbody = table.querySelector("tbody");
@@ -390,7 +478,7 @@
       h("p", "mdm-note", "ふつうの プレイでは「たたかう!」で 自動で 刷ります(見本・通し自動プレイでは 刷りません)。ここは 手で 刷り直す・確かめる ための 操作です。"),
       h("h5", null, "印刷先"), info, row(test, frontPdf, reload), msg,
       h("h5", null, "カードのうら(前の日に まとめて刷る)"), row(copiesLabel, backPrint, backPdf), backMsg,
-      paper, h("h5", null, "印刷の履歴(新しい順・サーバーを起動してから)"), table);
+      paper, calibBox, h("h5", null, "印刷の履歴(新しい順・サーバーを起動してから)"), table);
 
     async function newest() {
       const data = await api("/api/recent-monsters");
@@ -400,11 +488,14 @@
     const refresh = () => {
       const ability = printAbility();
       const real = ability.ok && ability.real;
-      test.disabled = backPrint.disabled = !ability.ok;
+      test.disabled = backPrint.disabled = sheetFront.disabled = sheetBack.disabled = !ability.ok;
       test.title = backPrint.title = ability.ok ? "" : ability.reason;
       test.textContent = ability.ok && !real ? "最新の PDF を作る(印刷しない)" : "最新を試し刷り";
       backPrint.textContent = ability.ok && !real ? "うら面の PDF を作る(印刷しない)" : "うら面を印刷";
-      [test, backPrint].forEach((btn) => btn.classList.toggle("mdm-btn--danger", !(ability.ok && !real)));
+      sheetFront.textContent = ability.ok && !real ? "ものさしを作る(表用・印刷しない)" : "ものさしを刷る(表用)";
+      sheetBack.textContent = ability.ok && !real ? "ものさしを作る(うら用・印刷しない)" : "ものさしを刷る(うら用)";
+      [test, backPrint, sheetFront, sheetBack].forEach((btn) => btn.classList.toggle("mdm-btn--danger", !(ability.ok && !real)));
+      if (printData) refreshCalibration(printData);
       if (!printData) { fillList(info, [printError || "取得中…"]); return; }
       const d = printData;
       fillList(info, [
@@ -429,7 +520,8 @@
           const s = gdi.sides[side] || {};
           const from = s.source === "remembered" ? "覚えた設定(" + String(s.saved_at).replace("T", " ") + ")" : "いまの既定";
           lines.push(label + ":" + from + "・用紙の種類 " + (s.media_name || "?") + "(番号 " + s.media_type + ")・用紙サイズ " + s.paper_size +
-            (s.paper_size === 43 ? "(はがき)" : "") + "・" + s.orientation + (s.warning ? "・⚠ " + s.warning : ""));
+            (s.paper_size === 43 ? "(はがき)" : "") + "・" + s.orientation + (s.warning ? "・⚠ " + s.warning : "") +
+            (s.problems && s.problems.length ? "・⚠ このままでは 刷れません:" + s.problems.join("・") : ""));
         });
       }
       fillList(paperInfo, lines);
@@ -457,13 +549,106 @@
         }
         const pdf = button("PDF");
         pdf.disabled = !["sent", "saved", "sending"].includes(job.status);
-        pdf.addEventListener("click", () => window.open(isBack ? "/api/card-back-pdf" : "/api/card-sheet-pdf/" + idUrl(job.output_dir), "_blank"));
+        pdf.addEventListener("click", () => shell.preview(isBack ? "/api/card-back-pdf" : "/api/card-sheet-pdf/" + idUrl(job.output_dir), "カードのPDF"));
         actions.append(pdf);
         tr.append(actions);
         tbody.append(tr);
       });
       if (!(d.jobs || []).length) tbody.innerHTML = '<tr><td colspan="5">まだ ありません</td></tr>';
     };
+
+    /** 大きさと位置の補正の 表示(2秒ごと)。入力中の値は 上書きしない(まだ さわっていない 空の欄だけ 覚えた値で うめる) */
+    function refreshCalibration(d) {
+      const c = d.calibration || { sides: {} };
+      const lines = [];
+      if (d.engine !== "gdi") lines.push("⚠ PRINT_ENGINE=sumatra なので 補正は 使いません");
+      CALIB_SIDES.forEach(([side, label]) => {
+        const s = c.sides && c.sides[side];
+        const form = calibForms[side];
+        if (!s) {
+          form.state.textContent = "まだ 測っていません(補正なしで 刷ります)";
+          return;
+        }
+        const sign = (v) => (v >= 0 ? "+" : "") + v;
+        form.state.textContent = (s.warning ? "⚠ " + s.warning + "。" : "") +
+          "覚えた補正(" + String(s.saved_at).replace("T", " ") + "):倍率 横 " + s.scale_pct[0] + "%・縦 " + s.scale_pct[1] +
+          "%・ずれ 横 " + sign(s.shift_mm[0]) + "mm・縦 " + sign(s.shift_mm[1]) + "mm。補正なしだと カードは " +
+          s.uncorrected_card.size_mm.join("×") + "mm で 出ます(63×88mm に 直して 刷ります)";
+        if (!form.dirty && s.measured) {
+          MEASURES.forEach(([key]) => {
+            const input = form.inputs[key];
+            if (input.value === "" && document.activeElement !== input) input.value = String(s.measured[key]);
+          });
+        }
+      });
+      if (c.uncorrected_mismatch) {
+        lines.push("補正なしだと 表と うらの カードは 横に " + c.uncorrected_mismatch.x_mm + "mm・縦に " + c.uncorrected_mismatch.y_mm + "mm ずれます(補正して 重ねます)");
+      }
+      fillList(calibInfo, lines);
+    }
+    async function printSheet(side) {
+      const ability = printAbility();
+      if (!ability.ok) { calibMsg.textContent = ability.reason; return; }
+      const label = side === "front" ? "表用(光沢の面に)" : "うら用(宛名面に。はがきを 左右に 裏返して)";
+      if (ability.real) {
+        const ok = await shell.confirm({
+          title: "ものさしを 印刷します(実印刷)",
+          rows: [["対象", "ものさし " + label], ["補正", "なし(測るため)"], ["枚数", "1枚"], ["出力先", printerLabel()]],
+          ok: "印刷する", danger: true,
+        });
+        if (!ok) { calibMsg.textContent = "キャンセルしました(送っていません)。"; return; }
+      }
+      try {
+        const res = await api("/api/print-calibration-sheet/" + side, { method: "POST" });
+        calibMsg.textContent = res.queued ? "ものさし " + label + " を 刷る列に 積みました(" + res.mode + ")" : res.reason || res.error || "積みませんでした";
+      } catch (e) {
+        calibMsg.textContent = "積めませんでした(" + e.message + ")。自動では 送り直しません。";
+      }
+      loadPrint();
+    }
+    sheetFront.addEventListener("click", () => guarded(sheetFront, () => printSheet("front")));
+    sheetBack.addEventListener("click", () => guarded(sheetBack, () => printSheet("back")));
+    sheetView.addEventListener("click", () => shell.preview("/api/print-calibration-sheet/front", "ものさし(表用)"));
+    CALIB_SIDES.forEach(([side, label]) => {
+      const form = calibForms[side];
+      form.save.addEventListener("click", () => guarded(form.save, async () => {
+        const body = {};
+        for (const [key, text] of MEASURES) {
+          const value = Number(form.inputs[key].value);
+          if (form.inputs[key].value === "" || !Number.isFinite(value)) { calibMsg.textContent = label + ":" + text + " を 入れてください"; return; }
+          body[key] = value;
+        }
+        try {
+          const res = await api("/api/print-calibration/" + side, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+          });
+          form.dirty = false;
+          const s = res.info && res.info.sides && res.info.sides[side];
+          calibMsg.textContent = label + " の 補正を 覚えました" + (s ? "(倍率 横 " + s.scale_pct[0] + "%・縦 " + s.scale_pct[1] + "%)" : "") +
+            "。「最新を試し刷り」で トンボを 確かめてください。";
+        } catch (e) {
+          calibMsg.textContent = label + ":覚えられませんでした(" + e.message + ")";
+        }
+        loadPrint();
+      }));
+      form.clear.addEventListener("click", () => guarded(form.clear, async () => {
+        const ok = await shell.confirm({
+          title: "大きさと位置の補正を 削除します(設定)",
+          rows: [["対象", label], ["このあと", "補正なしで 刷ります"]],
+          ok: "削除する", danger: true,
+        });
+        if (!ok) return;
+        try {
+          await api("/api/print-calibration/" + side + "?forget=true", { method: "POST" });
+          MEASURES.forEach(([key]) => { form.inputs[key].value = ""; });
+          form.dirty = false;
+          calibMsg.textContent = label + " の 補正を 削除しました。";
+        } catch (e) {
+          calibMsg.textContent = "削除できませんでした(" + e.message + ")";
+        }
+        loadPrint();
+      }));
+    });
 
     reload.addEventListener("click", loadPrint);
     test.addEventListener("click", () => guarded(test, async () => {
@@ -477,13 +662,13 @@
       try {
         const m = await newest();
         if (!m) { msg.textContent = "outputs/ に モンスターが ありません。"; return; }
-        msg.textContent = m.name + " の 表の PDF を 作っています(約8秒)…";
-        window.open("/api/card-sheet-pdf/" + idUrl(m.id) + "?make=true", "_blank");
+        msg.textContent = "";
+        shell.preview("/api/card-sheet-pdf/" + idUrl(m.id) + "?make=true", m.name + " の表のPDF");
       } catch (e) { msg.textContent = "一覧を 読めませんでした。"; }
     }));
     backPdf.addEventListener("click", () => {
-      backMsg.textContent = "うらの PDF を 作っています(約8秒)…";
-      window.open("/api/card-back-pdf", "_blank");
+      backMsg.textContent = "";
+      shell.preview("/api/card-back-pdf", "カードのうらのPDF");
     });
     backPrint.addEventListener("click", () => guarded(backPrint, async () => {
       const ability = printAbility();
@@ -509,7 +694,8 @@
       try {
         const data = await api("/api/print-devmode/" + side + (forgetIt ? "?forget=true" : ""), { method: "POST" });
         paperMsg.textContent = forgetIt ? "覚えた設定を 削除しました。"
-          : (side === "front" ? "表" : "うら") + "用に 覚えました:用紙の種類 " + (data.media_name || "?") + "(番号 " + data.media_type + ")";
+          : (side === "front" ? "表" : "うら") + "用に 覚えました:用紙の種類 " + (data.media_name || "?") + "(番号 " + data.media_type + ")" +
+            (data.problems && data.problems.length ? "。⚠ このままでは 刷れません:" + data.problems.join("・") + "(印刷設定を 直して もう一度 覚える)" : "");
       } catch (e) {
         paperMsg.textContent = "できませんでした(" + e.message + ")";
       }
@@ -581,7 +767,11 @@
     [["/flyer?design=all", "フライヤー(A4)の 4案を 見くらべる"], ["/flyer?size=a3", "フライヤー 案A を A3 で"],
       ["/flyer?design=guide", "遊び方の紙(A4)"], ["/flyer?design=guide&size=a3", "遊び方の紙(A3)"]].forEach(([href, text]) => {
       const a = h("a", null, text);
-      a.href = href; a.target = "_blank"; a.rel = "noopener";
+      a.href = href;
+      a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        shell.preview(href, text);
+      });
       const li = h("li");
       li.append(a);
       links.append(li);

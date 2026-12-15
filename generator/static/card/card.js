@@ -15,19 +15,19 @@ document.documentElement.classList.toggle("side-back", params.get("side") === "b
 const cardEl = document.getElementById("card");
 
 // ?sheet=hagaki:はがき(100×148mm)に面付けして刷る(2026年12月7日。サーバーの app/printing.py が この形で PDF にする)。
-//   表:カード(66×92mm)を 実寸(左右は 真ん中・上下は 宛名面の 切手の枠を よけて 12mm 下)・まわりに 塗り足し 3mm とトンボ・上に No.・名前・大きさ。スタッフが トンボで 切る。
-//   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm まで 敷き、表と同じ トンボを付ける(前の日に まとめて刷る。表と うらが 少し ずれても 切り口に 白が出ない)。
+//   表:カード(63×88mm)を 実寸(左右は 真ん中・上は 宛名面の 切手の枠を よけて 38mm)・まわりに 塗り足し 3mm とトンボ・上に No.・名前・大きさ。スタッフが トンボで 切る。
+//   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm まで 敷き、トンボは 仕上がりの角の 0.5mm 手前まで のばす。
 //   郵便はがき(通信面が光沢)を使う。表も うらも 郵便番号の枠の辺を 上にして刷る(左右に 裏返す。上下を 入れかえると ずれる)。
 // ?dx= / ?dy=(mm。右・下が +)で 全体を ずらす(プリンターの 位置のずれを直す。.env の PRINT_OFFSET_X_MM / _Y_MM)
 const SHEET = params.get("sheet") === "hagaki";
-const CARD_SIZE_MM = [66, 92];   // カード1枚(切ったあと)の 大きさ。card.css の .card と そろえる
+const CARD_SIZE_MM = [63, 88];   // カード1枚(切ったあと)の 大きさ。card.css の .card と そろえる(2026年12月15日に 66×92 から)
 const SHEET_SIZE_MM = SHEET ? [100, 148] : CARD_SIZE_MM;   // 画面で見るときの 大きさの もと
 if (SHEET) {
   document.documentElement.classList.add("sheet-hagaki");
   const mm = (key) => (Number.isFinite(Number(params.get(key))) ? Number(params.get(key)) : 0);
   document.documentElement.style.setProperty("--dx", mm("dx") + "mm");
   document.documentElement.style.setProperty("--dy", mm("dy") + "mm");
-  // 紙の大きさ(card.css の @page は カード1枚の 66×92mm。あとに書いたほうが効く)
+  // 紙の大きさ(card.css の @page は カード1枚の 63×88mm。あとに書いたほうが効く)
   const page = document.createElement("style");
   page.textContent = "@page { size: 100mm 148mm; margin: 0; }";
   document.head.appendChild(page);

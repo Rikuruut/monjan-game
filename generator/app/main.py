@@ -15,11 +15,13 @@ import os
 import sys
 from contextlib import asynccontextmanager
 
+import anyio
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
 from . import config  # 先に読み込む(.env の読み込みとログの設定)
+from . import data_usage, pipeline
 from .kiosk import kiosk_enabled, open_kiosk_in_background
 from .net_utils import port_in_use
 from .printing import print_queue
@@ -27,6 +29,17 @@ from .publish import publisher
 from .routes import gallery, generate, link, monsters, name_test, pages, publish
 
 logger = logging.getLogger(__name__)
+
+
+async def _clean_temporary_files() -> None:
+    while True:
+        try:
+            if not pipeline.generate_lock.locked():
+                await anyio.to_thread.run_sync(data_usage.clean_expired)
+                await anyio.to_thread.run_sync(print_queue.clean_sent_pdfs)
+        except OSError as e:
+            logger.warning("一時ファイルの整理を見送りました: %s", e)
+        await anyio.sleep(data_usage.SWEEP_SECONDS)
 
 
 @asynccontextmanager
@@ -51,7 +64,12 @@ async def lifespan(app: FastAPI):
     publisher.start()
     if publisher.status()["url"] and publisher.status()["mode"] == "cloudflare":
         print(f"  公開の みんなのカード: {publisher.status()['url']}", flush=True)
-    yield
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(_clean_temporary_files)
+        try:
+            yield
+        finally:
+            tasks.cancel_scope.cancel()
 
 
 class NoCacheForPages:

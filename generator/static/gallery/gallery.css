@@ -192,9 +192,9 @@ main { padding: 6px 14px max(24px, env(safe-area-inset-bottom)); }
   max-width: 100%;
 }
 .g-card-wrap {
-  /* カード(66×92mm)の形。高さで決め、細い画面では 幅で決める */
-  height: min(80dvh, calc((100vw - 110px) * 92 / 66));
-  aspect-ratio: 66 / 92;
+  /* カード(63×88mm)の形。高さで決め、細い画面では 幅で決める */
+  height: min(80dvh, calc((100vw - 110px) * 88 / 63));
+  aspect-ratio: 63 / 88;
   flex: none;
 }
 /* 押せないようにする(押すと フォーカスが iframe に移り、会場のボタン(キー)が このページに届かなくなる) */
@@ -228,8 +228,15 @@ main { padding: 6px 14px max(24px, env(safe-area-inset-bottom)); }
   cursor: pointer;
 }
 /* 会場のボタン(キー)で操作しているときは「とじる」は要らない(● で もどる) */
-body.keys .g-close { display: none; }
+body.keys .g-viewer:not(.g-viewer--record) .g-close { display: none; }
 body:not(.keys) .g-viewer-hint { display: none; }
+
+/* 記録が長くても、戻る操作はスクロール領域の外に置く。 */
+.g-viewer--record { justify-content: flex-start; }
+.g-viewer--record .g-close { order: -1; align-self: flex-start; flex: none; min-height: 44px; }
+.g-viewer--record .g-viewer-body { flex: 1; min-height: 0; overflow: auto; }
+.g-viewer--record .g-viewer-hint { display: none; }
+.g-head:has(.g-back:not([hidden])) { flex-wrap: wrap; }
 
 /* ---- 開発者向け(?dev=1)---- */
 .g-dev {
@@ -276,7 +283,7 @@ body:not(.keys) .g-viewer-hint { display: none; }
     /* 幅で決める。背の低い画面では 下の段(ボタン 約56px + すき間)と 上下の余白の分を 高さから引いて決める */
     width: min(
       calc(100vw - 24px),
-      calc((100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 66 / 92)
+      calc((100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 63 / 88)
     );
   }
   .g-nav { width: 56px; height: 56px; }
@@ -285,6 +292,15 @@ body:not(.keys) .g-viewer-hint { display: none; }
   .g-close { grid-area: close; height: 56px; white-space: nowrap; }
   .g-viewer-hint { grid-area: hint; }
   .g-dev { grid-area: dev; }
+  .g-viewer--record {
+    grid-template-areas: "prev close next" "card card card" "dev dev dev";
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
+  }
+  .g-viewer--record .g-close { padding: 6px 12px; font-size: 16px; }
+  .g-viewer--record .g-card-wrap { width: min(90vw, 35dvh); }
+  .g-viewer--record .g-dev { min-height: 0; max-height: 100%; box-sizing: border-box; }
 }
 
 /* 会場の3つのボタン(左から 黄・緑・赤。2026年12月11日)の色。バトルの base.css と同じ */

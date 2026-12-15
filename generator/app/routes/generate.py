@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .. import config, pipeline, session
 from ..battle import monster_image_url
-from ..storage import MONSTER_NAME, candidate_name
+from ..openai_client import MAX_IMAGE_CANDIDATES
+from ..storage import candidate_name, monster_path
 from ..uploads import check_photo_id, photo_path, save_upload
 from ..ws_manager import ws_manager
 
@@ -55,18 +56,18 @@ async def api_photo(photo_id: str) -> FileResponse:
     path = photo_path(check_photo_id(photo_id))
     if not path.is_file():
         raise HTTPException(status_code=404, detail="その写真は見つかりませんでした")
-    return FileResponse(path, media_type="image/jpeg")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/monster-image/{photo_id}")
 async def api_monster_image(photo_id: str) -> FileResponse:
     """できたモンスターの絵(PC画面とスマホに出す)。サーバーを再起動すると、前の絵はここからは見られない。"""
     out_name = session.photo_outputs.get(check_photo_id(photo_id))
-    path = config.OUTPUTS_DIR / out_name / MONSTER_NAME if out_name else None
+    path = monster_path(config.OUTPUTS_DIR / out_name) if out_name else None
     if path is None or not path.is_file():
         raise HTTPException(status_code=404, detail="その絵は見つかりませんでした")
-    # 「ほかの すがた」で monster.png が入れかわるので、毎回 新しさを確かめさせる(2026年12月7日)
-    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
+    # 「ほかの すがた」で原画が入れかわるため、毎回新しさを確かめる。
+    return FileResponse(path, media_type="image/" + path.suffix[1:], headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/api/candidate-image/{photo_id}/{index}")
@@ -81,9 +82,9 @@ async def api_candidate_image(photo_id: str, index: int) -> FileResponse:
 
 @router.post("/api/choose-image")
 async def api_choose_image(photo_id: str = Form(...), index: int = Form(...)) -> JSONResponse:
-    """子供が「ほかの すがた」で選んだ絵を受け取り、monster.png をその絵にする(2026年12月7日。依頼者と決めた)。
+    """子供が「ほかの すがた」で選んだ絵を原画として保存する。
 
-    カード・バトル・ギャラリー・印刷は monster.png を読むので、そのまま 選んだ絵になる。
+    カード・バトル・ギャラリー・印刷は選んだ絵を共用する。
     印刷は「たたかう!」で始まるので、それより前に選ぶ。
     """
     out_name = session.photo_outputs.get(check_photo_id(photo_id))
@@ -113,7 +114,9 @@ async def api_generate(photo_id: str = Form(...)) -> JSONResponse:
 
 
 @router.post("/api/revealed")
-async def api_revealed(photo_id: str = Form(...)) -> JSONResponse:
+async def api_revealed(
+    photo_id: str = Form(...), chosen_image: int | None = Form(None, ge=0, le=MAX_IMAGE_CANDIDATES),
+) -> JSONResponse:
     """PC 画面で誕生の演出が終わったことを受け取り、スマホにも絵を見せるよう知らせる。
 
     ※ 2026年11月2日:それまでスマホは、絵ができた(done)ときにすぐ絵を見せていたので、
@@ -124,6 +127,7 @@ async def api_revealed(photo_id: str = Form(...)) -> JSONResponse:
     choices = session.name_choices.get(photo_id) or [""]
     name = session.chosen_names.get(photo_id) or choices[0]
     await ws_manager.notify_revealed(photo_id, monster_image_url(photo_id), name)
+    await run_in_threadpool(session.finish_candidates, session.photo_outputs[photo_id], chosen_image)
     return JSONResponse({"ok": True})
 
 

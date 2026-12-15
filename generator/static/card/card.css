@@ -1,11 +1,12 @@
-/* モンスターカード(印刷用。66×92mm。2026年12月8日に 63×88mm → 66×92mm(→ 69×96mm も試したが 66×92mm に決めた。依頼者):
-   会場で使う スリーブに 余裕が大きかったため(依頼者が決めた)。字の大きさは そのままで、絵(幅で決まる 4:3)と 説明の欄が 広がる)。
+/* モンスターカード(印刷用。63×88mm のトレカの大きさ。2026年12月15日に 66×92mm から もどした(依頼者:前に EPSON で 刷った カードと 同じ大きさに)。
+   その前は 2026年12月8日に 63×88mm → 66×92mm(会場の スリーブに 余裕があったため。69×96mm も 試した)。
+   字の大きさは どの大きさでも 同じで、絵(幅で決まる 4:3)と 説明の欄だけが 変わる)。
    配置はすべて mm で書く(印刷したときの大きさがそのまま決まる)。
    文字・ロゴは端から 3mm 以上内側に置く(フチなし印刷で端が少し切れても欠けないように)。背景の色は端まで。
    画面で開いたときは、card.js が --zoom でカードを大きく見せる(印刷は実寸) */
 
 @page {
-  size: 66mm 92mm;
+  size: 63mm 88mm;
   margin: 0;
 }
 
@@ -49,8 +50,8 @@ html, body {
 
 /* ---- カード本体 ---- */
 .card {
-  width: 66mm;
-  height: 92mm;
+  width: 63mm;
+  height: 88mm;
   padding: 3mm;   /* ここまでが安全域(森の深緑の枠) */
   background:
     radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.22), transparent 45%),
@@ -258,7 +259,7 @@ html, body {
 }
 
 /* ---- 裏面(印刷の2ページ目・スマホの裏向き):カードバトルの裏向きのカード(battle の .cb-card--back)と同じデザインを mm で ----
-   金の ふち(3mm。2026年12月7日 依頼者が選んだ。はじめ 4.5mm で「細く」と言われた)+ 深緑のパネル(60×86mm)+ 四すみの金の葉 + マーク。
+   金の ふち(3mm。2026年12月7日 依頼者が選んだ。はじめ 4.5mm で「細く」と言われた)+ 深緑のパネル(57×82mm)+ 四すみの金の葉 + マーク。
    ふちは 透明な border のうしろに 金のグラデーションを敷く。はがきの うらでは 帯を 切り口の外まで 広げるので、
    表と うらが 1〜2mm ずれても 帯の太さが 少し変わるだけ(細い線のように 目立たない)。
    上下さかさまでも同じに見える(四すみの葉は4か所・金の帯も 180°回して同じ) */
@@ -290,11 +291,12 @@ html, body {
 
 /* ---- はがきに面付け(?sheet=hagaki。2026年12月7日。サーバーが刷る PDF。app/printing.py) ----
    両面に刷れる インクジェット用の はがき(100×148mm)。うらを 前の日に まとめて刷り、当日 表を刷って、スタッフが トンボで 切る。
-   表:(17mm, 38mm)に カードを実寸で置き、まわりに 塗り足し 3mm(枠と同じ森の色。切りずれで 白が出ない)、
+   表:(18.5mm, 38mm)に カード(63×88mm)を実寸で置き、まわりに 塗り足し 3mm(枠と同じ森の色。切りずれで 白が出ない)、
        四隅に トンボ(紙のふちまで。2026年12月12日)、上の余白に No.・名前・カードの大きさ(スタッフの 取り違え防止。切ると捨てる)。
-       カードは 紙の真ん中より 12mm 下(2026年12月8日。はじめは 真ん中の 26mm):郵便はがきの 宛名面の 左上に 切手を貼る枠が 刷ってあり
-       (上のふちから 31〜35mm まで)、真ん中だと 切ったカードの うらに 枠の線が 入った。下は トンボで 139mm まで(TS3730 の 下の余白 5mm の内側)。
-   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm(72×98mm)まで 敷き、表と同じ トンボを付ける(どこが カードか 見てわかる)。
+       カードの 上は 38mm(2026年12月8日から。はじめは 真ん中):郵便はがきの 宛名面の 左上に 切手を貼る枠が 刷ってあり
+       (上のふちから 31〜35mm まで)、真ん中だと 切ったカードの うらに 枠の線が 入った。塗り足しが 35mm から 始まるように 上を 38mm に そろえる
+       (2026年12月15日に 63×88mm に もどしても 同じ。カードは 紙の真ん中より 8mm 下・下の トンボは 126mm)。
+   うら(&side=back):カードの うらを 表と同じ 塗り足し 3mm(69×94mm)まで 敷き、トンボは 仕上がりの角の 0.5mm 手前まで のばす。
        表と うらが 刷るたびに 1〜2mm ずれても、切り口に 白が出ない。ふちの 金の帯は 塗り足しまで のばす(ずれても 帯の太さが 少し変わるだけ)。
        金を 敷く広さは カードの まわり 3mm だけ(インクを 使いすぎない)。マークは カードの真ん中に。
    上下は 真ん中ではないので、表も うらも **郵便番号の 枠がある辺を 上**(プリンターに 先に入る側)にして刷る。
@@ -311,17 +313,17 @@ html, body {
 }
 .sheet-hagaki .card {
   position: absolute;
-  left: calc(17mm + var(--dx, 0mm));
+  left: calc(18.5mm + var(--dx, 0mm));
   top: calc(38mm + var(--dy, 0mm));
 }
 .sheet-hagaki .card--back { display: none !important; }   /* 表の はがきには うらを 出さない */
 .sheet-hagaki .sheet-bleed {
   display: block;
   position: absolute;
-  left: calc(14mm + var(--dx, 0mm));
+  left: calc(15.5mm + var(--dx, 0mm));
   top: calc(35mm + var(--dy, 0mm));
-  width: 72mm;
-  height: 98mm;
+  width: 69mm;
+  height: 94mm;
   /* カードの枠(.card の背景)と 同じ グラデーション。切る位置が 外へ ずれても 色の境目が 出ない */
   background:
     radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.22), transparent 45%),
@@ -358,28 +360,32 @@ html, body {
 }
 
 /* はがきの うら(&side=back) */
+.sheet-hagaki:not(.side-back) .crop-back,
+.sheet-hagaki.side-back .crop-front { display: none; }
+.sheet-hagaki.side-back .sheet-crop { z-index: 1; }  /* 金の塗り足しの 上に 印を出す */
 .sheet-hagaki.side-back #card,
 .sheet-hagaki.side-back .sheet-bleed,
 .sheet-hagaki.side-back .sheet-no { display: none !important; }
 .sheet-hagaki.side-back .card--back {
   display: block !important;
   position: absolute;
-  left: calc(14mm + var(--dx, 0mm));
+  left: calc(15.5mm + var(--dx, 0mm));
   top: calc(35mm + var(--dy, 0mm));
-  width: 72mm;
-  height: 98mm;
+  width: 69mm;
+  height: 94mm;
   padding: 0;
   break-before: auto;
 }
-/* 金の帯を 塗り足しの 3mm ぶん 太くする(3 + 3 = 6mm)。トンボで 切ると カードと同じ 3mm の帯と 60×86mm のパネルが残る。
+/* 金の帯を 塗り足しの 3mm ぶん 太くする(3 + 3 = 6mm)。トンボで 切ると カードと同じ 3mm の帯と 57×82mm のパネルが残る。
    表と うらが ずれても 帯の太さが 左右(上下)で 少し変わるだけで、白は 出ない(3mm より 大きく ずれたら 刷りなおす) */
 .sheet-hagaki.side-back .card-back-inner { --back-band: 6mm; }
-.sheet-hagaki.side-back .card-mark { width: 35mm; }   /* カード(パネル 60mm の 58%)と同じ大きさ */
+.sheet-hagaki.side-back .card-mark { width: 33mm; }   /* カード(パネル 57mm の 58%)と同じ大きさ */
 .sheet-hagaki.side-back .sheet-back-note {
   display: block;
   position: absolute;
+  z-index: 2;
   /* 宛名面の 左上の 切手の枠・右上の 郵便番号の枠を よけて、郵便番号の枠の下に 右寄せで 1行。
-     右の トンボの 縦線(x = 83mm)が 字を 通るので、白い地で 字の ところだけ 線を かくす */
+     右の トンボの 縦線(x = 81.5mm)が 字を 通るので、白い地で 字の ところだけ 線を かくす */
   left: auto;
   right: calc(8mm - var(--dx, 0mm));
   top: calc(23mm + var(--dy, 0mm));

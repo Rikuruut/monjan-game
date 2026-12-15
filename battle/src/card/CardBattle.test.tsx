@@ -54,6 +54,7 @@ import {
   MASH_DUEL_MS,
   MASH_RESULT_MS,
   MASH_TIE_RESULT_MS,
+  SPECIAL_CARD_MS,
   SPECIAL_DECISION_MS,
   SPECIAL_INPUT_MS,
   SPECIAL_READY_MS,
@@ -745,6 +746,23 @@ describe('カードバトル:必殺技', () => {
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish.mock.calls[0][0]).toMatchObject({ result: 'win', turns: 1, playerHp: 100, playerMaxHp: 100, finisherUsed: true });
     expect(onFinish.mock.calls[0][0].cpu.name).toBe('ドライオン');
+  });
+
+  it('必殺技を出すと、モンスターと技名が出るときに 専用の音(finisher-reveal)を鳴らす', () => {
+    const cpu = [janken('x', 'rock', 3)];
+    const { playSound } = renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu) });
+    press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(SPECIAL_CARD_MS - 1);
+    expect(playSound.mock.calls.some(([sound]) => sound === 'finisher-reveal')).toBe(false);
+    const reveals = () => playSound.mock.calls.filter(([sound]) => sound === 'reveal').length;
+    const revealsBefore = reveals();
+    wait(1);
+    const call = playSound.mock.calls.find(([sound]) => sound === 'finisher-reveal');
+    expect(call?.[1]?.signal).toBeDefined();
+    // これまでの reveal は 重ねない(差しかえた)
+    expect(reveals()).toBe(revealsBefore);
   });
 
   it('受付中に画面を閉じると、発動予約と必殺技の音を取り消す', () => {
@@ -1784,6 +1802,36 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
     expect(pointerAt(1)).toBe(false);
     press('Enter');
     expect(document.querySelector('.cb-screen--place')).not.toBeNull();
+  });
+
+  it('指南の 待ちは ふだんの長さの 動きが 終わったら ● / ▶ で 進める(押さなければ 時間で 進む。2026年12月15日)', () => {
+    render(
+      <CardBattle player={monster('p', 'ゴリザミ', 2000)} cpu={boss} opponents={[first, boss]} config={config}
+        playSound={vi.fn()} random={seededRandom(1)} />,
+    );
+    const next = () => screen.queryByTestId('tutorial-next');
+    // 考える:ふだんの長さ(CARD_CPU_THINK_MS)より前は 押しても 進まず、「● つぎへ」も 出ない
+    wait(CARD_CPU_THINK_MS - 100);
+    press('Enter');
+    expect(document.querySelector('.cb-screen--cpu-think')).not.toBeNull();
+    expect(next()).toBeNull();
+    wait(100);
+    expect(next()).not.toBeNull();
+    // ◀ では 進まない
+    press('ArrowLeft');
+    expect(document.querySelector('.cb-screen--cpu-think')).not.toBeNull();
+    press('Enter');
+    expect(document.querySelector('.cb-screen--cpu-place')).not.toBeNull();
+    expect(next()).toBeNull();
+    // ふせる:ふだんの長さの あとで ▶
+    wait(CARD_CPU_PLACE_MS);
+    press('ArrowRight');
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+    expect(next()).toBeNull();
+    // 先に 進めたので、もとの 時間の 予約が 来ても 二重に 進まない(手札えらびのまま)
+    wait(TUT_CPU_MS);
+    expect(document.querySelector('.cb-screen--player')).not.toBeNull();
+    expect(line()).toContain('グー で 勝とう！');
   });
 
   it('合体 → あいこ → 連打が0回ならモンモンが助ける → 3ターン目のじゃんけんで勝利', () => {

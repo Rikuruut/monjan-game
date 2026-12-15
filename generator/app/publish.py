@@ -7,7 +7,7 @@
   作って 変わったときだけ wrangler で上げる(変わった画像だけ 送られる)。PC を止めても サイトは残る
 - 載せるのは「たたかう!」を押したモンスターの カードの表だけ(印は outputs/<フォルダ>/publish.json。routes/monsters.py の
   api_card_print が書く)。撮った写真・プロンプト・判定は 載せない。見本・通しの自動プレイ・撮り直し・CPU 用・古い outputs/ は 載せない
-- カードの絵は いまの GET /api/card-image/<id>(Edge で撮る card.png。フォルダごとの鍵・作り直しの判定つき)を
+- カードの絵は GET /api/card-image/<id>(Edge で撮影。フォルダごとの鍵・作り直しの判定つき)を
   このサーバーへ頼んで作り、WebP に縮めて outputs/public-site/ に置く
 - 1枚 隠すときは outputs/public-hidden.txt に フォルダ名か No. を1行(# から後ろは メモ)
 - .env:
@@ -42,6 +42,7 @@ from . import config
 from .card import CARD_PNG_NAME, card_png_is_fresh
 from .env import env_str
 from .gallery import gallery_entries
+from .image_store import image_path
 from .storage import RESULT_NAME
 
 logger = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ FONT_FAMILY = "Dela Gothic One"
 FONT_CSS_NAME = "fonts.css"
 FONT_DIR_NAME = "fonts"
 
-CARD_WIDTH = 900       # 大きく見せるカード(元の card.png は 1496px・約3MB)
+CARD_WIDTH = 900       # 大きく見せるカード(元の card.png は 1428px・約3MB)
 THUMB_WIDTH = 360       # 一覧のカード
 WEBP_QUALITY = 82
 # ほぞん用(「カードを ほぞん」)。WebP は Android の 写真アプリで 開けない機種があるので JPEG(角の透明は 白)。
@@ -188,7 +189,7 @@ def public_entries(outputs_dir: Path | None = None) -> list[dict[str, Any]]:
 # ---- カードの絵 ----
 
 def render_card_png(out_name: str) -> None:
-    """このサーバーの /api/card-image に頼んで card.png を作る(鍵・作り直しの判定を 同じにするため)。"""
+    """このサーバーの /api/card-image に頼んでカードを作る(鍵・作り直しの判定を共用)。"""
     url = f"http://127.0.0.1:{config.PORT}/api/card-image/{out_name}"
     with urllib.request.urlopen(url, timeout=RENDER_TIMEOUT_SECONDS) as res:
         res.read()
@@ -266,7 +267,7 @@ def build_fonts(dest: Path, source_css: Path = FONT_SOURCE_CSS) -> str:
 
 
 def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[str, Any]:
-    """公開するフォルダを作る(card.png は もうある前提)。中身の目印(signature)と まい数を返す。
+    """保存したカードから公開用フォルダを作る。中身の目印(signature)と枚数を返す。
 
     出すのは カードの絵(見る用・一覧用の WebP と ほぞん用の JPEG)と 名前・タイプ・No.・日付だけ。写真・プロンプト・判定は 出さない。
     """
@@ -283,18 +284,18 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
     cards = []
     keep: set[str] = set()
     for e in entries:
-        png = config.OUTPUTS_DIR / e["id"] / CARD_PNG_NAME
-        if not png.is_file():
+        source = image_path(config.OUTPUTS_DIR / e["id"] / CARD_PNG_NAME)
+        if not source.is_file():
             continue
         slug = card_slug(e)
         full = dest / "cards" / f"{slug}.webp"
         thumb = dest / "thumbs" / f"{slug}.webp"
         save = dest / "save" / f"{slug}.jpg"
         for out, width, quality in ((full, CARD_WIDTH, WEBP_QUALITY), (thumb, THUMB_WIDTH, THUMB_QUALITY), (save, SAVE_WIDTH, SAVE_QUALITY)):
-            if not out.is_file() or out.stat().st_mtime < png.stat().st_mtime:
-                (_save_jpeg if out.suffix == ".jpg" else _save_webp)(png, out, width, quality)
+            if not out.is_file() or out.stat().st_mtime < source.stat().st_mtime:
+                (_save_jpeg if out.suffix == ".jpg" else _save_webp)(source, out, width, quality)
         # 絵が作り直されたら URL を変える(スマホに 前の絵が 残らないように)
-        version = int(png.stat().st_mtime)
+        version = int(source.stat().st_mtime)
         keep.add(slug)
         cards.append({
             "id": slug,
@@ -472,7 +473,7 @@ class Publisher:
             pending = 0
             for e in entries:
                 out_dir = config.OUTPUTS_DIR / e["id"]
-                if card_png_is_fresh(out_dir / CARD_PNG_NAME, out_dir / RESULT_NAME):
+                if card_png_is_fresh(image_path(out_dir / CARD_PNG_NAME), out_dir / RESULT_NAME):
                     continue
                 # 失敗した絵は 1分 あけて やり直す(Edge が 動かないときに 毎回 待たない)
                 if time.monotonic() - self._failed_renders.get(e["id"], -1e9) < 60:

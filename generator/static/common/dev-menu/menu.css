@@ -162,6 +162,11 @@
 .mdm .status-off { color: #6b7a93; background: #e9e6df; }
 .mdm-target { padding: 8px 10px; font-weight: 700; background: var(--mdm-pale); border-radius: 8px; }
 
+.mdm-storage { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; margin: 8px 0; }
+.mdm-storage > div { padding: 8px 10px; border-radius: 8px; background: var(--mdm-pale); }
+.mdm-storage dt { font-size: 13px; color: var(--mdm-blue); }
+.mdm-storage dd { margin: 2px 0 0; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+
 /* モンスターの一覧 */
 .mdm .mdm-monsters { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .mdm-monsters li { display: grid; grid-template-columns: 56px 1fr; gap: 4px 10px; align-items: center; padding: 8px; border: 1px solid var(--mdm-line); border-radius: 8px; }
@@ -182,6 +187,14 @@
 /* ---- カードを 重ねて見る(パネルより上)---- */
 .mdm-preview { position: fixed; inset: 0; z-index: 9003; display: grid; place-items: center; background: rgb(0 0 0 / 0.7); }
 .mdm-preview__frame { width: min(92vw, 520px); height: min(92vh, 720px); border: 0; background: transparent; }
+.mdm-preview--document {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--mdm-navy);
+}
+.mdm-preview--document .mdm-preview__close {
+  position: static; justify-self: start; margin: 6px 12px; min-height: 44px;
+}
+.mdm-preview--document .mdm-preview__frame { width: 100%; height: 100%; background: #fff; }
 .mdm-preview__close {
   position: absolute; top: 16px; right: 16px; min-height: 40px; padding: 6px 16px;
   font: inherit; font-size: 16px; color: var(--mdm-navy); background: #fff; border: 2px solid var(--mdm-navy); border-radius: 999px; cursor: pointer;

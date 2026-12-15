@@ -1,0 +1,91 @@
+"""印刷の 大きさと位置の 補正(app/print_calibration.py)のテスト。プリンターは 使わない。"""
+
+import pytest
+
+from app import print_calibration as calib
+
+# 横 0.5%・縦 約0.47% 大きく、右へ 0.25mm・上へ 約0.25mm ずれて 出る プリンター
+MEASURED = {"left": 10.3, "right": 90.7, "top": 9.8, "bottom": 138.4}
+
+
+def test_from_measured_gives_scale_and_shift():
+    c = calib.from_measured(MEASURED)
+    assert c.scale == pytest.approx((80.4 / 80, 128.6 / 128))
+    assert c.shift_mm == pytest.approx((10.3 - 10.05, 9.8 - 10 * 128.6 / 128))
+    # 測った線は 測った所に 出る
+    assert c.on_paper(10, 0) == pytest.approx(10.3) and c.on_paper(90, 0) == pytest.approx(90.7)
+    assert c.on_paper(138, 1) == pytest.approx(138.4)
+    # 逆に 置けば 紙の上で ねらった所に 出る
+    for p in (17.0, 83.0):
+        assert c.on_paper(c.to_draw(p, 0), 0) == pytest.approx(p)
+    assert calib.IDENTITY.to_draw(17.0, 0) == 17.0
+
+
+@pytest.mark.parametrize("bad, message", [
+    ({**MEASURED, "right": 60}, "B が 60mm"),                  # ちがう線を 測った
+    ({**MEASURED, "left": "abc"}, "A の 値が ありません"),
+    ({k: v for k, v in MEASURED.items() if k != "top"}, "C の 値が ありません"),
+    ({**MEASURED, "left": 15.9, "right": 84.1}, "横の 倍率が 85"),   # 範囲の中でも 倍率が ありえない
+])
+def test_from_measured_refuses_wrong_values(bad, message):
+    with pytest.raises(ValueError, match=message):
+        calib.from_measured(bad)
+
+
+def test_save_load_is_per_side_and_printer():
+    calib.save("back", "Canon TS3700 series", MEASURED)
+    assert calib.load("back", "Canon TS3700 series") == calib.from_measured(MEASURED)
+    assert calib.load("front", "Canon TS3700 series") is None          # 表は 測っていない
+    assert calib.load("back", "EPSON") is None                         # ほかの プリンターでは 使わない
+    record = calib.read_record("back")
+    assert record["measured"] == MEASURED and record["printer"] == "Canon TS3700 series"
+    with pytest.raises(ValueError):
+        calib.save("back", "Canon TS3700 series", {**MEASURED, "bottom": 150})
+    assert calib.read_record("back")["measured"] == MEASURED          # おかしな値では 上書きしない
+    calib.forget("back")
+    assert calib.load("back", "Canon TS3700 series") is None
+    with pytest.raises(ValueError):
+        calib.save("ura", "Canon", MEASURED)
+
+
+def test_face_mismatch_doubles_horizontal_shift():
+    # 表も うらも 同じだけ 右へ 1mm ずれる(倍率は 等倍)プリンター:紙を 左右に 裏返すので 表と うらは 2mm 合わない。上下は 合う
+    shifted = calib.Correction(shift_mm=(1.0, 0.7))
+    assert calib.face_mismatch(shifted, shifted) == {"x_mm": 2.0, "y_mm": 0.0}
+    # 表も うらも 同じだけ 0.5% 大きく 出ても、それぞれの面の 左の ふちから 伸びるので 裏返すと 0.5mm 合わない
+    bigger = calib.Correction(scale=(1.005, 1.0))
+    assert calib.face_mismatch(bigger, bigger)["x_mm"] == pytest.approx(0.5, abs=0.01)
+    assert calib.face_mismatch(bigger, calib.IDENTITY)["x_mm"] == pytest.approx(0.415, abs=0.01)
+
+
+def test_info_shows_uncorrected_card_and_mismatch():
+    assert calib.info("Canon") == {"sides": {"front": None, "back": None}, "uncorrected_mismatch": None,
+                                   "lines_x": [10.0, 90.0], "lines_y": [10.0, 138.0]}
+    calib.save("front", "Canon", MEASURED)
+    calib.save("back", "Canon", {"left": 9.0, "right": 89.0, "top": 10.0, "bottom": 138.0})
+    data = calib.info("Canon")
+    front = data["sides"]["front"]
+    assert front["scale_pct"] == [100.5, 100.47] and "warning" not in front
+    # 補正なしだと カード(66×92mm)は 66.33×92.43mm で 出る
+    assert front["uncorrected_card"]["size_mm"] == [66.33, 92.43]
+    assert data["uncorrected_mismatch"]["x_mm"] > 0
+    # ほかの プリンターで 測ったものは 出すが 使わない(ずれも 出さない)
+    other = calib.info("EPSON")
+    assert "warning" in other["sides"]["front"] and other["uncorrected_mismatch"] is None
+
+
+def test_sheet_has_lines_where_measured(tmp_path):
+    img = calib.make_sheet("back", "Canon TS3700 series")
+    assert img.size == (2362, 3496) and img.mode == "L"
+    px = calib._px
+    # 縦の線 A・B(x = 10・90mm)と 横の線 C・D(y = 10・138mm)は 黒、その 1mm 外は 白
+    for x in calib.LINES_X:
+        assert img.getpixel((px(x), px(100))) == 0 and img.getpixel((px(x + 1), px(100))) == 255
+    for y in calib.LINES_Y:
+        assert img.getpixel((px(30), px(y))) == 0 and img.getpixel((px(30), px(y) + px(1))) == 255
+    path = calib.make_sheet_png("front", tmp_path / "s.png")
+    from PIL import Image
+    with Image.open(path) as saved:
+        assert saved.info["dpi"] == pytest.approx((600, 600), abs=0.01)
+    with pytest.raises(ValueError):
+        calib.make_sheet("ura")
