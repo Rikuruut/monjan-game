@@ -1721,8 +1721,14 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
   const TUT_CPU_MS = CARD_TUTORIAL_THINK_MS + CARD_TUTORIAL_PLACE_MS;
   const HOLD = CARD_TUTORIAL_HOLD_MS;
   // モンモンの 吹き出し(名前・「れんしゅう 1/3」こみ)と セリフだけ(字送りの まだ出ていない字も 場所を取るので 全文が入る)
-  const speech = () => screen.queryByTestId('tutorial-guide')?.textContent ?? '';
-  const line = () => (screen.queryByTestId('tutorial-line')?.textContent ?? '').replace(/\n/g, ' ');
+  const speech = () => {
+    const guide = screen.queryByTestId('tutorial-guide');
+    if (!guide) return '';
+    const copy = guide.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('rt').forEach(reading => reading.remove());
+    return copy.textContent ?? '';
+  };
+  const line = () => screen.queryByTestId('tutorial-line')?.closest('[aria-label]')?.getAttribute('aria-label') ?? '';
   const pointerAt = (index: number) => handItems()[index].querySelector('[data-testid="tutorial-pointer"]') !== null;
   const first = monster('c1', 'ドライオン', 1000);
   const boss = monster('c2', 'ティラノ', 3000);
@@ -1865,7 +1871,7 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
   });
 
   // 指南の はじめ:エンカウント → すぐ 相手のターン(ルール・画面の見方は バトルの前の あそびかた(HowToScreen)で 説明ずみ)
-  const tourTip = () => screen.queryByTestId('tutorial-tour-tip')?.textContent ?? '';
+  const tourTip = () => screen.queryByTestId('tutorial-tour-tip')?.getAttribute('aria-label') ?? '';
 
   it('エンカウントのあとは すぐ 相手のターン(はじめの説明・部品の説明は 出ない)', () => {
     renderReal({ encounter: true });

@@ -25,6 +25,17 @@ describe('GuideMascot の 字送り', () => {
     expect(el.querySelector('.pad-mark--center')).not.toBeNull();
   });
 
+  it('チュートリアルでは 漢字の上に読みを付け、文字送り中は 読みも待つ', () => {
+    const { rerender } = render(<p data-testid="t"><TypedText text="相手の 手札" shown={1} furigana /></p>);
+    const el = screen.getByTestId('t');
+    expect([...el.querySelectorAll('ruby')].map((ruby) => ruby.firstChild?.textContent)).toEqual(['相', '手札']);
+    expect([...el.querySelectorAll('rt')].map((rt) => rt.textContent)).toEqual(['あいて', 'てふだ']);
+    expect(el.querySelector('rt')?.classList).toContain('furigana__rest');
+
+    rerender(<p data-testid="t"><TypedText text="相手の 手札" shown={99} furigana /></p>);
+    expect(el.querySelectorAll('.furigana__rest')).toHaveLength(0);
+  });
+
   it('1文字ずつ出し、text が変わると 頭から', () => {
     const { rerender } = render(<Typer text="あいう" charMs={30} />);
     const rest = () => [...screen.getByTestId('typed').querySelectorAll('.intro__rest')].map((el) => el.textContent).join('');

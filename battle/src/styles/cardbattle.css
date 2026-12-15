@@ -1891,6 +1891,24 @@
   white-space: pre-line;
 }
 
+/* チュートリアルの漢字は、本文を小さくしすぎず 上に読みを付ける。 */
+.cb-monmon .furigana,
+.cb-tour .furigana {
+  ruby-align: center;
+  ruby-position: over;
+}
+.cb-monmon .furigana rt,
+.cb-tour .furigana rt {
+  font-family: var(--font-body);
+  font-size: 0.42em;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: currentColor;
+  text-shadow: none;
+}
+.furigana__rest { visibility: hidden; }
+
 /* 盤面を見る場面は手札の上で、2行を読める大きさにする。 */
 .cb-monmon:not(.cb-monmon--focus) .cb-monmon__speech {
   left: 636px;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { assetUrl } from '../integration';
 import { INTRO_CHAR_MS } from '../timings';
+import { TypedFuriganaText } from './Furigana';
 import { PadText } from './PadMark';
 
 // 案内役のマスコット「モンモン」と、セリフを 1文字ずつ出す部品。
@@ -21,7 +22,7 @@ export const GUIDE_IMAGE_PATHS = {
 export const plainText = (text: string) => text.replace(/[[\]]/g, '');
 
 /** はじめの shown 字だけを出し、のこりは 場所だけ取る([ ] の語は 色を変える。\n は 改行。◀ ● ▶ は ボタンの しるし) */
-export function TypedText({ text, shown }: { text: string; shown: number }) {
+export function TypedText({ text, shown, furigana = false }: { text: string; shown: number; furigana?: boolean }) {
   const parts = text.split(/(\[[^\]]*\])/).filter(Boolean);
   let left = shown;
   return (
@@ -29,14 +30,21 @@ export function TypedText({ text, shown }: { text: string; shown: number }) {
       {parts.map((part, index) => {
         const mark = part.startsWith('[');
         const body = mark ? part.slice(1, -1) : part;
-        const visible = body.slice(0, Math.max(0, left));
+        const shownInPart = Math.max(0, Math.min(body.length, left));
+        const visible = body.slice(0, shownInPart);
         const rest = body.slice(visible.length);
         left -= body.length;
         return (
           <span key={index} className={mark ? 'intro__mark' : undefined}>
-            <PadText text={visible} />
-            {/* まだ出ていない字も 場所だけ取っておく(吹き出しの大きさが 変わらないように) */}
-            {rest && <span className="intro__rest" aria-hidden="true"><PadText text={rest} /></span>}
+            {furigana ? (
+              <TypedFuriganaText text={body} shown={shownInPart} />
+            ) : (
+              <>
+                <PadText text={visible} />
+                {/* まだ出ていない字も 場所だけ取っておく(吹き出しの大きさが 変わらないように) */}
+                {rest && <span className="intro__rest" aria-hidden="true"><PadText text={rest} /></span>}
+              </>
+            )}
           </span>
         );
       })}

@@ -5,6 +5,7 @@ import { CardView } from './CardView';
 import { TUTORIAL_DRAW, TUTORIAL_TURNS } from '../game/tutorial';
 import type { CardBattleApi } from './useCardBattle';
 import { TUTORIAL_CHAR_MS } from '../timings';
+import { FuriganaText } from '../components/Furigana';
 
 /** モンモンの セリフ(指南でないとき・話さない場面は null)。[ ] の語は 色を変える・\n で 改行・◀ ● ▶ は ボタンの しるし */
 export function tutorialLine(battle: CardBattleApi): string | null {
@@ -78,7 +79,7 @@ export function TutorialGuideSpeech({ battle }: { battle: CardBattleApi }) {
   return (
     <div className={focus ? 'cb-monmon cb-monmon--focus' : 'cb-monmon'} data-testid="tutorial-guide">
       <div className="cb-monmon__heading">
-        チュートリアル中 <span>れんしゅう {step}/{TUTORIAL_TURNS}</span>
+        <FuriganaText text="チュートリアル中" /> <span>れんしゅう {step}/{TUTORIAL_TURNS}</span>
       </div>
       {tie && <strong className="cb-monmon__tie">あいこ！</strong>}
       {!(battle.tutorial.seal && !line) && <GuideMascot talking={Boolean(line) && typer.typing} className="cb-monmon__mascot" testId="tutorial-guide-mascot" />}
@@ -90,14 +91,14 @@ export function TutorialGuideSpeech({ battle }: { battle: CardBattleApi }) {
       >
         <span className="cb-monmon__name">{GUIDE_NAME}</span>
         <p className="cb-monmon__text" data-testid="tutorial-line">
-          <TypedText text={line} shown={focus || battle.notice?.type === 'seal' ? line.length : typer.shown} />
+          <TypedText text={line} shown={focus || battle.notice?.type === 'seal' ? line.length : typer.shown} furigana />
         </p>
         {merged && <div className="cb-monmon__merge">
           <div className="cb-monmon__equation" data-testid="tutorial-merge">
             <CardView card={TUTORIAL_DRAW} size="field" /> ＋ <CardView card={TUTORIAL_DRAW} size="field" />
             → <CardView card={merged} size="field" />
           </div>
-          <strong>★が 増えて、こうげきが 強くなるよ！</strong>
+          <strong><FuriganaText text="★が 増えて、こうげきが 強くなるよ！" /></strong>
         </div>}
       </div>}
     </div>
