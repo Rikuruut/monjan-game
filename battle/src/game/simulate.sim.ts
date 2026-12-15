@@ -23,10 +23,10 @@ function variant(options: { firstHp?: Range; bossHp?: Range }): BattleConfig {
 
 // 1体目の HP:指南の2ターン(グー★1 → 合体した パー★2)で 47〜63 減る。そのあと 自分で倒すのが 2ターンくらいになる HP を探す
 const CASES: { name: string; config: BattleConfig }[] = [
-  { name: '1体目70〜80・ボス55〜65', config: variant({ firstHp: [70, 80] }) },
-  { name: 'いまの設定(1体目80〜90・ボス55〜65)', config: base },
-  { name: '1体目90〜100・ボス55〜65', config: variant({ firstHp: [90, 100] }) },
-  { name: '1体目100〜110・ボス55〜65', config: variant({ firstHp: [100, 110] }) },
+  { name: '1体目70〜80・ボス100〜120', config: variant({ firstHp: [70, 80] }) },
+  { name: 'いまの設定(1体目80〜90・ボス100〜120)', config: base },
+  { name: '1体目90〜100・ボス100〜120', config: variant({ firstHp: [90, 100] }) },
+  { name: '1体目100〜110・ボス100〜120', config: variant({ firstHp: [100, 110] }) },
   { name: '1体目80〜90・ボス65〜75', config: variant({ bossHp: [65, 75] }) },
   { name: '1体目90〜100・ボス65〜75', config: variant({ firstHp: [90, 100], bossHp: [65, 75] }) },
 ];

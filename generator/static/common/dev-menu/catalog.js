@@ -255,9 +255,9 @@
           ].map(([id, label]) => ({ t: "act", id, label, page: "battle", close: true })),
         },
         {
-          title: "HP変更", badge: "sample", fix: "jump-battle", note: "相手の HP を半分にすると、ボスは 次のドローで 必殺技が来ます。",
+          title: "HP変更", badge: "sample", fix: "jump-battle", note: "相手の HP を3分の1にすると、ボスは 次のドローで 必殺技が来ます。",
           items: [
-            ["player-pinch", "自分の HP を3割に"], ["cpu-half", "相手の HP を半分に"], ["cpu-one", "相手の HP を1に"],
+            ["player-pinch", "自分の HP を3割に"], ["cpu-third", "相手の HP を3分の1に"], ["cpu-one", "相手の HP を1に"],
           ].map(([id, label]) => ({ t: "act", id, label, page: "battle", close: true })),
         },
       ],

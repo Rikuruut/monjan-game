@@ -24,8 +24,8 @@ export const TIERS: Record<Tier, TierSpec> = {
   large: { trauma: [0.8, 1], hitStop: [0.11, 0.15], zoom: 1.04 },
 };
 
-/** 攻撃力の はば(ユーザー 6〜14・相手 10〜14)。とどめ(large)は 強さを 12〜28 の中の位置で決める */
-const NORMAL_DAMAGE: readonly [number, number] = [6, 14];
+/** 攻撃力の はば(ユーザー・相手とも 10〜14)。とどめ(large)は 強さを 12〜28 の中の位置で決める */
+const NORMAL_DAMAGE: readonly [number, number] = [10, 14];
 const LARGE_DAMAGE: readonly [number, number] = [12, 28];
 
 export interface Impact {

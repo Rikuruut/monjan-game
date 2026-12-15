@@ -60,7 +60,7 @@ const DEMO_LABELS: Record<string, string> = {
   merge: '合体', heal: '回復', seal: '封じ手', draw3: '3まい ひく', reset: 'いれかえ', finisher: '必殺技',
   star3: '★3 を ひく', 'star3-many': '★3 を 3まい', win: '勝ち', lose: '負け', rendan: '連打勝負',
 };
-const COMMANDS: CardDevCommand[] = ['add-finisher', 'add-heal', 'add-seal', 'add-draw3', 'add-reset', 'add-pair', 'player-pinch', 'cpu-half', 'cpu-one'];
+const COMMANDS: CardDevCommand[] = ['add-finisher', 'add-heal', 'add-seal', 'add-draw3', 'add-reset', 'add-pair', 'player-pinch', 'cpu-third', 'cpu-one'];
 const SCREEN_LABELS: Record<AppScreen, string> = {
   splash: '起動', title: 'タイトル', intro: '導入', howto: '遊び方', battle: '対戦', result: '結果', card: 'カードゲット',
 };

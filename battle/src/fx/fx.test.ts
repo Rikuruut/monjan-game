@@ -10,10 +10,10 @@ describe('強さの段(feedback.ts)', () => {
     impactFeedback({ amount, finisher: false, final: false, ...more });
 
   it('ふつうの命中は medium で、ダメージが大きいほど強い', () => {
-    expect(hit(6).tier).toBe('medium');
-    expect(hit(14).trauma).toBeGreaterThan(hit(6).trauma);
-    expect(hit(14).hitStop).toBeGreaterThan(hit(6).hitStop);
-    expect(hit(6).trauma).toBe(TIERS.medium.trauma[0]);
+    expect(hit(10).tier).toBe('medium');
+    expect(hit(14).trauma).toBeGreaterThan(hit(10).trauma);
+    expect(hit(14).hitStop).toBeGreaterThan(hit(10).hitStop);
+    expect(hit(10).trauma).toBe(TIERS.medium.trauma[0]);
     // はばの外は はしで止まる
     expect(hit(99).trauma).toBe(TIERS.medium.trauma[1]);
   });

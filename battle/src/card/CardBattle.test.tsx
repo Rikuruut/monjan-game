@@ -191,7 +191,7 @@ describe('カードバトル:手札と じゃんけん', () => {
     expect(document.querySelector('.monster-panel--player .cb-power')).toHaveAttribute('aria-label', 'こうげき ⚔2');
     expect(cursorIndex()).toBe(0);
     expect(info()).toContain('グー ★1');
-    expect(info()).toContain('勝つと 20 ダメージ！');
+    expect(info()).toContain('勝つと 22 ダメージ！');
     expect(guide()).toBe(GUIDE_PICK);
   });
 
@@ -212,7 +212,7 @@ describe('カードバトル:手札と じゃんけん', () => {
     press('ArrowRight');
     press('Enter');
     expect(info()).toContain('チョキ ★2');
-    expect(info()).toContain('勝つと 35 ダメージ！');
+    expect(info()).toContain('勝つと 37 ダメージ！');
     // 浮いた カードの真上に「もういちど ● で だす!」(帯の 案内の1行は 出さない。字は 1か所)
     expect(within(handItems()[1]).getByTestId('armed-tag').textContent).toBe('もう一度 ● で 出す！');
     expect(guide()).toBe('');
@@ -269,7 +269,7 @@ describe('カードバトル:手札と じゃんけん', () => {
 
     wait(CARD_ATTACK_MS);
     // 命中:当たった側が揺れて、光の輪・ダメージの数字・画面の揺れ。HP が減る
-    expect(screen.getByLabelText('20ダメージ')).toBeInTheDocument();
+    expect(screen.getByLabelText('22ダメージ')).toBeInTheDocument();
     expect(document.querySelectorAll('.monster-panel')[1].className).toContain('monster-panel--hit');
     expect(document.querySelector('.impact-effect--cpu')).not.toBeNull();
     expect(document.querySelector('.hit-flash')).not.toBeNull();
@@ -762,13 +762,13 @@ describe('カードバトル:必殺技', () => {
     expect(playSound.mock.calls.some(([sound]) => sound === 'attack')).toBe(false);
   });
 
-  it('ボス:相手の HP が半分以下になったら、次のドローで 必殺技のカードが かならず来る', () => {
+  it('ボス:相手の HP が3分の1以下になったら、次のドローで 必殺技のカードが かならず来る', () => {
     const cpu = [janken('x', 'rock', 1), janken('y', 'rock', 2), janken('z', 'scissors', 1)];
     renderBoss(withHands([janken('a', 'paper', 1), janken('b', 'rock', 1)], cpu, (state) => ({
       ...state,
-      cpu: { ...state.cpu, hp: 50, maxHp: 60 },
+      cpu: { ...state.cpu, hp: 35, maxHp: 60 },
     })));
-    // パー★1 で グー★1 に勝つ:50 - 20 = 30(半分以下)
+    // パー★1 で グー★1 に勝つ:35 - 20 = 15(3分の1以下)
     press('Enter');
     press('Enter');
     wait(TO_IMPACT + CARD_DAMAGE_MS);
@@ -795,7 +795,7 @@ describe('カードバトル:相手のスキル(ボス)', () => {
     wait(TO_IMPACT + CARD_DAMAGE_MS + CARD_DRAW_MS + CARD_SKILL_DRAW_STAGGER_S * 1000);
     expect(screen.getByText('あいての かいふく！')).toBeInTheDocument();
     expect(screen.getByText('HPが 30 もどった')).toBeInTheDocument();
-    expect(hpOf(1)).toBe('HP 50 / 60');
+    expect(hpOf(1)).toBe('HP 48 / 60');
     // 相手のスキルは 相手のターンのうち
     expect(screen.getByText('あいての ターン')).toBeInTheDocument();
     // 相手の回復も 同じ演出(相手の側)

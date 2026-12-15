@@ -251,8 +251,8 @@ describe('ラウンドの終わり', () => {
     const next = startNextRound(playCard(start, 'p').state, seededRandom(5));
     expect(next).toMatchObject({ round: 3, turn: 1, phase: 'pack', roundResult: null });
     expect(next.player).toMatchObject({ hp: 100, hand: [], healDrawn: 0 });
-    expect(next.cpu.hp).toBeGreaterThanOrEqual(55);
-    expect(next.cpu.hp).toBeLessThanOrEqual(65);
+    expect(next.cpu.hp).toBeGreaterThanOrEqual(100);
+    expect(next.cpu.hp).toBeLessThanOrEqual(120);
     expect(next.cpu.hp).toBe(next.cpu.maxHp);
   });
 });
@@ -331,12 +331,12 @@ describe('手札の補充(ターンのはじめに handRefillTo まで)', () => 
   });
 
   it('必殺技の判定は 1枚目だけ(補充しても 来やすくならない)', () => {
-    // ボスで 相手の HP が半分以下:1枚目は かならず必殺技。2枚目からは 来ない
+    // ボスで 相手の HP が3分の1以下:1枚目は かならず必殺技。2枚目からは 来ない
     for (let seed = 1; seed <= 50; seed += 1) {
-      const { state } = beginNextTurn(ended(0, { round: 3, cpuHp: 30, cpuMaxHp: 85 }), seededRandom(seed));
+      const { state } = beginNextTurn(ended(0, { round: 3, cpuHp: 28, cpuMaxHp: 85 }), seededRandom(seed));
       expect(state.player.hand.filter((card) => card.kind === 'finisher')).toHaveLength(1);
     }
-    // 2体目(10%):1枚だけのときと 4枚 引くときで 来る割合が ほぼ同じ
+    // 2体目(0%):相手の HP が3分の1以下でも 必殺技は来ない
     let one = 0;
     let many = 0;
     const trials = 2000;
@@ -542,13 +542,13 @@ describe('必殺技', () => {
     expect(events.at(-1)).toMatchObject({ destination: 'clear' });
   });
 
-  // 相手の HP を半分以下にして ターンを終えた状態
+  // 相手の HP を3分の1以下にして ターンを終えた状態
   const afterHit = (round: number, extra: Partial<BattleState> = {}) => {
-    const start = playerTurn({ round, hand: [janken('p', 'paper', 1), janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1), janken('y', 'rock', 1)], cpuHp: 50, cpuMaxHp: 85 });
+    const start = playerTurn({ round, hand: [janken('p', 'paper', 1), janken('r', 'rock', 1)], cpuHand: [janken('x', 'rock', 1), janken('y', 'rock', 1)], cpuHp: 38, cpuMaxHp: 85 });
     return { ...playCard(start, 'p').state, ...extra };
   };
 
-  it('ボス:相手の HP が半分以下になったら、次のドローで かならず来る', () => {
+  it('ボス:相手の HP が3分の1以下になったら、次のドローで かならず来る', () => {
     for (let seed = 1; seed <= 50; seed += 1) {
       const { events } = beginNextTurn(afterHit(3), seededRandom(seed));
       expect(events[0]).toMatchObject({ type: 'draw', card: { kind: 'finisher' } });
@@ -569,7 +569,7 @@ describe('必殺技', () => {
     }
   });
 
-  it('2体目:相手の HP が半分以下でも 確率(10%)。逆転のチャンス(自分の HP が3割以下)は50%', () => {
+  it('2体目:相手の HP が3分の1以下でも 来ない。逆転のチャンス(自分の HP が3割以下)は50%', () => {
     let normal = 0;
     let comeback = 0;
     const trials = 2000;
@@ -584,8 +584,7 @@ describe('必殺技', () => {
       ).events[0];
       if (drawn.type === 'draw' && drawn.card.kind === 'finisher') comeback += 1;
     }
-    expect(normal / trials).toBeGreaterThan(0.06);
-    expect(normal / trials).toBeLessThan(0.14);
+    expect(normal).toBe(0);
     expect(comeback / trials).toBeGreaterThan(0.44);
     expect(comeback / trials).toBeLessThan(0.56);
   });

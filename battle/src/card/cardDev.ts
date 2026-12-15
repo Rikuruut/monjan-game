@@ -21,8 +21,8 @@ export type CardDevCommand =
   | 'add-pair'
   /** 自分の HP を3割に(ピンチの点滅) */
   | 'player-pinch'
-  /** 相手の HP を半分に(ボスなら 次のドローで必殺技が来る) */
-  | 'cpu-half'
+  /** 相手の HP を3分の1に(ボスなら 次のドローで必殺技が来る) */
+  | 'cpu-third'
   /** 相手の HP を1に(次に勝てば倒せる) */
   | 'cpu-one';
 
@@ -89,7 +89,7 @@ export function applyCardDev(state: BattleState, command: CardDevCommand): { sta
     case 'add-reset': return add({ kind: 'skill', skill: 'reset' });
     case 'add-pair': return add({ kind: 'janken', hand: 'rock', star: 1 }, { kind: 'janken', hand: 'rock', star: 1 });
     case 'player-pinch': return { state: { ...state, player: { ...state.player, hp: Math.floor(state.player.maxHp * 0.3) } } };
-    case 'cpu-half': return { state: { ...state, cpu: { ...state.cpu, hp: Math.max(1, Math.floor(state.cpu.maxHp * 0.5)) } } };
+    case 'cpu-third': return { state: { ...state, cpu: { ...state.cpu, hp: Math.max(1, Math.floor(state.cpu.maxHp / 3)) } } };
     case 'cpu-one': return { state: { ...state, cpu: { ...state.cpu, hp: 1 } } };
   }
 }

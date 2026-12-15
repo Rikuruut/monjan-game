@@ -49,11 +49,11 @@ describe('カードバトルの設定', () => {
   });
 
   it('古い ⚔ の数を攻撃力に読みかえる', () => {
-    expect(attackFromLegacy(1000)).toBe(6);
-    expect(attackFromLegacy(2000)).toBe(10);
+    expect(attackFromLegacy(1000)).toBe(10);
+    expect(attackFromLegacy(2000)).toBe(12);
     expect(attackFromLegacy(3000)).toBe(14);
     expect(attackFromLegacy(9000)).toBe(14);
-    expect(attackFromLegacy(0)).toBe(6);
+    expect(attackFromLegacy(0)).toBe(10);
   });
 
   it('カードの ♥ を ユーザーの最大 HP にする(撮影の ♥3〜5 は 90・100・110。はみ出したら はし)', () => {
@@ -62,8 +62,8 @@ describe('カードバトルの設定', () => {
     expect(hpFromLegacy(9000)).toBe(110);
   });
 
-  it('攻撃力を ⚔ の数にする(読みかえの 6・10・14 と そろう。相手の 10〜14 も)', () => {
-    expect([6, 8, 9, 10, 12, 13, 14].map((attack) => attackIcons(attack))).toEqual([1, 1, 2, 2, 2, 3, 3]);
+  it('攻撃力を ⚔ の数にする(読みかえの 10・12・14 と そろう。相手の 10〜14 も)', () => {
+    expect([10, 11, 12, 13, 14].map((attack) => attackIcons(attack))).toEqual([1, 1, 2, 2, 3]);
     expect([1000, 2000, 3000].map((attack) => attackIcons(attackFromLegacy(attack)))).toEqual([1, 2, 3]);
   });
 });

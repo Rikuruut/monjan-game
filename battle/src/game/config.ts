@@ -16,7 +16,7 @@ export interface RoundConfig {
   tutorial: boolean;
   /** CPU が回復を1回使う */
   cpuHeal: boolean;
-  /** 相手の HP が半分以下のとき、1回のドローで必殺技が来る確率 */
+  /** 相手の HP が finisherCpuHpRatio 以下のとき、1回のドローで必殺技が来る確率 */
   finisherChance: number;
   /** 逆転のチャンス:自分の HP が3割以下のとき、1回のドローで必殺技が来る確率 */
   comebackChance: number;
@@ -90,8 +90,8 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   starDamage: [10, 25, 50],
   starWeights: [60, 30, 10],
   playerHp: [90, 110],
-  playerAttack: [6, 14],
-  legacyAttack: [6, 10, 14],
+  playerAttack: [10, 14],
+  legacyAttack: [10, 12, 14],
   legacyHp: [80, 85, 90, 100, 110],
   // 7(2026年11月18日に 5 から。スキルの ドローで 3枚 足せるように。ふだんは 1枚出して1枚引くので 5枚前後のまま)
   handLimit: 7,
@@ -115,7 +115,7 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   resetCount: 5,
   healPerRound: 1,
   skillPerTurn: 1,
-  finisherCpuHpRatio: 0.5,
+  finisherCpuHpRatio: 1 / 3,
   comebackHpRatio: 0.3,
   cpuHealAmount: 30,
   cpuHealHpRatio: 0.4,
@@ -130,10 +130,10 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   rounds: [
     // 1体目は3ターンの指南。HPは調整前の値を維持。
     // くらべた結果は npm.cmd run sim
-    { cpuHp: [80, 90], cpuAttack: [10, 14], tutorial: true, cpuHeal: false, finisherChance: 0.1, comebackChance: 0.5, extraSkills: true },
-    // ボス:相手の HP が半分以下になったら、次のドローで必殺技が かならず来る。
-    // HP と攻撃力は 1試合を短くするために 設計書(HP80〜90・攻撃力8〜12)から変えた(2026年11月14日。当日の時間のため)
-    { cpuHp: [55, 65], cpuAttack: [10, 14], tutorial: false, cpuHeal: true, finisherChance: 1, comebackChance: 0.5, extraSkills: true },
+    { cpuHp: [80, 90], cpuAttack: [10, 14], tutorial: true, cpuHeal: false, finisherChance: 0, comebackChance: 0.5, extraSkills: true },
+    // ボス:相手の HP が3分の1以下になったら、次のドローで必殺技が かならず来る。
+    // HP は 100〜120(2026年12月15日。依頼者と決めた)。攻撃力は 10〜14。
+    { cpuHp: [100, 120], cpuAttack: [10, 14], tutorial: false, cpuHeal: true, finisherChance: 1, comebackChance: 0.5, extraSkills: true },
   ],
 };
 
@@ -197,7 +197,7 @@ export function hpFromLegacy(hp: number, config: BattleConfig = DEFAULT_BATTLE_C
 
 /**
  * 攻撃力を ⚔ の数(1〜3)にする(バトルの こうげき欄は 印刷カードと同じ ⚔ で見せる。計算は 数字のまま)。
- * 読みかえの 6・10・14 の あいだで 区切る(既定値なら 〜8 → ⚔1・〜12 → ⚔2・それより上 → ⚔3)。相手の攻撃力(10〜14)も これで ⚔ にする
+ * 読みかえの 10・12・14 の あいだで区切る(既定値なら 〜11 → ⚔1・〜13 → ⚔2・それより上 → ⚔3)。相手の攻撃力(10〜14)も これで ⚔ にする
  */
 export function attackIcons(attack: number, config: BattleConfig = DEFAULT_BATTLE_CONFIG): 1 | 2 | 3 {
   const [one, two, three] = config.legacyAttack;
