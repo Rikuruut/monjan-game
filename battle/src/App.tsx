@@ -324,8 +324,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   const fighters = useMemo(() => {
     if (!data) return null;
     if (!run.attribute) return data;
+    if (run.demo === 'finisher') return { ...data, player: { ...data.player, attribute: run.attribute } };
     return { ...data, player: { ...data.player, attribute: run.attribute }, cpu: { ...data.cpu, attribute: run.attribute } };
-  }, [data, run.attribute]);
+  }, [data, run.attribute, run.demo]);
 
   if (error) {
     return (

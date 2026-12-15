@@ -12,7 +12,6 @@ const ATTACK_DISPLAY_MS = 700;
 // 必殺技:カード → 技名とため → 決定受付 → 攻撃 → 命中
 export const SPECIAL_CARD_MS = 600;
 export const SPECIAL_CHARGE_MS = 2200;
-export const SPECIAL_QUIET_MS = 2800;
 export const SPECIAL_READY_MS = 3000;
 export const SPECIAL_INPUT_MS = 1600;
 export const SPECIAL_AUTO_PRESS_MS = 800;
@@ -178,8 +177,13 @@ export const CARD_FINISHER_DRAW_MS = 1400;
 // カードバトルの攻撃:勝った側が前へ出て、飛び道具が飛ぶ(main の攻撃と同じ長さ)。必殺技は ためを長く
 export const CARD_ATTACK_MS = ATTACK_DISPLAY_MS;
 export const CARD_FINISHER_ATTACK_MS = SPECIAL_ATTACK_MS;
+// 光・雷・闇はためる分だけ長くする。相手が吹き飛んだあとの余韻は共通。
+export const ELEMENT_FINISHER_END_HOLD_MS = 600;
+export const ELEMENT_FINISHER_ATTACK_MS = 1600;
+export const CHARGED_FINISHER_ATTACK_MS = 2100;
+export const FIRE_FINISHER_FLIGHT_MS = 378;
 // 攻撃の型(2026年12月12日。design/attack-style.md):最初の命中までの時間。連撃の2発目以降は350msずつ足す。型のないときは CARD_ATTACK_MS。
-// 必殺技は どの型でも CARD_FINISHER_ATTACK_MS。もどる動きは 命中のあとに CARD_ATTACK_RECOVER_MS(見た目だけ)
+// 専用演出のない必殺技は型を問わず CARD_FINISHER_ATTACK_MS。もどる動きは命中後の CARD_ATTACK_RECOVER_MS。
 export const CARD_ATTACK_STYLE_MS = {
   bite: 800,
   slash: 800,

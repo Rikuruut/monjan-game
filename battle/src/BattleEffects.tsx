@@ -107,6 +107,34 @@ const STYLE_ART: Record<AttackStyle, { files: string[]; keep: string[] }> = {
 /** 読み終わった 型の絵の URL(読めた絵だけ使う。読めない・まだのときは CSS の仮の形) */
 const styleArtLoaded = new Set<string>();
 const styleArtRequested = new Set<string>();
+export const FIRE_FINISHER_ART = {
+  sun: assetUrl('/assets/fx/finisher/fire-sun-6.webp'),
+  blast: assetUrl('/assets/fx/finisher/fire-blast-6.webp'),
+};
+
+export const WATER_FINISHER_ART = {
+  wave: assetUrl('/assets/fx/finisher/water-wave.webp'),
+  splash: assetUrl('/assets/fx/finisher/water-splash-6.webp'),
+};
+export const NATURE_FINISHER_ART = { bloom: assetUrl('/assets/fx/finisher/nature-bloom.webp') };
+export const LIGHT_FINISHER_ART = { halo: assetUrl('/assets/fx/finisher/light-halo.webp') };
+export const THUNDER_FINISHER_ART = { storm: assetUrl('/assets/fx/finisher/thunder-storm.webp') };
+export const DARK_FINISHER_ART = { vortex: assetUrl('/assets/fx/finisher/dark-vortex.webp') };
+const finisherArt = {
+  fire: FIRE_FINISHER_ART, water: WATER_FINISHER_ART,
+  nature: NATURE_FINISHER_ART, light: LIGHT_FINISHER_ART,
+  thunder: THUNDER_FINISHER_ART, dark: DARK_FINISHER_ART,
+};
+export type FinisherTheme = keyof typeof finisherArt;
+
+function hasFinisher(theme: AttributeTheme): theme is FinisherTheme {
+  return Object.hasOwn(finisherArt, theme);
+}
+
+export function finisherReady(theme: AttributeTheme): theme is FinisherTheme {
+  return hasFinisher(theme) && Boolean(fxArt(theme, 'impact'))
+    && Object.values(finisherArt[theme]).every(url => styleArtLoaded.has(url));
+}
 
 function styleArtUrls(style: AttackStyle, theme: AttributeTheme): string[] {
   return STYLE_ART[style].files.map((file) => assetUrl(`/assets/fx/style/${file}-${theme}.webp`));
@@ -116,9 +144,10 @@ function styleArtUrls(style: AttackStyle, theme: AttributeTheme): string[] {
  * 戦いのはじめに自分と相手の分だけ読む。通常用の4コマと背景、必殺技・代替用の型の絵。
  * 全組を起動時に読む必要はないので assetManifest には含めない。
  */
-export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme): void {
+export function preloadStyleArt(style: AttackStyle | null, theme: AttributeTheme, player = false): void {
   const field = fieldUrl(theme);
   const urls = style ? [...styleArtUrls(style, theme), impactSheetUrl(style, theme), field] : [field];
+  if (player && hasFinisher(theme)) urls.push(...Object.values(finisherArt[theme]));
   for (const url of urls) {
     if (styleArtRequested.has(url)) continue;
     styleArtRequested.add(url);

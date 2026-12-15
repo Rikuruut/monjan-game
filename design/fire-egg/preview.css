@@ -1,0 +1,60 @@
+* {box-sizing:border-box}
+body {margin:0;background:#071b1c;color:#fff8de;font-family:"Yu Gothic UI","Meiryo",sans-serif;display:grid;min-height:100svh;place-content:center;justify-items:center}
+button {cursor:pointer;border:0;background:transparent;color:inherit;font:inherit;padding:0}
+button:focus-visible {outline:3px solid #ffda78;outline-offset:-3px}
+.forest {background:linear-gradient(#061919ed,#071f21a3 34%,#06212388 55%,#06191bf5 87%),url(../../generator/static/themes/fusion/bg.webp) center/cover}
+main {width:min(100vw,1920px);container-type:inline-size}
+header {display:flex;align-items:center;justify-content:space-between;margin:0 4cqw;padding:2.7cqw 0 1.6cqw;border-bottom:1px solid #ffe4a14f}
+header div {display:flex;align-items:center;gap:1.4cqw}
+.types {display:flex;gap:4px;background:#051c20b8;border:1px solid #ccedeb52;border-radius:28px;padding:4px;font-size:clamp(14px,1.2vw,21px)}
+.types button {font-weight:bold;color:#d6e3e4;display:flex;align-items:center;justify-content:center;gap:.3em;padding:.45em .95em;border-radius:24px}
+.types button:hover {background:#ffffff1a}
+.types button[aria-pressed=true] {background:#703323;color:#ffefcf;box-shadow:inset 0 0 0 1px #ffa969}
+.types [data-type=water][aria-pressed=true] {background:#124966;color:#d7fbff;box-shadow:inset 0 0 0 1px #7ceaff}
+dialog .types {width:fit-content;margin:0 auto 4%;font-size:14px}
+dialog nav {padding-bottom:3%}
+svg {width:1.35em}
+h1 {font-size:2.32cqw;letter-spacing:.06em;margin:0}
+header span {color:#ffe6ab;font-weight:bold;font-size:1.17cqw;letter-spacing:.1em}
+#row {display:grid;grid-template-columns:repeat(5,1fr);padding:1.9cqw 2cqw 3cqw}
+.stage {position:relative;min-width:0;container-type:inline-size}
+.scene {position:relative;aspect-ratio:1 / 1.1;display:grid;place-items:center;isolation:isolate}
+.scene>* {position:absolute;pointer-events:none;user-select:none}
+.scene::before {content:"";position:absolute;width:65%;height:9%;bottom:7%;background:radial-gradient(ellipse,#0009,transparent 68%)}
+.scene::after {content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 58%,var(--halo,transparent),transparent 65%)}
+.s2 {--halo:#ffcc623d}
+.s3 {--halo:#ff691c5e}
+.s4 {--halo:#ff650684}
+.s5 {--halo:#ff470d99}
+.egg {height:56%;bottom:16%;filter:drop-shadow(0 5px 6px #2d0c0a54)}
+.scene:not(.s5) .egg {clip-path:url(#shell)}
+.s2 .egg {filter:drop-shadow(0 0 7px #ffe69680)}
+.aura {width:82%;bottom:6%}
+.s2 .aura {bottom:5%;mask-image:radial-gradient(ellipse closest-side,#000 88%,transparent 101%)}
+.s4 .aura {width:98%;bottom:3%}
+.s5 .aura {width:99%;bottom:8%;mask-image:radial-gradient(ellipse closest-side,#000 82%,transparent 100%)}
+.s5 .egg {bottom:20%;filter:drop-shadow(0 0 5px #ffea78)}
+.label {display:flex;align-items:center;justify-content:center;gap:4cqw;font-size:8.6cqw;font-weight:700;letter-spacing:.04em}
+.label b {font-size:5.6cqw;color:#ffda8c;border:1px solid #ffda8c97;border-radius:50%;height:9cqw;width:9cqw;display:grid;place-content:center}
+.count {margin-top:4cqw;display:block;color:#eadabe;font-size:6cqw;letter-spacing:.09em}
+.stage:not(:last-child)::after {content:"";position:absolute;right:-1.1cqw;top:42%;width:3cqw;height:3cqw;border-top:2px solid #ffe29bbb;border-right:2px solid #ffe29bbb;transform:rotate(45deg)}
+.stage:hover .label,.stage:focus-visible .label {color:#ffdf85}
+.hint {margin:20px 0;color:#bbccc5;font-size:14px;text-align:center}
+dialog {width:min(94vw,76svh,680px);padding:0;color:inherit;border:1px solid #ffe7b04d;border-radius:24px}
+dialog::backdrop {background:#010c11cf}
+#focus {width:74%;margin:auto;container-type:inline-size}
+#close {position:absolute;right:12px;top:12px;width:44px;height:44px;font-size:30px}
+nav {display:flex;justify-content:space-between;align-items:center;padding:0 6% 6%;text-align:center}
+nav button {padding:.8em;color:#ffd380}
+nav button:disabled {opacity:.25;cursor:default}
+#name {font-size:clamp(18px,3.2vh,26px)}
+#detail {margin:6px 0 0;color:#ffdc95;font-size:14px}
+@media(max-width:730px){
+  header span {font-size:2cqw} h1 {font-size:3.2cqw}
+  header {flex-wrap:wrap;gap:10px}
+  header div {display:contents}
+  header .types {order:3;margin:auto}
+  .label {font-size:11cqw;flex-direction:column} .label b {font-size:10cqw;width:15cqw;height:15cqw}
+  .count {font-size:10cqw;letter-spacing:0} .hint {font-size:12px}
+  .stage:not(:last-child)::after {display:none}
+}

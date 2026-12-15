@@ -26,7 +26,7 @@ import { useTimers } from '../hooks/useTimers';
 import { AUTOPLAY_RETRY_MS } from '../timings';
 import type { PadButton } from '../integration';
 import type { AttackStyle, Hand } from '../types';
-import { impactArt } from '../BattleEffects';
+import { finisherReady, impactArt, type FinisherTheme } from '../BattleEffects';
 import { getAttributeTheme } from '../attributes';
 import { abandonTurnLog, recordView } from './turnLog';
 import { attackDurationMs, leadHits } from './attackStyle';
@@ -38,6 +38,7 @@ import { CEREMONY_BGM, CEREMONY_LOCK_MS, CEREMONY_MS, CEREMONY_SOUNDS, ceremonyK
 import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3Demo, STAR3_RANDOM, useCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './cardDev';
 import {
   CARD_DAMAGE_MS,
+  ELEMENT_FINISHER_END_HOLD_MS,
   CARD_CLASH_IN_MS,
   CARD_CPU_PLACE_MS,
   CARD_CPU_THINK_MS,
@@ -87,7 +88,6 @@ import {
   MASH_RESULT_MS,
   MASH_TIE_RESULT_MS,
   SPECIAL_CARD_MS,
-  SPECIAL_CHARGE_MS,
   SPECIAL_DECISION_MS,
   SPECIAL_INPUT_MS,
   SPECIAL_READY_MS,
@@ -157,6 +157,7 @@ export interface DamageShown {
   power: 1 | 2 | 3;
   /** 必殺技の一撃 */
   finisher: boolean;
+  finisherTheme?: FinisherTheme;
   /** とどめ(この一撃で HP が0になる) */
   final: boolean;
   /** 攻撃した側の 攻撃の型(当たった側の のけぞり方が かわる。card/useCardFx.ts)。なければ null */
@@ -783,21 +784,24 @@ export function useCardBattle({
     if (hit && hit.type === 'damage') {
       const winner: Side = hit.target === 'cpu' ? 'player' : 'cpu';
       const card = janken && janken.type === 'janken' ? (winner === 'player' ? janken.playerCard : janken.cpuCard) : cards?.[winner] ?? null;
-      const style = attackStyleFor(winner, after.round);
+      const theme = getAttributeTheme(attributeOf(winner, after.round));
+      const finisherTheme = finisher && winner === 'player' && finisherReady(theme) ? theme : undefined;
+      const style = finisherTheme ? null : attackStyleFor(winner, after.round);
       shown = {
         target: hit.target,
         amount: hit.amount,
         power: finisher ? 3 : card?.star ?? 1,
         finisher,
+        finisherTheme,
         final: after.phase === 'round_end',
         style,
-        art: impactArt(style, getAttributeTheme(attributeOf(winner, after.round))),
+        art: impactArt(style, theme),
       };
     }
     setDamage(shown);
     setFinisherHit(finisher);
     if (!shown) {
-      showImpact(after, false);
+      showImpact(after, null);
       return;
     }
     const target = shown.target;
@@ -807,20 +811,22 @@ export function useCardBattle({
       const attribute = attributeOf(attacker, after.round);
       playSound('attack', { attribute, ...(finisher && { signal: finisherAudioRef.current?.signal }) });
       const style = shown.style ?? null;
-      const duration = attackDurationMs(style, finisher, shown.power);
+      const duration = attackDurationMs(style, finisher, shown.power, shown.finisherTheme);
       if (!finisher && style) {
         for (const before of leadHits(style, shown.power)) {
           schedule(() => playSound('combo-tap', { attribute }), duration - before);
         }
       }
       // 攻撃の段の長さ = 命中まで(型ごと。必殺技は どの型でも同じ)
-      schedule(() => showImpact(after, finisher, then), duration);
+      schedule(() => showImpact(after, shown, then), duration);
     };
     attack();
   };
 
   // 命中:HP が減る → ラウンドが終わりなら round-end、続くなら 次のターン(お互い1枚引く)
-  const showImpact = (after: BattleState, finisher: boolean, then?: () => void) => {
+  const showImpact = (after: BattleState, shown: DamageShown | null, then?: () => void) => {
+    const finisher = shown?.finisher ?? false;
+    const damageMs = CARD_DAMAGE_MS + (shown?.finisherTheme && shown.final ? ELEMENT_FINISHER_END_HOLD_MS : 0);
     setState(after);
     roundMinHpRef.current = Math.min(roundMinHpRef.current, after.player.hp);
     setView('damage');
@@ -879,7 +885,7 @@ export function useCardBattle({
         setDrawnCards([]);
         showCpuNotices(next, notices);
       }, drawDuration(cards) + drawExtra, drawExtra > 0, drawDuration(cards));
-    }, CARD_DAMAGE_MS + hold, hold > 0, CARD_DAMAGE_MS);
+    }, damageMs + hold, hold > 0, damageMs);
   };
 
   // 連打勝負(同じ手・同じ★):時間が来たら回数をくらべる。MAX まで押したら 時間を待たずに その場で勝ち
@@ -940,9 +946,9 @@ export function useCardBattle({
       finisherAudioRef.current = audio;
       const options = { signal: audio.signal };
       playSound('select', options);
-      // モンスターと技名が出る(SpecialCutin の --card-ms)
+      // モンスターと技名が出る(SpecialCutin の --card-ms)。ため(--charge-ms)の音は 鳴らさない
+      // (2026年12月15日:この音の 余韻に ため の音(オーラ2)が 重なって 聞こえた)
       schedule(() => playSound('finisher-reveal', options), SPECIAL_CARD_MS);
-      schedule(() => playSound('finisher-charge', options), SPECIAL_CHARGE_MS);
       schedule(() => {
         setView('finisher-ready');
         fireFinisherRef.current = () => {

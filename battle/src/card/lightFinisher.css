@@ -1,0 +1,131 @@
+.cb-screen--light-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 79% -10%, #fff6c2, #5779b6 30%, #242758 58%, #090c28 95%);
+}
+.cb-screen--light-finisher .cb-finisher-field img {
+  inset: -470px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .3;
+  mix-blend-mode: normal;
+}
+.light-finisher {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 16;
+  pointer-events: none;
+}
+/* シート上段は光輪・星・光柱。下段は接地面・放射光・星くず。 */
+.light-finisher i {
+  position: absolute;
+  background-image: var(--light-sheet);
+  background-size: 300% 200%;
+  mask-image: radial-gradient(closest-side, #000 84%, transparent 100%);
+}
+.lf-source {
+  position: absolute;
+  left: 1520px;
+  top: 145px;
+}
+.lf-orbit {
+  position: absolute;
+  inset: -395px;
+  transform: scaleY(.3);
+}
+.light-finisher__halo { inset: 0; }
+.lf-star { inset: -215px; background-position: 50% 0; }
+.lf-dust { inset: -490px; background-position: 100% 100%; }
+.light-finisher .lf-column {
+  left: 820px;
+  top: 110px;
+  width: 1400px;
+  height: 745px;
+  background-position: 100% 0;
+  mask-image: linear-gradient(transparent 1%, black 10% 88%, transparent 97%);
+  transform-origin: 50% 4%;
+}
+.lf-ground {
+  left: 865px;
+  top: -88px;
+  width: 1310px;
+  height: 1090px;
+  background-position: 0 100%;
+  transform-origin: 50% 81%;
+}
+.light-finisher__burst, .lf-shards {
+  left: 990px;
+  top: -50px;
+  width: 1060px;
+  height: 1060px;
+  background-position: 50% 100%;
+}
+.lf-shards { background-position: 100% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .cb-screen--attack .lf-source { animation: lfAscend var(--element-attack-ms) both; }
+  .cb-screen--attack .lf-orbit { animation: lfTilt var(--element-attack-ms) both; }
+  .light-finisher__halo { animation: lfSpin 3.8s linear both; }
+  .cb-screen--damage .lf-dust { display: none; }
+  .cb-screen--attack .lf-star { animation: lfGather var(--element-attack-ms) both; }
+  .cb-screen--attack .lf-dust { animation: lfCollect var(--element-attack-ms) both; }
+  .cb-screen--attack .lf-column { animation: lfDescend var(--element-attack-ms) both; }
+  .cb-screen--damage .lf-source { animation: lfDissolve 480ms both; }
+  .cb-screen--damage .lf-column { animation: lfPillar 650ms both; }
+  .lf-ground { animation: lfGround 720ms both; }
+  .light-finisher__burst { animation: lfBurst 690ms both; }
+  .lf-shards { animation: lfScatter 1320ms both; }
+}
+@keyframes lfAscend {
+  from { transform: translate(-1140px,310px) scale(.08); opacity: 0; }
+  27% { transform: translate(-682px,242px) scale(.88); opacity: 1; }
+  46% { transform: translate(-555px,203px) scale(.96); }
+  71%, to { transform: none; }
+}
+@keyframes lfTilt {
+  0%, 38% { transform: scaleY(1); }
+  71%, to { transform: scaleY(.3); }
+}
+@keyframes lfSpin { to { transform: rotate(360deg); } }
+@keyframes lfGather {
+  from { transform: scale(0) rotate(-180deg); }
+  48% { transform: scale(1.15) rotate(-45deg); }
+  71% { transform: scale(.52) rotate(0deg); }
+  90%, to { transform: scale(1); }
+}
+@keyframes lfCollect {
+  from { opacity: 0; transform: scale(1.4); }
+  45% { opacity: 1; }
+  to { opacity: 0; transform: rotate(66deg) scale(.15); }
+}
+@keyframes lfDescend {
+  0%, 88% { transform: scale(.13,0); }
+  100% { transform: scale(.52,1); }
+}
+@keyframes lfDissolve { to { opacity: 0; transform: translateY(-80px); } }
+@keyframes lfPillar {
+  from { transform: scaleX(.52); }
+  32% { transform: scaleX(1.24); }
+  52% { opacity: 1; }
+  to { transform: scaleX(.08); opacity: 0; }
+}
+@keyframes lfGround {
+  from { transform: scale(.3,.05); }
+  32% { transform: scale(1); }
+  48% { opacity: 1; }
+  to { transform: scale(1.2,.66); opacity: 0; }
+}
+@keyframes lfBurst {
+  from { transform: scale(.08); }
+  43% { opacity: 1; }
+  to { transform: scale(1.65); opacity: 0; }
+}
+@keyframes lfScatter {
+  from { transform: scale(.3); opacity: 0; }
+  28% { opacity: 1; }
+  60% { transform: translate(-270px,-70px) rotate(-18deg) scale(1.42); opacity: .95; }
+  to { transform: translate(-405px,230px) rotate(-26deg) scale(1.58); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-screen--attack .lf-column, .lf-dust, .lf-shards, .lf-ground { display: none; }
+  .cb-screen--damage .light-finisher { animation: lfFade 260ms 160ms forwards; }
+}
+@keyframes lfFade { to { opacity: 0; } }

@@ -72,7 +72,7 @@ BGM:`generator-bgm.mp3`(2026年11月30日に 依頼者が入れた曲。それ�
 
 ## 連打クリアのゲーム用ミックス
 
-各色の13打目と卵の着地に合わせた二段のSE（余韻込みで0.54秒）。閃光、氷、電撃、光の解放の順に切り替わる。全色達成時は翼が開くタイミングで約1.65秒の衝撃と魔法の余韻を鳴らす。
+各色の最後の1打と卵の進化に合わせた二段のSE（余韻込みで0.54秒）。閃光、氷、電撃、光の解放の順に切り替わる。全色達成時は翼が開くタイミングで約1.65秒の衝撃と魔法の余韻を鳴らす。
 `static/common/sound.js` は `static/sfx/mash_clear_1.wav` 〜 `mash_clear_4.wav` と `mash_max.wav` を優先し、読み込めない場合は `static/sounds/` の同名の自作音を使う。
 
 [効果音ラボの規約](https://soundeffect-lab.info/agreement/) に従い、元のMP3と加工後のWAVは素材として再配布せず、Gitの対象外に置く。
@@ -80,4 +80,4 @@ BGM:`generator-bgm.mp3`(2026年11月30日に 依頼者が入れた曲。それ�
 
 ## 限界突破
 
-通常の65打でMAXに達した後、生成が続く場合だけ20打ごとに `static/sfx/limit_break.wav` を鳴らす。通常MAXの音源は変更しない。上のミックスと同じ素材・利用条件で、限界突破の音だけ再作成する場合は `python -c "from tools.mix_mash_clear import make_limit_break; make_limit_break()"`。素材がなければ自作の4色目のクリア音を使う。
+通常の56打でMAXに達した後、生成が続く場合だけ20打ごとに `static/sfx/limit_break.wav` を鳴らす。通常MAXの音源は変更しない。上のミックスと同じ素材・利用条件で、限界突破の音だけ再作成する場合は `python -c "from tools.mix_mash_clear import make_limit_break; make_limit_break()"`。素材がなければ自作の4色目のクリア音を使う。

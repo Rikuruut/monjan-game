@@ -179,6 +179,15 @@ export function DevMenu(props: DevMenuProps) {
           replayable(look === 'gold' ? 'ゴッドパック(きん)' : 'ゴッドパック(にじ)', () => p().onGodPack(look, round));
           return;
         }
+        const finishers = {
+          'fire-finisher': '火', 'water-finisher': '水', 'nature-finisher': '草', 'light-finisher': '光',
+          'thunder-finisher': '雷', 'dark-finisher': '闇',
+        };
+        if (Object.hasOwn(finishers, id)) {
+          const element = finishers[id as keyof typeof finishers];
+          replayable(element + 'のひっさつ', () => p().onDemo('finisher', round, element));
+          return;
+        }
         if (id.startsWith('demo:')) {
           const kind = id.slice(5) as CardDemoKind;
           if (!(kind in DEMO_LABELS)) throw new Error(`この演出は ありません(${kind})`);

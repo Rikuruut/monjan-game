@@ -1,0 +1,130 @@
+/* 体験版と同じ100×110。中心は殻の中心に、下端はパワー台の後ろに合わせる。 */
+.egg-evolution {
+  display: none;
+  position: absolute;
+  width: 550px;
+  height: 605px;
+  left: 50%;
+  top: 50%;
+  translate: -50% -56%;
+  pointer-events: none;
+}
+[data-scene="s3"][data-evolution] .egg-evolution { display: block; }
+[data-level="5"] .egg-evolution { opacity: 0; transition: opacity .35s; }
+[data-evolution]:not([data-level="5"]) :is(.cracks, .egg-rays) { visibility: hidden; }
+[data-scene="s3"][data-evolution="3"]:not(.last-spurt) .peek-caption { visibility: visible; }
+[data-scene="s3"][data-evolution="3"] .peek-caption-text::after {
+  color: var(--egg-color);
+  content: attr(data-element) "タイプの たまご！";
+}
+[data-scene="s3"][data-evolution="5"]:not([data-level="5"]) .peek-caption-text::after {
+  content: "たまごが かくせいした！";
+}
+.evolution-wave {
+  position: absolute;
+  left: 0;
+  top: 10%;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 5px solid #fffde2;
+  box-shadow: 0 0 28px var(--egg-color), inset 0 0 24px var(--egg-color);
+  opacity: 0;
+}
+.egg-evolution canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.egg-evolution img {
+  position: absolute;
+  left: 50%;
+  width: 98%;
+  bottom: 3%;
+  margin-left: -49%;
+  transform-origin: 50% 92%;
+}
+[data-evolution="2"] .egg-evolution img {
+  width: 82%;
+  margin-left: -41%;
+  bottom: 5%;
+  mask-image: radial-gradient(ellipse closest-side, black 88%, transparent);
+  transform-origin: center;
+}
+[data-evolution="5"] .egg-evolution { translate: -50% -52%; }
+/* 覚醒絵は下側が殻の輪郭より細い。上寄りを基準に絵だけを広げ、
+   丸ごとの殻と孵化時の左右の殻に同じ余白を持たせる。 */
+[data-evolution="5"] .egg-art {
+  transform-box: fill-box;
+  transform-origin: 50% 25%;
+  transform: scale(1.09);
+}
+[data-evolution="5"] .egg-evolution img { width: 96%; margin-left: -48%; bottom: 9%; }
+[data-evolution="5"]:is([data-egg-type="fire"], [data-egg-type="thunder"]) .egg-evolution img {
+  mask-image: radial-gradient(ellipse closest-side, black 82%, transparent);
+}
+[data-evolution="4"][data-egg-type="nature"] .egg-evolution img {
+  mask-image: linear-gradient(to right, transparent, black 6% 94%, transparent);
+}
+[data-evolution="4"][data-egg-type="light"] .egg-evolution img { width: 89%; margin-left: -44.5%; bottom: 4%; }
+[data-evolution="4"][data-egg-type="thunder"] .egg-evolution img { width: 93%; margin-left: -46.5%; bottom: 5%; }
+.egg-waiting .egg-evolution { filter: brightness(1.28); }
+@media (prefers-reduced-motion: reduce) {
+  .egg-evolution, .egg-evolution * { transition-property: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-scene="s3"][data-evolution]:not([data-level="5"]) .egg-evolution img {
+    animation: var(--aura-motion, egg-breathe) var(--aura-period, 2.8s) ease-in-out infinite;
+  }
+  [data-scene="s3"][data-evolution]:not([data-level="5"]) .egg-squish {
+    animation: egg-float var(--float-period, 2.9s) ease-in-out infinite;
+  }
+}
+.egg-waiting { --aura-period: 1.2s; }
+[data-evolution="4"] { --float-period: 2.4s; }
+[data-evolution="5"] { --float-period: 2s; --egg-rise: -5%; }
+[data-egg-type="fire"] { --aura-motion: egg-fire; --aura-period: 2.1s; }
+[data-egg-type="fire"][data-evolution="5"] { --aura-period: 1.65s; }
+[data-egg-type="water"] { --aura-motion: egg-tide; --aura-period: 3.6s; }
+[data-egg-type="water"][data-evolution="5"] { --aura-motion: egg-fountain; --aura-period: 2.7s; }
+[data-egg-type="nature"] { --aura-motion: egg-sprout; --aura-period: 3.4s; }
+[data-egg-type="thunder"] { --aura-motion: egg-charge; --aura-period: 1.65s; }
+[data-egg-type="wind"] { --aura-motion: egg-gust; --aura-period: 2.75s; }
+[data-egg-type="earth"] { --aura-motion: egg-heave; --aura-period: 4s; }
+[data-egg-type="light"] { --aura-period: 3.8s; }
+[data-egg-type="dark"] { --aura-motion: egg-mist; --aura-period: 3s; }
+[data-egg-type="neutral"] { --aura-period: 4.1s; }
+@keyframes egg-float { 50% { translate: 0 var(--egg-rise, -2%); } }
+@keyframes egg-tide {
+  0%,100% {transform:skewX(-3deg) scale(.975,.94)}
+  35% {transform:skewX(2deg) scale(1,1.08)}
+  65% {transform:skewX(4deg) scale(.98,.98)}
+  84% {transform:skewX(-1deg) scale(1,1.03)}
+}
+@keyframes egg-fountain {
+  0%,100% {transform:scale(1,.93)}
+  50% {transform:scale(.975,1.035)}
+}
+@keyframes egg-breathe {
+  0%,100% {transform:scale(.97);opacity:.78}
+  50% {transform:scale(1.035);opacity:1}
+}
+@keyframes egg-fire {
+  0%,100% {transform:scale(.97,.94);opacity:.85}
+  27% {transform:scale(1,1.055) skewX(2deg);opacity:1}
+  50% {transform:scale(.98,.99) skewX(-1deg);opacity:.91}
+  72% {transform:scale(1.02,1.085) skewX(-2deg);opacity:1}
+}
+@keyframes egg-mist {
+  0%,100% {transform:scale(.99,.94) skewX(-2deg);opacity:.9}
+  50% {transform:scale(.95,1.03) skewX(2deg);opacity:1}
+}
+@keyframes egg-sprout {
+  0%,100% {transform:scale(.95,.93) skewX(-2deg)}
+  50% {transform:scale(1,1.04) skewX(2deg)}
+}
+@keyframes egg-charge {
+  0%,70%,100% {transform:scale(.96);opacity:.84}
+  85% {transform:scale(1.02);opacity:1}
+}
+@keyframes egg-gust {
+  0%,100% {transform:skewX(3deg) scale(.96,1)}
+  50% {transform:skewX(-3deg) scale(1,.94)}
+}
+@keyframes egg-heave {50% {transform:translateY(-2%)}}

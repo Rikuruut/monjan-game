@@ -1,7 +1,8 @@
 // 攻撃の型(2026年12月12日。design/attack-style.md)。
 // 物を合体させた場所で 攻撃の形を変える(色は タイプのまま)。型は 撮影側が決めて モンスターの attack_style で届く。
 // 型のないモンスター(古い outputs/・見本・ボスの代わり)は これまでの突進と飛び道具
-import { CARD_ATTACK_MS, CARD_ATTACK_STYLE_MS, CARD_FINISHER_ATTACK_MS } from '../timings';
+import { CARD_ATTACK_MS, CARD_ATTACK_STYLE_MS, CARD_FINISHER_ATTACK_MS, ELEMENT_FINISHER_ATTACK_MS, CHARGED_FINISHER_ATTACK_MS } from '../timings';
+import type { FinisherTheme } from '../BattleEffects';
 import { isAttackStyle, type AttackStyle, type Monster } from '../types';
 
 /** 開発者メニューの 見くらべ用(localStorage)。'none' = いつも型なし / 型の名前 = 両方を その型に / なし = モンスターのまま */
@@ -42,7 +43,8 @@ export function leadHits(style: AttackStyle, power: 1 | 2 | 3): number[] {
 }
 
 /** 攻撃の段の長さ(= 命中まで)。必殺技は どの型でも同じ */
-export function attackDurationMs(style: AttackStyle | null, finisher: boolean, power: 1 | 2 | 3): number {
-  if (finisher) return CARD_FINISHER_ATTACK_MS;
+export function attackDurationMs(style: AttackStyle | null, finisher: boolean, power: 1 | 2 | 3, theme?: FinisherTheme): number {
+  if (finisher && (theme === 'light' || theme === 'thunder' || theme === 'dark')) return CHARGED_FINISHER_ATTACK_MS;
+  if (finisher) return theme ? ELEMENT_FINISHER_ATTACK_MS : CARD_FINISHER_ATTACK_MS;
   return style ? CARD_ATTACK_STYLE_MS[style] + (leadHits(style, power)[0] ?? 0) : CARD_ATTACK_MS;
 }

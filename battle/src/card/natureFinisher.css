@@ -1,0 +1,104 @@
+.cb-screen--nature-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 78% 80%, #d4ec45, #1d8047 36%, #033838 68%, #01132b);
+}
+.cb-screen--nature-finisher .cb-finisher-field img {
+  inset: -430px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .42;
+  mix-blend-mode: normal;
+}
+.nature-finisher {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 16;
+  pointer-events: none;
+}
+.nature-finisher i {
+  position: absolute;
+  background-image: var(--flora);
+  background-size: 300% 200%;
+  clip-path: inset(0.6%);
+}
+.nature-finisher__vines i {
+  bottom: -92px;
+  width: 720px;
+  height: 740px;
+  transform-origin: 50% 100%;
+  transform: rotate(var(--lean));
+}
+.nature-finisher__vines i:nth-child(even) { background-position: 50% 0; }
+.nature-finisher__vines i:nth-child(1) { left: -80px; --lean: 48deg; }
+.nature-finisher__vines i:nth-child(2) { left: 402px; --lean: 52deg; animation-delay: 165ms; }
+.nature-finisher__vines i:nth-child(3) { left: 784px; --lean: 34deg; animation-delay: 320ms; }
+.nature-finisher__vines i:nth-child(4) { left: 1240px; height: 1120px; --lean: -6deg; animation-delay: 480ms; }
+.nature-finisher__vines i:nth-child(5) { left: 1100px; height: 1000px; --lean: 4deg; animation-delay: 570ms; }
+.nature-finisher__bud, .nature-finisher__bloom {
+  position: absolute;
+  left: 1520px;
+  top: 476px;
+}
+.nature-finisher__bud i, .nature-finisher__bloom i, .nf-light {
+  inset: -370px;
+  position: absolute;
+}
+.nf-light { background: radial-gradient(circle, #fff 5%, #ffff86d9 28%, transparent 69%); }
+.nf-closed { background-position: 100% 0; }
+.nf-opening { background-position: 0 100%; opacity: 0; }
+.nf-open { background-position: 50% 100%; }
+.nf-burst { background-position: 100% 100%; }
+.nature-finisher__bloom b {
+  position: absolute;
+  width: var(--size);
+  height: calc(var(--size) * .56);
+  border-radius: 98% 4% 85% 10%;
+  background: linear-gradient(165deg, #fffccc, #ff97ae 50%, #ee3c86);
+  opacity: 0;
+}
+.nature-finisher__bloom b:nth-child(3n) { background: linear-gradient(155deg,#fff594,#89da30,#088646); }
+@media (prefers-reduced-motion: no-preference) {
+  .nature-finisher__vines i { animation: nfGrow 800ms cubic-bezier(.24,.65,.28,1) both; }
+  .nature-finisher__bud { animation: nfBud var(--element-attack-ms) both; }
+  .nf-closed { animation: nfFade 150ms 1330ms forwards; }
+  .nf-opening { animation: nfFade 150ms 1330ms reverse forwards; }
+  .nf-open { animation: nfBloom 730ms both; }
+  .nf-burst { animation: nfBurst 810ms both; }
+  .nature-finisher__bloom .nf-light { animation: nfBurst 600ms both; }
+  .nature-finisher__bloom b { animation: nfPetal 1120ms ease-out both; }
+  .cb-screen--damage .nature-finisher__vines { animation: nfRecede 720ms both; }
+}
+@keyframes nfGrow {
+  from { transform: rotate(calc(var(--lean) + 26deg)) scale(.12,0); }
+  75% { transform: rotate(calc(var(--lean) - 6deg)) scale(1,1.03); }
+  to { transform: rotate(var(--lean)); }
+}
+@keyframes nfBud {
+  0%, 56% { transform: translateY(410px) scale(0); }
+  80% { transform: translateY(50px) rotate(-7deg) scale(.65); }
+  92% { transform: rotate(3deg) scale(.88); }
+  to { transform: scale(.96); }
+}
+@keyframes nfFade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nfBloom {
+  from { transform: scale(.96); }
+  29% { transform: scale(1.28) rotate(-6deg); }
+  45% { transform: scale(1.42); opacity: 1; }
+  to { transform: scale(1.65) rotate(12deg); opacity: 0; }
+}
+@keyframes nfBurst {
+  from { transform: scale(.7); }
+  40% { opacity: 1; }
+  to { transform: scale(2.68) rotate(-24deg); opacity: 0; }
+}
+@keyframes nfPetal {
+  0% { opacity: 0; transform: scale(0); }
+  15%, 65% { opacity: 1; }
+  57% { transform: translate(var(--dx),var(--dy)) rotate(var(--turn)) scale(1.2); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) - 140px),calc(var(--dy) + 370px)) rotate(calc(var(--turn) + 170deg)); }
+}
+@keyframes nfRecede { to { transform: translateY(490px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .nature-finisher__bud { transform: scale(.6); }
+  .cb-screen--damage .nature-finisher { animation: nfFade 230ms 210ms forwards; }
+}

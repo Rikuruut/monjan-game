@@ -4,6 +4,12 @@ import { getAttributeTheme, specialWord, type AttributeTheme } from '../attribut
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import { setBattleBgmFinisherGain, type BattleBgmSong } from '../audio/battleBgm';
 import { SpecialCutin } from './SpecialCutin';
+import { WaterFinisher } from './WaterFinisher';
+import { NatureFinisher } from './NatureFinisher';
+import { LightFinisher } from './LightFinisher';
+import { ThunderFinisher } from './ThunderFinisher';
+import { DarkFinisher, DarkVortex } from './DarkFinisher';
+import { FireFinisher } from './FireFinisher';
 import { MashDuel } from './MashDuel';
 import { AttackProjectile, impactField, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
 import { ImpactSequence } from './ImpactSequence';
@@ -34,7 +40,7 @@ import type { CeremonyBgm } from './ceremony';
 import { useCardFx } from './useCardFx';
 import type { CardDemoKind, ForcedResult } from './cardDev';
 import { Flip, gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
-import { CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS, CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S, SPECIAL_QUIET_MS } from '../timings';
+import { CARD_TUTORIAL_SEAL_DRAW_EXTRA_MS, CARD_RARE_DRAW_EXTRA_MS, CARD_RARE_DRAW_PEAK_MS, CARD_RESET_DISCARD_S, CARD_RESET_STAGGER_S, CARD_SKILL_DRAW_STAGGER_S } from '../timings';
 import { star3Burst } from './star3Fx';
 import { PadText } from '../components/PadMark';
 import {
@@ -48,6 +54,9 @@ import {
 } from './useCardBattle';
 
 type PlaySound = (sound: GameSound, options?: GameSoundOptions) => void;
+
+// 必殺技のあいだの 戦闘の曲の 大きさ(ふだんの何倍か。0.25 ≒ -12dB。カットインの音・命中の音が 主役に 聞こえる大きさ)
+const FINISHER_BGM_GAIN = 0.25;
 
 /** カードバトルの結果(リザルト画面に渡す) */
 export interface CardBattleOutcome {
@@ -590,7 +599,7 @@ function useCardParticles(
   }, []);
   useEffect(() => {
     const fire = fireRef.current;
-    if (!fire || !damage || guidedAttack || (damage.finisher && prefersReducedMotion())) return;
+    if (!fire || !damage || damage.finisherTheme || guidedAttack || (damage.finisher && prefersReducedMotion())) return;
     const attacker: Side = damage.target === 'cpu' ? 'player' : 'cpu';
     const theme = themes[attacker];
     if (view === 'attack') {
@@ -716,28 +725,27 @@ export function CardBattle({
   const striking = view === 'attack' || view === 'damage';
   const cutin = view === 'finisher' || view === 'finisher-ready';
   const finisherActive = cutin || (striking && finisherHit);
+  // 必殺技のあいだは 戦闘の曲(ボス戦は ボスの曲)を 小さくして 流したままにする
+  // (2026年12月15日。依頼者と決めた。それまでは 2.8秒で 無音にしていた)。とどめのあとは 決着の演出が 曲を決める
   useEffect(() => {
     if (!finisherActive) return;
-    setBattleBgmFinisherGain(0.25);
-    const quiet = window.setTimeout(() => setBattleBgmFinisherGain(0), SPECIAL_QUIET_MS);
-    return () => {
-      window.clearTimeout(quiet);
-      setBattleBgmFinisherGain(1);
-    };
+    setBattleBgmFinisherGain(FINISHER_BGM_GAIN);
+    return () => setBattleBgmFinisherGain(1);
   }, [finisherActive]);
   const finisherField = finisherActive ? impactField(themes.player) : null;
   const attacker: Side | null = damage ? (damage.target === 'cpu' ? 'player' : 'cpu') : null;
   // 攻撃の型(なければ これまでの突進と飛び道具)と 攻撃の段の長さ
   const styles: Record<Side, AttackStyle | null> = { player: attackStyleOf(player), cpu: attackStyleOf(opponent) };
-  const attackStyle = attacker ? styles[attacker] : null;
+  const finisherTheme = striking ? damage?.finisherTheme : undefined;
+  const attackStyle = damage?.style ?? null;
   // 型の絵は 戦いのはじめ(相手が かわったときも)に 自分と相手の分だけ 先に読む
   useEffect(() => {
-    preloadStyleArt(styles.player, themes.player);
+    preloadStyleArt(styles.player, themes.player, true);
     preloadStyleArt(styles.cpu, themes.cpu);
     return prepareImpactEmoji([themes.player, themes.cpu]);
   }, [styles.player, styles.cpu, themes.player, themes.cpu]);
   const art = striking ? damage?.art : null;
-  const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false, damage?.power ?? 1);
+  const attackMs = attackDurationMs(attackStyle, damage?.finisher ?? false, damage?.power ?? 1, finisherTheme);
   const lead = attackStyle && damage && !damage.finisher ? leadHits(attackStyle, damage.power) : [];
   // 最初の一撃で踏み込み、連撃を終えるまで前で構える。
   const firstHitMs = attackMs - (lead[0] ?? 0);
@@ -767,6 +775,7 @@ export function CardBattle({
     <FinisherArtContext.Provider value={finisherArt}>
     <main
       ref={rootRef}
+      style={finisherTheme ? { '--element-attack-ms': `${attackMs}ms` } as CSSProperties : undefined}
       className={cx(
         'screen',
         'battle-screen',
@@ -786,6 +795,8 @@ export function CardBattle({
         striking && damage?.final && 'battle-screen--final-blow',
         // 必殺技:飛び道具・命中・ダメージの数字を特大に
         finisherActive && 'battle-screen--special',
+        finisherTheme && 'cb-screen--element-finisher',
+        finisherTheme && `cb-screen--${finisherTheme}-finisher`,
         finisherActive && `battle-screen--special-${themes.player}`,
       )}
     >
@@ -793,6 +804,7 @@ export function CardBattle({
       {striking && finisherHit && (
         <div className={`cb-finisher-field special-cutin--${themes.player}`} aria-hidden="true">
           {finisherField && <img src={finisherField} alt="" draggable={false} />}
+          {finisherTheme === 'dark' && <DarkVortex />}
         </div>
       )}
       {/* 卓の上の置き場(自分・相手のマットと 場の台)。位置は UI に合わせて CSS で描く(cardbattle.css の .cb-mat) */}
@@ -840,8 +852,8 @@ export function CardBattle({
           maxHp={state.player.maxHp}
           swords={attackIcons(state.player.attack, state.config)}
           damage={view === 'damage' ? damage : null}
-          attacking={view === 'attack' && attacker === 'player'}
-          recovering={view === 'damage' && attacker === 'player'}
+          attacking={!finisherTheme && view === 'attack' && attacker === 'player'}
+          recovering={!finisherTheme && view === 'damage' && attacker === 'player'}
           attackStyle={styles.player}
           attackMs={firstHitMs}
           striking={striking && attacker === 'player'}
@@ -865,7 +877,7 @@ export function CardBattle({
           defeated={state.cpu.hp <= 0}
         />
         {/* 型のある攻撃は 飛ばさず 近づいて当てる(型の形を 命中で重ねる。きゅうこうかは 攻撃のあいだ 相手の足もとに影) */}
-        {view === 'attack' && attacker && !attackStyle && <AttackProjectile from={attacker} theme={themes[attacker]} />}
+        {view === 'attack' && attacker && !attackStyle && !finisherTheme && <AttackProjectile from={attacker} theme={themes[attacker]} />}
         {view === 'attack' && damage && attacker && attackStyle && (
           <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="wind" durationMs={attackMs} />
         )}
@@ -874,7 +886,7 @@ export function CardBattle({
           <StyleStrike key={before} style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit"
             durationMs={attackMs} tap={{ atMs: attackMs - before, index }} />
         ))}
-        {view === 'damage' && damage && attacker && (!art || damage.finisher) && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
+        {view === 'damage' && damage && attacker && !finisherTheme && (!art || damage.finisher) && <ImpactBurst at={damage.target} theme={themes[attacker]} />}
         {view === 'damage' && damage && attacker && attackStyle && !art && (
           <StyleStrike style={attackStyle} at={damage.target} theme={themes[attacker]} phase="hit" big={damage.finisher} power={damage.power} />
         )}
@@ -973,11 +985,17 @@ export function CardBattle({
         />
       )}
 
+      {finisherTheme === 'water' && <WaterFinisher hit={view === 'damage'} />}
+      {finisherTheme === 'nature' && <NatureFinisher hit={view === 'damage'} />}
+      {finisherTheme === 'light' && <LightFinisher hit={view === 'damage'} />}
+      {finisherTheme === 'thunder' && <ThunderFinisher hit={view === 'damage'} />}
+      {finisherTheme === 'dark' && <DarkFinisher hit={view === 'damage'} />}
+      {finisherTheme === 'fire' && <FireFinisher hit={view === 'damage'} />}
       {cutin && <SpecialCutin monster={player} theme={themes.player} field={finisherField}
         ready={view === 'finisher-ready'} onFire={() => battle.press('center')} />}
       {view === 'damage' && finisherHit && (
         <>
-          <div className={`special-impact-flash special-impact-flash--${themes.player}`} aria-hidden="true" />
+          {!finisherTheme && <div className={`special-impact-flash special-impact-flash--${themes.player}`} aria-hidden="true" />}
           {finisherDecision && <div className="cb-finisher-decision" role="status">けっちゃく！</div>}
         </>
       )}

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>もんジャン！｜合成中の卵の変化</title>
+<link rel="stylesheet" href="preview.css">
+<link rel="stylesheet" href="motion.css">
+<link rel="stylesheet" href="elements.css">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <clipPath id="shell" clipPathUnits="objectBoundingBox">
+    <path transform="scale(.00520833333 .00378787879) translate(-14 -8)" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+  </clipPath>
+</defs></svg>
+<main class="forest">
+  <header>
+    <div>
+      <h1>合成中の卵の変化</h1>
+      <div class="types" role="group" aria-label="属性の切り替え">
+        <button data-type="fire"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#ff7d38" d="M15 1C17 12 8 14 9 21Q5 18 5 13C-4 25 2 39 16 39C35 39 36 15 15 1Z"/><path fill="#ffe38a" d="M17 17C19 25 9 25 10 32A7 7 0 0 0 24 31Q24 23 17 17"/></svg>火属性</button>
+        <button data-type="water"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#42caff" d="M16 1C13 9 2 17 2 25a14 14 0 0 0 28 0C30 17 19 9 16 1"/><path d="M8 26q0 5 6 7" fill="none" stroke="#e1faff" stroke-width="3" stroke-linecap="round"/></svg>水属性</button>
+        <button data-type="nature"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#a6e85a" d="M4 31Q-5 10 30 3Q35 36 8 33L23 14Z"/><path stroke="#ddff80" stroke-width="3" d="M2 37L20 18"/></svg>草属性</button>
+        <button data-type="thunder"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#ffe34e" d="M17 2H30L19 16H31L4 39L12 23H1Z"/></svg>雷属性</button>
+        <button data-type="wind"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="none" stroke="#8af2ec" stroke-width="3.5" stroke-linecap="round" d="M2 14H14A5 5 0 1 0 9 9M6 20H25A5 5 0 1 0 21 12M3 26H19A5 5 0 1 1 14 31"/></svg>風属性</button>
+        <button data-type="earth"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#ce8443" d="M1 32L10 8L21 5L31 32Z"/><path fill="#ffd790" d="M1 32L10 8L21 5L17 19Z"/><path fill="#955029" d="M17 19L21 5L31 32Z"/></svg>土属性</button>
+        <button data-type="light"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#ffd266" d="M16 1L20 13L29 7L23 17L32 20L23 23L29 33L20 27L16 39L12 27L3 33L9 23L0 20L9 17L3 7L12 13Z"/><circle cx="16" cy="20" r="6" fill="#fffde3"/></svg>光属性</button>
+        <button data-type="dark"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#c598ff" d="M20 3A17 17 0 1 0 32 28A15 15 0 0 1 20 3"/><path fill="#ffdc88" d="M24 8L26 14L31 16L26 18L24 24L22 18L17 16L22 14Z"/></svg>闇属性</button>
+        <button data-type="neutral"><svg viewBox="0 0 32 40" aria-hidden="true"><circle cx="16" cy="20" r="11" fill="#d7e6ff"/><ellipse cx="16" cy="20" rx="16" ry="5" fill="none" stroke="#edaaff" stroke-width="2.5" transform="rotate(-32 16 20)"/><circle cx="12" cy="14" r="3" fill="white"/></svg>無属性</button>
+      </div>
+    </div>
+    <span>全5段階　合計56回</span>
+    <button id="compare">9属性を並べる</button>
+    <a id="try" href="trial.html">▶ 合成体験</a>
+    <div class="levels" role="group" aria-label="比較する段階">
+      <button data-level="2">③ 属性解放</button>
+      <button data-level="3">④ 成長</button>
+      <button data-level="4">⑤ 完全覚醒</button>
+    </div>
+  </header>
+  <section id="row" aria-label="卵の5段階"></section>
+</main>
+<footer>
+  <p class="hint">卵をタップして反応を見る　／　段階名で拡大</p>
+  <button class="motion"></button>
+</footer>
+<dialog class="forest" aria-labelledby="name">
+  <button class="motion"></button>
+  <button id="focus" aria-label="卵をタップ"></button>
+  <button id="close" aria-label="閉じる">×</button>
+  <nav><button id="prev">‹ 前へ</button><div><strong id="name"></strong><p id="detail"></p></div><button id="next">次へ ›</button></nav>
+</dialog>
+<script src="../../generator/static/themes/fusion/evolution/particles.js"></script>
+<script src="motion.js"></script>
+<script src="egg-art.js"></script>
+<script>
+const row = document.querySelector('#row'), modal = document.querySelector('dialog');
+const prev = document.querySelector('#prev'), next = document.querySelector('#next');
+let index = 0;
+function addStage(name,n,i,type){
+  const stage=document.createElement('div');
+  stage.className='stage';
+  const scene=document.createElement('button');
+  scene.setAttribute('aria-label',name+'の卵をタップ');
+  const button=document.createElement('button');
+  button.className='expand';
+  button.setAttribute('aria-haspopup','dialog');
+  button.setAttribute('aria-label',name+'を拡大'+(type?'':'、'+n+'回連打'));
+  button.innerHTML='<span class="label">'+(type?'':'<b>'+(i+1)+'</b>')+name+
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22M6 10H14M10 6V14"/></svg></span>'+(type?'':'<span class="count">'+n+'回連打</span>');
+  button.onclick=()=>{
+    if(type)changeType(type);
+    show(i);
+    modal.showModal();
+  };
+  stage.append(scene,button);
+  row.append(stage);
+  eggMotion.bind(scene);
+  setArt(scene,i,type||activeType);
+}
+const focusEgg=document.querySelector('#focus');
+eggMotion.bind(focusEgg);
+let activeType, comparing=false, compareLevel=4;
+modal.append(document.querySelector('.types').cloneNode(true));
+const switches=document.querySelectorAll('.types button');
+const compare=document.querySelector('#compare');
+const levels=document.querySelectorAll('[data-level]');
+function rebuild(){
+  for(const scene of row.querySelectorAll('.scene'))eggMotion.remove(scene);
+  row.replaceChildren();
+  document.querySelector('main').classList.toggle('comparing',comparing);
+  compare.textContent=comparing?'5段階に戻る':'9属性を並べる';
+  document.querySelector('h1').textContent=comparing?'9属性の卵を比較':'合成中の卵の変化';
+  document.querySelector('.hint').textContent='卵をタップして反応を見る　／　'+(comparing?'属性名':'段階名')+'で拡大';
+  row.setAttribute('aria-label',comparing?'9属性の'+stages[compareLevel][0]:'卵の5段階');
+  for(const btn of levels)btn.setAttribute('aria-pressed',Number(btn.dataset.level)===compareLevel);
+  if(comparing){
+    for(const btn of document.querySelectorAll('header [data-type]')){
+      addStage(btn.textContent,null,compareLevel,btn.dataset.type);
+    }
+  }else stages.forEach(([name,n],i)=>addStage(name,n,i));
+}
+compare.onclick=()=>{comparing=!comparing;rebuild()};
+for(const btn of levels)btn.onclick=()=>{compareLevel=Number(btn.dataset.level);rebuild()};
+function changeType(type){
+  if(activeType===type)return;
+  history.replaceState(null,'','#'+type);
+  selectType();
+}
+function selectType(){
+  const requested=location.hash.slice(1);
+  const type=Object.hasOwn(variants,requested)?requested:'light';
+  if(type===activeType)return;
+  activeType=type;
+  document.querySelector('#try').href='trial.html#'+type;
+  for(const btn of switches)btn.setAttribute('aria-pressed',btn.dataset.type===type);
+  document.title='もんジャン！｜'+document.querySelector('header [aria-pressed=true]').textContent+'の卵の進化';
+  if(!row.children.length)rebuild();
+  else if(!comparing)[...row.children].forEach((stage,i)=>{
+    if(i>=2)setArt(stage.firstElementChild,i,type);
+  });
+  if(modal.open && index>=2)show(index);
+}
+for(const btn of switches)btn.onclick=()=>changeType(btn.dataset.type);
+window.addEventListener('hashchange',selectType);
+selectType();
+function show(i){
+  if(i<0 || i>=stages.length)return;
+  index=i;
+  const [name,n]=stages[i];
+  setArt(focusEgg,i,activeType);
+  document.querySelector('#name').textContent=(i+1)+'　'+name;
+  document.querySelector('#detail').textContent=n+'回連打　・　卵をタップ';
+  prev.disabled=i===0; next.disabled=i===stages.length-1;
+}
+prev.onclick=()=>show(index-1);
+next.onclick=()=>show(index+1);
+document.querySelector('#close').onclick=()=>modal.close();
+modal.onkeydown=e=>{
+  if(e.key==='ArrowRight')show(index+1);
+  if(e.key==='ArrowLeft')show(index-1);
+};
+</script>
+</html>

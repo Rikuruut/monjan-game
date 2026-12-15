@@ -1,0 +1,102 @@
+/* カットインから属性の舞台を引き継ぎ、両者と火球だけを見せる。 */
+.cb-screen--element-finisher :is(.cb-mats, .cb-topbar, .cb-center, .cb-hand-zone, .cb-hand) {
+  visibility: hidden;
+}
+.cb-screen--fire-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 40% 34%, #be380c, #450d19 47%, #100919 92%);
+}
+.cb-screen--fire-finisher .cb-finisher-field img {
+  inset: -410px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .52;
+  mix-blend-mode: normal;
+  will-change: transform, opacity;
+}
+/* この間は専用の粒だけを動かし、左右のカードの粒と光沢を休ませる。 */
+.cb-screen--element-finisher .card-aura i,
+.cb-screen--element-finisher .card-aura__field,
+.cb-screen--element-finisher .cb-fighter .monster-frame::after {
+  display: none;
+}
+.cb-screen--element-finisher .cb-finisher-decision {
+  background: linear-gradient(90deg, transparent 19%, #101226f5 36% 64%, transparent 81%);
+}
+/* 必殺技が出ている間だけ、火球・爆発・光の拡縮で絵を毎回描き直さずに済むようにする。 */
+.fire-finisher__sun, .fire-finisher__blast, .fire-finisher__glow {
+  will-change: transform, opacity;
+}
+.cb-screen.cb-screen--element-finisher.battle-screen--attack .monster-panel--player .monster-card-motion {
+  /* 属性の光と金のオーラを使い、カード全体への白いぼかしは重ねない。 */
+  filter: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cb-screen--fire-finisher.cb-screen--attack .battlefield {
+    animation: fireFocus var(--element-attack-ms) ease-in-out both;
+  }
+  .cb-screen--fire-finisher.cb-screen--attack .monster-panel--player {
+    animation: fireThrow var(--element-attack-ms) ease-in-out both;
+  }
+  .cb-screen--fire-finisher.cb-screen--attack .monster-panel--cpu {
+    animation: fireDim var(--element-attack-ms) ease-in-out both;
+  }
+  .cb-screen--fire-finisher.cb-screen--attack .cb-finisher-field img {
+    animation: fireBackdrop var(--element-attack-ms) ease-in-out both;
+  }
+}
+/* ためは自分に寄り、発射とともに相手まで引いて命中時の揺れに引き継ぐ。 */
+@keyframes fireFocus {
+  0%, 100% { transform: none; }
+  55%, 70% { transform: translate(19px, 28px) scale(1.035); }
+  92% { transform: translate(-10px, 4px) scale(1.015); }
+}
+@keyframes fireBackdrop {
+  0%, 100% { transform: none; opacity: .52; }
+  65%, 76% { transform: translate(110px, -45px) scale(1.16); opacity: .16; }
+}
+/* 発射直前に引き、火球を押し出して反動で戻る。命中時には通常の位置。 */
+@keyframes fireThrow {
+  0%, 100% { transform: none; }
+  50% { transform: translateX(54px) scale(1.12); }
+  72% { transform: translateX(4px) rotate(-4deg) scale(1.06); }
+  79% { transform: translateX(102px) rotate(4deg) scale(1.1); }
+  88% { transform: translateX(-10px) rotate(-3deg); }
+}
+@keyframes fireDim {
+  54%, 74% { opacity: .46; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-screen.cb-screen--element-finisher .damage-burst {
+    top: 140px;
+    scale: none;
+  }
+  .cb-screen--element-finisher .monster-panel .damage-burst {
+    transform: translateX(-50%);
+  }
+}
+.fire-finisher {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fire-finisher > * { position: absolute; left: 0; top: 0; }
+.fire-finisher__glow {
+  width: 1240px;
+  height: 1240px;
+  margin: -620px;
+  background: radial-gradient(closest-side, #fffbd7 9%, #ffba1aeb 28%, #ff5009a3 49%, #f3140000);
+}
+.fire-finisher canvas { width: 100%; height: 100%; }
+.fire-finisher__sun, .fire-finisher__blast {
+  width: 512px;
+  height: 512px;
+  margin: -256px;
+  overflow: hidden;
+}
+.fire-finisher img {
+  display: block;
+  max-width: none;
+  will-change: transform;
+}

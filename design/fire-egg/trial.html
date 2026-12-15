@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>もんジャン！｜合成体験</title>
+<link rel="stylesheet" href="preview.css">
+<link rel="stylesheet" href="motion.css">
+<link rel="stylesheet" href="elements.css">
+<link rel="stylesheet" href="trial.css">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <clipPath id="shell" clipPathUnits="objectBoundingBox">
+    <path transform="scale(.00520833333 .00378787879) translate(-14 -8)" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+  </clipPath>
+</defs></svg>
+<div class="tools">
+  <a id="back" href="index.html">‹ 比較に戻る</a>
+  <strong>合成体験</strong>
+  <select id="type" aria-label="属性を選ぶ">
+    <option value="random">おまかせ</option>
+    <option value="fire">火属性</option><option value="water">水属性</option>
+    <option value="nature">草属性</option><option value="thunder">雷属性</option>
+    <option value="wind">風属性</option><option value="earth">土属性</option>
+    <option value="light">光属性</option><option value="dark">闇属性</option>
+    <option value="neutral">無属性</option>
+  </select>
+  <select id="mode" aria-label="生成タイミングのシミュレーション">
+    <option value="normal">通常の56回</option>
+    <option value="slow">属性判定が遅い</option>
+    <option value="fast">画像完成が早い</option>
+  </select>
+  <button id="sound" aria-pressed="false">♪ 音オフ</button>
+  <button id="reset">↻ 最初から</button>
+</div>
+<main id="trial" class="forest">
+  <div class="heading">
+    <div id="stageName" aria-live="polite"></div>
+    <h1 id="call"></h1>
+  </div>
+  <div id="field">
+    <div id="platform">
+      <img src="../../generator/static/themes/fusion/forest-dais.png" alt="">
+      <img src="../../generator/static/themes/fusion/forest-dais-max.png" alt="">
+      <svg id="power" viewBox="0 0 2172 724" role="progressbar" aria-label="合成パワー" aria-valuemin="0" aria-valuemax="100">
+        <defs>
+          <path id="arc" pathLength="100" d="M510 489 Q1086 551 1662 489"/>
+        </defs>
+        <g fill="none" stroke-linecap="round">
+          <use href="#arc" stroke="#16403c" stroke-width="88"/>
+          <g class="partial">
+            <use href="#arc" stroke="#19ca97" stroke-width="88"/>
+            <use href="#arc" stroke="#a6ffce" stroke-width="36" y="-14"/>
+          </g>
+          <g class="banked">
+            <use href="#arc" stroke="#ffa617" stroke-width="90"/>
+            <use href="#arc" stroke="#fff182" stroke-width="44" y="-12"/>
+          </g>
+        </g>
+        <use href="#arc" fill="none" stroke="#082926" stroke-width="93" stroke-dasharray="1.4 18.6 1.4 18.6 1.4 18.6 1.4 60" stroke-dashoffset="-19.3"/>
+      </svg>
+    </div>
+    <div id="nest">
+      <button id="playEgg" aria-label="卵をタップ"></button>
+      <div id="flash"></div><div id="wave"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="readout"><span id="hits"></span><strong id="percent"></strong></div>
+    <div id="pads">
+      <button aria-label="黄色の左ボタン">◀</button>
+      <button aria-label="緑の中央ボタン">●</button>
+      <button aria-label="赤の右ボタン">▶</button>
+    </div>
+    <button id="again" hidden>もう一度あそぶ</button>
+    <p id="help"></p>
+  </div>
+</main>
+<script src="../../generator/static/themes/fusion/evolution/particles.js"></script>
+<script src="motion.js"></script>
+<script src="egg-art.js"></script>
+<script src="trial.js"></script>
+</html>

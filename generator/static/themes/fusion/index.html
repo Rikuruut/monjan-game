@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/static/common/monmon.css">
   <link rel="preload" as="image" href="/static/battle/backgrounds/fantasy-title-soft.webp">
   <link rel="stylesheet" href="/static/themes/fusion/style.css">
+  <link rel="stylesheet" href="/static/themes/fusion/evolution/view.css">
 </head>
 <body>
 
@@ -344,6 +345,11 @@
         <!-- 出るときに 地面から立つ 光の柱(effects.js の eggAppear。ふだんは見えない) -->
         <span class="egg-pillar"></span>
         <span class="egg-shadow"></span>
+        <div class="egg-evolution" aria-hidden="true">
+          <img alt="">
+          <canvas width="600" height="660"></canvas>
+          <span class="evolution-wave"></span>
+        </div>
         <!-- --power を共有。台座とゲージを一緒に弾ませる。 -->
         <div id="power-meter" class="egg-power">
           <span class="egg-power-beam"></span>
@@ -664,6 +670,8 @@
 <script src="/static/vendor/gsap/SplitText.min.js"></script>
 <script src="/static/vendor/tsparticles/tsparticles.bundle.min.js"></script>
 <script src="/static/themes/fusion/effects.js"></script>
+<script src="/static/themes/fusion/evolution/particles.js"></script>
+<script src="/static/themes/fusion/evolution/view.js"></script>
 <script src="/static/common/shared.js"></script>
 <script src="/static/common/core.js"></script>
 <!-- 開発者メニューの 共通パネル(バトル・一覧と 同じもの。2026年12月14日。design/dev-menu.md)。dev.js の前に この順で -->

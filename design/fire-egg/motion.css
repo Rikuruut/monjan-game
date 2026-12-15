@@ -1,0 +1,90 @@
+.scene,.expand {width:100%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.label svg {width:.8em;color:#ffda8c}
+.stage::after {pointer-events:none}
+footer {display:flex;align-items:center;justify-content:center;gap:20px;padding:16px}
+footer .hint {margin:0}
+.motion {border:1px solid #ffe4a158;border-radius:24px;padding:9px 16px;font-size:14px;color:#ffdf95;background:#081d1ac9;white-space:nowrap}
+.motion:hover {background:#29443b}
+dialog .motion {position:absolute;left:12px;top:14px;z-index:2}
+dialog #focus {aspect-ratio:1/1.1;margin-top:10%}
+dialog nav {position:relative}
+.scene canvas {width:100%;height:100%;inset:0}
+.egg,.aura {transform-origin:50% 92%}
+.s2 .aura {transform-origin:center}
+.scene:disabled {cursor:default}
+.moving .s1 .egg {animation:rock 3.6s ease-in-out infinite}
+.moving .s2 .aura {animation:breathe 2.8s ease-in-out infinite}
+.moving .s2 .egg {animation:lift 3.1s ease-in-out infinite alternate}
+.moving .s3 .egg {animation:rock 2.9s -.8s ease-in-out infinite}
+.moving .s4 .egg {animation:lift 1.6s ease-in-out infinite alternate}
+.moving .s4 .aura {animation:fire 2.1s ease-in-out infinite}
+.moving .s5 .egg {animation:lift 1.35s ease-in-out infinite alternate, glow 1.35s ease-in-out infinite alternate;--rise:-10%}
+.moving .s5 .aura {animation:fire 1.65s -.45s ease-in-out infinite}
+.moving .s5::before {animation:shadow 1.35s ease-in-out infinite alternate}
+.moving .s4::after,.moving .s5::after {animation:shine 1.35s ease-in-out infinite alternate}
+.water.s3 {--halo:#54cfff5c}
+.water.s4 {--halo:#24caff80}
+.water.s5 {--halo:#00baffaf}
+.water .egg {z-index:1}
+.water.s5 .aura {mask-image:none;width:96%;bottom:9%}
+.water.s5 .egg {filter:drop-shadow(0 0 6px #84faff)}
+.moving .water.s3 .egg {animation:lift 1.8s ease-in-out infinite alternate}
+.moving .water.s4 .aura {animation:tide 3.6s ease-in-out infinite}
+.moving .water.s5 .aura {animation:fountain 2.7s ease-in-out infinite}
+.moving .water.s5 .egg {animation:lift 1.35s ease-in-out infinite alternate, shimmer 1.35s ease-in-out infinite alternate}
+@keyframes tide {
+  0%,100% {transform:skewX(-3deg) scale(.975,.94)}
+  35% {transform:skewX(2deg) scale(1,1.08)}
+  65% {transform:skewX(4deg) scale(.98,.98)}
+  84% {transform:skewX(-1deg) scale(1,1.03)}
+}
+@keyframes fountain {
+  0%,100% {transform:scale(1,.93)}
+  50% {transform:scale(.975,1.035)}
+}
+@keyframes shimmer {
+  from {filter:drop-shadow(0 0 4px #13a8ff) brightness(.99)}
+  to {filter:drop-shadow(0 0 13px #81ffff) brightness(1.11)}
+}
+body:has(dialog[open]) main .scene * {animation-play-state:paused}
+@keyframes rock {
+  0%,60%,100% {transform:rotate(0)}
+  15% {transform:rotate(-4deg)}
+  36% {transform:rotate(3deg)}
+}
+@keyframes lift {from {transform:translateY(1%)} to {transform:translateY(var(--rise,-4%))}}
+@keyframes shine {from {opacity:.72} to {opacity:1}}
+@keyframes breathe {
+  0%,100% {transform:scale(.97);opacity:.78}
+  50% {transform:scale(1.035);opacity:1}
+}
+@keyframes glow {
+  from {filter:drop-shadow(0 0 4px #ffb43d) brightness(.97)}
+  to {filter:drop-shadow(0 0 12px #ffea78) brightness(1.16)}
+}
+@keyframes shadow {to {opacity:.53;transform:scaleX(.75)}}
+@keyframes fire {
+  0%,100% {transform:scale(.97,.94);opacity:.85}
+  27% {transform:scale(1,1.055) skewX(2deg);opacity:1}
+  50% {transform:scale(.98,.99) skewX(-1deg);opacity:.91}
+  72% {transform:scale(1.02,1.085) skewX(-2deg);opacity:1}
+}
+@media(max-width:730px){
+  .label svg {display:none}
+  footer {flex-direction:column;gap:10px}
+  dialog #focus {margin-top:44px}
+  dialog .motion {font-size:12px;padding:7px 12px}
+  #detail {font-size:11px}
+}
+@media(max-width:600px) and (orientation:portrait) {
+  header {padding:5cqw 0 4cqw}
+  h1 {font-size:4.5cqw}
+  header span {font-size:2.9cqw}
+  header .types {flex-basis:100%;justify-content:center;background:none;border:0;padding:0}
+  #row {grid-template-columns:repeat(6,1fr);row-gap:6cqw;padding:5cqw 1cqw}
+  .stage {grid-column:span 2}
+  .stage:nth-child(4) {grid-column:2 / span 2}
+  .label {flex-direction:row;gap:3cqw;font-size:11cqw}
+  .label b {font-size:9cqw}
+  .count {font-size:9.5cqw}
+}

@@ -560,6 +560,7 @@
     };
     // 出るのは 遅らせない(段2 になった瞬間に CSS が卵を見せるので、同じコマで 隠してから 出す。ちらつかないように)
     if (prev < 2 && level >= 2) { eggAppear(); at = APPEAR_SECONDS; }
+    if (stage.dataset.evolution) return;   // 進化中は孵化直前まで殻の柄を見せる
     if (prev < 3 && level >= 3) { later(crackSmall); at += 0.6; }
     if (prev < 4 && level >= 4) later(crackBig);
   }
@@ -825,6 +826,7 @@
     maxArtLoad(key);   // パワー MAX の 属性の絵を 先に 読む(下の「属性の力」の節)
     // 天気も そのタイプに(たまごの変身と 同じ瞬間に 1.2秒で寄せる)
     changeWeather(key);
+    if (stage.dataset.evolution) return;   // 殻の切り替えは進化の光に同期
     if (!eggVisible() || appearing) { setEggArt(key); return; }
     eggTransform(key, element);
   });
@@ -1042,7 +1044,7 @@
     // しぐさの とちゅうに 押された:その押下の中で しぐさを 解き、下の ふつうの むにっ・音を そのまま 出す
     if (gestureTl) releaseGesture();
     // 卵が出ていれば、何回かに1回 ヒビが 先取りして伸びる(見た目の間引き TAP_FX_GAP_MS より前で数える)
-    if (eggVisible() && ++tapCount % TAP_CRACK_EVERY === 0) boostCracks();
+    if (!stage.dataset.evolution && eggVisible() && ++tapCount % TAP_CRACK_EVERY === 0) boostCracks();
     // 区切りを この回で はじめて こえた1回だけ ひとこと(減ってから また こえても・満タンのまま押しても 出さない)。
     // いちばん たまった値(peak)が 上がったときだけ 見る。peak が下がった = 新しい がったい
     if (peak < seenPeak) seenPeak = 0;
@@ -2637,6 +2639,7 @@
 
   // 大:popPower の 満タンで 呼ぶ。出せたら true(呼んだ側は 衝撃波・粒・落雷を 省く)
   function auraBig() {
+    if (stage.dataset.evolution === "5") return false; // 常時表示の属性オーラに重ねない
     if (performance.now() < transformUntil) return false;
     // 絵が 読めていれば 絵(パワー MAX の 属性の絵)。なければ これまでの 線
     const shown = auraReady() && (killAura(), playMaxArt(auraType()));

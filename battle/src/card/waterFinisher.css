@@ -1,0 +1,74 @@
+.cb-screen--water-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 58% -28%, #93feff, #0876b9 42%, #06265a 74%, #020e30);
+}
+.cb-screen--water-finisher .cb-finisher-field img {
+  inset: -430px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .38;
+  mix-blend-mode: normal;
+}
+.water-finisher {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 16;
+  pointer-events: none;
+}
+.water-finisher__wave, .water-finisher canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.water-finisher__wave {
+  transform-origin: bottom left;
+  will-change: transform, opacity;
+}
+.water-finisher__wave > img { display: block; width: 100%; height: 100%; }
+/* 右下の水面だけを折り返し、波が左にある間も画面の右端まで海をつなぐ。 */
+.water-finisher__sea {
+  position: absolute;
+  left: calc(100% - 1px);
+  bottom: 0;
+  width: 1120px;
+  height: 380px;
+  overflow: hidden;
+}
+.water-finisher__sea img {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 3840px;
+  height: 1080px;
+  max-width: none;
+  transform: scaleX(-1);
+}
+.water-finisher__splash {
+  position: absolute;
+  left: -256px;
+  top: -256px;
+  width: 512px;
+  height: 512px;
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+.water-finisher__splash img { display: block; max-width: none; will-change: transform; }
+@media (prefers-reduced-motion: no-preference) {
+  .cb-screen--water-finisher.cb-screen--attack .monster-panel--player {
+    animation: waterLift var(--element-attack-ms) ease-in-out both;
+  }
+  .cb-screen--water-finisher.cb-screen--attack .cb-finisher-field img {
+    animation: waterCurrent var(--element-attack-ms) ease-in-out both;
+  }
+}
+@keyframes waterLift {
+  0%, 100% { transform: none; }
+  22% { transform: translateY(42px) rotate(-4deg); }
+  50% { transform: translate(38px, -76px) rotate(4deg) scale(1.06); }
+}
+@keyframes waterCurrent {
+  from { transform: translate(-190px, 220px) scale(1.2); }
+  72% { transform: translate(0, -100px); opacity: .18; }
+  to { transform: translate(110px, 0) scale(1.14); }
+}

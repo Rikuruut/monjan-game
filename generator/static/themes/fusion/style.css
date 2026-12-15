@@ -1875,7 +1875,7 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
   fill: currentColor;
   opacity: 0;
 }
-/* 13打ごとに周辺の影と集中線を一段内側へ。卵・見出し・操作盤より奥に置く。
+/* 1色ごとに周辺の影と集中線を一段内側へ。卵・見出し・操作盤より奥に置く。
    背景の描き直しを避け、区切りだけ拡大率と濃さを変える。 */
 [data-scene="s3"][data-power-sections="1"] { --edge-size: 1.62; --edge-dark: .46; }
 [data-scene="s3"][data-power-sections="2"] { --edge-size: 1.39; --edge-dark: .62; }

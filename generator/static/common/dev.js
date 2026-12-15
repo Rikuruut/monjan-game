@@ -543,7 +543,7 @@ function scheduleTestMash(drawSeconds) {
     press(asked || buttons[Math.floor(Math.random() * buttons.length)]);
   });
   if (Math.random() < 0.5) {
-    // 満タンまで:1秒に 約12回(色連打は 13回 × 5色で MAX)
+    // 満タンまで:1秒に 約12回(色連打は 5色の合計56回で MAX)
     for (let t = TEST_MASH_START_S; t < end; t += 1 / 12) tapAt(t);
     return;
   }

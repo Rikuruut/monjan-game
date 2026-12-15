@@ -1,6 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { leadHits, attackDurationMs } from './attackStyle';
+import * as effects from '../BattleEffects';
+import { fireFrame } from './FireFinisher';
+import { splashFrame } from './WaterFinisher';
 import type { Card, JankenCard } from '../game/cards';
 import { DEFAULT_BATTLE_CONFIG, type BattleConfig } from '../game/config';
 import { TUTORIAL_TIPS } from '../game/tutorial';
@@ -21,6 +24,8 @@ import {
   CARD_ENCOUNTER_PLAYER_MS,
   CARD_ENCOUNTER_VS_MS,
   CARD_FINISHER_ATTACK_MS,
+  ELEMENT_FINISHER_ATTACK_MS,
+  ELEMENT_FINISHER_END_HOLD_MS,
   CARD_HEAL_MS,
   CARD_JANKEN_BEATS_MS,
   CARD_JANKEN_POP_TO_REVEAL_MS,
@@ -58,6 +63,7 @@ import {
   SPECIAL_DECISION_MS,
   SPECIAL_INPUT_MS,
   SPECIAL_READY_MS,
+  SPECIAL_SECOND_IMPACT_MS,
   CARD_DEV_DEMO_LEAD_MS,
   BOSS_IMPACT_LEAD_MS,
 } from '../timings';
@@ -67,6 +73,13 @@ import { demoSetup, sendCardDev } from './cardDev';
 import { drawDuration, packFlipAt, shownDrawCard } from './useCardBattle';
 import { bossIntroStyle, bossIntroTimes } from './bossIntro';
 import { CEREMONY_LOCK_MS, CEREMONY_MS } from './ceremony';
+import { setBattleBgmFinisherGain } from '../audio/battleBgm';
+
+// 必殺技のあいだの 戦闘の曲の 大きさを 見る(ほかは 本物のまま)
+vi.mock('../audio/battleBgm', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../audio/battleBgm')>(),
+  setBattleBgmFinisherGain: vi.fn(),
+}));
 
 // ♥4(HP 100)にしておく(HP の数字を 100 で書いているテストが多いので)。♥ と HP の読みかえは 下の「こうげき・HP の見せ方」で見る
 // テストの多くは 1ラウンドだけで見る(指南なし)。second:ふつうの敵(これまでの 2体目と同じ HP35〜45)・boss:ボス。
@@ -132,6 +145,7 @@ function withHands(hand: Card[], cpuHand: JankenCard[], extra: (state: BattleSta
 }
 
 function renderBattle(options: {
+  player?: Monster;
   seed?: number;
   setup?: (state: BattleState) => BattleState;
   keepCpuTurn?: boolean;
@@ -140,7 +154,7 @@ function renderBattle(options: {
   const playSound = vi.fn();
   const view = render(
     <CardBattle
-      player={monster('p', 'ゴリザミ', 2000)}
+      player={options.player ?? monster('p', 'ゴリザミ', 2000)}
       cpu={monster('c', 'ドライオン', 1000)}
       config={oneRound()}
       playSound={playSound}
@@ -664,6 +678,75 @@ describe('カードバトル:必殺技', () => {
 
   const finisher: Card = { id: 'fin', kind: 'finisher' };
 
+  it('火球はための間も6コマを繰り返し、爆発は2音目のあと煙に変わる', () => {
+    const cells = (hit: boolean, length: number) => Array.from(
+      new Set(Array.from({ length }, (_, ms) => fireFrame(ms, hit))),
+    );
+    expect(cells(false, ELEMENT_FINISHER_ATTACK_MS)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(fireFrame(1040, false)).not.toBe(fireFrame(1190, false));
+    expect(cells(true, CARD_DAMAGE_MS)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(fireFrame(SPECIAL_SECOND_IMPACT_MS, true)).toBe(2);
+    expect(fireFrame(SPECIAL_DECISION_MS, true)).toBe(4);
+    expect(fireFrame(CARD_DAMAGE_MS, true)).toBe(5);
+  });
+
+  it('水しぶきは2音目で広がり、決着表示の頃には水滴に変わる', () => {
+    const frames = Array.from({ length: CARD_DAMAGE_MS }, (_, ms) => splashFrame(ms));
+    expect([...new Set(frames)]).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(splashFrame(SPECIAL_SECOND_IMPACT_MS)).toBe(2);
+    expect(splashFrame(SPECIAL_DECISION_MS)).toBe(4);
+  });
+
+  it.each([
+    ['火', 'fire', 'sun', 'blast', true], ['火', 'fire', 'sun', 'blast', false],
+    ['水', 'water', 'wave', 'splash', true], ['水', 'water', 'wave', 'splash', false],
+    ['草', 'nature', 'vines', 'bloom', true], ['草', 'nature', 'vines', 'bloom', false],
+    ['光', 'light', 'halo', 'burst', true], ['光', 'light', 'halo', 'burst', false],
+    ['雷', 'thunder', 'cloud', 'impact', true], ['雷', 'thunder', 'cloud', 'impact', false],
+    ['闇', 'dark', 'vortex', 'impact', true], ['闇', 'dark', 'vortex', 'impact', false],
+  ] as const)('%sの必殺技は発動時の画像の準備状態で演出と命中時刻を固定する (%s %s %s %s)', (attribute, theme, charge, impact, ready) => {
+    const art = vi.spyOn(effects, 'finisherReady').mockReturnValue(ready);
+    // jsdomでは画像の読み込みが完了しない。準備状態を指定するこのテストでは共有キャッシュを触らない。
+    const preload = vi.spyOn(effects, 'preloadStyleArt').mockImplementation(() => {});
+    try {
+      const { playSound } = renderBattle({
+        player: { ...monster('p', 'ゴリザミ', 2000), attribute, attack_style: 'slash' },
+        setup: withHands([janken('a', 'scissors', 1), finisher], [janken('x', 'rock', 3)]),
+      });
+      const hp = hpOf(1);
+      press('ArrowRight');
+      press('Enter');
+      press('Enter');
+      wait(SPECIAL_READY_MS);
+      press('Enter');
+      art.mockReturnValue(!ready);
+      expect(Boolean(document.querySelector(`.${theme}-finisher__${charge}`))).toBe(ready);
+      expect(Boolean(document.querySelector('.monster-panel--style-slash'))).toBe(!ready);
+      expect(document.querySelector('.projectile')).toBeNull();
+      const hitMs = ['light', 'thunder', 'dark'].includes(theme) ? 2100 : ELEMENT_FINISHER_ATTACK_MS;
+      if (ready) expect(document.querySelector<HTMLElement>('.cb-screen')?.style.getPropertyValue('--element-attack-ms')).toBe(hitMs + 'ms');
+      wait((ready ? hitMs : CARD_FINISHER_ATTACK_MS) - 1);
+      expect(hpOf(1)).toBe(hp);
+      wait(1);
+      expect(hpOf(1)).toMatch(/^HP 0 /);
+      expect(Boolean(document.querySelector(`.${theme}-finisher__${impact}`))).toBe(ready);
+      expect(Boolean(document.querySelector('.impact-effect'))).toBe(!ready);
+      wait(CARD_DAMAGE_MS);
+      if (ready) {
+        wait(ELEMENT_FINISHER_END_HOLD_MS - 1);
+        expect(screen.getByText('けっちゃく！')).toBeInTheDocument();
+        expect(endTitle()).toBeNull();
+        wait(1);
+      }
+      expect(endTitle()).not.toBeNull();
+      expect(document.querySelector(`.${theme}-finisher`)).toBeNull();
+      expect(playSound.mock.calls.filter(([sound]) => sound === 'hp-loss')).toHaveLength(1);
+    } finally {
+      art.mockRestore();
+      preload.mockRestore();
+    }
+  });
+
   it('必殺技カード:上は「ひっさつ」、絵は 自分のモンスターの絵(⚡ ではない)、下は タイプの技の言葉(風 → ストーム)', () => {
     renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], [janken('x', 'rock', 3)]) });
     const card = document.querySelector('.cb-hand .cb-card--finisher') ?? document.querySelector('.cb-card--finisher');
@@ -763,6 +846,26 @@ describe('カードバトル:必殺技', () => {
     expect(call?.[1]?.signal).toBeDefined();
     // これまでの reveal は 重ねない(差しかえた)
     expect(reveals()).toBe(revealsBefore);
+    // この音の 余韻に ほかの音(前の ため の音)を 重ねない:決定の受付まで 何も鳴らさない
+    const calls = playSound.mock.calls.length;
+    wait(SPECIAL_READY_MS - SPECIAL_CARD_MS);
+    expect(playSound.mock.calls.slice(calls)).toEqual([]);
+  });
+
+  it('必殺技のあいだは 戦闘の曲を 小さくして 流したまま(無音に しない)、終わったら もとの大きさ', () => {
+    const gain = vi.mocked(setBattleBgmFinisherGain);
+    const cpu = [janken('x', 'rock', 3)];
+    // カットイン → 決定の受付 → 攻撃 → 命中の はじめ まで(決着の演出の前)を見る
+    const { unmount } = renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu) });
+    gain.mockClear();
+    press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    expect(gain).toHaveBeenLastCalledWith(0.25);
+    wait(SPECIAL_READY_MS + SPECIAL_INPUT_MS + CARD_FINISHER_ATTACK_MS);
+    expect(gain.mock.calls.map(([value]) => value)).not.toContain(0);
+    unmount();
+    expect(gain).toHaveBeenLastCalledWith(1);
   });
 
   it('受付中に画面を閉じると、発動予約と必殺技の音を取り消す', () => {
@@ -772,7 +875,7 @@ describe('カードバトル:必殺技', () => {
     press('Enter');
     press('Enter');
     wait(SPECIAL_READY_MS);
-    const signal = playSound.mock.calls.find(([sound]) => sound === 'finisher-charge')?.[1]?.signal;
+    const signal = playSound.mock.calls.find(([sound]) => sound === 'finisher-reveal')?.[1]?.signal;
     expect(signal?.aborted).toBe(false);
     unmount();
     wait(SPECIAL_INPUT_MS + CARD_FINISHER_ATTACK_MS + CARD_DAMAGE_MS);

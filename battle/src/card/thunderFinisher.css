@@ -1,0 +1,126 @@
+.cb-screen--thunder-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 74% 3%, #a060d9, #422375 38%, #151537 69%, #05071b);
+}
+.cb-screen--thunder-finisher .cb-finisher-field img {
+  inset: -440px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .32;
+  mix-blend-mode: normal;
+}
+.thunder-finisher {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 16;
+  pointer-events: none;
+}
+.thunder-finisher i {
+  position: absolute;
+  background-image: var(--storm-sheet);
+  background-size: 300% 200%;
+  clip-path: inset(.5%);
+}
+/* 雷雲の底の発光点から相手のカードへ。 */
+.thunder-finisher__cloud {
+  left: 670px;
+  top: -600px;
+  width: 1560px;
+  height: 1000px;
+  mask-image: linear-gradient(90deg, transparent, black 13% 90%, transparent);
+}
+.tf-charge {
+  left: 4px;
+  top: 116px;
+  width: 700px;
+  height: 700px;
+  background-position: 50% 0;
+  mask-image: radial-gradient(closest-side, black 89%, transparent);
+}
+.tf-bolt, .tf-fork {
+  left: 1010px;
+  top: 140px;
+  width: 1010px;
+  height: 670px;
+  transform-origin: 50% 0;
+  background-position: 100% 0;
+  mask-image: linear-gradient(transparent, black 11% 95%, transparent);
+}
+.tf-fork {
+  left: 830px;
+  top: 90px;
+  background-position: 0 100%;
+  transform: skewX(16deg);
+}
+.thunder-finisher__impact {
+  left: 880px;
+  top: -54px;
+  width: 1280px;
+  height: 1060px;
+  background-position: 50% 100%;
+  transform-origin: 50% 79%;
+  mask-image: linear-gradient(transparent 5%, black 24%);
+}
+.tf-sparks {
+  left: 973px;
+  top: 40px;
+  width: 1090px;
+  height: 1090px;
+  background-position: 100% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cb-screen--attack .thunder-finisher__cloud { animation: tfGather var(--element-attack-ms) both; }
+  .tf-charge { animation: tfSurge var(--element-attack-ms) both; }
+  .cb-screen--attack .tf-fork { animation: tfBranch var(--element-attack-ms) both; }
+  .cb-screen--attack .tf-bolt { animation: tfStrike var(--element-attack-ms) both; }
+  .cb-screen--damage .thunder-finisher__cloud { animation: tfClear 780ms both; }
+  .cb-screen--damage .tf-fork { animation: tfFade 290ms both; }
+  .cb-screen--damage .tf-bolt { animation: tfFade 400ms both; }
+  .thunder-finisher__impact { animation: tfImpact 660ms both; }
+  .tf-sparks { animation: tfScatter 1030ms both; }
+}
+@keyframes tfGather {
+  from { transform: translate(270px,-310px) scale(.64); opacity: 0; }
+  47% { opacity: .9; transform: translate(12px,-100px); }
+  73% { transform: translate(-50px,34px) scale(1.08); }
+  91% { transform: translateY(-24px); }
+  to { transform: none; }
+}
+@keyframes tfSurge {
+  from { transform: scale(.55) rotate(-90deg); opacity: 0; }
+  18% { transform: scale(1.09) rotate(25deg); opacity: 1; }
+  37% { transform: scale(1) rotate(130deg); }
+  59% { transform: translate(560px,-232px) scale(.74) rotate(300deg); }
+  76% { transform: translate(1080px,-310px) scale(.46) rotate(465deg); }
+  90% { transform: translate(1080px,-310px) scale(.26) rotate(560deg); opacity: 1; }
+  96%, to { transform: translate(1080px,-310px) scale(.09) rotate(610deg); opacity: 0; }
+}
+/* 先に紫の枝が走り、最後の約0.15秒で金色の本線が地面まで届く。 */
+@keyframes tfBranch {
+  0%, 76% { transform: skewX(16deg) scale(.44,0); opacity: 0; }
+  87% { transform: skewX(16deg) scale(.68,.47); opacity: .8; }
+  95% { transform: skewX(16deg) scale(.8,.57); }
+  to { transform: skewX(16deg); opacity: 1; }
+}
+@keyframes tfStrike {
+  0%, 93% { transform: scale(.35,0); }
+  to { transform: none; }
+}
+@keyframes tfImpact {
+  from { transform: scale(.42,.18); }
+  34% { transform: scale(1.04,1); opacity: 1; }
+  56% { opacity: .93; }
+  to { transform: scale(1.16,.89); opacity: 0; }
+}
+@keyframes tfScatter {
+  from { transform: scale(.28); opacity: 0; }
+  22% { transform: translate(-120px,-90px) scale(1.05); opacity: 1; }
+  55% { opacity: .88; }
+  to { transform: translate(-455px,210px) rotate(-17deg) scale(1.62); opacity: 0; }
+}
+@keyframes tfClear { to { transform: translateY(-280px); opacity: 0; } }
+@keyframes tfFade { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cb-screen--attack .tf-bolt, .tf-fork, .tf-sparks { display: none; }
+  .cb-screen--damage .thunder-finisher { animation: tfFade 250ms 200ms forwards; }
+}

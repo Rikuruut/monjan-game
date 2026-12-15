@@ -20,7 +20,6 @@ export type GameSound =
   | 'star-showdown'
   // 必殺技のカットインで モンスターと技名が出る(録音 finisher-reveal.mp3。2026年12月15日に 依頼者が入れた「ステータス治療2」)。読めないときは reveal の合成音
   | 'finisher-reveal'
-  | 'finisher-charge'
   | 'attack'
   | 'impact'
   | 'combo-tap' // 最後の命中より短く軽い連撃音
@@ -198,9 +197,9 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   impact: { file: 'blow2.mp3', gain: 0.222 },
   'impact-big': { file: 'super-arts-hit1.mp3', gain: 0.177 },
   'star-showdown': { file: 'aura2.mp3', gain: 0.158, maxSec: 2.5 },
-  // 約2.3秒(0.7秒が いちばん大きく 1.6秒で ほぼ消える。ため の音 1.6秒後 とは 重ならない)。強さは ため の音と同じ -16dB 付近
+  // 約2.3秒(0.7秒が いちばん大きく 1.6秒で ほぼ消える)。強さは K特性 -16dB 付近。
+  // 2026年12月15日:1.6秒後に 鳴らしていた ため の音(finisher-charge・オーラ2)が 余韻に 重なって 聞こえたので、ため の音は なくした
   'finisher-reveal': { file: 'finisher-reveal.mp3', gain: 0.166 },
-  'finisher-charge': { file: 'aura2.mp3', gain: 0.173, maxSec: 0.55 },
   seal: { file: 'metal1.mp3', gain: 0.11 },
   crown: { file: 'metal1.mp3', gain: 0.078 },
   heal: { file: 'gauge-recovery1.mp3', gain: 0.177 },
@@ -590,7 +589,6 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
       tone(now + 0.08, 988, 0.2, 0.04, 'sine');
       break;
     case 'star-showdown':
-    case 'finisher-charge':
       [880, 1046.5, 1318.51].forEach((frequency, index) =>
         tone(now + index * 0.08, frequency, 0.18, 0.045, 'sine'));
       break;

@@ -1,0 +1,105 @@
+.cb-screen--dark-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 78% 42%, #6f27a6, #291047 40%, #090926 74%, #020516);
+}
+.cb-screen--dark-finisher .cb-finisher-field img {
+  inset: -440px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .35;
+  mix-blend-mode: normal;
+}
+.dark-finisher {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  overflow: hidden;
+  pointer-events: none;
+}
+.dark-finisher__vortex, .dark-finisher i {
+  position: absolute;
+  left: 970px;
+  top: -90px;
+  width: 1100px;
+  height: 1100px;
+  background-image: var(--dark-sheet);
+  background-size: 300% 200%;
+  mask-image: radial-gradient(closest-side, black 88%, transparent);
+}
+.df-spiral { background-position: 50% 0; }
+.df-crystals { background-position: 100% 0; }
+.df-star { background-position: 0 100%; }
+.dark-finisher__impact { background-position: 50% 100%; }
+.df-debris { background-position: 100% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .cb-screen--attack .dark-finisher__vortex { animation: dfOpen var(--element-attack-ms) both; }
+  .cb-screen--dark-finisher.cb-screen--attack .monster-panel--cpu { animation: dfPull var(--element-attack-ms) both; }
+  .cb-screen--dark-finisher.cb-screen--damage .monster-panel--cpu { animation: dfReturn 410ms both; }
+  .df-spiral { animation: dfTwist var(--element-attack-ms) both; }
+  .df-crystals { animation: dfInfall var(--element-attack-ms) both; }
+  .cb-screen--attack .df-star { animation: dfFocus var(--element-attack-ms) both; }
+  .cb-screen--damage .dark-finisher__vortex { display: none; }
+  .cb-screen--damage .df-star { animation: dfFlare 430ms both; }
+  .dark-finisher__impact { animation: dfBurst 730ms both; }
+  .df-debris { animation: dfScatter 1240ms both; }
+}
+@keyframes dfOpen {
+  from { transform: translateX(-645px) rotate(-155deg) scale(0); }
+  32% { transform: translateX(-475px) rotate(-42deg) scale(.68); }
+  61% { transform: rotate(56deg) scale(1.13); }
+  84% { transform: rotate(154deg) scale(1.2); }
+  97%, to { transform: rotate(250deg) scale(.04); }
+}
+/* カードは上辺中央を基準に0.8倍表示。渦の中心 (1520,460) へ寄せ、爆発に合わせて押し戻す。 */
+@keyframes dfPull {
+  0%, 42% { transform: none; }
+  64% { transform: translate(-131px,60px) rotate(-9deg) scale(.84); }
+  83% { transform: translate(-35px,167px) rotate(12deg) scale(.61); }
+  97%, to { transform: translate(-88px,415px) rotate(95deg) scale(0); }
+}
+@keyframes dfReturn {
+  0%, 18% { transform: translate(-88px,415px) rotate(-18deg) scale(0); }
+  60% { transform: translate(-40px,120px) rotate(-5deg) scale(.7); }
+  to { transform: none; }
+}
+@keyframes dfTwist {
+  from { transform: translateX(-645px) scale(0); }
+  32% { transform: translateX(-475px) rotate(-116deg) scale(.84); }
+  61% { transform: rotate(-215deg) scale(1.14); }
+  83% { transform: rotate(-305deg) scale(.92); }
+  97%, to { transform: rotate(-420deg) scale(0); }
+}
+@keyframes dfInfall {
+  0%, 28% { opacity: 0; transform: translateX(-340px) scale(1.72); }
+  56% { opacity: 1; transform: rotate(62deg) scale(1.06); }
+  81% { opacity: 1; transform: rotate(136deg) scale(.77); }
+  95%, to { transform: rotate(216deg) scale(0); }
+}
+@keyframes dfFocus {
+  from { transform: translateX(-645px) scale(.05); }
+  16% { transform: translateX(-560px) scale(.48); opacity: 1; }
+  35% { transform: translateX(-440px) scale(.02); opacity: 0; }
+  88% { transform: scale(0); opacity: 0; }
+  97%, to { transform: scale(.65,.26); opacity: 1; }
+}
+@keyframes dfFlare {
+  from { transform: scale(.65,.26); }
+  48% { transform: scale(1.6,.76); }
+  to { transform: scale(1.84,.06); opacity: 0; }
+}
+@keyframes dfBurst {
+  from { transform: scale(.16); }
+  30% { transform: scale(1.08); }
+  51% { opacity: 1; }
+  to { transform: scale(1.38); opacity: 0; }
+}
+@keyframes dfScatter {
+  from { transform: scale(.08); }
+  32% { transform: translate(-180px,-80px) rotate(26deg) scale(1.07); }
+  58% { opacity: .9; }
+  to { transform: translate(-479px,302px) rotate(57deg) scale(1.65); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .df-spiral, .df-star, .df-debris { display: none; }
+  .cb-screen--damage :is(.dark-finisher, .dark-finisher__vortex) { animation: dfFade 240ms 160ms forwards; }
+}
+@keyframes dfFade { to { opacity: 0; } }
