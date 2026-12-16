@@ -31,7 +31,7 @@ import { getAttributeTheme } from '../attributes';
 import { abandonTurnLog, recordView } from './turnLog';
 import { attackDurationMs, leadHits } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
-import { WOLF_HOWL_AT, bossIntroTimes, type BossIntroStyle } from './bossIntro';
+import { BEE_HOVER_AT, BEE_JET_AT, WOLF_HOWL_AT, bossIntroTimes, usesShortAlarm, type BossIntroStyle } from './bossIntro';
 import { readAutoplay } from '../devTools';
 import { isPinch, NO_ACHIEVEMENTS, type BattleAchievements } from '../game/titles';
 import { CEREMONY_BGM, CEREMONY_LOCK_MS, CEREMONY_MS, CEREMONY_SOUNDS, ceremonyKind, type CeremonyBgm, type CeremonyKind } from './ceremony';
@@ -640,8 +640,13 @@ export function useCardBattle({
       // ロウガライド(wolf。2026年12月16日):警報を 1.7秒で 消しきり、影が 頭を上げる 時刻に 遠吠え(boss-howl)
       const intro = bossIntroTimes(bossStyle);
       const times = intro.ms;
-      playSound(bossStyle === 'wolf' ? 'boss-alarm-short' : 'boss-alarm', { signal: encounterAudio.signal });
+      // ビーグライド(bee。2026年12月16日):警報を 1.7秒で 消しきり、ジェット(boss-jet)を 1回 → ピタッと 止まって 羽音(boss-buzz)
+      playSound(usesShortAlarm(bossStyle) ? 'boss-alarm-short' : 'boss-alarm', { signal: encounterAudio.signal });
       if (bossStyle === 'wolf') schedule(() => playSound('boss-howl', { signal: encounterAudio.signal }), Math.round(intro.at(WOLF_HOWL_AT) * 1000));
+      if (bossStyle === 'bee') {
+        schedule(() => playSound('boss-jet', { signal: encounterAudio.signal }), Math.round(intro.at(BEE_JET_AT) * 1000));
+        schedule(() => playSound('boss-buzz', { signal: encounterAudio.signal }), Math.round(intro.at(BEE_HOVER_AT) * 1000));
+      }
       schedule(() => playSound('boss-impact', { signal: encounterAudio.signal }), Math.max(0, times.land - BOSS_IMPACT_LEAD_MS));
       schedule(() => setEncounterStep('cpu'), times.land);
       schedule(() => {

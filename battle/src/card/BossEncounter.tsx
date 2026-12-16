@@ -2,7 +2,7 @@ import { useRef, type CSSProperties } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
 import type { Monster } from '../types';
-import { BOSS_WARNING_EXIT, WOLF_HOWL_AT, WOLF_TEMPO, bossIntroStyle, bossIntroTimes, wolfTime, type BossIntroStyle } from './bossIntro';
+import { BEE_HOVER_AT, BEE_PASS_AT, BOSS_WARNING_EXIT, WOLF_HOWL_AT, WOLF_TEMPO, bossIntroStyle, bossIntroTimes, wolfTime, type BossIntroStyle } from './bossIntro';
 import { Fighter } from './EncounterIntro';
 import type { EncounterStep } from './useCardBattle';
 import './bossEncounter.css';
@@ -12,7 +12,9 @@ import './bossEncounter.css';
 //   ① 警告:暗転 → 赤黒・黄黒の 警告帯・⚠ ・「ボスが くるぞ！！」・地鳴り
 //   ③ ボスごとの登場(id で決める。bossIntro.ts):ライオン = ヘッドライト → 爆走で突入 → ドリフト /
 //      イルカ = 雨・波紋 → 水柱で 浮かび上がる → 着水 / ティラノ = X 斬り → 画面が 4つに割れて 開く → 咆哮 /
-//      オオカミ = 満月 → 影の 遠吠え → 月が タイヤに → 飛び乗って 転がりおりる → 紫の 煙 / 共通 = 光が集まる → 丸く開く
+//      オオカミ = 満月 → 影の 遠吠え → 月が タイヤに → 飛び乗って 転がりおりる → 紫の 煙 /
+//      ハチ × ひこうき = 青空 → 白い 影が 手前を 2回 横切る(突風・花びら・飛行機雲)→ 正面から 突っこんで ピタッと ホバリング → 風の 輪 /
+//      共通 = 光が集まる → 丸く開く
 //   ② 中央に 大きく着地(衝撃の輪・後光・集中線・金の粒。粒は 額縁の ふちから出して 顔に かぶせない)
 //   ④ 王冠・BOSS・名前(手前から 飛びこむ・光沢が 横切る)
 //   ⑤ ボスが 右へ(王冠の札)→ 自分が 左から →「さいしゅう けっせん」・VS・稲妻 →「ボスに いどもう！」→ はける
@@ -61,8 +63,8 @@ function el(cls: string, parent: Element, html?: string): HTMLElement {
 const rand = (a: number, b: number) => gsap.utils.random(a, b);
 
 // 揺れ:fx/shake.ts と同じ考え(揺れ = 34px × trauma²、trauma は 1秒に 1.6 減る)を、時刻つきの 小さな tween に ならべる
-// (timeline の 中で 時刻どおりに 起き、飛ばすと いっしょに 消える。flat は 地鳴り(弱めずに 続ける))
-function shake(tl: Timeline, target: Element, t: number, trauma: number, fx: Fx, opts: { dur?: number; max?: number; flat?: boolean } = {}) {
+// (timeline の 中で 時刻どおりに 起き、飛ばすと いっしょに 消える。flat は 地鳴り(弱めずに 続ける)・xOnly は 横だけ(突風))
+function shake(tl: Timeline, target: Element, t: number, trauma: number, fx: Fx, opts: { dur?: number; max?: number; flat?: boolean; xOnly?: boolean } = {}) {
   const max = (opts.max ?? 34) * fx.shake;
   if (max <= 0) return;
   const step = 0.045;
@@ -71,7 +73,8 @@ function shake(tl: Timeline, target: Element, t: number, trauma: number, fx: Fx,
   for (let i = 0; i < n; i++) {
     const tr = opts.flat ? trauma : trauma * (1 - i / n);
     const a = max * tr * tr;
-    tl.to(target, { x: rand(-1, 1) * a, y: rand(-1, 1) * a * 0.65, rotation: rand(-1, 1) * a * 0.035, duration: step, ease: 'sine.inOut' }, t + i * step);
+    const side = opts.xOnly ? 0 : 1;
+    tl.to(target, { x: rand(-1, 1) * a, y: rand(-1, 1) * a * 0.65 * side, rotation: rand(-1, 1) * a * 0.035 * side, duration: step, ease: 'sine.inOut' }, t + i * step);
   }
   tl.to(target, { x: 0, y: 0, rotation: 0, duration: step }, t + n * step);
 }
@@ -400,6 +403,184 @@ function wolfIntro({ tl, fx, front, hero, parts, shaker, effects, later }: Intro
   });
 }
 
+// ---------- E. ハチ × ひこうき(ビーグライド。2026年12月16日。design/boss-intro-bee.md「ジェット とっかん」):
+// 青空と 雪山 → 左奥の 点 → 白い 影が 手前を 左から右へ 横切る(突風・花びら・飛行機雲)→ 右奥で 旋回して もっと 手前を 右から左へ →
+// 正面から まっすぐ 突っこんで ピタッと ホバリング(間)→ すっと 下りて 風の 輪 → 着地。
+// 影は 白 + 青の ふち(本物の 絵は 着地まで とっておく)。横切りでは 光らせない・ぼかしの filter は 使わない・文字の 説明も 出さない
+const BEE_FILL = '#e8f0ff';
+const BEE_LINE = '#2f5fb3';
+// 横向きの 影(右向き。1100×400):胴 = 機体(ハチの しま)・右の 丸い 頭・前へ のびる 触角の 先に ジェット・すけた 羽・主翼・尾翼
+const BEE_SIDE_SVG =
+  `<svg viewBox="0 0 1100 400" fill="${BEE_FILL}" stroke="${BEE_LINE}" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">` +
+  // すけた 羽(うしろへ 倒す)
+  `<path d="M560 190 C500 60 380 10 300 30 C360 80 440 150 520 200 Z" fill="#f4f9ffaa" stroke-width="6"/>` +
+  `<path d="M640 190 C620 70 540 0 470 6 C510 70 560 140 600 200 Z" fill="#f4f9ffaa" stroke-width="6"/>` +
+  // 尾翼
+  `<path d="M210 200 L120 40 L190 40 L320 190 Z"/>` +
+  `<path d="M220 240 L110 300 L180 300 L320 250 Z"/>` +
+  // 機体(胴)
+  `<path d="M180 220 C200 170 300 160 420 160 L840 160 C930 160 980 190 990 225 C980 262 930 285 840 285 L420 285 C300 285 200 272 180 220 Z"/>` +
+  // ハチの しま
+  `<path d="M330 165 L360 165 L360 282 L330 282 Z M420 162 L452 162 L452 285 L420 285 Z M510 162 L542 162 L542 285 L510 285 Z" fill="${BEE_LINE}" stroke="none"/>` +
+  // 主翼
+  `<path d="M520 250 L700 250 L560 380 L470 380 Z"/>` +
+  // 頭
+  `<circle cx="930" cy="200" r="92"/>` +
+  `<path d="M860 150 C900 120 980 130 1010 170" fill="none" stroke-width="16"/>` +
+  // 触角 → ジェット
+  `<path d="M920 112 C930 70 960 50 990 46 M960 120 C990 96 1020 92 1040 96" fill="none" stroke-width="10"/>` +
+  `<rect x="960" y="22" width="110" height="46" rx="22"/><rect x="1010" y="78" width="80" height="38" rx="18"/>` +
+  `</svg>`;
+// 正面の 影(640×480):丸い 頭・左右へ のびる 主翼・触角の ジェット(まるい 吸いこみ口)。羽は 別の 箱で ふるわせる
+// ジェットの 正面(羽根車)。目玉に 見えないように 黒い 丸は 置かず、すじの 入った 輪にする
+const beeEngine = (cx: number, cy: number) =>
+  `<circle cx="${cx}" cy="${cy}" r="50"/><circle cx="${cx}" cy="${cy}" r="36" fill="#c9d6ea" stroke-width="5"/>` +
+  Array.from({ length: 10 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / 10;
+    return `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * 34).toFixed(1)}" y2="${(cy + Math.sin(a) * 34).toFixed(1)}" stroke-width="4"/>`;
+  }).join('') +
+  `<circle cx="${cx}" cy="${cy}" r="9" fill="${BEE_LINE}" stroke="none"/>`;
+// 正面の 影(640×480):丸い 頭(= 機首)・左右へ のびる 主翼・触角の 先の ジェット・ふさふさの 胸。羽は 別の 箱で ふるわせる
+const BEE_FRONT_SVG =
+  `<svg viewBox="0 0 640 480" fill="${BEE_FILL}" stroke="${BEE_LINE}" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">` +
+  `<path d="M30 300 L250 270 L390 270 L610 300 L610 322 L390 320 L250 320 L30 322 Z"/>` +
+  `<path d="M262 236 C240 170 220 120 168 86 M378 236 C400 170 420 120 472 86" fill="none" stroke-width="12"/>` +
+  beeEngine(168, 80) + beeEngine(472, 80) +
+  `<ellipse cx="320" cy="350" rx="110" ry="86"/>` +
+  `<circle cx="320" cy="250" r="112"/>` +
+  `<path d="M302 140 L338 140 L332 250 L308 250 Z" fill="${BEE_LINE}" stroke="none"/>` +
+  `</svg>`;
+const BEE_WING_SVG =
+  `<svg viewBox="0 0 280 220"><path d="M270 200 C200 190 60 140 18 70 C0 34 40 10 90 22 C170 44 250 130 270 200 Z" ` +
+  `fill="#f4f9ffb0" stroke="${BEE_LINE}" stroke-width="7" stroke-linejoin="round"/>` +
+  `<path d="M262 190 C200 150 130 100 70 50 M262 190 C190 170 120 140 60 90" fill="none" stroke="${BEE_LINE}" stroke-width="3" stroke-opacity="0.5"/></svg>`;
+const BEE_MOUNTAINS =
+  '<svg viewBox="0 0 1920 420" preserveAspectRatio="none">' +
+  '<polygon points="0,420 0,230 160,150 300,210 470,90 640,200 780,140 960,240 1120,120 1280,210 1460,70 1640,190 1800,130 1920,180 1920,420" fill="#9fbbe3"/>' +
+  '<polygon points="430,120 470,90 515,122 490,135 470,125 450,138" fill="#fff"/>' +
+  '<polygon points="1085,148 1120,120 1160,150 1135,160 1120,152 1100,162" fill="#fff"/>' +
+  '<polygon points="1415,104 1460,70 1508,108 1480,118 1460,108 1438,120" fill="#fff"/>' +
+  '<polygon points="0,420 0,300 220,250 420,300 620,240 840,310 1060,260 1300,320 1520,250 1740,300 1920,270 1920,420" fill="#7fa1d0"/>' +
+  '<rect x="0" y="360" width="1920" height="60" fill="#f4f8ff"/></svg>';
+
+/** 横向きの 影の 通り道:[秒(raw), 中心 x, 中心 y, 大きさ(1 = 幅 1100px)] */
+type BeePath = [number, number, number, number][];
+// 1回目:左奥の 点 → 手前を 左から右へ 下りながら(幅 1100)。2回目:右奥で 小さく 弧 → もっと 手前を 右から左へ 下りながら(幅 1500)。
+// どちらも 奥(上)から 来るので、2本の 飛行機雲は 画面の 右寄り(約 1500, 510)で 交わる
+const BEE_PASS1: BeePath = [[1.35, 200, 300, 0.03], [1.55, 300, 320, 0.08], [BEE_PASS_AT[0], 960, 430, 1], [1.95, 3200, 760, 1.15]];
+const BEE_PASS2: BeePath = [[2.0, 1650, 260, 0.05], [2.08, 1720, 300, 0.07], [2.16, 1650, 340, 0.1], [BEE_PASS_AT[1], 960, 560, 1500 / 1100], [2.5, -1700, 800, 1.55]];
+
+function beeIntro({ tl, fx, front, hero, parts, shaker, effects, later }: IntroContext) {
+  const sky = el('bz-sky', fx);
+  const mountains = el('bz-mountains', fx, BEE_MOUNTAINS);
+  const clouds = [[260, 150, 1], [980, 90, 1.3], [1560, 190, 0.9]].map(([x, y, s]) => {
+    const cloud = el('bz-cloud', fx);
+    gsap.set(cloud, { left: x, top: y, scale: s });
+    return cloud;
+  });
+  // 1. 青空・雪山・雲
+  tl.fromTo([sky, mountains, ...clouds], { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', immediateRender: false }, 1.25)
+    .fromTo(mountains, { y: 50 }, { y: 0, duration: 0.4, ease: 'power2.out', immediateRender: false }, 1.25);
+
+  // 横切る 影・飛行機雲・速さの 線・花びら
+  const trails: HTMLElement[] = [];
+  const pass = (path: BeePath, dir: 1 | -1) => {
+    const side = el('bz-side' + (dir < 0 ? ' bz-side--flip' : ''), front, BEE_SIDE_SVG);
+    const [t0, x0, y0, s0] = path[0];
+    tl.fromTo(side, { x: x0 - 550, y: y0 - 200, scale: s0, opacity: 0 }, { opacity: 1, duration: 0.08, immediateRender: false }, t0);
+    for (let i = 1; i < path.length; i++) {
+      const [ta] = path[i - 1];
+      const [tb, x, y, s] = path[i];
+      // 点 → 手前は だんだん 速く(power2.in)、横切った あとは そのまま 抜ける(none)
+      const ease = i === path.length - 1 ? 'none' : i === path.length - 2 ? 'power2.in' : 'sine.inOut';
+      tl.to(side, { x: x - 550, y: y - 200, scale: s, duration: tb - ta, ease }, ta);
+    }
+    const tEnd = path[path.length - 1][0];
+    tl.set(side, { opacity: 0 }, tEnd);
+    // 飛行機雲:手前へ 来た 所から 抜ける 所までの 白い 帯。のびて → 太く うすく なって 残る
+    const [tc, xc, yc] = path[path.length - 2];
+    const [, xe, ye] = path[path.length - 1];
+    const from = { x: xc - (xe - xc) * 0.45, y: yc - (ye - yc) * 0.45 };
+    const to = { x: dir > 0 ? 1980 : -60, y: yc + ((ye - yc) * ((dir > 0 ? 1980 : -60) - xc)) / (xe - xc) };
+    const trail = el('bz-trail', fx);
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    gsap.set(trail, { left: from.x, top: from.y, width: length, rotation: (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI, transformOrigin: '0% 50%' });
+    tl.fromTo(trail, { scaleX: 0, scaleY: 1, opacity: 0.95 }, { scaleX: 1, duration: tEnd - tc + 0.12, ease: 'power1.in', immediateRender: false }, tc - 0.12)
+      .to(trail, { scaleY: 2.6, opacity: 0.5, duration: 0.8, ease: 'power1.out' }, tEnd);
+    trails.push(trail);
+    // 速さの 線(白い 細い 帯が 一瞬で 走る)
+    const lines = Math.round(12 * effects.count);
+    for (let i = 0; i < lines; i++) {
+      const line = el('bz-line', front);
+      const width = rand(300, 700);
+      gsap.set(line, { top: yc + rand(-260, 260), width, height: rand(4, 9), left: 0 });
+      const t = tc + rand(-0.1, 0.08);
+      tl.fromTo(line, { x: dir > 0 ? -width : 1920, opacity: 0.9 }, { x: dir > 0 ? 1920 : -width, duration: rand(0.16, 0.26), ease: 'none', immediateRender: false }, t)
+        .set(line, { opacity: 0 }, '>');
+    }
+    // 突風:横だけの 小さな 揺れと、花びら・葉が 同じ 向きへ 流れる
+    if (effects.shake >= 1) shake(tl, shaker, tc, 0.45, effects, { xOnly: true, dur: 0.35, max: 22 });
+    const petals = Math.round(30 * effects.count);
+    for (let i = 0; i < petals; i++) {
+      const p = el('bx-p ' + (i % 3 === 2 ? 'bz-leaf' : 'bz-petal'), parts);
+      const start = dir > 0 ? rand(-220, 700) : rand(1220, 2140);
+      const at = tc + rand(-0.04, 0.22);
+      const d = rand(0.9, 1.4);
+      gsap.set(p, { left: start, top: rand(120, 1000) });
+      tl.fromTo(p, { x: 0, y: 0, rotation: rand(0, 360), opacity: 1, scale: rand(0.7, 1.3) },
+        { x: dir * rand(900, 1700), y: rand(-160, 240), rotation: `+=${dir * rand(360, 900)}`, duration: d, ease: 'power2.out', immediateRender: false }, at)
+        .to(p, { opacity: 0, duration: d * 0.4, ease: 'power1.in' }, at + d * 0.6);
+    }
+  };
+  pass(BEE_PASS1, 1);
+  pass(BEE_PASS2, -1);
+
+  // 正面から 突っこんで くる → ピタッ(少し 大きく 行きすぎて もどる)
+  const bee = el('bz-front', front, BEE_FRONT_SVG);
+  const wings = [el('bz-wing bz-wing--l', bee, BEE_WING_SVG), el('bz-wing bz-wing--r', bee, BEE_WING_SVG)];
+  const stopAt = BEE_HOVER_AT;
+  tl.fromTo(bee, { x: 0, y: -80, scale: 30 / 640, opacity: 0 }, { opacity: 1, duration: 0.08, immediateRender: false }, 2.65)
+    .to(bee, { y: 0, scale: 1.06, duration: stopAt - 0.07 - 2.65, ease: 'power3.in' }, 2.65)
+    .to(bee, { scale: 1, duration: 0.07, ease: 'power2.out' }, stopAt - 0.07);
+  // ピタッの 空気の 輪(光らない)
+  const brake = el('bz-ring', front);
+  tl.fromTo(brake, { scale: 0.5, opacity: 0.8 }, { scale: 1.6, opacity: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, stopAt);
+
+  // 着地:すっと 下りて 風の 輪が はじけ、影が 消えて ビーグライドの 絵が 現れる
+  const T = 3.35;
+  tl.to(bee, { y: 40, duration: T - 3.0, ease: 'power2.in' }, 3.0)
+    .to(bee, { opacity: 0, duration: 0.12 }, T - 0.03)
+    .set(hero, { opacity: 0 }, T - 0.05)
+    .to(hero, { opacity: 1, duration: 0.2, ease: 'power1.out' }, T - 0.03)
+    .fromTo(hero, { scale: 1.12 }, { scale: 1, duration: 0.55, ease: 'elastic.out(1, 0.4)', immediateRender: false }, T);
+  for (let i = 0; i < 2; i++) {
+    const ring = el('bz-wind', front);
+    tl.fromTo(ring, { scale: 0.4, opacity: 0.9 }, { scale: 2.6, opacity: 0, duration: 0.7, ease: 'power2.out', immediateRender: false }, T + i * 0.12);
+  }
+  burst(tl, T, parts, { n: 26, cls: 'bz-petal', x: HERO.cx, y: HERO.cy, rim: [420, 320], dist: [160, 520], dur: 1.2, spin: true, endScale: 0.6 }, effects);
+  burst(tl, T, parts, { n: 14, cls: 'bz-leaf', x: HERO.cx, y: HERO.cy, rim: [420, 320], dist: [160, 520], dur: 1.2, spin: true, endScale: 0.6 }, effects);
+  shake(tl, shaker, T, 0.75, effects);
+
+  later.push((at, moveAt) => {
+    // ホバリング:間を またいで 上下に ふわふわ・羽が 細かく ふるえる(着地まで)
+    // ふわふわは 間の あいだだけ(下りる 動きと 同じ y を 取り合わない)。上下 1往復 約0.3秒・かならず 元の 高さで 終わる
+    const hoverFrom = at(stopAt);
+    const bobSpan = at(3.0) - hoverFrom;
+    const bobs = Math.max(2, Math.round(bobSpan / 0.3) * 2);
+    tl.to(bee, { y: -14, duration: bobSpan / bobs, ease: 'sine.inOut', yoyo: true, repeat: bobs - 1 }, hoverFrom);
+    // 羽は 突っこんで くる 途中から 着地まで ふるえる(光らない。「動きを減らす」では ゆっくり)
+    const flap = effects.count < 1 ? 0.09 : 0.035;
+    const flapFrom = at(2.75);
+    const flaps = Math.floor((at(T) - flapFrom) / flap) | 1;
+    tl.fromTo(wings[0], { rotation: 0 }, { rotation: -16, duration: flap, ease: 'sine.inOut', yoyo: true, repeat: flaps, immediateRender: false }, flapFrom)
+      .fromTo(wings[1], { rotation: 0 }, { rotation: 16, duration: flap, ease: 'sine.inOut', yoyo: true, repeat: flaps, immediateRender: false }, flapFrom);
+    // 雲は ゆっくり 流れる
+    clouds.forEach((cloud, i) => tl.to(cloud, { x: -60 - i * 30, duration: moveAt - at(1.25), ease: 'none' }, at(1.25)));
+    // ボスが 右へ 移るとき 青空を 消す
+    tl.to([sky, mountains, ...clouds, ...trails], { opacity: 0, duration: 0.3, ease: 'power1.in', overwrite: false }, moveAt);
+  });
+}
+
 // ---------- 共通(個別の演出がないボス):金の光が まんなかへ 集まる → 光の球 → 丸く 開いて 姿が出る
 function commonIntro({ tl, fx, hero, one, shaker, effects }: IntroContext) {
   const tint = el('cx-tint', fx);
@@ -424,7 +605,7 @@ function commonIntro({ tl, fx, hero, one, shaker, effects }: IntroContext) {
   shake(tl, shaker, T + 0.05, 0.8, effects);
 }
 
-const INTROS: Record<BossIntroStyle, (context: IntroContext) => void> = { lion: lionIntro, dolphin: dolphinIntro, trex: trexIntro, wolf: wolfIntro, common: commonIntro };
+const INTROS: Record<BossIntroStyle, (context: IntroContext) => void> = { lion: lionIntro, dolphin: dolphinIntro, trex: trexIntro, wolf: wolfIntro, bee: beeIntro, common: commonIntro };
 
 export function BossEncounter({ player, cpu, step }: { player: Monster; cpu: Monster; step: EncounterStep }) {
   const rootRef = useRef<HTMLDivElement>(null);

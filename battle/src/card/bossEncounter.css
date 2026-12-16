@@ -231,3 +231,30 @@
 .wx-puff { width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(circle, #b07cffcc, #6a2fbf88 45%, transparent 70%); }
 .wx-puff:not(.bx-p) { position: absolute; opacity: 0; }
 .wx-cloud { position: absolute; left: 960px; top: 465px; width: 900px; height: 700px; margin: -350px 0 0 -450px; border-radius: 50%; background: radial-gradient(ellipse, #8c5ad8dd, #4a1f8a88 45%, transparent 70%); opacity: 0; }
+
+/* ---------- E. ハチ × ひこうき(ビーグライド。2026年12月16日。design/boss-intro-bee.md):青空・雪山・白い 影・飛行機雲・花びら。
+   ぼかしの filter は 使わない(重い)。影は 白 + 青の ふち */
+.bz-sky { position: absolute; inset: 0; background: linear-gradient(#4f8fe0 0%, #86b9f2 45%, #cfe5ff 75%, #eef6ff); opacity: 0; }
+.bz-mountains { position: absolute; left: 0; bottom: 0; width: 1920px; height: 420px; opacity: 0; }
+.bz-mountains svg { display: block; width: 100%; height: 100%; }
+.bz-cloud {
+  position: absolute; width: 420px; height: 130px; margin: -65px 0 0 -210px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(ellipse at 35% 55%, #ffffffee 0 30%, transparent 62%), radial-gradient(ellipse at 68% 45%, #ffffffdd 0 28%, transparent 60%);
+}
+.bz-trail { position: absolute; height: 14px; margin-top: -7px; border-radius: 7px; background: linear-gradient(90deg, #ffffff00, #ffffffee 18%, #ffffff); opacity: 0; }
+.bz-side { position: absolute; left: 0; top: 0; width: 1100px; height: 400px; opacity: 0; will-change: transform; }
+.bz-side svg { display: block; width: 100%; height: 100%; }
+.bz-side--flip svg { transform: scaleX(-1); }
+.bz-line { position: absolute; border-radius: 4px; background: linear-gradient(90deg, #ffffff00, #ffffffee 50%, #ffffff00); opacity: 0; }
+.bz-front { position: absolute; left: 640px; top: 225px; width: 640px; height: 480px; opacity: 0; will-change: transform; }
+.bz-front > svg { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; }
+.bz-wing { position: absolute; top: 40px; width: 280px; height: 220px; z-index: 0; }
+.bz-wing svg { display: block; width: 100%; height: 100%; }
+.bz-wing--l { left: -30px; transform-origin: 96% 91%; }
+.bz-wing--r { left: 390px; transform-origin: 4% 91%; }
+.bz-wing--r svg { transform: scaleX(-1); }
+.bz-ring, .bz-wind { position: absolute; left: 960px; top: 465px; border-radius: 50%; opacity: 0; }
+.bz-ring { width: 700px; height: 520px; margin: -260px 0 0 -350px; border: 10px solid #e8f4ffcc; }
+.bz-wind { width: 860px; height: 640px; margin: -320px 0 0 -430px; border: 16px solid #ffffffcc; box-shadow: inset 0 0 0 6px #9fd0ff88; }
+.bz-petal { width: 26px; height: 18px; margin: -9px 0 0 -13px; border-radius: 80% 10% 80% 10%; background: linear-gradient(135deg, #ffe3ee, #ffb3cc); }
+.bz-leaf { width: 30px; height: 14px; margin: -7px 0 0 -15px; border-radius: 90% 0 90% 0; background: linear-gradient(135deg, #8fdc78, #3e9d4a); }

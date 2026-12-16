@@ -5,16 +5,17 @@ import type { Monster } from '../types';
 // 段の時刻を ここ1か所で決める:useCardBattle.ts(タイマーで 段と終わりを進める)と BossEncounter.tsx(見た目の GSAP)が 同じ表を読む。
 
 /** ボスごとの 登場のしかた。ここに ない id のボスは common(これから増えるボス) */
-export type BossIntroStyle = 'lion' | 'dolphin' | 'trex' | 'wolf' | 'common';
+export type BossIntroStyle = 'lion' | 'dolphin' | 'trex' | 'wolf' | 'bee' | 'common';
 
 // 2026年12月16日に ボスを ブロロオン・ロウガライド(MON-0021)・ビーグライド(MON-0022)に 入れ替えた(依頼者)。
-// ロウガライドは 同じ日に「まんげつの とおぼえ」(design/boss-intro-wolf.md)。ビーグライドは これから(それまでは common)。
+// ロウガライドは 同じ日に「まんげつの とおぼえ」(design/boss-intro-wolf.md)、ビーグライドは「ジェット とっかん」(design/boss-intro-bee.md)。
 // イルカ・ティラノは ボスから 外したが、bosses.json に もどせば また この登場で 出る
 const STYLE_BY_ID: Record<string, BossIntroStyle> = {
   'MON-0007': 'lion', // ブロロオン(ライオン × くるま):ヘッドライト → 爆走で 突入 → ドリフト
   'MON-0008': 'dolphin', // アンブレルカ(イルカ × かさ):雨 → 水柱で 浮かび上がる → 着水
   'MON-0009': 'trex', // ジョキザウルス(ティラノ × はさみ):X 斬り → 画面が 割れて 開く → 咆哮
   'MON-0021': 'wolf', // ロウガライド(オオカミ × じてんしゃ):満月 → 影の 遠吠え → 月が タイヤに → 影が 飛び乗って 転がりおりる
+  'MON-0022': 'bee', // ビーグライド(ハチ × ひこうき):白い 影が 手前を 2回 横切る → 正面から 突っこんで ピタッと ホバリング
 };
 
 export function bossIntroStyle(monster: Pick<Monster, 'id'>): BossIntroStyle {
@@ -31,19 +32,34 @@ export function wolfTime(t: number): number {
 }
 
 // ボスごとの 固有の登場の 時刻(秒。間を のばす前):pre = ボスが 出る直前、land = 着地。
-// hold = この ボスだけ 足す 間(秒。着地 → 名前・名前 → ボスが 右へ。ふだんの 間 CARD_BOSS_HOLD_MS に 足す)
-const INTRO: Record<BossIntroStyle, { pre: number; land: number; hold?: { land: number; name: number } }> = {
+// hold = この ボスだけ 足す 間(秒。pre = ボスが 出る直前・land = 着地 → 名前・name = 名前 → ボスが 右へ。ふだんの 間 CARD_BOSS_HOLD_MS に 足す)
+type ExtraHold = { pre?: number; land?: number; name?: number };
+const INTRO: Record<BossIntroStyle, { pre: number; land: number; hold?: ExtraHold }> = {
   lion: { pre: 2.15, land: 2.35 },
   dolphin: { pre: 1.95, land: 2.65 },
   trex: { pre: 2.15, land: 2.45 },
   // ロウガライドの 間(pre)は ボスが 出る直前ではなく、月が タイヤに なった 直後(子供が タイヤに 気づく 時間)。
   // 2026年12月16日に「全体の テンポが 速い」と言われて、動きを 1.5倍・着地と 名前の あとに 0.3秒ずつ 間を 足した
   wolf: { pre: wolfTime(2.1), land: wolfTime(2.75), hold: { land: 0.3, name: 0.3 } },
+  // ビーグライドの 間(pre)は 正面から 来て ピタッと 止まった 所(ホバリング)。ふだんの 0.3秒に 0.3秒 足して いちばん長く 見せる
+  bee: { pre: 3.0, land: 3.35, hold: { pre: 0.3 } },
   common: { pre: 2.15, land: 2.2 },
 };
 
 /** ロウガライドの 遠吠えの 時刻(秒。間を のばす前)。見た目(影が 頭を 上げる)と 音(useCardBattle)が 同じものを読む */
 export const WOLF_HOWL_AT = wolfTime(1.6);
+
+/** ビーグライドの 白い 影が 画面の まんなかを 横切る 時刻(秒。間を のばす前。1回目・2回目)。見た目と 音の 目安 */
+export const BEE_PASS_AT: readonly [number, number] = [1.79, 2.34];
+/** ビーグライドの ジェットの 音を 鳴らしはじめる 時刻(秒。間を のばす前。左奥に 点が 出る 所) */
+export const BEE_JET_AT = 1.35;
+/** ビーグライドが ピタッと 止まる 時刻(秒。間を のばす前)。間(pre = 3.0)の 直前なので ずれない。羽音を 鳴らす */
+export const BEE_HOVER_AT = 2.99;
+
+/** 警報を 短く(1.7秒で)消しきる ボス:登場の 音(遠吠え・ジェット)と 重ねない */
+export function usesShortAlarm(style: BossIntroStyle): boolean {
+  return style === 'wolf' || style === 'bee';
+}
 
 /** 警告の 帯が はける 時刻(秒。間を のばす前) */
 export const BOSS_WARNING_EXIT = 1.2;
@@ -60,7 +76,8 @@ export interface BossIntroTimes {
 }
 
 export function bossIntroTimes(style: BossIntroStyle): BossIntroTimes {
-  const { pre, land, hold: extra = { land: 0, name: 0 } } = INTRO[style];
+  const { pre, land, hold: extraHold } = INTRO[style];
+  const extra = { pre: 0, land: 0, name: 0, ...extraHold };
   const name = land + 0.5;
   const move = name + 0.9;
   const player = move + 0.4;
@@ -69,7 +86,7 @@ export function bossIntroTimes(style: BossIntroStyle): BossIntroTimes {
   const hold = CARD_BOSS_HOLD_MS;
   const gaps: [number, number][] = [
     [BOSS_WARNING_EXIT, hold.warning / 1000],
-    [pre, hold.pre / 1000],
+    [pre, hold.pre / 1000 + extra.pre],
     [name, hold.land / 1000 + extra.land],
     [move, hold.name / 1000 + extra.name],
     [vs, hold.player / 1000],

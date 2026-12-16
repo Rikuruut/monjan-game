@@ -72,7 +72,10 @@ export type GameSound =
   // 警報の 短い版(ロウガライドの 登場だけ。遠吠えの前に 消しきる。2026年12月16日。design/boss-intro-wolf.md)
   | 'boss-alarm-short'
   // ロウガライドの 遠吠え(録音 boss-howl.mp3。2026年12月16日に 依頼者が入れた「オオカミの遠吠え」)。読めないときは 合成の 遠吠え
-  | 'boss-howl';
+  | 'boss-howl'
+  // ビーグライドの 登場(2026年12月16日。design/boss-intro-bee.md):ジェットが 近づいて 通り過ぎる(録音)・ピタッと 止まった 羽音(合成だけ)
+  | 'boss-jet'
+  | 'boss-buzz';
 
 export type GameSoundOptions = {
   attribute?: string;
@@ -159,7 +162,8 @@ function playJankenVoice(context: AudioContext): boolean {
 // ファイルは generator/static/sfx/ に置く(再配布禁止なので Git に入れない。会場の PC にだけ置く。どれが どの音かは generator/static/sounds/README.md)。
 // サーバーが /static/sfx/ で配る。読めないとき(npm run dev・テスト・ファイルがない)は これまでの合成音で鳴らす。
 // 既定のマスター倍率 3.78 で、K特性の120ms最大値を通常 -17、操作 -19、強打 -15 dB 付近に合わせる。
-type SampleSpec = { file: string; gain?: number; maxSec?: number; fadeSec?: number };
+// offsetSec:録音の 途中(この秒)から 鳴らす(はじめは 0.08秒で ふくらませて ぷつっと 鳴らないように)
+type SampleSpec = { file: string; gain?: number; maxSec?: number; fadeSec?: number; offsetSec?: number };
 const SAMPLE_BASE = '/static/sfx/';
 const SAMPLE_GAIN = 0.22;
 const SAMPLE_FADE_SEC = 0.25;
@@ -216,6 +220,10 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   // 約2.4秒(はじめの 0.6秒が いちばん大きく、1.7秒で ほぼ 消える)。K特性の 120ms の最大は 警報より 2.4dB 大きいので、
   // 警報と 同じ強さ(通常)に なるよう gain を下げた(headless Edge の decodeAudioData で 測った)。最長 1.5秒・0.4秒で フェード
   'boss-howl': { file: 'boss-howl.mp3', gain: 0.17, maxSec: 1.5, fadeSec: 0.4 },
+  // 効果音ラボ「飛行機上空通過1」。約8.5秒(ゆっくり 近づき 3.3〜4.6秒が いちばん大きい。K特性の 120ms の最大 -16.0dB = 遠吠えと ほぼ同じ)。
+  // ビーグライドの 点が 出る 時刻(BEE_JET_AT)に 2.33秒の 所から 鳴らし、2回目の 横切り(BEE_PASS_AT[1])で いちばん大きく なるように。
+  // ピタッと 止まる 所(登場から 約3.35秒)で 0.6秒かけて 消す(1.9秒まで)
+  'boss-jet': { file: 'boss-jet.mp3', gain: 0.17, offsetSec: 2.33, maxSec: 1.9, fadeSec: 0.6 },
 };
 // 録音が読めないときに鳴らす合成音(新しく足した場面)
 const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
@@ -282,12 +290,18 @@ function playSample(context: AudioContext, output: AudioNode, key: SampleKey, no
   const source = context.createBufferSource();
   const gain = context.createGain();
   const level = spec.gain ?? SAMPLE_GAIN;
+  const offset = Math.min(spec.offsetSec ?? 0, buffer.duration);
   source.buffer = buffer;
-  gain.gain.setValueAtTime(level, now);
+  if (offset > 0) {
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(level, now + 0.08);
+  } else {
+    gain.gain.setValueAtTime(level, now);
+  }
   source.connect(gain);
   gain.connect(output);
-  source.start(now);
-  if (spec.maxSec !== undefined && buffer.duration > spec.maxSec) {
+  source.start(now, offset);
+  if (spec.maxSec !== undefined && buffer.duration - offset > spec.maxSec) {
     const fadeAt = Math.max(0, spec.maxSec - (spec.fadeSec ?? SAMPLE_FADE_SEC));
     gain.gain.setValueAtTime(level, now + fadeAt);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + spec.maxSec);
@@ -705,6 +719,24 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
       vibrato.stop(now + 1.25);
       break;
     }
+    case 'boss-jet':
+      // 合成の ジェット(録音が ないとき):低い 雑音の かたまりを 0.17秒ごとに 重ね、1.07秒で いちばん 大きく 高く(2回目の 横切り)→ 下がって 消える。約1.9秒
+      for (let index = 0; index < 11; index += 1) {
+        const away = Math.abs(index * 0.17 - 1.07);
+        const loud = Math.max(0.15, 1 - away / 1.1);
+        const frequency = 2400 * loud + 350;
+        noise(now + index * 0.17, 0.36, 0.13 * loud, frequency, 0.7, 'lowpass', frequency * 0.75);
+      }
+      // エンジンの 低い うなり(通り過ぎて 下がる)
+      tone(now + 0.6, 180, 1.2, 0.03, 'triangle', 95);
+      break;
+    case 'boss-buzz':
+      // ピタッと 止まった 羽音「ブゥゥン」:のこぎり波 約220Hz を 1秒に 約30回 ふるわせる(短い 音を 並べる)。約0.9秒
+      for (let index = 0; index < 27; index += 1) {
+        const fade = index < 4 ? (index + 1) / 4 : Math.max(0.2, 1 - (index - 4) / 26);
+        tone(now + index * 0.033, 218 + (index % 2) * 6, 0.03, 0.05 * fade, 'sawtooth');
+      }
+      break;
     case 'rare-draw':
       // ★3 を引いた:下から 光が上がる(スライド)→ キラキラと上がる和音 → 高い鈴の余韻
       tone(now, 523.25, 0.22, 0.05, 'triangle', 1046.5);

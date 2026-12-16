@@ -71,7 +71,7 @@ import type { Hand, Monster } from '../types';
 import { CardBattle, type CardBattleOutcome } from './CardBattle';
 import { demoSetup, sendCardDev } from './cardDev';
 import { drawDuration, packFlipAt, shownDrawCard } from './useCardBattle';
-import { WOLF_HOWL_AT, bossIntroStyle, bossIntroTimes } from './bossIntro';
+import { BEE_HOVER_AT, BEE_JET_AT, WOLF_HOWL_AT, bossIntroStyle, bossIntroTimes } from './bossIntro';
 import { CEREMONY_LOCK_MS, CEREMONY_MS } from './ceremony';
 import { setBattleBgmFinisherGain } from '../audio/battleBgm';
 
@@ -1381,6 +1381,7 @@ describe('カードバトル:エンカウント', () => {
       ['MON-0008', 'dolphin'],
       ['MON-0009', 'trex'],
       ['MON-0021', 'wolf'],
+      ['MON-0022', 'bee'],
       ['MON-0013', 'common'],
       ['ほかの ボス', 'common'],
     ] as const)('ボスの id %s → 登場のしかた %s', (id, style) => {
@@ -1474,6 +1475,64 @@ describe('カードバトル:エンカウント', () => {
       const howls = playSound.mock.calls.filter(([sound]) => sound === 'boss-howl').length;
       wait(bossIntroTimes('wolf').ms.end);
       expect(playSound.mock.calls.filter(([sound]) => sound === 'boss-howl')).toHaveLength(howls);
+    });
+
+    // ビーグライド(2026年12月16日。design/boss-intro-bee.md「ジェット とっかん」)
+    it('ビーグライド:約10秒(ピタッの 間を 0.3秒 足す)。ほかの ボスの 長さは 変わらない', () => {
+      const bee = bossIntroTimes('bee').ms.end;
+      expect(bee).toBeGreaterThanOrEqual(9950);
+      expect(bee).toBeLessThanOrEqual(10150);
+      expect(bossIntroTimes('common').ms.end).toBe(8600);
+      expect(bossIntroTimes('wolf').ms.end).toBe(10500);
+    });
+
+    it('ビーグライド:警報は 短い版、点が 出る 時刻に ジェット 1回・ピタッで 羽音 1回', () => {
+      const { playSound } = renderBoss('MON-0022', { packIntro: true });
+      const intro = bossIntroTimes('bee');
+      const jetAt = Math.round(intro.at(BEE_JET_AT) * 1000);
+      const buzzAt = Math.round(intro.at(BEE_HOVER_AT) * 1000);
+      const count = (name: string) => playSound.mock.calls.filter(([sound]) => sound === name).length;
+      expect(playSound).toHaveBeenCalledWith('boss-alarm-short', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(playSound).not.toHaveBeenCalledWith('boss-alarm', expect.anything());
+      wait(jetAt - 1);
+      expect(count('boss-jet')).toBe(0);
+      wait(1);
+      expect(playSound).toHaveBeenCalledWith('boss-jet', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      wait(buzzAt - jetAt - 1);
+      expect(count('boss-buzz')).toBe(0);
+      wait(1);
+      expect(playSound).toHaveBeenCalledWith('boss-buzz', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(document.querySelector('.bz-sky')).not.toBeNull();
+      expect(document.querySelectorAll('.bz-side')).toHaveLength(2);
+      expect(document.querySelector('.bz-front')).not.toBeNull();
+      wait(intro.ms.end - buzzAt - 1);
+      expect(count('boss-jet')).toBe(1);
+      expect(count('boss-buzz')).toBe(1);
+      expect(count('boss-howl')).toBe(0);
+    });
+
+    it('ほかの ボスでは ジェットも 羽音も 青空も 出ない', () => {
+      const { playSound } = renderBoss('MON-0007', { packIntro: true });
+      wait(bossIntroTimes('lion').ms.end);
+      expect(playSound).not.toHaveBeenCalledWith('boss-jet', expect.anything());
+      expect(playSound).not.toHaveBeenCalledWith('boss-buzz', expect.anything());
+      expect(document.querySelector('.bz-sky')).toBeNull();
+    });
+
+    it('ビーグライド:飛ばすと 青空・影・飛行機雲・花びらが 残らず、警報と ジェットも 止まり、羽音は 鳴らない', () => {
+      const { playSound } = renderBoss('MON-0022', { packIntro: true });
+      wait(Math.round(bossIntroTimes('bee').at(BEE_JET_AT) * 1000) + 100);
+      const signals = playSound.mock.calls
+        .filter(([sound]) => sound === 'boss-alarm-short' || sound === 'boss-jet')
+        .map(([, options]) => (options as { signal: AbortSignal }).signal);
+      expect(signals).toHaveLength(2);
+      expect(signals.some((signal) => signal.aborted)).toBe(false);
+      press('Enter');
+      expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+      expect(document.querySelector('.bz-sky, .bz-side, .bz-front, .bz-trail, .bz-petal, .bz-leaf, .bz-line')).toBeNull();
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+      wait(bossIntroTimes('bee').ms.end);
+      expect(playSound).not.toHaveBeenCalledWith('boss-buzz', expect.anything());
     });
 
     it.each(['Enter', 'ArrowLeft', 'ArrowRight'] as const)('%s で 飛ばすと すぐ パック選び(残りの予約で 二重に進まない・部品も 残らない)', (key) => {
