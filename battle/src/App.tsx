@@ -11,6 +11,7 @@ import { DevMenu, type DevJump } from './DevMenu';
 import { readAutoplay, readSkipTutorial, writeAutoplay, writeSkipTutorial, type Autoplay } from './devTools';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import type { BattleBgmSong } from './audio/battleBgm';
+import { saveTitleBgmHandoff } from './audio/gameBgm';
 import {
   BASE_URL,
   DEMO_PHOTO_ID,
@@ -197,6 +198,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   const openGallery = () => {
     if (!launch.toGenerator) return;
     playSound('select');
+    saveTitleBgmHandoff();
     navigateTo(GALLERY_URL);
   };
 

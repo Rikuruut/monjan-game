@@ -3,10 +3,12 @@ import {
   disposeGameBgm,
   GAME_BGM_TRACKS,
   pauseGameBgm,
+  saveTitleBgmHandoff,
   setGameBgmMuted,
   setGameBgmVolume,
   startGameBgm,
   stopGameBgm,
+  TITLE_BGM_HANDOFF_KEY,
 } from './gameBgm';
 
 const audioInstances: FakeAudio[] = [];
@@ -52,6 +54,7 @@ const made = (path: string) => audioInstances.find((audio) => audio.src === path
 describe('ゲームBGM', () => {
   beforeEach(() => {
     audioInstances.length = 0;
+    window.sessionStorage.clear();
     setGameBgmVolume(0.75);
     setGameBgmMuted(false);
     vi.stubGlobal('Audio', FakeAudio);
@@ -59,6 +62,7 @@ describe('ゲームBGM', () => {
 
   afterEach(() => {
     disposeGameBgm();
+    window.sessionStorage.clear();
     vi.unstubAllGlobals();
   });
 
@@ -141,6 +145,34 @@ describe('ゲームBGM', () => {
     vi.stubGlobal('Audio', BlockedAudio);
 
     await expect(startGameBgm('title')).resolves.toBeUndefined();
+  });
+
+  it('別ページへタイトル曲の位置を渡し、戻ったときは経過時間ぶん進めて再開する', async () => {
+    setGameBgmVolume(0.4);
+    await startGameBgm('title');
+    const first = audioInstances[0];
+    first.currentTime = 24;
+
+    saveTitleBgmHandoff(10_000);
+    expect(JSON.parse(window.sessionStorage.getItem(TITLE_BGM_HANDOFF_KEY) ?? '{}')).toEqual({
+      position: 24,
+      savedAt: 10_000,
+      bgmVolume: 0.4,
+      muted: false,
+    });
+
+    disposeGameBgm();
+    window.sessionStorage.setItem(TITLE_BGM_HANDOFF_KEY, JSON.stringify({
+      position: 31,
+      savedAt: Date.now() - 750,
+      bgmVolume: 0.4,
+      muted: false,
+    }));
+    await startGameBgm('title');
+    const resumed = audioInstances.at(-1)!;
+    expect(resumed.currentTime).toBeCloseTo(31.75, 1);
+    expect(resumed.volume).toBeCloseTo(TITLE_VOLUME * 0.4);
+    expect(window.sessionStorage.getItem(TITLE_BGM_HANDOFF_KEY)).toBeNull();
   });
 });
 

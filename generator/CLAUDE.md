@@ -62,7 +62,7 @@
   - 一覧の API は `GET /api/gallery?offset=&limit=`(60件ずつ。名前・タイプ・動物 × 物・⚔♡・No.・日付だけ。写真・プロンプトは出さない。`app/gallery.py` の `gallery_entries`・`app/routes/gallery.py`)。No. は `card_number` と同じ決め方を 古い順に1回で数える
   - 一覧の絵は `GET /api/gallery-thumb/<フォルダ>`:はじめて頼まれたときに `outputs/<フォルダ>/thumb.webp`(幅360px・約35KB。元の monster.png は 約1.5MB)を作って残す(`ensure_thumb`。monster.png のほうが新しければ 作り直す)
   - 入口ともどり(2026年12月3日。依頼者の要望):
-    - PC:バトルのタイトルの → ボタン「みんなの カード」(`TitleScreen` の `onGallery`。展示だけ)→ `/gallery?from=title`。見出しの左の「◀ タイトルへ」で `/battle/` へ(葉のカーテン。`<head>` で `common/curtain.js` を読む)。3つのボタンでは 先頭のカードで ← を押すと「もどる」に カーソルが移り、決定で もどる(カードを大きく見せているあいだは 移らない)。**90秒 何も押されないと タイトルへ 自動で もどる**(`IDLE_BACK_MS`。キオスクが 一覧のまま止まらないように)
+    - PC:バトルのタイトルの → ボタン「みんなの カード」(`TitleScreen` の `onGallery`。展示だけ)→ `/gallery?from=title`。見出しの左の「◀ タイトルへ」で `/battle/` へ(葉のカーテン。`<head>` で `common/curtain.js` を読む)。タイトルの BGM は `sessionStorage` で再生位置を受け渡し、一覧でも同じ曲の続きから流して、タイトルへ戻るときも続ける(スマホで直接開いた一覧では流さない)。3つのボタンでは 先頭のカードで ← を押すと「もどる」に カーソルが移り、決定で もどる(カードを大きく見せているあいだは 移らない)。**90秒 何も押されないと タイトルへ 自動で もどる**(`IDLE_BACK_MS`。キオスクが 一覧のまま止まらないように)
     - スマホ:**入口なし**(2026年12月11日に外した。スマホは 撮る専用。それまでは 待機中・カードの画面の「みんなの カード」で `/gallery?from=phone` を 重ね窓で 開いていた。前のファイルは `archive/20261211_before_phone_shoot_only/`)
     - `from` なし(開発者メニューから)は もどるを出さない
   - `?dev=1`:カードの横に 作り方の記録(画像のプロンプト・説明・`design_plan`・`settings`・料金。`GET /api/gallery-detail/<フォルダ>`)/ `?open=<フォルダ>`:そのカードを開いた状態から(はじめの60件の中だけ)

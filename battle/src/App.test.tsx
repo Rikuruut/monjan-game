@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { CEREMONY_LOCK_MS } from './card/ceremony';
 import { INTRO_LINES } from './screens/IntroScreen';
-import { startGameBgm } from './audio/gameBgm';
+import { saveTitleBgmHandoff, startGameBgm } from './audio/gameBgm';
 import { previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
 import { playGameSound } from './audio/gameAudio';
 import { bootOnce } from './boot/bootLoader';
@@ -39,6 +39,7 @@ vi.mock('./audio/gameBgm', () => ({
   setGameBgmMuted: vi.fn(),
   setGameBgmVolume: vi.fn(),
   disposeGameBgm: vi.fn(),
+  saveTitleBgmHandoff: vi.fn(),
 }));
 
 vi.mock('./audio/battleBgm', () => ({
@@ -310,6 +311,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     await renderTitle('', true);
     expect(screen.getByRole('button', { name: /みんなの カード/ })).toBeInTheDocument();
     press('ArrowRight');
+    expect(saveTitleBgmHandoff).toHaveBeenCalledTimes(1);
     expect(navigateTo).toHaveBeenCalledWith('/gallery?from=title');
   });
 

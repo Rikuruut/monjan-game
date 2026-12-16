@@ -19,6 +19,82 @@ const HAS_BACK = FROM === "title" || FROM === "dev" || DEV;
 // PC で 放っておかれたら タイトルへ もどる(キオスクが 一覧のまま止まらないように)
 const IDLE_BACK_MS = 90_000;
 
+// タイトルとは別ページなので、そのままではページ移動時に BGM が止まる。
+// battle/src/audio/gameBgm.ts と同じ印で再生位置を受け取り、葉のカーテン中に進んだ時間も足して続きから鳴らす。
+// スマホで直接開いた /gallery では音を出さず、タイトルのボタンから来た PC だけで使う。
+const TITLE_BGM_HANDOFF_KEY = "monjan-title-bgm-handoff";
+const TITLE_BGM_HANDOFF_MAX_AGE_MS = 30_000;
+const TITLE_BGM_SRC = "/battle/audio/title-bgm.mp3";
+const TITLE_BGM_TRACK_VOLUME = 0.914;
+const DEFAULT_BGM_VOLUME = 0.55;
+let titleBgm = null;
+let titleBgmVolume = DEFAULT_BGM_VOLUME;
+
+function takeTitleBgmHandoff() {
+  try {
+    const raw = sessionStorage.getItem(TITLE_BGM_HANDOFF_KEY);
+    sessionStorage.removeItem(TITLE_BGM_HANDOFF_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    const age = Date.now() - Number(value.savedAt);
+    const position = Number(value.position);
+    const volume = Number(value.bgmVolume);
+    if (!Number.isFinite(age) || age < 0 || age > TITLE_BGM_HANDOFF_MAX_AGE_MS
+        || !Number.isFinite(position) || position < 0 || !Number.isFinite(volume)) return null;
+    return {
+      position: position + age / 1000,
+      bgmVolume: Math.min(1, Math.max(0, volume)),
+      muted: value.muted === true,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function startTitleBgm() {
+  if (FROM !== "title" || typeof Audio === "undefined") return;
+  const handoff = takeTitleBgmHandoff();
+  titleBgmVolume = handoff ? handoff.bgmVolume : DEFAULT_BGM_VOLUME;
+  const audio = new Audio(TITLE_BGM_SRC);
+  titleBgm = audio;
+  audio.loop = true;
+  audio.preload = "auto";
+  audio.volume = Math.min(1, TITLE_BGM_TRACK_VOLUME * titleBgmVolume);
+  audio.muted = !!(handoff && handoff.muted);
+  if (handoff) {
+    const seek = () => {
+      const position = audio.duration && Number.isFinite(audio.duration)
+        ? handoff.position % audio.duration : handoff.position;
+      try { audio.currentTime = position; } catch (e) { /* metadata のあとに再度合わせる */ }
+    };
+    seek();
+    audio.addEventListener("loadedmetadata", seek, { once: true });
+  }
+  const play = () => {
+    if (audio.muted) return;
+    const result = audio.play();
+    if (result && typeof result.catch === "function") result.catch(() => {});
+  };
+  play();
+  // 自動再生を止めるブラウザでも、一覧で最初に操作したときには鳴らす。
+  document.addEventListener("pointerdown", play, { once: true });
+  document.addEventListener("keydown", play, { once: true });
+}
+
+function saveTitleBgmHandoff() {
+  if (!titleBgm) return;
+  try {
+    sessionStorage.setItem(TITLE_BGM_HANDOFF_KEY, JSON.stringify({
+      position: Number.isFinite(titleBgm.currentTime) ? titleBgm.currentTime : 0,
+      savedAt: Date.now(),
+      bgmVolume: titleBgmVolume,
+      muted: titleBgm.muted,
+    }));
+  } catch (e) { /* 保存できなくてもタイトルへ戻る */ }
+}
+
+startTitleBgm();
+
 // タイプのアイコン(card.js の ELEMENT_LABELS と同じ)
 const ELEMENT_ICONS = {
   "火": "🔥", "水": "💧", "草": "🌿", "光": "✨", "雷": "⚡", "闇": "🌙", "風": "🌪️", "土": "🪨", "無": "⚪",
@@ -217,6 +293,7 @@ let pendingMenu = false;
 let menuLoadFailed = false;
 function goBack() {
   if (FROM === "title" || menuLoadFailed) {
+    saveTitleBgmHandoff();
     // 葉のカーテン(common/curtain.js)で 閉じてから タイトルへ。読めていなければ すぐ移る
     if (window.monjanCurtain) window.monjanCurtain.leave("/battle/");
     else location.href = "/battle/";
