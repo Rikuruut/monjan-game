@@ -1,0 +1,38 @@
+<!doctype html><html lang=ja><meta charset=utf-8><title>モンじゃん！｜ポスター比較</title>
+<link rel=stylesheet href="fonts.css">
+<style>
+@page{size:594mm 841mm;margin:0}
+*{box-sizing:border-box}
+body{margin:0;background:#ddd;display:flex;justify-content:space-evenly;align-items:center;min-height:100vh;font-family:"Dela Gothic One",sans-serif;color:#101e49}
+section{width:32vw;container-type:inline-size}
+article{height:141.58cqw;position:relative;overflow:hidden;background:var(--bg);text-align:center}
+.a{--bg:#003326;--ink:#ffdc54;--edge:#071629;--bar:#ffda51}
+.b{--bg:#00c4ed;--ink:#fff32f;--edge:#101d52;--bar:#fff32f}
+.c{--bg:#ffce05;--ink:#ff3660;--edge:white;--bar:#ff3961}
+.art{position:absolute;width:100%;left:0;top:29cqw;mask-image:linear-gradient(transparent,#000 6%,#000 94%,transparent)}
+.c .art{top:32cqw;mask-image:linear-gradient(transparent,#000 3%,#000 91%,transparent)}
+.logo{position:absolute;width:31%;height:20cqw;object-fit:contain;top:1cqw;left:34.5%}
+.name{position:absolute;left:4%;top:6cqw;font-size:1.9cqw;color:white;letter-spacing:.18em;text-align:left}
+.c .name{color:#122152}
+label{position:absolute;right:4%;top:2.7cqw;background:#ee2546;border:.65cqw solid white;box-shadow:0 .7cqw #132044;border-radius:50%;width:17cqw;height:17cqw;display:grid;place-content:center;transform:rotate(10deg);font-size:5.2cqw;line-height:1.08;color:#fff}
+header{position:absolute;top:20.5cqw;width:100%;font-size:6.7cqw;color:var(--ink);-webkit-text-stroke:1.55cqw var(--edge);paint-order:stroke fill;filter:drop-shadow(0 .65cqw #122049);transform:rotate(-3deg);white-space:nowrap}
+.a header{transform:skew(-9deg) rotate(-3deg);font-size:6.2cqw}
+.c header{font-size:6.4cqw;transform:rotate(2deg)}
+aside{position:absolute;bottom:22cqw;width:100%;background:var(--bar);padding:1.2cqw 0 1.7cqw;line-height:1.32;transform:skewY(-2deg);font-size:5cqw}
+aside div{font-size:2.6cqw}
+.c aside{color:white;transform:skewY(2deg)}
+footer{position:absolute;bottom:0;background:#fffdf4;width:100%;height:21cqw;text-align:left;padding:1.6cqw 4cqw;font-size:3.45cqw;line-height:1.55}
+time{font-size:5.7cqw;line-height:1.2}
+small{font-size:2.6cqw}
+i{font-style:normal;color:#fff;background:#1462cb;font-size:2.8cqw;border-radius:50%;padding:.15cqw .65cqw;vertical-align:middle}
+i+i{background:#ed3945}
+figure{position:absolute;right:3%;top:1.2cqw;margin:0;font-size:1.7cqw;text-align:center}
+figure img{width:15cqw;display:block;margin:auto}
+@media print{body{display:block;print-color-adjust:exact}section{width:594mm;break-after:page}article{height:840.9mm}}
+</style><body><script>
+for(const [k,h,t] of [['a','キミのモンスターをつくれ！','どうぶつ × 身のまわりのモノで、キミだけの１枚に！'],['b','オオカミと自転車が合体!?','どうぶつを選んで、身近なモノをスマホで撮ろう！'],['c','どんなコがうまれるかな？','すきなどうぶつと、身のまわりのモノを合体！']]){
+if(location.hash && location.hash!=='#'+k)continue;
+document.body.insertAdjacentHTML('beforeend',`<section><article class="${k}"><img class="art" src="${k}.png"><div class="name">MIYAJYO<br>presents</div><img class="logo" src="logo.png"><label>参加<br>無料</label><header>${h}</header><aside><div>${t}</div>つくったカードがもらえる！</aside><footer><time><small>2027.</small>1/16<i>土</i>・17<i>日</i></time>　<small>各日 10:00〜17:00</small><br>イオンモール宮崎 2F イオンホール<br><small>小学生対象　｜　1回 約5〜6分</small><figure><img src="qr.svg">モンじゃんずかん</figure></footer></article></section>`)
+}
+</script></body></html>
+

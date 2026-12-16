@@ -31,7 +31,7 @@ import { getAttributeTheme } from '../attributes';
 import { abandonTurnLog, recordView } from './turnLog';
 import { attackDurationMs, leadHits } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
-import { bossIntroTimes, type BossIntroStyle } from './bossIntro';
+import { WOLF_HOWL_AT, bossIntroTimes, type BossIntroStyle } from './bossIntro';
 import { readAutoplay } from '../devTools';
 import { isPinch, NO_ACHIEVEMENTS, type BattleAchievements } from '../game/titles';
 import { CEREMONY_BGM, CEREMONY_LOCK_MS, CEREMONY_MS, CEREMONY_SOUNDS, ceremonyKind, type CeremonyBgm, type CeremonyKind } from './ceremony';
@@ -637,8 +637,11 @@ export function useCardBattle({
       // flash の段 = 警告(wipe の段は ない)。警報(boss-alarm。2026年12月14日)は 約2秒で 消える。
       // 着地(land)に 衝撃音(boss-impact。同じ日。いちばん大きい所が 頭から 約0.5秒 なので BOSS_IMPACT_LEAD_MS 先に 鳴らす)。
       // 飛ばしたら 止める(endEncounter)。ほかの音は まだ 通常戦と同じもの
-      playSound('boss-alarm', { signal: encounterAudio.signal });
-      const times = bossIntroTimes(bossStyle).ms;
+      // ロウガライド(wolf。2026年12月16日):警報を 1.7秒で 消しきり、影が 頭を上げる 時刻に 遠吠え(boss-howl)
+      const intro = bossIntroTimes(bossStyle);
+      const times = intro.ms;
+      playSound(bossStyle === 'wolf' ? 'boss-alarm-short' : 'boss-alarm', { signal: encounterAudio.signal });
+      if (bossStyle === 'wolf') schedule(() => playSound('boss-howl', { signal: encounterAudio.signal }), Math.round(intro.at(WOLF_HOWL_AT) * 1000));
       schedule(() => playSound('boss-impact', { signal: encounterAudio.signal }), Math.max(0, times.land - BOSS_IMPACT_LEAD_MS));
       schedule(() => setEncounterStep('cpu'), times.land);
       schedule(() => {

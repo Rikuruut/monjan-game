@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>モンじゃん! ポスター 案D ボスに いどめ!</title>
+  <!-- ポスター 案D(2026年12月16日):対決の 構図。左に「きみの モンスター」= まだ 何が うまれるか 分からない たまご(合体中の たまごと 同じ 絵)、
+       右に ボスの ロウガライド、まんなかに VS。「つくって、たたかえ！」。下に 遊びの 流れを 絵文字で 5つ。
+       ゲームらしさ・ワクワクで 子供を 呼ぶ 案。共通の部品は poster-common.css、この案だけの 見た目は poster-d.css -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <link rel="stylesheet" href="/static/flyer/flyer.css">
+  <link rel="stylesheet" href="/static/flyer/poster-common.css">
+  <link rel="stylesheet" href="/static/flyer/poster-d.css">
+</head>
+<body>
+  <p class="flyer-howto">ポスター 案D ボスに いどめ! ― &size=b2 などで 大きさを かえて Ctrl + P(用紙 A4・縦・余白 なし・「背景のグラフィック」に チェック)。この行は 刷られません。</p>
+  <main class="page page--poster page--poster-d">
+    <div class="d-side d-side--you" aria-hidden="true"></div>
+    <div class="d-side d-side--boss" aria-hidden="true"></div>
+    <div class="d-slash" aria-hidden="true"></div>
+    <div class="page-frame" aria-hidden="true"></div>
+
+    <p class="p-presents">MIYAJYO presents</p>
+    <img class="p-logo" src="/battle/assets/monjan-title-logo.png" alt="モンじゃん!">
+    <h1 class="d-copy">つくって、たたかえ！</h1>
+
+    <!-- 左:きみの モンスター(たまご) -->
+    <div class="d-you">
+      <span class="d-tag d-tag--you">きみの モンスター</span>
+      <!-- たまごの絵は 白い地なので、ゲームと 同じ 卵の形(themes/fusion/index.html の #egg-clip-shape)で 切りぬく -->
+      <div class="d-egg">
+        <svg class="d-egg__svg" viewBox="14 8 192 264" aria-hidden="true">
+          <defs><clipPath id="poster-egg-clip"><path d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/></clipPath></defs>
+          <image href="/static/themes/fusion/eggs/base.webp" x="14" y="8" width="192" height="264" preserveAspectRatio="none" clip-path="url(#poster-egg-clip)"/>
+        </svg>
+        <span class="d-egg__q">？</span>
+      </div>
+      <p class="d-you__hint">どうぶつ ＋ みのまわりの モノ で<br><b>なにが うまれる？</b></p>
+    </div>
+
+    <!-- 右:ボス -->
+    <div class="d-boss">
+      <span class="d-tag d-tag--boss">👑 ボス</span>
+      <div class="d-boss__frame"><img src="/battle/monsters/boss_wolf_bicycle.png" alt="ロウガライド"></div>
+      <p class="d-boss__name">ロウガライド<small>オオカミ ＋ じてんしゃ</small></p>
+    </div>
+
+    <p class="d-vs">VS</p>
+
+    <!-- 遊びの 流れ -->
+    <ol class="d-steps">
+      <li><span class="d-steps__icon">🐺</span>どうぶつを<br>えらぶ</li>
+      <li><span class="d-steps__icon">📷</span>モノを<br>スマホで とる</li>
+      <li><span class="d-steps__icon">✨</span>がったい！</li>
+      <li><span class="d-steps__icon">⚔️</span>カード<br>バトル！</li>
+      <li class="d-steps__gift"><span class="d-steps__icon">🎁</span>カードを<br>プレゼント！</li>
+    </ol>
+
+    <section class="p-info">
+      <dl class="p-facts">
+        <div class="p-facts__date"><dt>日時</dt><dd><span class="p-date"><small>2027.</small>1/16<i>土</i>・17<i class="sun">日</i></span><span class="p-facts__time">各日 10:00〜17:00</span></dd></div>
+        <div><dt>会場</dt><dd>イオンモール宮崎 2F イオンホール</dd></div>
+        <div><dt>対象</dt><dd>小学生 ・ 1回 約5〜6分 ・ <span class="tbd">参加無料</span></dd></div>
+      </dl>
+      <div class="p-qr">
+        <img id="flyer-qr-img" class="p-qr__img" alt="モンじゃんずかんの QR コード">
+        <div class="p-qr__text">
+          <p class="p-qr__name"><img src="/static/phone/zukan-icon-192.png" alt="">モンじゃんずかん</p>
+          <p class="p-qr__lead">ここで うまれた モンスターの カードを おうちでも みられるよ！</p>
+          <p id="flyer-url" class="p-qr__url"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/static/flyer/flyer.js"></script>
+</body>
+</html>

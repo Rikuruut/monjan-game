@@ -153,12 +153,12 @@ export const CARD_ENCOUNTER_OUT_MS = 5100;
 export const CARD_ENCOUNTER_MS = 5600;
 // ボスの登場(2026年12月13日。依頼者と決めた。試作は design/boss-intro.html):最後のラウンドだけ、上の通常戦の代わりに
 // 警告 → ボスごとの登場 → 中央に大きく着地 → 王冠・BOSS・名前 → 右へ → 自分 → さいしゅう けっせん の VS → はける。
-// 段の時刻は card/bossIntro.ts(ボスごとに 約8.6〜9.1秒)。ここは 場面の切れめで 止まって見せる「間」(ms)。
+// 段の時刻は card/bossIntro.ts(ボスごとに 約8.6〜9.15秒。全体 = 着地の時刻 + 6.4秒)。ここは 場面の切れめで 止まって見せる「間」(ms)。
 // 依頼者:はじめの案(約6.5〜7秒)は「ふつうの速さだと 早くて 分かりづらい」。動きの速さ(ドン!の切れ)は 変えず、間だけ のばした
 export const CARD_BOSS_HOLD_MS = {
   /** 「ボスが くるぞ！！」を読む */
   warning: 350,
-  /** ボスが出る直前の ため(ライト・水柱・X 斬り・光の球) */
+  /** ボスが出る直前の ため(ライト・水柱・X 斬り・光の球)。ロウガライドは 月が タイヤに なった 直後(bossIntro.ts の INTRO.wolf) */
   pre: 300,
   /** 着地の 余韻 */
   land: 250,
@@ -177,7 +177,7 @@ export const CARD_FINISHER_DRAW_MS = 1400;
 // カードバトルの攻撃:勝った側が前へ出て、飛び道具が飛ぶ(main の攻撃と同じ長さ)。必殺技は ためを長く
 export const CARD_ATTACK_MS = ATTACK_DISPLAY_MS;
 export const CARD_FINISHER_ATTACK_MS = SPECIAL_ATTACK_MS;
-// 光・雷・闇はためる分だけ長くする。相手が吹き飛んだあとの余韻は共通。
+// 光・雷・闇・風・土はためる分だけ長くする。相手が吹き飛んだあとの余韻は共通。
 export const ELEMENT_FINISHER_END_HOLD_MS = 600;
 export const ELEMENT_FINISHER_ATTACK_MS = 1600;
 export const CHARGED_FINISHER_ATTACK_MS = 2100;

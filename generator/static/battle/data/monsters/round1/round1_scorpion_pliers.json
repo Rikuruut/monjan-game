@@ -1,0 +1,13 @@
+{
+  "id": "MON-0017",
+  "name": "スコルピンチ",
+  "source": {
+    "animal": "サソリ",
+    "object": "ペンチ"
+  },
+  "attribute": "土",
+  "attack": 2000,
+  "hp": 4000,
+  "description": "カチン！先のはさみで相手をギュッとはさみ、土におさえこむ。にげられないふしぎな一撃だ！",
+  "image": "/monsters/round1/round1_scorpion_pliers.png"
+}

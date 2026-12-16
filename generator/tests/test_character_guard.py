@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import app.main as main
 from app import generator, pipeline, recognizer
 from app.prompts import (DEFAULT_THEME_COLORS, NO_CHARACTER_LINE, NO_EXTRA_FACE_LINE, build_image_prompt,
-                         build_quick_check_instructions)
+                         build_quick_check_instructions, build_recognize_instructions)
 from app.validator import MAX_GENERIC_LOOK, uses_photo, validate_monster
 from app.ws_manager import ws_manager
 from tests.helpers import upload
@@ -103,6 +103,20 @@ def test_quick_check_covers_artwork_but_only_as_main():
     text = build_quick_check_instructions()
     assert "絵・イラスト・写真が主役の物" in text
     assert "ワンポイントの絵" in text and "ありふれた模様" in text
+
+
+@pytest.mark.parametrize("build", [build_quick_check_instructions, build_recognize_instructions])
+def test_screen_photo_uses_visible_subject(build):
+    text = build()
+    assert "被写体の具体名" in text and "画像検索で同じ種類の物が複数並ぶ" in text
+    assert "画面内の文字だけで推測しない" in text and "機器自体が主役" in text
+
+
+def test_screen_photo_exception_preserves_character_guard():
+    text = build_quick_check_instructions()
+    assert "画面内の実写は除く" in text
+    assert "人物やキャラクターに関わらないときは none" in text
+    assert "画面に映ったイラスト" in text
 
 
 def test_quick_check_forbids_logo_parts():

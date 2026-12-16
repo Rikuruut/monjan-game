@@ -1,0 +1,13 @@
+{
+  "id": "MON-0021",
+  "name": "ロウガライド",
+  "source": {
+    "animal": "オオカミ",
+    "object": "じてんしゃ"
+  },
+  "attribute": "闇",
+  "attack": 3000,
+  "hp": 4000,
+  "description": "かたの タイヤを うならせて、やみの けむりを まといながら ゆきやまを かけおりる。",
+  "image": "/monsters/boss_wolf_bicycle.png"
+}

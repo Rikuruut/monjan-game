@@ -120,10 +120,13 @@ export const NATURE_FINISHER_ART = { bloom: assetUrl('/assets/fx/finisher/nature
 export const LIGHT_FINISHER_ART = { halo: assetUrl('/assets/fx/finisher/light-halo.webp') };
 export const THUNDER_FINISHER_ART = { storm: assetUrl('/assets/fx/finisher/thunder-storm.webp') };
 export const DARK_FINISHER_ART = { vortex: assetUrl('/assets/fx/finisher/dark-vortex.webp') };
+export const WIND_FINISHER_ART = { tornado: assetUrl('/assets/fx/finisher/wind-tornado.webp') };
+export const EARTH_FINISHER_ART = { spire: assetUrl('/assets/fx/finisher/earth-spire.webp') };
 const finisherArt = {
   fire: FIRE_FINISHER_ART, water: WATER_FINISHER_ART,
   nature: NATURE_FINISHER_ART, light: LIGHT_FINISHER_ART,
   thunder: THUNDER_FINISHER_ART, dark: DARK_FINISHER_ART,
+  wind: WIND_FINISHER_ART, earth: EARTH_FINISHER_ART,
 };
 export type FinisherTheme = keyof typeof finisherArt;
 

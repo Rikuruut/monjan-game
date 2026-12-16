@@ -1,0 +1,102 @@
+.cb-screen--wind-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 68% 86%, #4bb9a0, #096978 38%, #102954 78%, #071835);
+}
+.cb-screen--wind-finisher .cb-finisher-field img {
+  inset: -440px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .28;
+  mix-blend-mode: normal;
+}
+.wind-finisher {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 16;
+  pointer-events: none;
+}
+.wind-track {
+  position: absolute;
+  left: 960px;
+  top: -185px;
+  width: 1130px;
+  height: 1160px;
+  transform-origin: 50% 96%;
+}
+.wind-track i, .wind-finisher > i {
+  position: absolute;
+  inset: 0;
+  background-image: var(--wind-sheet);
+  background-size: 300% 200%;
+  clip-path: inset(.8%);
+}
+.wind-finisher__tornado { transform-origin: 50% 96%; }
+.wind-track .wind-dust { inset: 710px 80px -200px; background-position: 0 100%; }
+.wind-track .wind-gust { inset: 260px 54px 120px; background-position: 50% 0; }
+.wind-track .wind-leaves { inset: 65px 0 90px; background-position: 100% 0; }
+.wind-finisher > i { inset: -90px auto auto 970px; width: 1100px; height: 1100px; }
+.wind-finisher__impact { background-position: 50% 100%; }
+.wind-feathers { background-position: 100% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .cb-screen--attack .wind-track { animation: windAdvance var(--element-attack-ms) both; }
+  .wind-finisher__tornado { animation: windSway 620ms ease-in-out 4 alternate; }
+  .wind-gust { animation: windSpiral 700ms linear 3 both; }
+  .wind-leaves { animation: windSpiral 1050ms -420ms linear 3 both; }
+  .wind-dust { animation: windBase 420ms ease-in-out 6 alternate; }
+  .cb-screen--wind-finisher.cb-screen--attack .monster-panel--cpu { animation: windLift var(--element-attack-ms) both; }
+  .cb-screen--wind-finisher.cb-screen--damage .monster-panel--cpu { animation: windDrop 280ms ease-in both; }
+  .cb-screen--damage .wind-track { animation: windClear 550ms ease-out both; }
+  .wind-finisher__impact { animation: windCross 620ms both; }
+  .wind-feathers { animation: windDrift 1390ms both; }
+}
+@keyframes windAdvance {
+  from { transform: translateX(-1120px) scale(.34,0); }
+  27% { transform: translateX(-790px) scale(.55,.58); }
+  55% { transform: translateX(-620px) scale(.91,.93); }
+  80% { transform: translateX(-30px) scale(.91,1.04); }
+  to { transform: none; }
+}
+@keyframes windSway {
+  from { transform: skewX(5deg); }
+  to { transform: skewX(-7deg); }
+}
+@keyframes windSpiral {
+  from { opacity: 0; transform: translateY(46%) scale(.33) rotate(32deg); }
+  22% { opacity: 1; }
+  74% { opacity: 1; }
+  to { opacity: 0; transform: translateY(-36%) scale(1.17) rotate(-14deg); }
+}
+@keyframes windBase {
+  from { transform: scaleX(.82) rotate(-4deg); }
+  to { transform: scaleX(1.1) rotate(3deg); }
+}
+@keyframes windLift {
+  0%, 64% { transform: none; }
+  79% { transform: translate(-90px,-52px) rotate(10deg); }
+  91% { transform: translate(-128px,-99px) rotate(-13deg); }
+  to { transform: translate(-48px,-110px) rotate(-6deg); }
+}
+@keyframes windDrop {
+  from { transform: translate(-48px,-110px) rotate(-6deg); }
+  to { transform: none; }
+}
+@keyframes windClear {
+  to { transform: translateY(-460px) scale(1.36); opacity: 0; }
+}
+@keyframes windCross {
+  from { transform: scale(.19) rotate(-21deg); }
+  34% { transform: scale(1.03); }
+  53% { opacity: 1; }
+  to { transform: scale(1.44) rotate(8deg); opacity: 0; }
+}
+@keyframes windDrift {
+  from { transform: scale(.28); opacity: 0; }
+  23% { transform: translate(-260px,-90px) scale(1.06) rotate(-24deg); opacity: 1; }
+  63% { opacity: .91; }
+  to { transform: translate(-650px,325px) scale(1.52) rotate(-60deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wind-gust, .wind-feathers { display: none; }
+  .cb-screen--damage .wind-track, .wind-finisher__impact { animation: windFade 250ms 190ms forwards; }
+}
+@keyframes windFade { to { opacity: 0; } }

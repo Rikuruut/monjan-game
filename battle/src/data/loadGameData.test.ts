@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadGameData, parseMonster } from './loadGameData';
+import { loadBoss, loadGameData, parseMonster } from './loadGameData';
 
 const player = {
   id: 'MON-0001',
@@ -158,6 +158,21 @@ describe('モンスターデータ検証', () => {
       expect(photo.cpu.id).toBe('MON-0008');
       // 練習の相手は これまでどおり 見本から(ボスと自分以外)
       expect(photo.practiceCpu.id).toBe('MON-0001');
+    });
+
+    // 開発者メニューの「ボス」(2026年12月16日)
+    it('bossId の ボスに 決める(見本の道も 撮影の道も)。loadBoss も 同じ', async () => {
+      const sample = await loadGameData(fetcherFor(), { pickIndex: () => 0, bossId: 'MON-0008' });
+      expect(sample.cpu.id).toBe('MON-0008');
+      const photo = await loadGameData(fetcherFor(), { photoId: 'abc', pickIndex: () => 0, bossId: 'MON-0008' });
+      expect(photo.cpu.id).toBe('MON-0008');
+      expect((await loadBoss(fetcherFor(), { pickIndex: () => 0, bossId: 'MON-0008' }))?.id).toBe('MON-0008');
+      expect((await loadBoss(fetcherFor(), { pickIndex: () => 0 }))?.id).toBe('MON-0007');
+    });
+
+    it('bossId の ボスが 一覧に ない・絵が 読めないときは ふだんの ランダム', async () => {
+      expect((await loadGameData(fetcherFor(), { pickIndex: () => 0, bossId: 'MON-9999' })).cpu.id).toBe('MON-0007');
+      expect((await loadGameData(fetcherFor([bossB.image]), { pickIndex: () => 0, bossId: 'MON-0008' })).cpu.id).toBe('MON-0007');
     });
 
     it('看板が ぜんぶ読めるときは その中からランダム', async () => {

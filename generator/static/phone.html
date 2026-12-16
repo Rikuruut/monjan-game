@@ -85,66 +85,30 @@
     <p class="big-text">おくっているよ…</p>
   </div>
 
-  <!-- 送信完了 -->
-  <div id="view-done" class="view hidden">
-    <p class="big-text">おくったよ!</p>
-    <p class="label-text">おおきい がめんを みてね</p>
+  <!-- おくったあと:おおきい がめんを みてね(2026年12月16日。依頼者と決めた)。
+       文化祭で 子供が スマホの たまご・カードを 見ていて、大きい画面の がったい・誕生を 見ていなかったので、
+       送ったら スマホには 大きい画面へ 目を向けさせる この1枚だけを出す(進み具合・たまご・できあがりのカードは 出さない)。
+       上の1行(#look-lead)だけ 進み具合で 変わる(phone.js の setLookLead)。前の画面は archive/20261216_before_phone_look_at_pc/ -->
+  <div id="view-look" class="view look hidden">
+    <p id="look-lead" class="look-lead">おくったよ!</p>
+    <div class="look-arrows" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="look-tv" aria-hidden="true">
+      <div class="look-tv-screen">
+        <img src="/static/phone/logo.webp" alt="">
+        <span class="look-tv-shine"></span>
+      </div>
+    </div>
+    <h1 class="look-title">おおきい がめんを<br>みてね!</h1>
+    <p class="look-sub">ここからは おおきい がめんで あそぶよ</p>
+    <!-- 会場の スマホを 貸しているので 返し忘れを防ぐ(2026年12月16日。依頼者と決めた) -->
+    <p class="look-return">📱 スマホは スタッフに かえしてね</p>
   </div>
 
-  <!-- 生成中(ローディングと、できあがりの絵) -->
-  <div id="view-progress" class="view hidden">
-    <img class="phone-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
-
-    <!-- たまご(PC と同じ絵。タイプが分かると その絵に変わる。phone.js の setEgg) -->
-    <div id="ph-egg" class="ph-egg hidden">
-      <p id="ph-egg-pop" class="ph-egg-pop"></p>
-      <div class="ph-egg-hop">
-        <img id="ph-egg-img" src="/static/themes/fusion/eggs/base.webp" alt="">
-        <span class="ph-egg-flash"></span>
-      </div>
-      <span class="ph-egg-shadow"></span>
-    </div>
-
-    <p id="ph-stage" class="big-text ph-stage">なまえを<br>かんがえているよ</p>
-    <div class="loading-bar ph-bar"><div id="ph-bar-fill" class="ph-bar-fill"></div></div>
-
-    <!-- 名前は PC の3つのボタンで選ぶ(2026年11月9日。それまではここで選んでいた。元は archive/20261109_before_pc_naming/)。
-         この欄は、撮り直しの理由を出すのに使う -->
-    <p id="ph-name-decided" class="name-decided hidden"></p>
-  </div>
-
-  <!-- できあがり:カード(2026年12月1日。ポケポケ風。それまでは 名前と絵だけ)。
-       裏向きで出て タップで めくる → 指でなぞると 3D に傾き、光の反射と虹のホロが動く。
-       表・裏は 印刷と同じ /card の iframe(表 = embed=1・裏 = side=back)。指は いちばん上の受け板が受ける(phone.js の setupCard) -->
-  <div id="view-card" class="view card-view hidden">
-    <h1 class="pick-title">カード ゲット!</h1>
-    <div id="pcard" class="pcard is-back">
-      <div class="pcard-tilt">
-        <div class="pcard-flip">
-          <div class="pcard-face pcard-front">
-            <iframe id="pcard-front" title="モンスターカード" tabindex="-1"></iframe>
-            <span class="pcard-holo" aria-hidden="true"></span>
-            <span class="pcard-glare" aria-hidden="true"></span>
-          </div>
-          <div class="pcard-face pcard-back">
-            <iframe id="pcard-back" title="カードの うら" tabindex="-1"></iframe>
-          </div>
-        </div>
-      </div>
-      <span class="pcard-burst" aria-hidden="true"></span>
-      <div id="pcard-hit" class="pcard-hit" role="button" aria-label="カードを めくる"></div>
-    </div>
-    <p id="pcard-hint" class="pcard-hint">タップして めくろう!</p>
-    <!-- ほぞん(2026年12月2日):表に めくったら出す。押すと カードの PNG(/api/card-image)を 大きく出し、長押しで カメラロールへ。
-         サーバーが http なので 共有シート(navigator.share)は使えない。画像の長押しなら http でも ほぞんできる -->
-    <button id="pcard-save" class="shoot-button small pcard-save hidden" type="button">カードを ほぞん</button>
-    <div id="save-sheet" class="save-sheet hidden" role="dialog" aria-label="カードを ほぞん">
-      <p id="save-title" class="save-title">つくっているよ…</p>
-      <img id="save-img" class="save-img hidden" alt="モンスターカード">
-      <p id="save-guide" class="save-guide"></p>
-      <a id="save-download" class="shoot-button small save-download hidden" download>ダウンロード</a>
-      <button id="save-close" class="shoot-button small" type="button">とじる</button>
-    </div>
+  <!-- 撮り直し・うまく できなかった の知らせ(PC にも出る。撮るのは スマホなので こちらにも出す) -->
+  <div id="view-note" class="view hidden">
+    <img class="phone-logo note-logo" src="/static/phone/logo.webp" alt="モンじゃん!">
+    <p id="note-title" class="big-text"></p>
+    <p id="note-reason" class="name-decided hidden"></p>
   </div>
 
   <!-- エラー -->

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>覚醒たまご｜系統別の比較</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#061e20;color:#fff5d9;font:bold clamp(12px,2vw,22px) "Yu Gothic",sans-serif}
+main{max-width:1024px;margin:auto;background:linear-gradient(#062327bd,#021718ce),url(../../generator/static/themes/fusion/bg.webp) center/cover}
+header,section{display:grid;grid-template-columns:10% repeat(3,1fr);align-items:center;text-align:center}
+header{background:#082124fa;position:sticky;top:0;z-index:2;padding:.65em 0;color:#ffe5a3}
+button{cursor:pointer;background:#23474a;color:white;border:1px solid #ffffff50;border-radius:1em;margin:auto;font:inherit;font-size:.7em;padding:.4em .6em}
+section{border-top:1px solid #ffffff29}
+strong{color:var(--accent);font-size:1.25em;text-shadow:0 2px 4px black}
+div{display:grid;place-items:center;aspect-ratio:1.16;background:var(--aura) center/auto 106% no-repeat}
+.plain div{background:none}
+svg{width:48%;filter:drop-shadow(0 4px 4px #06111a66)}
+image{transform-box:fill-box;transform-origin:50% 25%;transform:scale(1.09)}
+</style>
+<main>
+<header><button aria-pressed="true">光あり</button><span>かっこいい</span><span>かわいい</span><span>こわい</span></header>
+</main>
+<script>
+const main=document.querySelector('main');
+const button=document.querySelector('button');
+button.onclick=()=>{
+  const plain=main.classList.toggle('plain');
+  button.textContent=plain?'光なし':'光あり';
+  button.setAttribute('aria-pressed',String(!plain));
+};
+const shape='M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z';
+const types=[
+  ['fire','火','#ff9863'],['water','水','#72daff'],['nature','草','#b5ff86'],
+  ['thunder','雷','#ffe769'],['wind','風','#8affe6'],
+  ['earth','土','#ffbe87'],['light','光','#fff4aa'],['dark','闇','#d6a3ff'],
+  ['neutral','無','#e5ecff']
+];
+for(const [key,label,color] of types){
+  const row=document.createElement('section');
+  row.style.setProperty('--accent',color);
+  row.style.setProperty('--aura','url(../../generator/static/themes/fusion/aura/'+key+'.webp)');
+  row.innerHTML='<strong>'+label+'</strong>';
+  for(const suffix of ['','-cute','-scary']){
+    const id=key+suffix;
+    const src=(key==='fire'?'':key+'/')+'awakened'+suffix+'.png';
+    row.insertAdjacentHTML('beforeend','<div><svg viewBox="0 0 220 280"><clipPath id="'+id+'"><path d="'+shape+'"/></clipPath>'+
+      '<g clip-path="url(#'+id+')"><image x="14" y="8" width="192" height="264" href="'+src+'" preserveAspectRatio="none"/></g>'+
+      '<path d="'+shape+'" fill="none" stroke="#132e21" stroke-width="4"/></svg></div>');
+  }
+  main.append(row);
+}
+</script>
+</html>

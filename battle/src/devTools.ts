@@ -71,3 +71,24 @@ export function writeSkipTutorial(skip: boolean, storage: Storage | null = sessi
     // 保存できなくても、このページの中では動く
   }
 }
+
+// ボス戦の 相手を 決める(開発者メニューの「バトル操作」→「ボス」。2026年12月16日。design/boss-intro-wolf.md)。
+// '' = ふだんの ランダム。値は モンスターの id(MON-0021 など)。このタブの あいだだけ(チュートリアルを 飛ばす と 同じ)
+export const BOSS_PICK_KEY = 'monjan-boss-pick';
+
+export function readBossPick(storage: Storage | null = session()): string {
+  try {
+    return storage?.getItem(BOSS_PICK_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function writeBossPick(id: string, storage: Storage | null = session()) {
+  try {
+    if (id) storage?.setItem(BOSS_PICK_KEY, id);
+    else storage?.removeItem(BOSS_PICK_KEY);
+  } catch {
+    // 保存できなくても、このページの中では動く
+  }
+}

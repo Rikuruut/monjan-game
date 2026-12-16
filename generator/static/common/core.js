@@ -834,6 +834,8 @@ function startEggCall() {
   if (eggCall.mashOn) {
     evolution.hits = evolution.used = evolution.awakeAt = 0;
     evolution.element = "";
+    // 先読みから孵化まで同じ系統を使う。未指定の見本は従来の絵。
+    stage.dataset.eggMood = eggMood() || "cool";
     showEvolution(1);
     if (state.scene === "s3" && state.generating) renderControls();
     tryEggNotice();
@@ -1964,6 +1966,7 @@ function revealEggType(element) {
 
 function clearPartial() {
   delete stage.dataset.evolution;
+  delete stage.dataset.eggMood;
   delete stage.dataset.partial;
   delete stage.dataset.eggType;   // タイプも 新しい がったいで 消す
   eggTypeAt = 0;

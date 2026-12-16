@@ -71,7 +71,7 @@ import type { Hand, Monster } from '../types';
 import { CardBattle, type CardBattleOutcome } from './CardBattle';
 import { demoSetup, sendCardDev } from './cardDev';
 import { drawDuration, packFlipAt, shownDrawCard } from './useCardBattle';
-import { bossIntroStyle, bossIntroTimes } from './bossIntro';
+import { WOLF_HOWL_AT, bossIntroStyle, bossIntroTimes } from './bossIntro';
 import { CEREMONY_LOCK_MS, CEREMONY_MS } from './ceremony';
 import { setBattleBgmFinisherGain } from '../audio/battleBgm';
 
@@ -704,6 +704,8 @@ describe('カードバトル:必殺技', () => {
     ['光', 'light', 'halo', 'burst', true], ['光', 'light', 'halo', 'burst', false],
     ['雷', 'thunder', 'cloud', 'impact', true], ['雷', 'thunder', 'cloud', 'impact', false],
     ['闇', 'dark', 'vortex', 'impact', true], ['闇', 'dark', 'vortex', 'impact', false],
+    ['風', 'wind', 'tornado', 'impact', true], ['風', 'wind', 'tornado', 'impact', false],
+    ['土', 'earth', 'fault', 'impact', true], ['土', 'earth', 'fault', 'impact', false],
   ] as const)('%sの必殺技は発動時の画像の準備状態で演出と命中時刻を固定する (%s %s %s %s)', (attribute, theme, charge, impact, ready) => {
     const art = vi.spyOn(effects, 'finisherReady').mockReturnValue(ready);
     // jsdomでは画像の読み込みが完了しない。準備状態を指定するこのテストでは共有キャッシュを触らない。
@@ -723,7 +725,7 @@ describe('カードバトル:必殺技', () => {
       expect(Boolean(document.querySelector(`.${theme}-finisher__${charge}`))).toBe(ready);
       expect(Boolean(document.querySelector('.monster-panel--style-slash'))).toBe(!ready);
       expect(document.querySelector('.projectile')).toBeNull();
-      const hitMs = ['light', 'thunder', 'dark'].includes(theme) ? 2100 : ELEMENT_FINISHER_ATTACK_MS;
+      const hitMs = ['light', 'thunder', 'dark', 'wind', 'earth'].includes(theme) ? 2100 : ELEMENT_FINISHER_ATTACK_MS;
       if (ready) expect(document.querySelector<HTMLElement>('.cb-screen')?.style.getPropertyValue('--element-attack-ms')).toBe(hitMs + 'ms');
       wait((ready ? hitMs : CARD_FINISHER_ATTACK_MS) - 1);
       expect(hpOf(1)).toBe(hp);
@@ -1378,6 +1380,7 @@ describe('カードバトル:エンカウント', () => {
       ['MON-0007', 'lion'],
       ['MON-0008', 'dolphin'],
       ['MON-0009', 'trex'],
+      ['MON-0021', 'wolf'],
       ['MON-0013', 'common'],
       ['ほかの ボス', 'common'],
     ] as const)('ボスの id %s → 登場のしかた %s', (id, style) => {
@@ -1415,12 +1418,62 @@ describe('カードバトル:エンカウント', () => {
       expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
     });
 
-    it('ゆっくりめ:どのボスも 約8.5〜9.5秒(はじめの案より 間を のばした)', () => {
+    it('ゆっくりめ:どのボスも 約8.5〜9.5秒(はじめの案より 間を のばした。ロウガライドは 下で 約10.5秒)', () => {
       for (const style of ['lion', 'dolphin', 'trex', 'common'] as const) {
         const { end } = bossIntroTimes(style).ms;
         expect(end).toBeGreaterThanOrEqual(8500);
         expect(end).toBeLessThanOrEqual(9500);
       }
+    });
+
+    // ロウガライド(2026年12月16日。design/boss-intro-wolf.md)
+    // 2026年12月16日に「全体の テンポが 速い」と言われて 約9.15秒 → 約10.5秒(動き 1.5倍 + 間 0.6秒)
+    it('ロウガライド:約10.5秒(着地は 共通より 1.3秒 おそい)。ほかの ボスの 長さは 変わらない', () => {
+      const wolf = bossIntroTimes('wolf').ms.end;
+      expect(wolf).toBeGreaterThanOrEqual(10450);
+      expect(wolf).toBeLessThanOrEqual(10550);
+      expect(bossIntroTimes('wolf').ms.land - bossIntroTimes('common').ms.land).toBe(1300);
+      expect(bossIntroTimes('common').ms.end).toBe(8600);
+      expect(bossIntroTimes('lion').ms.end).toBe(8750);
+    });
+
+    it('ロウガライド:警報は 短い版、影が 頭を上げる 時刻に 遠吠え。ほかの ボスは いまの 警報だけ', () => {
+      const { playSound } = renderBoss('MON-0021', { packIntro: true });
+      const howlAt = Math.round(bossIntroTimes('wolf').at(WOLF_HOWL_AT) * 1000);
+      expect(playSound).toHaveBeenCalledWith('boss-alarm-short', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(playSound).not.toHaveBeenCalledWith('boss-alarm', expect.anything());
+      wait(howlAt - 1);
+      expect(playSound).not.toHaveBeenCalledWith('boss-howl', expect.anything());
+      wait(1);
+      expect(playSound).toHaveBeenCalledWith('boss-howl', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(document.querySelector('.wx-moon')).not.toBeNull();
+      expect(document.querySelector('.wx-wolf')).not.toBeNull();
+    });
+
+    it('ほかの ボスでは 遠吠えも 夜空も 出ない', () => {
+      const { playSound } = renderBoss('MON-0007', { packIntro: true });
+      wait(bossIntroTimes('lion').ms.end);
+      expect(playSound).not.toHaveBeenCalledWith('boss-howl', expect.anything());
+      expect(playSound).not.toHaveBeenCalledWith('boss-alarm-short', expect.anything());
+      expect(document.querySelector('.wx-moon')).toBeNull();
+    });
+
+    it('ロウガライド:飛ばすと 夜空・月・影・煙が 残らず、警報と 遠吠えも 止まる', () => {
+      const { playSound } = renderBoss('MON-0021', { packIntro: true });
+      wait(Math.round(bossIntroTimes('wolf').at(WOLF_HOWL_AT) * 1000) + 100);
+      const signals = playSound.mock.calls
+        .filter(([sound]) => sound === 'boss-alarm-short' || sound === 'boss-howl')
+        .map(([, options]) => (options as { signal: AbortSignal }).signal);
+      expect(signals).toHaveLength(2);
+      expect(signals.some((signal) => signal.aborted)).toBe(false);
+      press('Enter');
+      expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+      expect(document.querySelector('.wx-sky, .wx-moon, .wx-wolf, .wx-puff, .wx-cloud')).toBeNull();
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+      // 残りの予約で 遠吠えを 鳴らし直さない
+      const howls = playSound.mock.calls.filter(([sound]) => sound === 'boss-howl').length;
+      wait(bossIntroTimes('wolf').ms.end);
+      expect(playSound.mock.calls.filter(([sound]) => sound === 'boss-howl')).toHaveLength(howls);
     });
 
     it.each(['Enter', 'ArrowLeft', 'ArrowRight'] as const)('%s で 飛ばすと すぐ パック選び(残りの予約で 二重に進まない・部品も 残らない)', (key) => {

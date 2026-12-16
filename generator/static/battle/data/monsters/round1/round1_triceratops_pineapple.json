@@ -1,0 +1,13 @@
+{
+  "id": "MON-0019",
+  "name": "トリクラップル",
+  "source": {
+    "animal": "トリケラトプス",
+    "object": "パイナップル"
+  },
+  "attribute": "草",
+  "attack": 3000,
+  "hp": 5000,
+  "description": "しっぽの葉っぱをブンとふり、草の刃で相手をおし返す。このいちげき、止められるか！",
+  "image": "/monsters/round1/round1_triceratops_pineapple.png"
+}

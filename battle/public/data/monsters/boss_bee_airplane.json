@@ -1,0 +1,13 @@
+{
+  "id": "MON-0022",
+  "name": "ビーグライド",
+  "source": {
+    "animal": "ハチ",
+    "object": "ひこうき"
+  },
+  "attribute": "風",
+  "attack": 3000,
+  "hp": 4000,
+  "description": "しょっかくの ジェットを ふかして、すきとおった はねで そらを まいおりる。",
+  "image": "/monsters/boss_bee_airplane.png"
+}

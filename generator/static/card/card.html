@@ -20,6 +20,8 @@
          --dx/--dy で ずらしても ふちまで とどくよう 紙の外まで 引き、はがきの外は .sheet が 切る。
          刷れないふち(3〜5mm)には インクが のらないので、紙の上では ふちの 少し手前で 止まる -->
     <svg class="sheet-crop" viewBox="0 0 100 148" aria-hidden="true">
+      <!-- 表の裁断線。線幅の半分だけ外へ広げ、線の内側を仕上がり寸法に合わせる -->
+      <rect class="crop-front" x="18.425" y="37.925" width="63.15" height="88.15" stroke="#a9c6b5" />
       <path class="crop-front" d="M18.5 34V-10M81.5 34V-10M18.5 130V158M81.5 130V158
                                   M14.5 38H-10M85.5 38H110M14.5 126H-10M85.5 126H110" />
       <path class="crop-back" d="M18.5 37.5V-10M81.5 37.5V-10M18.5 126.5V158M81.5 126.5V158

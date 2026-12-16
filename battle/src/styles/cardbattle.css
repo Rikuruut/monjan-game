@@ -240,6 +240,19 @@
 }
 .cb-card--tiny.cb-card--star3::after { inset: -4px; border-radius: 13px; box-shadow: 0 0 10px 3px #ff4d5a; }
 .cb-card--skill   { --card-color: #a77be8; --card-frame: #4b2a7a; --card-bg-a: #f7f1ff; --card-bg-b: #e0d0ff; }
+.cb-card--heal { --card-color: #91df65; --card-frame: #136344; --card-bg-a: #fffde3; --card-bg-b: #baffcb; }
+.cb-card--seal { --card-color: #c29aff; --card-frame: #492483; --card-bg-a: #fff7ed; --card-bg-b: #d2c0ff; }
+.cb-card:is(.cb-card--heal, .cb-card--seal) .cb-card__badge {
+  background: var(--card-frame);
+  color: #fffbe6;
+}
+.cb-card:is(.cb-card--heal, .cb-card--seal) .cb-card__name { color: var(--card-frame); }
+.cb-skill-art { display: block; width: 1.78em; height: auto; filter: drop-shadow(0 .035em 0 #fff); }
+.cb-card--small .cb-skill-art { width: 1.42em; }
+.cb-card--tiny .cb-skill-art { width: 1.48em; }
+.cb-card--tiny.cb-card--seal .cb-card__name { font-size: 11px; }
+.cb-info .cb-card--tiny:is(.cb-card--heal, .cb-card--seal) .cb-card__badge { font-size: 9px; padding-inline: 4px; }
+.cb-info .cb-card--tiny.cb-card--seal .cb-card__name { font-size: 8px; }
 .cb-card--finisher { --card-color: var(--gold); --card-frame: #8a5a00; --card-bg-a: #fff6cf; --card-bg-b: #ffd75e; }
 
 /* ★:ふち取り(text-stroke)は つぶれるので使わず、色と影で見せる */
@@ -652,7 +665,8 @@
 }
 @keyframes cbChain { from { opacity: 0; scale: 2; } }
 /* 解けた鎖(CardBattle.tsx の CpuHand):ターンの終わりまで残り、左右の半分に割れて 回りながら落ちる。まんなかで 光が はじける */
-.cb-chain--left { width: 64px; height: 64px; animation: none; }
+.cb-chain .cb-skill-art { width: 88px; }
+.cb-chain--left { width: 88px; height: 76px; animation: none; }
 .cb-chain--left i { position: absolute; inset: 0; font-style: normal; }
 .cb-chain--left i:first-child { clip-path: inset(0 50% 0 0); }
 .cb-chain--left i:nth-child(2) { clip-path: inset(0 0 0 50%); }

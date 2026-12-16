@@ -44,9 +44,12 @@ export interface Monster {
 ※ MON-0004〜0006 は 2026年11月5日に API で作った（`generator/tools/make_cpu_monsters.py`）。
 ## ボス(2026年12月3日)
 - `public/data/bosses.json` … `bosses`(看板モンスター3体の JSON のパス)と `fallback`(看板の絵が1つもないときの代わり)。ボスは `bosses` のうち 絵が読めるものから ランダム。
-- `MON-0007`: ブロロオン(ライオン+くるま)→ `/monsters/boss_lion_car.png`(JSON は `boss_lion_car.json`)
-- `MON-0008`: アンブレルカ(イルカ+かさ)→ `/monsters/boss_dolphin_umbrella.png`(JSON は `boss_dolphin_umbrella.json`)
-- `MON-0009`: ジョキザウルス(ティラノサウルス+はさみ)→ `/monsters/boss_trex_scissors.png`(JSON は `boss_trex_scissors.json`)
+- いまの3体(2026年12月16日に 依頼者が 入れ替えた):
+  - `MON-0007`: ブロロオン(ライオン+くるま。火・tackle)→ `/monsters/boss_lion_car.png`(JSON は `boss_lion_car.json`)
+  - `MON-0021`: ロウガライド(オオカミ+じてんしゃ。闇・slash)→ `/monsters/boss_wolf_bicycle.png`(JSON は `boss_wolf_bicycle.json`)
+  - `MON-0022`: ビーグライド(ハチ+ひこうき。風・dive)→ `/monsters/boss_bee_airplane.png`(JSON は `boss_bee_airplane.json`)
+- ロウガライド・ビーグライドの 絵は パックの外装の 元の絵 `battle/source-art/mascots/wolf_bicycle.png`・`bee_airplane.png`(1024×768)を写した。名前は 依頼者、タイプ・説明・攻撃の型は 絵を見て決めた 仮。
+- 外した2体(JSON と絵は 残してある。`bosses.json` に もどせば また出る):`MON-0008` アンブレルカ(イルカ+かさ。`boss_dolphin_umbrella`)・`MON-0009` ジョキザウルス(ティラノサウルス+はさみ。`boss_trex_scissors`)
 - 名前・タイプ・説明・⚔♡ は 仮。絵は ライオン・イルカが `generator/outputs/mascot_20261202_141852/` の 元の 1024×768、ティラノが 直下の `もんジャン看板モンスター/` から写した。
 
 ※ `MON-0003` ボトルキリギリスは絵がなかったので、2026年11月5日に削除した（依頼者の指示）。

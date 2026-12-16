@@ -34,7 +34,7 @@ export const INTRO_LINES: { text: string; scene: IntroScene }[] = [
 // /static/ は サーバーが配るので、単体の開発(npm run dev)では 読めず 絵文字になる
 const LION_PATH = '/static/phone/animals/lion.webp';
 const CAMERA_ICON_PATH = '/static/phone/camera-icon-192.png';
-const BOSS_PATHS = ['boss_lion_car', 'boss_dolphin_umbrella', 'boss_trex_scissors'].map((name) => assetUrl(`/monsters/${name}.png`));
+const BOSS_PATHS = ['boss_lion_car', 'boss_wolf_bicycle', 'boss_bee_airplane'].map((name) => assetUrl(`/monsters/${name}.png`));
 
 /** 読めないときは 代わりの絵文字を出す絵 */
 function Picture({ src, fallback, className }: { src: string; fallback: string; className: string }) {

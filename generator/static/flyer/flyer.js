@@ -54,17 +54,27 @@ document.documentElement.classList.toggle("bare", new URLSearchParams(location.s
 // transform で 中身(字・カードの iframe・QR)ごと 大きくなり、並びは A4 と 同じ。
 // zoom は 使わない(カードの iframe の 中身が 拡大されず、窓だけ 大きくなって カードの うら面が 下に はみ出た)。
 // 画面で 見るときは 拡大した分の 余白を 右と下に とる(印刷では とらない:A3 を こえて 2ページ目が 出る)。
-// @page の 用紙は class では 切りかえられないので、style を 足して 上書きする
-if ((new URLSearchParams(location.search).get("size") || "").toLowerCase() === "a3") {
-  document.documentElement.classList.add("a3");
+// @page の 用紙は class では 切りかえられないので、style を 足して 上書きする。
+// ポスター(2026年12月16日)のため A3 のほかに A2・A1・B3・B2・B1 も(どれも A4 と ほぼ 同じ 縦横比)。
+// 倍率は 幅と 高さの 小さいほう(B判は A4 より ごくわずか 縦長なので、幅で 合わせると 0.3mm はみ出て 2ページ目が 出る)
+const PAPER_SIZES = {
+  a3: [297, 420], a2: [420, 594], a1: [594, 841],
+  b3: [364, 515], b2: [515, 728], b1: [728, 1030],
+};
+const paperKey = (new URLSearchParams(location.search).get("size") || "").toLowerCase();
+if (PAPER_SIZES[paperKey]) {
+  const [w, h] = PAPER_SIZES[paperKey];
+  const scale = Math.min(w / 210, h / 297);
+  const label = paperKey.toUpperCase();
+  document.documentElement.classList.add("scaled", paperKey);
   const style = document.createElement("style");
   style.textContent =
-    "@page { size: A3 portrait; margin: 0; }" +
-    ".a3 .page { flex: none; transform: scale(1.41421); transform-origin: top left; }" +
-    "@media screen { .a3 body { align-items: flex-start; padding-left: 6mm; } .a3 .page { margin: 0 87mm 123mm 0; } }";
+    `@page { size: ${w}mm ${h}mm; margin: 0; }` +
+    `.scaled .page { flex: none; transform: scale(${scale.toFixed(5)}); transform-origin: top left; }` +
+    `@media screen { .scaled body { align-items: flex-start; padding-left: 6mm; } .scaled .page { margin: 0 ${w - 210}mm ${h - 297}mm 0; } }`;
   document.head.appendChild(style);
   const howto = document.querySelector(".flyer-howto");
-  if (howto) howto.textContent = howto.textContent.replace("A4", "A3");
+  if (howto) howto.textContent = howto.textContent.replace("用紙 A4", `用紙 ${label}`);
 }
 
 async function main() {

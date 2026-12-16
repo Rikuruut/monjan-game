@@ -40,8 +40,14 @@ async def page_card() -> FileResponse:
 
 
 # フライヤーの 案(2026年12月11日):a = 夜空(はじめの 案)・b = 森・c = 白地の ポスター・d = パックの 絵。all = 4案の 見くらべ。
-# guide = あそびかたの紙(保護者向けに 遊びの流れ。QR なし)
-FLYER_DESIGNS = {"a": "index.html", "b": "b.html", "c": "c.html", "d": "d.html", "all": "all.html", "guide": "guide.html"}
+# guide = あそびかたの紙(保護者向けに 遊びの流れ。QR なし)。
+# poster〜poster-d = 本番(2027年1月16・17日 イオンモール宮崎)の ポスターの 4案(2026年12月16日)・posters = その見くらべ
+FLYER_DESIGNS = {
+    "a": "index.html", "b": "b.html", "c": "c.html", "d": "d.html", "all": "all.html",
+    "guide": "guide.html",
+    "poster": "poster.html", "poster-b": "poster-b.html", "poster-c": "poster-c.html", "poster-d": "poster-d.html",
+    "posters": "poster-all.html",
+}
 
 
 @router.get("/flyer")

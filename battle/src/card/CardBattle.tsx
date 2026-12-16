@@ -9,6 +9,8 @@ import { NatureFinisher } from './NatureFinisher';
 import { LightFinisher } from './LightFinisher';
 import { ThunderFinisher } from './ThunderFinisher';
 import { DarkFinisher, DarkVortex } from './DarkFinisher';
+import { WindFinisher, WindTornado } from './WindFinisher';
+import { EarthDebris, EarthFinisher } from './EarthFinisher';
 import { FireFinisher } from './FireFinisher';
 import { MashDuel } from './MashDuel';
 import { AttackProjectile, impactField, ImpactBurst, ParticleLayer, preloadStyleArt, StyleStrike } from '../BattleEffects';
@@ -23,7 +25,7 @@ import { isLastRound, tutorialStep, type BattleState, type Side } from '../game/
 import type { RandomSource } from '../game/logic';
 import { assetUrl, usePadButtons } from '../integration';
 import type { AttackStyle, Hand, Monster } from '../types';
-import { cardLabel, CardView, FinisherArtContext } from './CardView';
+import { cardLabel, CardView, FinisherArtContext, SealArt } from './CardView';
 import { ClashStage } from './ClashStage';
 import { FighterPanel } from './FighterPanel';
 import { HandZone } from './HandGuide';
@@ -557,12 +559,12 @@ const CpuHand = memo(function CpuHand({
               // めくったあとは、出したカードを うすくする(どれを出したかが わかる)
               className={cx(revealed && card.id === clash?.cpuCard.id && 'cb-card--used')}
             />
-            {card.hand === sealed && <span className="cb-chain" aria-label="ふうじられている">⛓️</span>}
+            {card.hand === sealed && <span className="cb-chain" aria-label="ふうじられている"><SealArt /></span>}
             {/* 解けた鎖:ターンの終わりまで残し、左右に割れて 飛んでいく */}
             {!sealed && card.hand === leftover && (
               <span className={cx('cb-chain', 'cb-chain--left', breaking && 'cb-chain--break')} aria-hidden="true">
-                <i>⛓️</i>
-                <i>⛓️</i>
+                <i><SealArt /></i>
+                <i><SealArt /></i>
                 {breaking && <b className="cb-chain__spark">✦</b>}
               </span>
             )}
@@ -805,6 +807,8 @@ export function CardBattle({
         <div className={`cb-finisher-field special-cutin--${themes.player}`} aria-hidden="true">
           {finisherField && <img src={finisherField} alt="" draggable={false} />}
           {finisherTheme === 'dark' && <DarkVortex />}
+          {finisherTheme === 'wind' && <WindTornado />}
+          {finisherTheme === 'earth' && view === 'damage' && <EarthDebris />}
         </div>
       )}
       {/* 卓の上の置き場(自分・相手のマットと 場の台)。位置は UI に合わせて CSS で描く(cardbattle.css の .cb-mat) */}
@@ -990,6 +994,8 @@ export function CardBattle({
       {finisherTheme === 'light' && <LightFinisher hit={view === 'damage'} />}
       {finisherTheme === 'thunder' && <ThunderFinisher hit={view === 'damage'} />}
       {finisherTheme === 'dark' && <DarkFinisher hit={view === 'damage'} />}
+      {finisherTheme === 'wind' && <WindFinisher hit={view === 'damage'} />}
+      {finisherTheme === 'earth' && <EarthFinisher hit={view === 'damage'} />}
       {finisherTheme === 'fire' && <FireFinisher hit={view === 'damage'} />}
       {cutin && <SpecialCutin monster={player} theme={themes.player} field={finisherField}
         ready={view === 'finisher-ready'} onFire={() => battle.press('center')} />}

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>モンじゃん! ポスター 案B 合体の式が主役</title>
+  <!-- ポスター 案B(2026年12月16日):合体の式そのものを 主役に。明るい 空色の地(モールの 明るい 通路で 目立つ・何をするか ひと目で 分かる)。
+       上に ロゴ → 大きな式「オオカミ ＋ じてんしゃ」→ ＝ → できた ロウガライド の絵 → ほかの 2体の 式 → 日時・会場・QR。
+       共通の部品は poster-common.css、この案だけの 見た目は poster-b.css -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <link rel="stylesheet" href="/static/flyer/flyer.css">
+  <link rel="stylesheet" href="/static/flyer/poster-common.css">
+  <link rel="stylesheet" href="/static/flyer/poster-b.css">
+</head>
+<body>
+  <p class="flyer-howto">ポスター 案B 合体の式が主役 ― &size=b2 などで 大きさを かえて Ctrl + P(用紙 A4・縦・余白 なし・「背景のグラフィック」に チェック)。この行は 刷られません。</p>
+  <main class="page page--poster page--poster-b">
+    <div class="page-frame" aria-hidden="true"></div>
+    <p class="p-presents">MIYAJYO presents</p>
+    <img class="p-logo" src="/battle/assets/monjan-title-logo.png" alt="モンじゃん!">
+
+    <h1 class="b-copy">きみは なにと がったいする？</h1>
+
+    <!-- 大きな式:どうぶつ ＋ モノ -->
+    <div class="b-inputs">
+      <div class="b-input">
+        <span class="b-input__tag">どうぶつを えらぶ</span>
+        <img class="b-input__img" src="/static/phone/animals/wolf.webp" alt="">
+        <span class="b-input__label">オオカミ</span>
+      </div>
+      <span class="b-plus">＋</span>
+      <div class="b-input">
+        <span class="b-input__tag">みのまわりの モノを とる</span>
+        <span class="b-input__img b-input__thing" aria-hidden="true">🚲</span>
+        <span class="b-input__label">じてんしゃ</span>
+      </div>
+    </div>
+    <div class="b-equals" aria-hidden="true">▼</div>
+
+    <!-- できあがり -->
+    <figure class="b-result">
+      <img class="b-result__img" src="/battle/monsters/boss_wolf_bicycle.png" alt="ロウガライド">
+      <figcaption class="b-result__name"><small>きみだけの モンスター</small>ロウガライド</figcaption>
+    </figure>
+    <p class="p-sticker"><span class="p-sticker__s">さいごに</span><span class="p-sticker__l">カードを<br>プレゼント！</span></p>
+
+    <!-- ほかの 2体(小さく) -->
+    <ul class="b-more">
+      <li><img src="/battle/monsters/round1/round1_jellyfish_photo.png" alt=""><span>クラゲ ＋ <span class="tbd">いちご</span><br><b>＝ ジェリード</b></span></li>
+      <li><img src="/battle/monsters/boss_bee_airplane.png" alt=""><span>ハチ ＋ ひこうき<br><b>＝ ビーグライド</b></span></li>
+    </ul>
+
+    <section class="p-info">
+      <dl class="p-facts">
+        <div class="p-facts__date"><dt>日時</dt><dd><span class="p-date"><small>2027.</small>1/16<i>土</i>・17<i class="sun">日</i></span><span class="p-facts__time">各日 10:00〜17:00</span></dd></div>
+        <div><dt>会場</dt><dd>イオンモール宮崎 2F イオンホール</dd></div>
+        <div><dt>対象</dt><dd>小学生 ・ 1回 約5〜6分 ・ <span class="tbd">参加無料</span></dd></div>
+      </dl>
+      <div class="p-qr">
+        <img id="flyer-qr-img" class="p-qr__img" alt="モンじゃんずかんの QR コード">
+        <div class="p-qr__text">
+          <p class="p-qr__name"><img src="/static/phone/zukan-icon-192.png" alt="">モンじゃんずかん</p>
+          <p class="p-qr__lead">ここで うまれた モンスターの カードを おうちでも みられるよ！</p>
+          <p id="flyer-url" class="p-qr__url"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/static/flyer/flyer.js"></script>
+</body>
+</html>

@@ -4,11 +4,12 @@ import { CardBattleEntry, type CardBattleOutcome } from './card/CardBattle';
 import { CEREMONY_LOCK_MS, RESULT_MS, type CeremonyBgm } from './card/ceremony';
 import type { GodPackLook } from './card/useCardBattle';
 import type { Star } from './game/cards';
+import type { Monster } from './types';
 import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './card/cardDev';
 import { SoundControls } from './components/SoundControls';
-import { loadGameData, type GameData } from './data/loadGameData';
+import { loadBoss, loadGameData, type GameData } from './data/loadGameData';
 import { DevMenu, type DevJump } from './DevMenu';
-import { readAutoplay, readSkipTutorial, writeAutoplay, writeSkipTutorial, type Autoplay } from './devTools';
+import { readAutoplay, readBossPick, readSkipTutorial, writeAutoplay, writeBossPick, writeSkipTutorial, type Autoplay } from './devTools';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import type { BattleBgmSong } from './audio/battleBgm';
 import {
@@ -71,6 +72,8 @@ interface BattleRun {
   encounter: boolean;
   /** 開発者メニュー:1体目の チュートリアル(指南の3ターン)を 飛ばす。対戦の途中では 変えない(はじめた時に 決める) */
   skipTutorial: boolean;
+  /** 開発者メニューの「ボス」で 選び直した ボス(null = 読みこんだ data.cpu)。はじめた時に 決める */
+  boss: Monster | null;
 }
 
 
@@ -112,6 +115,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     godPack: null,
     encounter: false,
     skipTutorial: readSkipTutorial(),
+    boss: null,
   });
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
   // 決着の演出で 流しはじめた 勝ち・負けの曲(リザルトで 頭から かけ直さずに つづける)
@@ -132,10 +136,18 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     writeSkipTutorial(skip);
     setSkipTutorialState(skip);
   };
+  // 開発者メニューの「ボス」(このタブの あいだ。'' = ランダム)。変えたら ボスを 選び直し、次に はじめる対戦から 使う
+  const [bossPick, setBossPickState] = useState(() => readBossPick());
+  const [pickedBoss, setPickedBoss] = useState<Monster | null>(null);
+  const setBossPick = (id: string) => {
+    writeBossPick(id);
+    setBossPickState(id);
+    void loadBoss(fetch, { bossId: id }).then((boss) => { if (boss) setPickedBoss(boss); });
+  };
 
   useEffect(() => {
     let alive = true;
-    loadGameData(fetch, { photoId: launch.photoId, playerName: launch.playerName })
+    loadGameData(fetch, { photoId: launch.photoId, playerName: launch.playerName, bossId: readBossPick() })
       .then((loaded) => { if (alive) setData(loaded); })
       .catch((reason: unknown) => {
         if (alive) setError(reason instanceof Error ? reason.message : 'データを読み込めませんでした。');
@@ -174,6 +186,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       godPack: options.godPack ?? null,
       encounter: options.encounter ?? false,
       skipTutorial: options.skipTutorial ?? skipTutorial,
+      boss: pickedBoss ?? current.boss,
     }));
     setOutcome(null);
     setEndingBgm(null);
@@ -323,10 +336,11 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // 演出を見るときは、両方のモンスターのタイプを選んだものにする(攻撃の色・音)
   const fighters = useMemo(() => {
     if (!data) return null;
-    if (!run.attribute) return data;
-    if (run.demo === 'finisher') return { ...data, player: { ...data.player, attribute: run.attribute } };
-    return { ...data, player: { ...data.player, attribute: run.attribute }, cpu: { ...data.cpu, attribute: run.attribute } };
-  }, [data, run.attribute, run.demo]);
+    const base = run.boss ? { ...data, cpu: run.boss } : data;
+    if (!run.attribute) return base;
+    if (run.demo === 'finisher') return { ...base, player: { ...base.player, attribute: run.attribute } };
+    return { ...base, player: { ...base.player, attribute: run.attribute }, cpu: { ...base.cpu, attribute: run.attribute } };
+  }, [data, run.attribute, run.demo, run.boss]);
 
   if (error) {
     return (
@@ -419,6 +433,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         skipTutorial={skipTutorial}
         onSkipTutorial={setSkipTutorial}
         onSkipTutorialNow={() => startBattle({ round: 1, packIntro: true, skipTutorial: true })}
+        bossPick={bossPick}
+        bossPickName={bossPick ? (pickedBoss ?? data.cpu).name : ''}
+        onBossPick={setBossPick}
         onBgmSeam={showBgmSeam}
         onCommand={sendCommand}
         onForced={setForced}

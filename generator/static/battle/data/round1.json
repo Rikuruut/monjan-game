@@ -1,16 +1,16 @@
 {
   "opponents": [
-    "/data/monsters/round1/round1_bee_battery.json",
-    "/data/monsters/round1/round1_orca_speaker.json",
-    "/data/monsters/round1/round1_triceratops_bicycle.json",
-    "/data/monsters/round1/round1_spider_pinecone.json",
-    "/data/monsters/round1/round1_mantis_bust.json"
+    "/data/monsters/round1/round1_rabbit_pinecone.json",
+    "/data/monsters/round1/round1_scorpion_pliers.json",
+    "/data/monsters/round1/round1_gorilla_scissors.json",
+    "/data/monsters/round1/round1_triceratops_pineapple.json",
+    "/data/monsters/round1/round1_jellyfish_photo.json"
   ],
   "attack_styles": {
-    "/data/monsters/round1/round1_bee_battery.json": "thrust",
-    "/data/monsters/round1/round1_orca_speaker.json": "sweep",
-    "/data/monsters/round1/round1_triceratops_bicycle.json": "headbutt",
-    "/data/monsters/round1/round1_spider_pinecone.json": "punch",
-    "/data/monsters/round1/round1_mantis_bust.json": "slash"
+    "/data/monsters/round1/round1_rabbit_pinecone.json": "dive",
+    "/data/monsters/round1/round1_scorpion_pliers.json": "bite",
+    "/data/monsters/round1/round1_gorilla_scissors.json": "slash",
+    "/data/monsters/round1/round1_triceratops_pineapple.json": "sweep",
+    "/data/monsters/round1/round1_jellyfish_photo.json": "punch"
   }
 }

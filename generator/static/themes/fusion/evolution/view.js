@@ -11,7 +11,11 @@
   const root = "/static/themes/fusion/";
   const ring = root + "evolution/stardust.webp";
   const normal = key => root + "eggs/" + key + ".webp";
-  const awakened = key => root + "evolution/" + key + "-awakened.webp";
+  function awakened(key) {
+    const mood = stage.dataset.eggMood;
+    const suffix = mood === "cute" || mood === "scary" ? "-" + mood : "";
+    return root + "evolution/" + key + "-awakened" + suffix + ".webp";
+  }
   const growth = key => root + "evolution/" + key + "-growth.webp";
   const full = key => root + "aura/" + key + ".webp";
   const caption = stage.querySelector(".peek-caption-text");
@@ -24,7 +28,7 @@
     warm.set(src, img);
   }
 
-  // 判定が届いた時点で、その属性の絵だけを先読みする。
+  // 判定が届いた時点で、覚醒絵は選択した属性・系統の1枚だけを先読みする。
   stage.addEventListener("eggprepare", ({ detail: { key } }) => {
     [normal(key), growth(key), awakened(key), full(key)].forEach(preload);
   });

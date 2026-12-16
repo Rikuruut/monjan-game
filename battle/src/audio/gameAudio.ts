@@ -68,7 +68,11 @@ export type GameSound =
   // ボスの登場の 警告(録音 boss-alarm.mp3。2026年12月14日に 依頼者が入れた「警報が鳴る」)。読めないときは start の合成音
   | 'boss-alarm'
   // ボスの着地の 衝撃音(録音 boss-impact.mp3。2026年12月14日に 依頼者が入れた「文字表示の衝撃音3」)。読めないときは summon の合成音
-  | 'boss-impact';
+  | 'boss-impact'
+  // 警報の 短い版(ロウガライドの 登場だけ。遠吠えの前に 消しきる。2026年12月16日。design/boss-intro-wolf.md)
+  | 'boss-alarm-short'
+  // ロウガライドの 遠吠え(録音 boss-howl.mp3。2026年12月16日に 依頼者が入れた「オオカミの遠吠え」)。読めないときは 合成の 遠吠え
+  | 'boss-howl';
 
 export type GameSoundOptions = {
   attribute?: string;
@@ -207,6 +211,11 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   'boss-alarm': { file: 'boss-alarm.mp3', gain: 0.223, maxSec: 2.2, fadeSec: 0.5 },
   // 約3.3秒(0.5秒で ふくらみ → 0.5〜1.35秒が いちばん大きい → 3.1秒まで 消えていく)。そのまま 最後まで。
   'boss-impact': { file: 'boss-impact.mp3', gain: 0.195 },
+  // ロウガライドの 登場だけ:警報を 1.7秒で 消しきる(1.2秒から 0.5秒で フェード)。遠吠え(約1.95秒)と 重ねない
+  'boss-alarm-short': { file: 'boss-alarm.mp3', gain: 0.223, maxSec: 1.7, fadeSec: 0.5 },
+  // 約2.4秒(はじめの 0.6秒が いちばん大きく、1.7秒で ほぼ 消える)。K特性の 120ms の最大は 警報より 2.4dB 大きいので、
+  // 警報と 同じ強さ(通常)に なるよう gain を下げた(headless Edge の decodeAudioData で 測った)。最長 1.5秒・0.4秒で フェード
+  'boss-howl': { file: 'boss-howl.mp3', gain: 0.17, maxSec: 1.5, fadeSec: 0.4 },
 };
 // 録音が読めないときに鳴らす合成音(新しく足した場面)
 const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
@@ -221,6 +230,7 @@ const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
   'finisher-reveal': 'reveal',
   'boss-alarm': 'start',
   'boss-impact': 'summon',
+  'boss-alarm-short': 'start',
 };
 const sampleBuffers = new Map<string, AudioBuffer>();
 let samplesContext: AudioContext | null = null;
@@ -656,6 +666,43 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
         tone(now + 0.06, base * 2, 0.32, 0.05, 'sine');
         tone(now + 0.12, base * 2.5, 0.36, 0.04, 'sine');
       }
+      break;
+    }
+    case 'boss-howl': {
+      // 合成の 遠吠え(録音が ないとき):三角波 1つを ローパスに通し、380 → 620Hz(0.4秒)→ 420Hz(0.8秒)、6Hz の ゆれ。約1.2秒
+      const howl = context.createOscillator();
+      const vibrato = context.createOscillator();
+      const depth = context.createGain();
+      const gain = context.createGain();
+      howl.type = 'triangle';
+      howl.frequency.setValueAtTime(380, now);
+      howl.frequency.exponentialRampToValueAtTime(620, now + 0.4);
+      howl.frequency.exponentialRampToValueAtTime(420, now + 1.2);
+      vibrato.frequency.setValueAtTime(6, now);
+      depth.gain.setValueAtTime(0.0001, now);
+      depth.gain.exponentialRampToValueAtTime(14, now + 0.5);
+      const level = Math.min(MAX_TONE_VOLUME, 0.09 * SFX_TONE_BOOST);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(level, now + 0.25);
+      gain.gain.setValueAtTime(level, now + 0.75);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+      vibrato.connect(depth);
+      depth.connect(howl.frequency);
+      // フィルターが ない 環境(古い ブラウザ・テスト)は そのまま
+      if (typeof context.createBiquadFilter === 'function') {
+        const filter = context.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1400, now);
+        howl.connect(filter);
+        filter.connect(gain);
+      } else {
+        howl.connect(gain);
+      }
+      gain.connect(synthOutput);
+      howl.start(now);
+      vibrato.start(now);
+      howl.stop(now + 1.25);
+      vibrato.stop(now + 1.25);
       break;
     }
     case 'rare-draw':

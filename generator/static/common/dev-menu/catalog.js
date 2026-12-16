@@ -206,6 +206,8 @@
             battleAct("light-finisher", "✨ 光のひっさつ", "光タイプで 空から光の柱を落とす"),
             battleAct("thunder-finisher", "⚡ 雷のひっさつ", "雷タイプで 大きなかみなりを落とす"),
             battleAct("dark-finisher", "🌑 闇のひっさつ", "闇タイプで 黒いうずにすいこむ"),
+            battleAct("wind-finisher", "🌪️ 風のひっさつ", "風タイプで 大きなたつまきを起こす"),
+            battleAct("earth-finisher", "🪨 土のひっさつ", "土タイプで 地面から大きな岩を出す"),
             battleAct("demo:star3", "🌟 ★3 を ひく", "山札から ★3 が 1枚"),
             battleAct("demo:star3-many", "🌟 ★3 を 3まい", "つづけて ★3 が 3枚"),
           ],
@@ -255,6 +257,19 @@
             { t: "act", id: "skip-tutorial-now", label: "チュートリアルなしで 1体目から", note: "いまの 対戦を やめて、1体目の パック選びから(この1回だけ)",
               page: "battle", close: true, test: true },
           ],
+        },
+        {
+          // 2026年12月16日:ボスごとの 登場を 作り込むあいだ、同じ ボスを くり返し 見るため(design/boss-intro-wolf.md)
+          title: "ボス", badge: "setting",
+          note: "ボス戦の 相手を 決めます(ふだんは 3体から ランダム)。次に はじめる 対戦から 効き、撮影へ 行って もどっても つづきます。" +
+            "このタブを 閉じると ランダムに もどります(ランダム 以外の あいだは 画面の上に 札)。「演出を見る」の エンカウントも この ボスで 出ます。",
+          items: [{
+            t: "choice", id: "boss-pick", label: "ボス", page: "battle", keep: "tab",
+            options: [
+              { value: "", label: "ランダム" }, { value: "MON-0007", label: "ブロロオン" },
+              { value: "MON-0021", label: "ロウガライド" }, { value: "MON-0022", label: "ビーグライド" },
+            ],
+          }],
         },
         {
           title: "勝敗指定", badge: "setting", note: "これから出す じゃんけんカードの結果を決めます(相手の ふせたカードを 差しかえる)。「通常」に もどすまで 続きます。",

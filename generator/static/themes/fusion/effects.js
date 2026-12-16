@@ -199,6 +199,8 @@
     const { level, prev } = ev.detail;
     // 完了の 知らせ(段5):③ を すぐ止める(誕生までの あいだにも 出さない)。MAX の絵だけは 0.35秒で ふわっと 消す
     if (level >= 5) { fadeMaxArt(); killAura("s"); killAura("b"); }
+    // 進化の卵は 段5 で ヒビが 見えるように なるが、ここでは まだ 長さ0 にしておく(誕生の はじめに ピキッ…と 段階的に 入れる。crackSteps)
+    if (level >= 5 && prev < 5 && stage.dataset.evolution) setCrackBoost(CRACK_HIDDEN);
     if (stage.dataset.scene !== "s3" || level <= prev || level >= 5) return;
     // 終わったら style を消す(残ると、s4 の CSS の大きさより優先されてしまう)
     gsap.timeline({ onComplete: () => gsap.set(vortex, { clearProps: "transform" }) })
@@ -517,6 +519,8 @@
   const CRACK_BOOST_STEP = 0.02;
   const CRACK_BOOST_MAX = 0.3;
   const CRACK_GROW_FROM = GROW[0];   // ヒビが 伸びはじめる進捗
+  // 進捗 1(段5)で ヒビを 長さ0 にする ブースト(進捗 + ブースト = 伸びはじめる進捗)。誕生の ピキッ…(crackSteps)が 0 へ 戻していく
+  const CRACK_HIDDEN = CRACK_GROW_FROM - 1;
   let tapCount = 0;
   let crackBoost = 0;
   function setCrackBoost(value) {
@@ -751,6 +755,53 @@
     gsap.fromTo(eggGlow, { scale: 1.6 }, { scale: 1, duration: 0.8, ease: "power2.out", onComplete: clear(eggGlow) });
     sound("crack", { volume: 0.6, rate: 1.15 });
     popCaption();
+  }
+
+  // ----- 誕生の前の ヒビ(2026年12月16日。依頼者と決めた。ドラクエの 卵が かえる ような 間)-----
+  //   それまでは 段5 で ヒビが 全長で 一気に出て、そのまま ため → 割れる だった。
+  //   いまは 誕生の はじめに、卵が ガタガタ → ピキッ(上の先)→ ガタガタ → ピキッ(まんなか)→ ピキッ → ピキピキッ(底まで)と
+  //   だんだん 間を 詰めて ヒビが 走り、そのあと 卵が ぴたりと 止まる 間(余白)を置いてから、これまでの ため → 静止 → 割れる。
+  //   ヒビの長さは --crack-boost(進捗 1 + ブースト が ヒビの進捗。CRACK_HIDDEN で 長さ0)。光の筋も 同じ値で ヒビの点から もれはじめる。
+  //   進化の卵(data-evolution)だけ。進化なし(?eggmash=0)は これまでどおり 進捗で ヒビが 伸びている。
+  //   調整:at = 誕生の はじめからの 秒・p = そこまでの ヒビの進捗(0.5 = なし 〜 1 = 底まで)・shake = ゆれの強さ・
+  //         tremble = ピキッの前の 小さな ガタガタ(予兆)・total = ヒビの段の長さ(最後の ピキッ から ここまでが 間)
+  const CRACK_STEPS = {
+    steps: [
+      { at: 0.5, p: 0.6, shake: 0.45, volume: 0.45, rate: 1.55, shards: 1 },
+      { at: 1.3, p: 0.7, shake: 0.6, volume: 0.55, rate: 1.42, shards: 2 },
+      { at: 1.95, p: 0.8, shake: 0.75, volume: 0.62, rate: 1.32, shards: 2 },
+      { at: 2.3, p: 0.9, shake: 0.6, volume: 0.62, rate: 1.26, shards: 1 },
+      { at: 2.43, p: 1, shake: 1.05, volume: 0.78, rate: 1.12, shards: 3 },
+    ],
+    tremble: [0.12, 0.95, 1.7],
+    total: 3.2,
+  };
+  // ヒビの先の位置(うずの中心からの px)。p はヒビの進捗(0.5〜0.92 で 本線が 上から下へ)
+  function crackTipAt(p) {
+    const k = gsap.utils.clamp(0, VERT.length - 1, ((p - GROW[0]) / GROW[1]) * (VERT.length - 1));
+    const i = Math.min(VERT.length - 2, Math.floor(k));
+    const t = k - i;
+    return toStage([VERT[i][0] + (VERT[i + 1][0] - VERT[i][0]) * t, VERT[i][1] + (VERT[i + 1][1] - VERT[i][1]) * t]);
+  }
+  // 誕生の タイムライン tl に ヒビの段を 0 秒から 積む。終わる秒(ため の はじまり)を返す
+  function crackSteps(tl, rm) {
+    tl.set(egg, { "--crack-boost": CRACK_HIDDEN }, 0);
+    if (!rm) CRACK_STEPS.tremble.forEach((at) => tl.add(() => rattleEgg(0.28, 0.3), at));
+    let shard = 0;
+    CRACK_STEPS.steps.forEach((step) => {
+      // ピシッと 一気に 走る(ゆっくり 伸ばさない)
+      tl.to(egg, { "--crack-boost": step.p - 1, duration: 0.07, ease: "power3.out" }, step.at);
+      tl.add(() => {
+        if (!rm) rattleEgg(step.shake, 0.3 + 0.12 * step.shake);
+        const [x, y] = crackTipAt(step.p);
+        for (let i = 0; i < step.shards; i++) flyShard(eggShards[shard++ % eggShards.length], x, y, 0.35 + 0.2 * step.shake);
+        sound("crack", { volume: step.volume * 0.55, rate: step.rate });
+        pikiSound(step.volume);
+        // うしろの光が ヒビに合わせて 一瞬 ふくらむ(光の点滅は しない)
+        gsap.fromTo(eggGlow, { scale: 1 + 0.25 * step.shake }, { scale: 1, duration: 0.45, ease: "power2.out", overwrite: "auto" });
+      }, step.at);
+    });
+    return CRACK_STEPS.total;
   }
 
   // 卵の動きを ぜんぶ止めて、style.css の見た目に戻す(stopShows から)
@@ -1360,6 +1411,7 @@
   // ----------------------------------------------------------------------
   // 誕生(core.js の playBirth から呼ばれる)。2026年12月13日に「大きな絵を先に見せて カードに収める」形に作り直した
   // (design/birth-handoff.md の ④。依頼者が プレビューで見て決めた。前の「カードが回って出る」形は archive/20261213_before_birth_reveal/)
+  //   (進化の卵だけ、この前に 約3.2秒の ヒビの段:ピキッ…ピキッ…ピキピキッ → 間。crackSteps。下の秒は すべて その分 うしろへ)
   //   0〜1.6  光が集まり、鼓動に合わせて卵が膨らむ。最後はヒビに光を集める
   //   1.6〜2.2 静寂:発光した卵だけを残して止める
   //   2.2 pop  割れる(現行の殻・閃光・衝撃波・揺れ・葉と花びら・crack。ファンファーレの主音)。showCard() はここで1回
@@ -1815,6 +1867,41 @@
       o.stop(t + 0.26);
     });
   }
+  // ピキッ:殻に ヒビが 走る 高く 短い音(誕生の前の ヒビ。crackSteps)。強さ s は 0〜1 くらい
+  function pikiSound(s = 0.5) {
+    const a = ac();
+    if (!a) return;
+    const t = a.currentTime;
+    // 高い「ピッ」を 2つ 少し ずらして(殻が 鳴る感じ)
+    [[2700, 0, 0.16], [4100, 0.014, 0.1]].forEach(([f, dt, peak]) => {
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = "triangle";
+      const f0 = f * rnd(0.93, 1.07);
+      o.frequency.setValueAtTime(f0, t + dt);
+      o.frequency.exponentialRampToValueAtTime(f0 * 0.72, t + dt + 0.06);
+      g.gain.setValueAtTime(0.0001, t + dt);
+      g.gain.exponentialRampToValueAtTime(peak * s, t + dt + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.075);
+      o.connect(g).connect(a.destination);
+      o.start(t + dt);
+      o.stop(t + dt + 0.09);
+    });
+    // 「キッ」:ごく短い ノイズの 高いところだけ
+    const len = Math.floor(a.sampleRate * 0.035);
+    const buf = a.createBuffer(1, len, a.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    const hp = a.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 2400;
+    const g = a.createGain();
+    g.gain.value = 0.45 * s;
+    src.connect(hp).connect(g).connect(a.destination);
+    src.start(t);
+  }
   // 着地:ぽん(短く上がる音 + 小さな「とん」)
   function landPop() {
     const a = ac();
@@ -1911,12 +1998,15 @@
     const fxType = birthType();
     stopShows();
     const power = powerRatio();
-    if (fxType === "thunder" && type === "thunder") {
-      strike({ onVortex: true, big: true });
-      if (power >= 1) gsap.delayedCall(0.3, () => strike({ onVortex: true, big: true }));
-    } else {
-      shockwave($(".shock-2"), { scale: 2.4, duration: 0.8 });
-    }
+    // ため の はじまりの 一撃(ヒビの段が あるときは その あと。下の tl から呼ぶ)
+    const openGather = () => {
+      if (fxType === "thunder" && type === "thunder") {
+        strike({ onVortex: true, big: true });
+        if (power >= 1) gsap.delayedCall(0.3, () => strike({ onVortex: true, big: true }));
+      } else {
+        shockwave($(".shock-2"), { scale: 2.4, duration: 0.8 });
+      }
+    };
     // カードの絵は 先に展開しておき、大きな絵にも 同じ src を使う(新しく読みこまない)
     const src = cardImg.getAttribute("src");
     if (src && cardImg.decode) cardImg.decode().catch(() => {});
@@ -1928,20 +2018,26 @@
     const tl = gsap.timeline();
     bornTl = tl;
 
+    // 進化の卵は はじめに ヒビの段(ピキッ…ピキッ…ピキピキッ → 間。crackSteps)。g = ため の はじまりの秒
+    stage.classList.add("born-focus");
+    const g = eggOn && stage.dataset.evolution ? crackSteps(tl, RM) : 0;
+    // ヒビの段の あいだは BGM を すぐ絞って ピキッを 聞かせる(ないときは これまでどおり ため の 0.16秒)
+    tl.add(duckLoops, g ? 0.05 : 0.16);
     // 集める → 鼓動 → 静止。pop を固定し、前奏と殻が割れる瞬間を合わせる。
     const gatherSeconds = 1.6;
     const holdSeconds = .6;
-    tl.addLabel("still", gatherSeconds);
-    tl.addLabel("pop", gatherSeconds + holdSeconds);
+    tl.addLabel("still", g + gatherSeconds);
+    tl.addLabel("pop", g + gatherSeconds + holdSeconds);
     gather.style.setProperty("--gather-time", gatherSeconds + "s");
-    stage.classList.add("born-focus");
-    if (!RM) stage.classList.add("born-pull");
-    tl.add(duckLoops, 0.16);
-    tl.fromTo(hush, { opacity: 0 }, { opacity: 1, duration: gatherSeconds - .06, ease: "power1.inOut" }, 0);
-    tl.to(vortex, { scale: 0.06, duration: gatherSeconds - .26, ease: "power2.in" }, 0);
+    tl.add(() => {
+      openGather();
+      if (!RM) stage.classList.add("born-pull");
+    }, g);
+    tl.fromTo(hush, { opacity: 0 }, { opacity: 1, duration: gatherSeconds - .06, ease: "power1.inOut" }, g);
+    tl.to(vortex, { scale: 0.06, duration: gatherSeconds - .26, ease: "power2.in" }, g);
     if (!RM) tl.add(() => {
       for (let i = 0; i < 30 + Math.round(20 * power) + 3 * limitLevel; i++) spawnMote(1.5);
-    }, 0);
+    }, g);
     tl.to(inflow, { opacity: 0, duration: .22 }, "still-=0.32");
     tl.add(heartbeat, "still-=0.48");
     tl.fromTo(point, { opacity: 0, scale: .2 },
@@ -1952,15 +2048,15 @@
       stage.classList.add("born-still");
     }, "still");
     if (eggOn) {
-      tl.to(powerMeter, { opacity: 0, duration: gatherSeconds - .35, ease: "power1.inOut" }, .25);
-      tl.to(eggShadow, { opacity: 0, duration: gatherSeconds - .5 }, .35);
+      tl.to(powerMeter, { opacity: 0, duration: gatherSeconds - .35, ease: "power1.inOut" }, g + .25);
+      tl.to(eggShadow, { opacity: 0, duration: gatherSeconds - .5 }, g + .35);
       if (!RM) {
-        tl.to(eggHop, { y: limitLevel >= 4 ? -12 : -50, duration: gatherSeconds - .46, ease: "power2.out" }, 0);
+        tl.to(eggHop, { y: limitLevel >= 4 ? -12 : -50, duration: gatherSeconds - .46, ease: "power2.out" }, g);
         tl.to(eggHop, { keyframes: { scale: [1, 1.09, 1.02, 1.14, .96] }, duration: .48, ease: "none" }, "still-=0.48");
         tl.to([eggBody, eggRaysIn], { keyframes: { rotation: [0,-2,2,-4,4,-5,5,-4,3,-2,1,0] },
-          duration: gatherSeconds - .15, ease: "power1.in" }, 0);
+          duration: gatherSeconds - .15, ease: "power1.in" }, g);
       }
-      tl.to(eggGlow, { scale: 1.7, opacity: 1, duration: gatherSeconds - .26, ease: "power2.in" }, 0);
+      tl.to(eggGlow, { scale: 1.7, opacity: 1, duration: gatherSeconds - .26, ease: "power2.in" }, g);
       tl.to(eggGlow, { scale: .92, opacity: .78, duration: .26 }, "still-=0.26");
       tl.to(eggFlash, { opacity: RM ? .1 : .22, duration: .22 }, "still-=0.22");
       tl.set(eggFlash, { opacity: 0 }, "pop");
@@ -1979,7 +2075,7 @@
     if (eggOn) {
       gsap.set([egg, cracks], { opacity: 1 });
       gsap.set(eggRays, { display: "block" });
-      tl.fromTo(eggRays, { scale: 1, opacity: .55 }, { scale: 1.24, opacity: 1, duration: gatherSeconds - .28, ease: "power2.in" }, 0);
+      tl.fromTo(eggRays, { scale: 1, opacity: .55 }, { scale: 1.24, opacity: 1, duration: gatherSeconds - .28, ease: "power2.in" }, g);
       tl.to(eggRays, { scale: .48, opacity: .18, duration: .28, ease: "power2.in" }, "still-=0.28");
       tl.set(eggRays, { opacity: 1 }, "pop");
       tl.to(eggRays, { scale: 3, opacity: 0, duration: 0.5, ease: "power2.out" }, "pop");

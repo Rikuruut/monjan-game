@@ -202,8 +202,32 @@
 .tx-slash i { position: absolute; inset: 0; border-radius: 20px; opacity: 0; background: linear-gradient(90deg, transparent, #fff 8%, #fff 92%, transparent); box-shadow: 0 0 20px #fff, 0 0 50px #ffb000; }
 .tx-xflare { position: absolute; left: 960px; top: 540px; width: 420px; height: 420px; margin: -210px; border-radius: 50%; background: radial-gradient(circle, #fff, #ffe066 25%, #ff9f1c55 50%, transparent 70%); opacity: 0; }
 .tx-roar { position: absolute; z-index: 8; left: 960px; top: 465px; width: 500px; height: 500px; margin: -250px; border-radius: 50%; border: 12px solid #fff; box-shadow: 0 0 30px #ffb000; opacity: 0; }
-/* 共通(オオカミなど) */
+/* 共通(これから増えるボスなど) */
 .cx-tint { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #4a2a7add, #0b0418 72%); opacity: 0; }
 .cx-ray { position: absolute; left: 960px; top: 465px; width: 0; height: 0; }
 .cx-ray i { position: absolute; left: 0; top: -4px; width: 700px; height: 8px; border-radius: 8px; background: linear-gradient(90deg, #fff6c0, #ffd34d 40%, transparent); opacity: 0; }
 .cx-orb { position: absolute; left: 960px; top: 465px; width: 300px; height: 300px; margin: -150px; border-radius: 50%; background: radial-gradient(circle, #fff, #ffe066 30%, #ffb00055 55%, transparent 70%); opacity: 0; }
+/* D. オオカミ × 自転車(ロウガライド。2026年12月16日):夜空・星・雪の尾根・満月(→ タイヤ)・遠吠えの影・紫の煙。ぼかしの filter は 使わない */
+.wx-sky { position: absolute; inset: 0; background: radial-gradient(circle at 68% 30%, #2c4a8a 0, #17306a 28%, #0e1f4c 60%, #0a1638); opacity: 0; }
+.wx-star { position: absolute; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #cfe3ff; opacity: 0; }
+.wx-moon { position: absolute; left: 1110px; top: 210px; width: 380px; height: 380px; opacity: 0; }
+.wx-moon i { position: absolute; border-radius: 50%; }
+.wx-glow { inset: -170px; background: radial-gradient(circle, #fff6d6aa 0 30%, #bcd4ff44 48%, transparent 70%); }
+.wx-face {
+  inset: 0;
+  background:
+    radial-gradient(circle at 32% 60%, #d8cfb0 0 7%, transparent 8%),
+    radial-gradient(circle at 62% 34%, #ddd4b6 0 5%, transparent 6%),
+    radial-gradient(circle at 66% 70%, #ddd4b6 0 9%, transparent 10%),
+    radial-gradient(circle at 40% 38%, #fffdf2, #f3ecd2 55%, #d9cfae);
+  box-shadow: 0 0 60px #fff6d6aa;
+}
+.wx-tire { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.wx-ridge { position: absolute; left: 0; bottom: 0; width: 1920px; height: 330px; opacity: 0; }
+.wx-ridge svg { display: block; width: 100%; height: 100%; }
+.wx-wolf { position: absolute; left: 440px; top: 602px; width: 240px; height: 220px; opacity: 0; }
+.wx-wolf svg { display: block; width: 100%; height: 100%; }
+.wx-howl { position: absolute; width: 120px; height: 120px; margin: -60px; border-radius: 50%; border: 6px solid transparent; border-top-color: #dfe9ffcc; border-right-color: #dfe9ffcc; opacity: 0; }
+.wx-puff { width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(circle, #b07cffcc, #6a2fbf88 45%, transparent 70%); }
+.wx-puff:not(.bx-p) { position: absolute; opacity: 0; }
+.wx-cloud { position: absolute; left: 960px; top: 465px; width: 900px; height: 700px; margin: -350px 0 0 -450px; border-radius: 50%; background: radial-gradient(ellipse, #8c5ad8dd, #4a1f8a88 45%, transparent 70%); opacity: 0; }

@@ -1,0 +1,26 @@
+.p-presents{top:8.5mm;font-size:2.9mm}
+.p-logo{top:11.5mm}
+.prize{position:absolute;z-index:4;text-align:center;font-family:"Dela Gothic One",sans-serif}
+.c-copy{top:59mm}
+.c-copy__s{font-size:5.5mm;letter-spacing:.04em}
+.c-copy__l{font-size:12.6mm;letter-spacing:-.035em;color:#ffda61;-webkit-text-stroke:1.35mm #092e21;paint-order:stroke fill;text-shadow:0 1.7mm #002619}
+.c-cards{top:90mm}
+.c-card--center{transform:scale(.96)}
+.c-card--left{transform:translateX(-64mm) scale(.86)}
+.c-card--right{transform:translateX(64mm) scale(.86)}
+.prize{top:204mm;left:23mm;width:164mm;line-height:17mm;background:linear-gradient(#fff0a2,#ffc844 75%,#f9ad2a);color:#073527;font-size:8.9mm;border:.7mm solid #ffefa8;box-shadow:0 1.3mm #94531e,0 2mm 3mm #00281d91;border-radius:2mm;transform:rotate(-2deg)}
+.prize:before,.prize:after{content:"✦";font-size:6mm;color:#a55513;margin:0 2mm}
+.c-steps{top:230mm}
+.c-steps li{font-size:3.35mm;padding:3.4mm .5mm 1.6mm}
+.c-steps b{font-size:4.15mm}
+.c-steps li:before{background:#ffce50;color:#073527;width:6mm;height:6mm;margin-left:-3mm;top:-3.5mm}
+.page--poster-c .p-info{top:251mm}
+.p-facts dd{font-size:4.35mm}
+.p-date{font-size:8mm}
+.p-facts__time{font-size:3.6mm}
+.p-qr__text{width:37mm}
+.p-qr__name{font-size:3.4mm}
+.p-qr__lead{font-size:3.2mm}
+.c-steps{top:232mm}
+.prize{top:203mm}
+.p-qr__lead{word-break:keep-all}

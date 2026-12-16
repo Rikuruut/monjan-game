@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 124">
+  <defs>
+    <linearGradient id="steel" x2=".25" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".35" stop-color="#bceaff"/><stop offset=".6" stop-color="#8194c7"/><stop offset="1" stop-color="#51438f"/>
+    </linearGradient>
+    <linearGradient id="body" x2=".12" y2="1">
+      <stop stop-color="#cb99ff"/><stop offset=".5" stop-color="#8c4deb"/><stop offset="1" stop-color="#46249a"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".25" y2="1">
+      <stop stop-color="#fff9ac"/><stop offset=".5" stop-color="#ffcf27"/><stop offset="1" stop-color="#ff8313"/>
+    </linearGradient>
+    <g id="side" stroke-width="4" stroke-linejoin="round">
+      <g transform="rotate(-27 23 82)">
+        <rect x="5" y="70" width="40" height="25" rx="12" fill="url(#steel)"/>
+        <rect x="14" y="79" width="23" height="7" rx="3" fill="#412a7e" stroke-width="2"/>
+        <rect x="-1" y="77" width="22" height="11" rx="5" fill="url(#steel)"/>
+      </g>
+      <path fill="#fff2d8" d="M33 62Q15 52 21 24Q30 39 52 41Z"/>
+      <path fill="#ffb768" stroke="none" d="M23 34Q31 43 44 44L34 56Q27 52 25 46Q30 49 35 48Q26 42 23 34"/>
+    </g>
+  </defs>
+  <g stroke="#291438" stroke-width="5" stroke-linejoin="round">
+    <path fill="url(#steel)" d="M40 58V37A32 32 0 0 1 104 37V58H88V37A16 16 0 0 0 56 37V58Z"/>
+    <path stroke="white" stroke-width="5" fill="none" stroke-linecap="round" d="M47 32Q50 16 66 12"/>
+    <use href="#side"/><use href="#side" transform="translate(144) scale(-1 1)"/>
+    <path fill="url(#body)" d="M31 62Q31 46 46 46H98Q113 46 113 62V92Q113 110 72 119Q31 110 31 92Z"/>
+    <path fill="#ffc4ff" stroke="none" d="M35 66Q34 49 48 49H96Q107 49 109 60Q102 55 94 55H48Q40 55 35 66"/>
+    <path fill="url(#gold)" stroke-width="3.5" d="M40 62L64 72Q60 84 49 80Q40 77 40 62ZM104 62L80 72Q84 84 95 80Q104 77 104 62Z"/>
+    <circle cx="72" cy="93" r="18" fill="url(#gold)" stroke-width="3.5"/>
+    <path fill="#301737" stroke="none" d="M69 94A6 6 0 1 1 75 94L78 104H66Z"/>
+    <path fill="none" stroke="#fffcdc" stroke-width="3" stroke-linecap="round" d="M59 91Q60 84 67 81"/>
+  </g>
+</svg>

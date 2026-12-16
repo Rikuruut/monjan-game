@@ -1,0 +1,14 @@
+{
+  "id": "MON-0018",
+  "name": "ゴリザー",
+  "source": {
+    "animal": "ゴリラ",
+    "object": "はさみ"
+  },
+  "attribute": "草",
+  "attack": 3000,
+  "hp": 5000,
+  "description": "シャキンとうでの先のやいばを閉じ、相手のツタを切りはなす。太いツタもひと切りだ!",
+  "special_move": "スラッシュ・ヴァイン",
+  "image": "/monsters/round1/round1_gorilla_scissors.png"
+}

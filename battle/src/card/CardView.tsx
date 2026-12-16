@@ -1,16 +1,25 @@
 import { createContext, memo, useContext, type CSSProperties } from 'react';
+import healArt from '../assets/skills/heal.svg';
+import sealArt from '../assets/skills/seal.svg';
 import { HAND_META, HandIcon } from '../components/HandIcon';
 import { cx } from '../cx';
 import type { CardFace, SkillName } from '../game/cards';
 import { DEFAULT_BATTLE_CONFIG } from '../game/config';
 
 // スキル・必殺技のカードの絵と名前(アイコンの差しかえは ここだけ)。
-// icon が 'draw-stack' のときは 絵文字ではなく 裏向きのカード3枚 +「+3」(DrawStackIcon。2026年11月18日 依頼者が選んだ)。
+function SkillArt({ src }: { src: string }) {
+  return <img className="cb-skill-art" src={src} alt="" draggable={false} />;
+}
+
+export function SealArt() {
+  return <SkillArt src={sealArt} />;
+}
+
 // reset の 🔄 は まだ仮
-const SKILL_META: Record<SkillName, { icon: string; label: string }> = {
-  heal: { icon: '💚', label: '回復' },
-  seal: { icon: '⛓️', label: 'ふうじて' },
-  draw3: { icon: 'draw-stack', label: '3まい ひく' },
+const SKILL_META: Record<SkillName, { icon: React.ReactNode; label: string }> = {
+  heal: { icon: <SkillArt src={healArt} />, label: '回復' },
+  seal: { icon: <SealArt />, label: 'ふうじて' },
+  draw3: { icon: <DrawStackIcon />, label: '3まい ひく' },
   reset: { icon: '🔄', label: 'いれかえ' },
 };
 
@@ -107,7 +116,7 @@ export const CardView = memo(function CardView({
       </div>
     );
   }
-  const icon = card.kind === 'skill' ? SKILL_META[card.skill].icon : 'finisher-art';
+  const icon = card.kind === 'skill' ? SKILL_META[card.skill].icon : <FinisherArt />;
   return (
     <div
       className={cx('cb-card', `cb-card--${size}`, card.kind === 'skill' ? `cb-card--skill cb-card--${card.skill}` : 'cb-card--finisher', className)}
@@ -115,7 +124,7 @@ export const CardView = memo(function CardView({
       aria-label={cardLabel(card)}
     >
       <span className="cb-card__badge cb-card__badge--word" aria-hidden="true">{card.kind === 'skill' ? 'スキル' : 'ひっさつ'}</span>
-      <span className="cb-card__icon cb-card__icon--emoji" aria-hidden="true">{icon === 'draw-stack' ? <DrawStackIcon /> : icon === 'finisher-art' ? <FinisherArt /> : icon}</span>
+      <span className="cb-card__icon cb-card__icon--emoji" aria-hidden="true">{icon}</span>
       {card.kind === 'skill' ? (
         <span className="cb-card__name" aria-hidden="true">{cardName(card)}</span>
       ) : (

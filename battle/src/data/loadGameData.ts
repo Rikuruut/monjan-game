@@ -23,6 +23,8 @@ export interface LoadOptions {
   playerName?: string | null;
   /** CPU を見本から選ぶ方法(テスト用に差しかえられる) */
   pickIndex?: (length: number) => number;
+  /** ボスを この id に 決める(開発者メニューの「ボス」。一覧に ない・絵が 読めないときは ふだんの ランダム) */
+  bossId?: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -162,7 +164,8 @@ async function loadRound1Opponents(fetcher: Fetcher): Promise<Monster[]> {
 // ボス(本番の CPU)は 看板モンスター3体(data/bosses.json の bosses)からランダム(2026年12月3日)。
 // 看板の絵は 依頼者が あとで public/monsters/ に置くので、絵が読めるものだけから選び、
 // 1体も読めなければ fallback(パックの外装の3体)から選ぶ。bosses.json が読めなければ null(呼び出し側で これまでどおり)
-async function pickBoss(fetcher: Fetcher, pickIndex: (length: number) => number): Promise<Monster | null> {
+// bossId(開発者メニューの「ボス」。2026年12月16日)が 読める ボスに あれば それに 決める
+async function pickBoss(fetcher: Fetcher, pickIndex: (length: number) => number, bossId?: string | null): Promise<Monster | null> {
   let list: BossList;
   try {
     list = parseBossList(await fetchJson(fetcher, assetUrl('/data/bosses.json')));
@@ -171,9 +174,17 @@ async function pickBoss(fetcher: Fetcher, pickIndex: (length: number) => number)
   }
   for (const paths of [list.bosses, list.fallback]) {
     const available = await loadAvailableMonsters(fetcher, paths, list.styles);
+    const chosen = bossId ? available.find((monster) => monster.id === bossId) : undefined;
+    if (chosen) return chosen;
     if (available.length > 0) return available[pickIndex(available.length)] ?? available[0];
   }
   return null;
+}
+
+/** ボスだけを 選び直す(開発者メニューで「ボス」を 変えたとき。bosses.json が 読めなければ null) */
+export function loadBoss(fetcher: Fetcher = fetch, options: Pick<LoadOptions, 'bossId' | 'pickIndex'> = {}): Promise<Monster | null> {
+  const pickIndex = options.pickIndex ?? ((length: number) => Math.floor(Math.random() * length));
+  return pickBoss(fetcher, pickIndex, options.bossId);
 }
 
 export async function loadGameData(fetcher: Fetcher = fetch, options: LoadOptions = {}): Promise<GameData> {
@@ -182,7 +193,7 @@ export async function loadGameData(fetcher: Fetcher = fetch, options: LoadOption
     config.monsters.map(async (path) => withAssetImage(parseMonster(await fetchJson(fetcher, assetUrl(path))))),
   );
   const pickIndex = options.pickIndex ?? ((length: number) => Math.floor(Math.random() * length));
-  const boss = await pickBoss(fetcher, pickIndex);
+  const boss = await pickBoss(fetcher, pickIndex, options.bossId);
 
   if (options.photoId) {
     // 撮影・合体の画面で生まれたモンスター。画像はサーバーの API(/api/monster-image/…)なので、そのまま使う

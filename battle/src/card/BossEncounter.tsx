@@ -2,7 +2,7 @@ import { useRef, type CSSProperties } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
 import type { Monster } from '../types';
-import { BOSS_WARNING_EXIT, bossIntroStyle, bossIntroTimes, type BossIntroStyle } from './bossIntro';
+import { BOSS_WARNING_EXIT, WOLF_HOWL_AT, WOLF_TEMPO, bossIntroStyle, bossIntroTimes, wolfTime, type BossIntroStyle } from './bossIntro';
 import { Fighter } from './EncounterIntro';
 import type { EncounterStep } from './useCardBattle';
 import './bossEncounter.css';
@@ -11,7 +11,8 @@ import './bossEncounter.css';
 // 最後のラウンドだけ、通常戦の EncounterIntro の代わりに出す。
 //   ① 警告:暗転 → 赤黒・黄黒の 警告帯・⚠ ・「ボスが くるぞ！！」・地鳴り
 //   ③ ボスごとの登場(id で決める。bossIntro.ts):ライオン = ヘッドライト → 爆走で突入 → ドリフト /
-//      イルカ = 雨・波紋 → 水柱で 浮かび上がる → 着水 / ティラノ = X 斬り → 画面が 4つに割れて 開く → 咆哮 / 共通 = 光が集まる → 丸く開く
+//      イルカ = 雨・波紋 → 水柱で 浮かび上がる → 着水 / ティラノ = X 斬り → 画面が 4つに割れて 開く → 咆哮 /
+//      オオカミ = 満月 → 影の 遠吠え → 月が タイヤに → 飛び乗って 転がりおりる → 紫の 煙 / 共通 = 光が集まる → 丸く開く
 //   ② 中央に 大きく着地(衝撃の輪・後光・集中線・金の粒。粒は 額縁の ふちから出して 顔に かぶせない)
 //   ④ 王冠・BOSS・名前(手前から 飛びこむ・光沢が 横切る)
 //   ⑤ ボスが 右へ(王冠の札)→ 自分が 左から →「さいしゅう けっせん」・VS・稲妻 →「ボスに いどもう！」→ はける
@@ -280,6 +281,125 @@ function trexIntro({ tl, front, hero, parts, shaker, effects, one }: IntroContex
   shake(tl, shaker, T, 1.0, effects, { dur: 0.75 });
 }
 
+// ---------- D. オオカミ × 自転車(ロウガライド。2026年12月16日。design/boss-intro-wolf.md):
+// 夜空 → 満月が のぼる → 尾根の 影が 遠吠え → 月が タイヤに なる(間)→ 影が 飛び乗る → いっしょに 弧を えがいて 転がりおりる → 紫の 煙 → 着地。
+// 文字の 説明は 出さない(発見を こわさない)。色は 紺・紫・月の 白(スポークの 赤は 絵に 合わせる)。ぼかしの filter は 使わない
+const WOLF_PATH =
+  'M6 214 C20 200 40 196 62 200 C60 172 72 140 94 120 C108 106 118 92 124 72 L122 30 L146 48 ' +
+  'C154 42 162 38 170 34 C180 28 188 22 196 16 L210 14 C214 18 213 24 208 26 L190 40 L204 40 ' +
+  'C198 50 190 60 178 66 C172 84 178 104 180 124 C182 148 180 168 178 184 L184 214 L166 214 L164 180 ' +
+  'C156 186 146 190 138 196 L144 214 L70 214 C50 212 26 214 6 214 Z';
+const RIDGE_POINTS = '0,190 180,150 320,120 440,95 560,70 640,92 760,130 900,118 1040,150 1180,135 1340,168 1500,150 1680,185 1920,160';
+// 月(= タイヤ)の 中心(1300, 400)・半径 190。影の 足もと(560, 822)= 尾根の いちばん高い所
+const MOON = { cx: 1300, cy: 400, r: 190 };
+const WOLF_FEET = { x: 560, y: 822 };
+// 転がる 道:[秒, 月の 中心 x, y, 大きさ]。影は いつも タイヤの てっぺん(中心 - 182 × 大きさ)に 乗る。
+// 影は 遠くへ 跳んだので 0.6倍(大きいままだと 画面の 上から はみ出す)
+const ROLL: [number, number, number, number][] = [[wolfTime(2.35), 1300, 400, 1], [wolfTime(2.5), 1140, 400, 1.1], [wolfTime(2.75), 960, 560, 1.4]];
+const RIDE_SCALE = 0.6;
+
+function wolfIntro({ tl, fx, front, hero, parts, shaker, effects, later }: IntroContext) {
+  const sky = el('wx-sky', fx);
+  const stars = Array.from({ length: Math.round(50 * effects.count) }, () => {
+    const star = el('wx-star', fx);
+    const size = rand(3, 6);
+    gsap.set(star, { left: rand(20, 1900), top: rand(20, 700), width: size, height: size });
+    return star;
+  });
+  const moon = el('wx-moon', fx,
+    '<i class="wx-glow"></i><i class="wx-face"></i><svg class="wx-tire" viewBox="0 0 380 380">' +
+    '<circle cx="190" cy="190" r="176" fill="none" stroke="#17161a" stroke-width="28"/>' +
+    '<circle cx="190" cy="190" r="176" fill="none" stroke="#34323a" stroke-width="22" stroke-dasharray="14 9"/>' +
+    '<circle cx="190" cy="190" r="158" fill="none" stroke="#b9bfca" stroke-width="7"/>' +
+    Array.from({ length: 12 }, (_, i) => {
+      const a = (Math.PI * 2 * i) / 12;
+      return `<line x1="190" y1="190" x2="${(190 + Math.cos(a) * 155).toFixed(1)}" y2="${(190 + Math.sin(a) * 155).toFixed(1)}" stroke="#d8262f" stroke-width="6" stroke-linecap="round"/>`;
+    }).join('') +
+    '<circle cx="190" cy="190" r="24" fill="#d8262f" stroke="#17161a" stroke-width="6"/></svg>');
+  const glow = moon.querySelector('.wx-glow')!;
+  const face = moon.querySelector('.wx-face')!;
+  const tire = moon.querySelector('.wx-tire')!;
+  const ridge = el('wx-ridge', fx,
+    `<svg viewBox="0 0 1920 330" preserveAspectRatio="none"><polygon points="0,330 ${RIDGE_POINTS} 1920,330" fill="#0c1330"/>` +
+    `<polyline points="${RIDGE_POINTS}" fill="none" stroke="#c9d6f0" stroke-width="5" stroke-opacity="0.75" stroke-linejoin="round"/></svg>`);
+  const wolf = el('wx-wolf', fx, `<svg viewBox="0 0 240 220"><path d="${WOLF_PATH}" fill="#050816"/></svg>`);
+  gsap.set(wolf, { transformOrigin: '50% 100%' });
+
+  // 時刻は はじめに 組んだ 速さで 書き、w() で WOLF_TEMPO 倍に のばす(長さは k 倍。着地の 衝撃は 短いまま)
+  const w = wolfTime;
+  const k = WOLF_TEMPO;
+  // 1. 夜空と 星・雪の 尾根
+  tl.fromTo([sky, ridge], { opacity: 0 }, { opacity: 1, duration: 0.3 * k, ease: 'power1.out', immediateRender: false }, w(1.25))
+    .fromTo(ridge, { y: 60 }, { y: 0, duration: 0.4 * k, ease: 'power2.out', immediateRender: false }, w(1.25));
+  stars.forEach((star) => tl.fromTo(star, { opacity: 0 }, { opacity: rand(0.6, 1), duration: 0.3 * k, immediateRender: false }, w(1.3 + rand(0, 0.3))));
+  // 2. 尾根の うしろから 満月が のぼる
+  tl.fromTo(moon, { y: 430, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5 * k, ease: 'power2.out', immediateRender: false }, w(1.35));
+  // 3. 影が 現れて 頭を 上げ、遠吠え(音は useCardBattle が WOLF_HOWL_AT に 鳴らす)。月の 光が ゆっくり 1回 ふくらむ
+  tl.fromTo(wolf, { opacity: 0, rotation: 10 }, { opacity: 1, duration: 0.25 * k, immediateRender: false }, w(1.45))
+    .to(wolf, { rotation: -3, scaleY: 1.04, duration: 0.35 * k, ease: 'power2.out' }, WOLF_HOWL_AT)
+    .fromTo(glow, { scale: 1 }, { scale: 1.3, duration: 0.4 * k, ease: 'sine.inOut', yoyo: true, repeat: 1, immediateRender: false }, WOLF_HOWL_AT);
+  for (let i = 0; i < 2; i++) {
+    const ring = el('wx-howl', fx);
+    gsap.set(ring, { left: WOLF_FEET.x + 85, top: WOLF_FEET.y - 225 });
+    tl.fromTo(ring, { scale: 0.4, opacity: 0.7, x: 0, y: 0 }, { scale: 1.8, opacity: 0, x: 90, y: -70, duration: 0.7 * k, ease: 'power1.out', immediateRender: false }, WOLF_HOWL_AT + (0.05 + i * 0.22) * k);
+  }
+  // 4. 月に スポークと みぞが 出て タイヤになる(このあと 間)
+  tl.fromTo(tire, { opacity: 0, scale: 1.15 }, { opacity: 1, scale: 1, duration: 0.25 * k, ease: 'back.out(1.6)', immediateRender: false }, w(2.0))
+    .to(face, { opacity: 0.55, duration: 0.25 * k }, w(2.0))
+    .to(glow, { opacity: 0.5, duration: 0.25 * k }, w(2.0));
+  // 5. 影が 尾根から 跳んで タイヤの てっぺんに 乗る
+  const feetOn = (cx: number, cy: number, scale: number) => ({ x: cx - WOLF_FEET.x, y: cy - (MOON.r - 8) * scale - WOLF_FEET.y });
+  const onTop = feetOn(MOON.cx, MOON.cy, 1);
+  tl.to(wolf, { x: onTop.x, rotation: 0, duration: 0.2 * k, ease: 'power1.inOut' }, w(2.15))
+    .to(wolf, { scale: RIDE_SCALE, duration: 0.12 * k, ease: 'power1.out' }, w(2.15))
+    .to(wolf, { y: onTop.y - 50, duration: 0.12 * k, ease: 'power2.out' }, w(2.15))
+    .to(wolf, { y: onTop.y, duration: 0.08 * k, ease: 'power2.in' }, w(2.27));
+  // 6. タイヤ(影が 乗ったまま)が 弧を えがいて まんなかへ 転がりおりる。紫の 煙の 尾
+  for (let i = 1; i < ROLL.length; i++) {
+    const [t0] = ROLL[i - 1];
+    const [t1, cx, cy, scale] = ROLL[i];
+    const ease = i === 1 ? 'power1.out' : 'power2.in';
+    const feet = feetOn(cx, cy, scale);
+    tl.to(moon, { x: cx - MOON.cx, y: cy - MOON.cy, scale, duration: t1 - t0, ease }, t0)
+      .to(wolf, { x: feet.x, y: feet.y, scale: RIDE_SCALE * scale, duration: t1 - t0, ease }, t0);
+  }
+  const trail = Math.round(18 * effects.count);
+  for (let i = 0; i < trail; i++) {
+    const p = i / trail;
+    const [, x0, y0] = ROLL[0];
+    const [, x2, y2, s2] = ROLL[2];
+    const puff = el('wx-puff', fx);
+    gsap.set(puff, { left: x0 + (x2 - x0) * p + 40, top: y0 + (y2 - y0) * p + MOON.r * (1 + (s2 - 1) * p) * 0.8 });
+    tl.fromTo(puff, { scale: 0.4, opacity: 0.8 }, { scale: 1.6, opacity: 0, duration: 0.6 * k, ease: 'power1.out', immediateRender: false }, w(2.35 + 0.4 * p));
+  }
+  // 7. 着地:ぶつかって 紫の 煙が はじけ、タイヤと 影は 煙の中で 消え、ロウガライドの 絵が 現れる
+  const T = w(2.75);
+  const cloud = el('wx-cloud', front);
+  tl.to([moon, wolf], { opacity: 0, duration: 0.12 }, T - 0.03)
+    .fromTo(cloud, { scale: 0.5, opacity: 0.9 }, { scale: 1.9, opacity: 0, duration: 0.5, ease: 'power2.out', immediateRender: false }, T)
+    .set(hero, { opacity: 0 }, T - 0.05)
+    .to(hero, { opacity: 1, duration: 0.2, ease: 'power1.out' }, T - 0.03)
+    .fromTo(hero, { scale: 1.12 }, { scale: 1, duration: 0.55, ease: 'elastic.out(1, 0.4)', immediateRender: false }, T);
+  burst(tl, T, parts, { n: 40, cls: 'wx-puff', x: HERO.cx, y: HERO.cy, rim: [420, 320], dist: [60, 220], dur: 1.0, endScale: 2.2 }, effects);
+  shake(tl, shaker, T, 0.75, effects);
+
+  later.push((at, moveAt) => {
+    // タイヤは 間を またいで 回りつづける(shiftChildren では のびないので、のばしたあとの 時刻で 組む)
+    const turns = effects.count < 1 ? 0.5 : 1;
+    tl.to(tire, { rotation: -180 * turns, duration: at(w(2.35)) - at(w(2.0)), ease: 'sine.in' }, at(w(2.0)))
+      .to(tire, { rotation: -180 * turns - 720 * turns, duration: at(w(2.75)) - at(w(2.35)), ease: 'none' }, at(w(2.35)));
+    // 星は ゆっくり またたく(1つの 星で 1秒に 1回 以下)
+    stars.forEach((star) => {
+      const dur = rand(1.2, 2.0);
+      const start = at(w(1.6)) + rand(0, 0.6);
+      const reps = Math.max(0, Math.floor((moveAt - start) / dur) - 1);
+      tl.to(star, { opacity: rand(0.25, 0.45), duration: dur / 2, ease: 'sine.inOut', yoyo: true, repeat: reps * 2 + 1 }, start);
+    });
+    // ボスが 右へ 移るとき 夜を 消す
+    tl.to([sky, ridge, ...stars], { opacity: 0, duration: 0.3, ease: 'power1.in', overwrite: false }, moveAt);
+  });
+}
+
 // ---------- 共通(個別の演出がないボス):金の光が まんなかへ 集まる → 光の球 → 丸く 開いて 姿が出る
 function commonIntro({ tl, fx, hero, one, shaker, effects }: IntroContext) {
   const tint = el('cx-tint', fx);
@@ -304,7 +424,7 @@ function commonIntro({ tl, fx, hero, one, shaker, effects }: IntroContext) {
   shake(tl, shaker, T + 0.05, 0.8, effects);
 }
 
-const INTROS: Record<BossIntroStyle, (context: IntroContext) => void> = { lion: lionIntro, dolphin: dolphinIntro, trex: trexIntro, common: commonIntro };
+const INTROS: Record<BossIntroStyle, (context: IntroContext) => void> = { lion: lionIntro, dolphin: dolphinIntro, trex: trexIntro, wolf: wolfIntro, common: commonIntro };
 
 export function BossEncounter({ player, cpu, step }: { player: Monster; cpu: Monster; step: EncounterStep }) {
   const rootRef = useRef<HTMLDivElement>(null);

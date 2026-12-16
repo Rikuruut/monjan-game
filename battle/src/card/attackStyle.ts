@@ -44,7 +44,7 @@ export function leadHits(style: AttackStyle, power: 1 | 2 | 3): number[] {
 
 /** 攻撃の段の長さ(= 命中まで)。必殺技は どの型でも同じ */
 export function attackDurationMs(style: AttackStyle | null, finisher: boolean, power: 1 | 2 | 3, theme?: FinisherTheme): number {
-  if (finisher && (theme === 'light' || theme === 'thunder' || theme === 'dark')) return CHARGED_FINISHER_ATTACK_MS;
+  if (finisher && theme && ['light', 'thunder', 'dark', 'wind', 'earth'].includes(theme)) return CHARGED_FINISHER_ATTACK_MS;
   if (finisher) return theme ? ELEMENT_FINISHER_ATTACK_MS : CARD_FINISHER_ATTACK_MS;
   return style ? CARD_ATTACK_STYLE_MS[style] + (leadHits(style, power)[0] ?? 0) : CARD_ATTACK_MS;
 }

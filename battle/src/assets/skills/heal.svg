@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 124">
+  <defs>
+    <linearGradient id="heart" x2=".2" y2="1">
+      <stop stop-color="#ccff56"/><stop offset=".45" stop-color="#67ed60"/><stop offset="1" stop-color="#00a989"/>
+    </linearGradient>
+    <linearGradient id="leaf" x2=".5" y2="1">
+      <stop stop-color="#fffa43"/><stop offset="1" stop-color="#6abe00"/>
+    </linearGradient>
+    <linearGradient id="shell" x2=".2" y2="1">
+      <stop stop-color="#fff"/><stop offset=".6" stop-color="#fff2cb"/><stop offset="1" stop-color="#ffaf59"/>
+    </linearGradient>
+    <g id="wing" stroke="#572810" stroke-width="4" stroke-linejoin="round">
+      <path fill="url(#shell)" d="M38 71Q21 72 6 56Q0 74 14 81L8 83Q15 98 33 95L30 101Q45 105 55 90Z"/>
+      <path fill="#ffbd68" stroke="none" d="M13 70Q24 83 39 79Q21 81 13 70M18 86Q35 91 40 86Q30 95 18 86"/>
+    </g>
+  </defs>
+  <use href="#wing"/><use href="#wing" transform="translate(144) scale(-1 1)"/>
+  <g stroke="#173d20" stroke-width="4.5" stroke-linejoin="round">
+    <path fill="url(#leaf)" d="M73 39Q40 42 41 12Q65 12 73 29Q74 8 106 4Q107 35 73 39Z"/>
+    <path fill="#21843b" stroke="none" d="M47 18L72 33L99 11L77 39H65Z"/>
+    <path fill="url(#heart)" d="M72 119C61 115 22 85 22 60C22 31 51 20 72 42C93 20 122 31 122 60C122 85 83 115 72 119Z"/>
+    <path fill="#008f63" stroke="none" d="M28 69Q43 92 72 103Q108 83 119 56Q123 81 72 116Q40 95 28 69"/>
+    <path fill="none" stroke="#faffc1" stroke-width="6" stroke-linecap="round" d="M32 53Q36 41 48 41M55 42L56 42M93 40Q102 38 108 46"/>
+    <path fill="#ffb628" stroke="#68310a" stroke-width="3.5" d="M63 48H81V63H96V81H81V96H63V81H48V63H63Z"/>
+    <path fill="#fffef0" stroke="none" d="M65 50H79V65H94V75H79V90H65V75H50V65H65Z"/>
+  </g>
+  <path fill="#ffdc29" stroke="#83410c" stroke-width="2.5" stroke-linejoin="round" d="M16 18L20 29L30 33L20 37L16 48L12 37L3 33L12 29Z M128 8L131 17L140 20L131 23L128 32L125 23L116 20L125 17Z"/>
+</svg>

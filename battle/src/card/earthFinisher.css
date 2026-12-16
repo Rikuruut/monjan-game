@@ -1,0 +1,124 @@
+.cb-screen--earth-finisher .cb-finisher-field {
+  background: radial-gradient(ellipse at 70% 93%, #ffac38, #994421 37%, #462333 68%, #190f28);
+}
+.cb-screen--earth-finisher .cb-finisher-field img {
+  inset: -440px 0 auto;
+  width: 1920px;
+  height: 1920px;
+  opacity: .3;
+  mix-blend-mode: normal;
+}
+.earth-finisher, .earth-ground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.earth-finisher { z-index: 16; }
+.earth-finisher i, .earth-debris {
+  position: absolute;
+  background-image: var(--earth-sheet);
+  background-size: 300% 200%;
+  clip-path: inset(.7%);
+  transform-origin: 50% 85%;
+}
+.earth-finisher .earth-finisher__fault {
+  transform-origin: 4% 63%;
+  left: 62px;
+  top: 508px;
+  width: 1850px;
+  height: 650px;
+  background-position: 100% 0;
+  transform: rotate(2deg);
+}
+/* 地面の下を隠し、岩の形を保ったまま順に押し上げる。 */
+.earth-ridge {
+  position: absolute;
+  inset: 0 0 126px;
+  overflow: hidden;
+}
+.earth-ridge i { bottom: -9px; }
+.earth-first { left: 325px; width: 455px; height: 290px; background-position: 50% 0; }
+.earth-second { left: 521px; width: 547px; height: 465px; }
+.earth-third { left: 697px; width: 780px; height: 635px; background-position: 50% 0; }
+.earth-peak { left: 1065px; width: 870px; height: 940px; }
+.earth-dust, .earth-cloud { background-position: 0 100%; }
+.earth-dust { left: 304px; top: 542px; width: 943px; height: 530px; opacity: .86; }
+.earth-cloud { left: 850px; top: 340px; width: 1280px; height: 800px; }
+.earth-finisher__impact {
+  left: 877px;
+  top: -132px;
+  width: 1320px;
+  height: 1200px;
+  background-position: 50% 100%;
+}
+.earth-debris {
+  left: 972px;
+  top: 35px;
+  width: 1080px;
+  height: 1050px;
+  background-position: 100% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cb-screen--attack .earth-finisher__fault { animation: earthSplit var(--element-attack-ms) both; }
+  .cb-screen--attack .earth-ridge i { animation: earthRise 364ms cubic-bezier(.18,.78,.2,1) both; }
+  .cb-screen--attack .earth-ridge .earth-first { animation-delay: 495ms; }
+  .cb-screen--attack .earth-ridge .earth-second { animation-delay: 850ms; }
+  .cb-screen--attack .earth-ridge .earth-third { animation-delay: 1210ms; }
+  .cb-screen--attack .earth-ridge .earth-peak { animation: earthThrust var(--element-attack-ms) both; }
+  .cb-screen--attack .earth-dust { animation: earthRoll var(--element-attack-ms) both; }
+  .cb-screen--damage .earth-ground { animation: earthSink 840ms both; }
+  .earth-finisher__impact { animation: earthBreak 510ms both; }
+  .earth-debris { animation: earthFall 1240ms both; }
+  .earth-cloud { animation: earthSettle 1210ms both; }
+}
+@keyframes earthSplit {
+  from { transform: rotate(2deg) scale(0); }
+  25% { transform: rotate(2deg) scale(.33,.64); }
+  63%, to { transform: rotate(2deg); }
+}
+@keyframes earthRise {
+  from { transform: translateY(104%); }
+  74% { transform: translateY(-4%); }
+  to { transform: none; }
+}
+@keyframes earthThrust {
+  0%, 74% { transform: translateY(103%); }
+  81% { transform: translateY(88%); }
+  89% { transform: translateY(86%); }
+  to { transform: none; }
+}
+@keyframes earthRoll {
+  0%, 22% { transform: translateX(-240px) scale(.2); opacity: 0; }
+  42% { opacity: .9; transform: translateX(-160px) scale(.67); }
+  78% { transform: translateX(214px) scale(1.13); }
+  to { transform: translateX(370px) scale(1.32); opacity: .86; }
+}
+@keyframes earthSink {
+  0%, 17% { transform: none; }
+  32% { opacity: 1; }
+  60% { opacity: 0; }
+  to { transform: translateY(660px); opacity: 0; }
+}
+@keyframes earthBreak {
+  from { transform: scale(.38); }
+  34% { transform: scale(1.03); }
+  50% { opacity: 1; }
+  to { transform: scale(1.24); opacity: 0; }
+}
+@keyframes earthFall {
+  from { transform: translateY(145px) scale(.1); }
+  35% { transform: translate(-208px,-214px) rotate(-22deg) scale(1.12); animation-timing-function: ease-in; }
+  65% { opacity: 1; }
+  to { transform: translate(-582px,768px) rotate(-61deg) scale(1.65); opacity: 0; }
+}
+@keyframes earthSettle {
+  from { transform: scale(.31); opacity: 0; }
+  35% { opacity: .97; }
+  to { opacity: 0; transform: translateX(-353px) scale(1.53,.84); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-screen--attack .earth-peak, .earth-debris, .earth-cloud { display: none; }
+  .cb-screen--damage .earth-finisher { animation: earthFade 250ms 200ms forwards; }
+}
+@keyframes earthFade { to { opacity: 0; } }

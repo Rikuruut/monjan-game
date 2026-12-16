@@ -359,6 +359,8 @@ def _ask(
     text: str,
     schema: type[BaseModel],
     photo_bytes: bytes | None = None,
+    *,
+    image_detail: Literal["high", "auto"] = "auto",
 ) -> tuple[dict[str, Any] | None, float, dict[str, Any]]:
     """テキスト用モデルに構造化出力(JSONスキーマ指定)で聞く。
 
@@ -367,7 +369,7 @@ def _ask(
     """
     content: list[dict[str, Any]] = [{"type": "input_text", "text": text}]
     if photo_bytes is not None:
-        content.append({"type": "input_image", "image_url": _to_data_url(photo_bytes)})
+        content.append({"type": "input_image", "image_url": _to_data_url(photo_bytes), "detail": image_detail})
 
     client = get_client()
     started = time.monotonic()
@@ -432,7 +434,7 @@ def recognize(photo_bytes: bytes, animal: str, mood: str = "cool") -> RecognizeR
     raw, elapsed, usage = _ask(
         model, "判定", build_recognize_instructions(allow_person()),
         build_recognize_prompt(animal, plan.fusion_type, plan.staging, fusion_part_place(animal, plan.fusion_part)),
-        MonsterInfo, photo_bytes,
+        MonsterInfo, photo_bytes, image_detail="high",
     )
     monster, notes = validate_monster(raw, animal)
     if raw is None:
@@ -518,7 +520,7 @@ def quick_check(photo_bytes: bytes) -> StepResult:
         return StepResult(dict(_DRY_CHECK), 0.0, f"{model}(からうち)")
     raw, elapsed, usage = _ask(
         model, "判定(物の名前・撮り直し)", build_quick_check_instructions(allow_person()),
-        QUICK_CHECK_PROMPT, QuickCheck, photo_bytes,
+        QUICK_CHECK_PROMPT, QuickCheck, photo_bytes, image_detail="high",
     )
     return StepResult(raw, elapsed, model, usage)
 

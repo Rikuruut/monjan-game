@@ -1,0 +1,262 @@
+/* 本番の ポスター(2026年12月16日。2027年1月16・17日 イオンモール宮崎 2F イオンホール)の 共通の部品。
+   どの案も A4(210×297mm)を 基準に 紙の上の 位置を mm で 決め、&size=b2 などは flyer.js が そのまま 拡大する。
+   土台は flyer.css(色の変数・@page・画面での 見せ方)。ここには 案を こえて 使う 部品だけ:
+   学校の名前・ロゴ・合体の式の札・いちばん下の 日時と会場 + モンじゃんずかんの QR・カードの プレゼントの シール・まだ決まっていない文字 */
+
+.page--poster {
+  display: block;
+  padding: 0;
+}
+.page--poster .page-frame { z-index: 5; }
+
+/* ---- 学校の 名前 と ロゴ(位置は 案ごとに top・left・width を 上書き) ---- */
+.p-presents {
+  position: absolute;
+  top: 9.5mm;
+  left: 0;
+  right: 0;
+  margin: 0;
+  z-index: 3;
+  text-align: center;
+  font-family: "Dela Gothic One", sans-serif;
+  font-size: 3.4mm;
+  letter-spacing: 0.35em;
+  color: var(--sun);
+  opacity: 0.9;
+}
+.p-logo {
+  position: absolute;
+  top: 13mm;
+  left: 57mm;
+  width: 96mm;
+  z-index: 3;
+  filter: drop-shadow(0 1.2mm 0 rgb(10 24 58 / 0.8)) drop-shadow(0 0 5mm rgb(10 24 58 / 0.9));
+}
+
+/* ---- 合体の式の 札(動物 + 物 = 名前。上に 系統の札) ---- */
+.p-recipe {
+  --mood: #ff7fb0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3.6mm 2mm 2mm;
+  border-radius: 3.5mm;
+  background: linear-gradient(180deg, rgb(36 67 140 / 0.92), rgb(10 24 58 / 0.94));
+  border: 0.6mm solid var(--gold);
+  box-shadow: 0 1mm 3mm rgb(0 0 0 / 0.45);
+  color: var(--cream);
+}
+.p-recipe--scary { --mood: #b57bff; }
+.p-recipe--cool  { --mood: #6fc3ff; }
+
+/* 系統の 札(スマホの 系統えらびと 同じ 3つ) */
+.p-recipe__mood {
+  position: absolute;
+  top: -2.6mm;
+  padding: 0.4mm 3mm;
+  border-radius: 99mm;
+  background: var(--mood);
+  color: var(--night);
+  font-size: 3.2mm;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.p-recipe__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.2mm;
+}
+.p-recipe__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 17mm;
+}
+/* 動物(スマホの 動物えらびの 絵)と 物(絵文字。仮)を 同じ 丸に */
+.p-recipe__animal,
+.p-recipe__thing {
+  display: block;
+  width: 13mm;
+  height: 13mm;
+  border-radius: 50%;
+  background: var(--cream);
+  border: 0.5mm solid var(--gold);
+  object-fit: cover;
+}
+.p-recipe__thing {
+  display: grid;
+  place-items: center;
+  font-size: 7.4mm;
+  line-height: 1;
+}
+.p-recipe__label {
+  margin-top: 0.8mm;
+  font-size: 3.1mm;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.p-recipe__plus {
+  margin-top: 3.2mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-size: 5.4mm;
+  line-height: 1;
+  color: var(--gold);
+}
+.p-recipe__name {
+  margin-top: 1mm;
+  font-family: "Dela Gothic One", sans-serif;
+  font-size: 5mm;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--sun);
+}
+
+/* ---- いちばん下:日時・会場・対象 と モンじゃんずかんの QR ----
+   高さは 案ごとに top を 上書き(下は 紙の下から 9mm。金の ふち線の 内側) */
+.p-info {
+  position: absolute;
+  top: 256mm;
+  left: 10mm;
+  right: 10mm;
+  bottom: 9mm;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+  padding: 2mm 3mm 2mm 5mm;
+  border-radius: 3mm;
+  background: var(--cream);
+  border: 0.8mm solid var(--gold);
+  color: var(--night);
+}
+
+.p-facts {
+  flex: 1;
+  margin: 0;
+  display: grid;
+  gap: 1.1mm;
+}
+.p-facts div { display: flex; align-items: baseline; gap: 2.5mm; }
+.p-facts dt {
+  flex: none;
+  width: 11mm;
+  padding: 0.3mm 0;
+  border-radius: 1mm;
+  background: var(--navy);
+  color: var(--cream);
+  text-align: center;
+  font-size: 3mm;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.p-facts dd {
+  margin: 0;
+  font-size: 3.7mm;
+  font-weight: 800;
+  line-height: 1.3;
+}
+/* 日にちは いちばん 大きく(遠くからでも 読める 数字) */
+.p-facts__date dd { font-size: 3.4mm; }
+.p-date {
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  font-size: 6.4mm;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--navy-deep);
+}
+.p-date small { font-size: 3.6mm; }
+.p-date i {
+  display: inline-grid;
+  place-items: center;
+  width: 5.4mm;
+  height: 5.4mm;
+  margin: 0 0.6mm;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 3.3mm;
+  vertical-align: 0.6mm;
+  color: #fff;
+  background: #1f5fae;   /* 土 */
+}
+.p-date i.sun { background: #e0532f; }   /* 日 */
+.p-facts__time { margin-left: 2mm; white-space: nowrap; }
+
+/* モンじゃんずかんの QR(公開版の 一覧。/api/publish-qr.svg・flyer.js の setQr と loadUrl) */
+.p-qr {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2.2mm;
+  padding-left: 3.5mm;
+  border-left: 0.5mm dashed rgb(20 42 94 / 0.35);
+}
+.p-qr__img {
+  display: block;
+  width: 27mm;
+  height: 27mm;
+}
+.p-qr__img.flyer-qr__img--plain { image-rendering: pixelated; }
+.p-qr__text { width: 41mm; }
+.p-qr__name {
+  display: flex;
+  align-items: center;
+  gap: 1.2mm;
+  margin: 0 0 1mm;
+  white-space: nowrap;
+  font-family: "Dela Gothic One", sans-serif;
+  font-size: 3.9mm;
+  line-height: 1.1;
+  color: #1f5a3a;   /* ずかんの アイコンの 深緑 */
+}
+.p-qr__name img { width: 7mm; height: 7mm; border-radius: 1.6mm; }
+.p-qr__lead {
+  margin: 0 0 1mm;
+  font-size: 2.9mm;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.p-qr__url {
+  margin: 0;
+  font-size: 2.5mm;
+  font-weight: 700;
+  word-break: break-all;
+  color: var(--navy);
+}
+
+/* ---- カードの プレゼントの シール(丸い 札を 少し かたむけて 貼る) ---- */
+.p-sticker {
+  position: absolute;
+  z-index: 4;
+  width: 34mm;
+  height: 34mm;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  transform: rotate(-10deg);
+  background: radial-gradient(circle at 35% 30%, #ff6f96, #d81b60 70%);
+  border: 0.9mm solid var(--sun);
+  box-shadow: 0 1.2mm 0 rgb(10 24 58 / 0.6), 0 0 0 1.6mm rgb(216 27 96 / 0.35);
+  color: #fff;
+  text-align: center;
+  font-family: "Dela Gothic One", sans-serif;
+  line-height: 1.15;
+}
+.p-sticker::before {
+  content: "";
+  position: absolute;
+  inset: 1.6mm;
+  border-radius: 50%;
+  border: 0.35mm dashed rgb(255 233 168 / 0.85);
+}
+.p-sticker span { display: block; }
+.p-sticker__s { font-size: 3mm; }
+.p-sticker__l { font-size: 5mm; color: var(--sun); }
+
+/* まだ 決まっていない 文字:画面では 桃の 点線で かこむ(刷ると 消える) */
+@media screen {
+  .tbd { outline: 0.4mm dashed #ff4f8b; outline-offset: 0.4mm; border-radius: 0.6mm; }
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>モンじゃん! ポスター 案A 一枚絵 + 合体の式</title>
+  <!-- 本番(2027年1月16・17日 イオンモール宮崎 2F イオンホール)の ポスター 案A(2026年12月16日。依頼者と決めた:一枚絵 + 合体の式)。
+       遠くから 3秒で「動物 + 身の回りの物 = 自分だけのモンスター」が 伝わるように:上に ロゴ、まんなかに 新しい看板3体の 一枚絵、
+       その下に 大きな ひとこと と 3体の 合体の式、いちばん下に 日時・会場 と モンじゃんずかんの QR。
+       配置は A4 を基準に mm で 組み、&size=b2 などで 同じ比率のまま 拡大する(flyer.js)。案B〜D・見くらべは poster-b.html など・poster-all.html。
+       .tbd の ところは まだ 決まっていない(画面では 点線で かこむ。刷ると 消える) -->
+  <link rel="stylesheet" href="/static/vendor/fonts/gacha.css">
+  <link rel="stylesheet" href="/static/flyer/flyer.css">
+  <link rel="stylesheet" href="/static/flyer/poster-common.css">
+  <link rel="stylesheet" href="/static/flyer/poster-a.css">
+</head>
+<body>
+  <p class="flyer-howto">ポスター 案A ― 点線の ところは まだ 決まっていない 文字です。&size=b2 などで 大きさを かえて Ctrl + P(用紙 A4・縦・余白 なし・「背景のグラフィック」に チェック)。この行は 刷られません。</p>
+  <main class="page page--poster page--poster-a">
+    <!-- 一枚絵(パックの外装と 同じ 元絵 outputs/packcover_20261216_115810/cover_1.png。1024×1536) -->
+    <div class="p-art">
+      <img class="p-art__img" src="/static/flyer/poster-art.webp" alt="看板モンスター3体:ジェリード・ロウガライド・ビーグライド">
+    </div>
+    <div class="page-frame" aria-hidden="true"></div>
+
+    <p class="p-presents">MIYAJYO presents</p>
+    <img class="p-logo" src="/battle/assets/monjan-title-logo.png" alt="モンじゃん!">
+
+    <p class="p-sticker"><span class="p-sticker__s">さいごに</span><span class="p-sticker__l">カードを<br>プレゼント！</span></p>
+
+    <h1 class="p-copy">
+      <span class="p-copy__sum">どうぶつ <b>×</b> みのまわりの モノ</span>
+      <span class="p-copy__eq">＝ きみだけの モンスター！</span>
+    </h1>
+
+    <ul class="p-recipes">
+      <li class="p-recipe p-recipe--cute">
+        <span class="p-recipe__mood">かわいい</span>
+        <span class="p-recipe__row">
+          <span class="p-recipe__item"><img class="p-recipe__animal" src="/static/phone/animals/jellyfish.webp" alt=""><span class="p-recipe__label">クラゲ</span></span>
+          <span class="p-recipe__plus">＋</span>
+          <span class="p-recipe__item"><span class="p-recipe__thing" aria-hidden="true">🍓</span><span class="p-recipe__label tbd">いちご</span></span>
+        </span>
+        <span class="p-recipe__name">＝ ジェリード</span>
+      </li>
+      <li class="p-recipe p-recipe--scary">
+        <span class="p-recipe__mood">こわい</span>
+        <span class="p-recipe__row">
+          <span class="p-recipe__item"><img class="p-recipe__animal" src="/static/phone/animals/wolf.webp" alt=""><span class="p-recipe__label">オオカミ</span></span>
+          <span class="p-recipe__plus">＋</span>
+          <span class="p-recipe__item"><span class="p-recipe__thing" aria-hidden="true">🚲</span><span class="p-recipe__label">じてんしゃ</span></span>
+        </span>
+        <span class="p-recipe__name">＝ ロウガライド</span>
+      </li>
+      <li class="p-recipe p-recipe--cool">
+        <span class="p-recipe__mood">かっこいい</span>
+        <span class="p-recipe__row">
+          <span class="p-recipe__item"><img class="p-recipe__animal" src="/static/phone/animals/bee.webp" alt=""><span class="p-recipe__label">ハチ</span></span>
+          <span class="p-recipe__plus">＋</span>
+          <span class="p-recipe__item"><span class="p-recipe__thing" aria-hidden="true">✈️</span><span class="p-recipe__label">ひこうき</span></span>
+        </span>
+        <span class="p-recipe__name">＝ ビーグライド</span>
+      </li>
+    </ul>
+
+    <!-- いちばん下:日時・会場・対象 と モンじゃんずかんの QR(4案 同じ。変えるときは poster-b〜d.html も) -->
+    <section class="p-info">
+      <dl class="p-facts">
+        <div class="p-facts__date"><dt>日時</dt><dd><span class="p-date"><small>2027.</small>1/16<i>土</i>・17<i class="sun">日</i></span><span class="p-facts__time">各日 10:00〜17:00</span></dd></div>
+        <div><dt>会場</dt><dd>イオンモール宮崎 2F イオンホール</dd></div>
+        <div><dt>対象</dt><dd>小学生 ・ 1回 約5〜6分 ・ <span class="tbd">参加無料</span></dd></div>
+      </dl>
+      <div class="p-qr">
+        <img id="flyer-qr-img" class="p-qr__img" alt="モンじゃんずかんの QR コード">
+        <div class="p-qr__text">
+          <p class="p-qr__name"><img src="/static/phone/zukan-icon-192.png" alt="">モンじゃんずかん</p>
+          <p class="p-qr__lead">ここで うまれた モンスターの カードを おうちでも みられるよ！</p>
+          <p id="flyer-url" class="p-qr__url"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/static/flyer/flyer.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+.birth-art{
+ position:absolute;top:51mm;left:0;width:100%;height:182mm;object-fit:cover;object-position:50% 17%;
+ mask-image:linear-gradient(transparent,#000 12%,#000 83%,transparent);
+}
+.p-presents{top:9mm;font-size:3mm}
+h1,.invitation{position:absolute;left:0;width:100%;text-align:center;font:400 17mm/1.15 "Dela Gothic One",sans-serif;margin:0}
+h1{top:15mm;transform:rotate(-3deg);color:#fffbee;-webkit-text-stroke:2.5mm #061f27;paint-order:stroke fill;text-shadow:0 2mm #061f27}
+h1 span{display:block;color:#ffda4f;font-size:28mm;letter-spacing:-.04em;line-height:1.1}
+.p-logo{top:206mm;left:8mm;width:78mm}
+.invitation{top:215mm;left:82mm;width:119mm;font-size:8mm;line-height:1.55;letter-spacing:-.05em;color:#ffda4f;text-shadow:0 .8mm #041d17}
+.invitation div{color:white;font-size:6.4mm;letter-spacing:0}
+.page--poster-c .p-info{top:250mm}
+.p-facts dd{font-size:4.35mm}
+.p-date{font-size:8mm}
+.p-facts__time{font-size:3.6mm}
+.p-qr__text{width:37mm}
+.p-qr__name{font-size:3.4mm}
+.p-qr__lead{font-size:3.2mm}

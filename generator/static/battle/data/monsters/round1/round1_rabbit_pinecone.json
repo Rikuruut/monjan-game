@@ -1,0 +1,14 @@
+{
+  "id": "MON-0016",
+  "name": "バニボックリ",
+  "source": {
+    "animal": "ウサギ",
+    "object": "まつぼっくり"
+  },
+  "attribute": "草",
+  "attack": 1000,
+  "hp": 4000,
+  "description": "せなかのかさがパカッと開き、草のたねを相手にまく。たねの雨をよけきれるかな！",
+  "special_move": "シード・ブルーム",
+  "image": "/monsters/round1/round1_rabbit_pinecone.png"
+}

@@ -1,0 +1,88 @@
+/* ポスター 案A 一枚絵 + 合体の式(poster.html)。共通の部品は poster-common.css。
+   上から:MIYAJYO presents → ロゴ(13〜61mm)→ 一枚絵(48〜206mm。ふちは 夜空へ ぼかす)→ ひとこと(188〜)→ 合体の式(222〜)→ 日時・会場・QR(256〜288mm) */
+
+.page--poster-a {
+  /* 夜空(flyer.css)に 絵と 同じ 紫の 星雲を 足す。絵の ぼかした ふちと つながるように */
+  background:
+    radial-gradient(ellipse 95mm 120mm at 50% 128mm, rgb(150 90 230 / 0.42), transparent 70%),
+    radial-gradient(ellipse 70mm 50mm at 18% 72mm, rgb(90 140 255 / 0.28), transparent 70%),
+    radial-gradient(ellipse 70mm 50mm at 84% 80mm, rgb(90 140 255 / 0.28), transparent 70%),
+    radial-gradient(0.5mm 0.5mm at 12mm 9mm, #fff 50%, transparent 100%) 0 0 / 31mm 27mm,
+    radial-gradient(0.35mm 0.35mm at 23mm 19mm, rgb(255 255 255 / 0.8) 50%, transparent 100%) 0 0 / 37mm 23mm,
+    radial-gradient(0.6mm 0.6mm at 6mm 15mm, rgb(255 233 168 / 0.9) 50%, transparent 100%) 0 0 / 53mm 41mm,
+    linear-gradient(180deg, #1b2f74 0%, var(--navy-deep) 45%, var(--night) 100%);
+}
+
+/* ---- 一枚絵 ----
+   元絵 1024×1536 を 幅 150mm(1px = 0.1465mm)。クラゲの 葉の かんむり(元絵の y 150)が ロゴの すぐ下(62mm)に 来るよう
+   上を 7.9mm 切り、オオカミの ハンドルの 手(y 約1150)まで 見せる。ふちは 4辺とも 夜空へ ぼかす */
+.p-art {
+  position: absolute;
+  left: 30mm;
+  top: 48mm;
+  width: 150mm;
+  height: 158mm;
+  overflow: hidden;
+  z-index: 1;
+  --fade-y: linear-gradient(180deg, transparent 0, #000 12mm, #000 calc(100% - 30mm), transparent 100%);
+  --fade-x: linear-gradient(90deg, transparent 0, #000 14mm, #000 calc(100% - 14mm), transparent 100%);
+  -webkit-mask-image: var(--fade-y), var(--fade-x);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--fade-y), var(--fade-x);
+  mask-composite: intersect;
+}
+.p-art__img {
+  display: block;
+  width: 150mm;
+  height: 225mm;
+  margin-top: -7.9mm;
+}
+
+/* ---- ひとこと(いちばん大きな 言葉)---- */
+.p-copy {
+  position: absolute;
+  top: 188mm;
+  left: 0;
+  right: 0;
+  margin: 0;
+  z-index: 2;
+  text-align: center;
+  font-family: "Dela Gothic One", sans-serif;
+  font-weight: 400;
+  line-height: 1.15;
+}
+.p-copy span { display: block; }
+.p-copy__sum {
+  font-size: 8mm;
+  color: var(--cream);
+  text-shadow: 0 0.7mm 0 var(--night), 0 0 3mm rgb(10 24 58 / 0.95);
+}
+.p-copy__sum b { font-weight: 400; color: var(--gold); }
+.p-copy__eq {
+  margin-top: 1mm;
+  font-size: 12.5mm;
+  color: var(--gold);
+  /* 濃い ふち(4方向)+ 下の 厚み + うしろの 光 */
+  text-shadow:
+    0.5mm 0 0 var(--night), -0.5mm 0 0 var(--night), 0 0.5mm 0 var(--night), 0 -0.5mm 0 var(--night),
+    0 1.4mm 0 var(--night), 0 0 5mm rgb(255 200 90 / 0.55);
+}
+
+/* ---- 合体の式(3つ。絵の 左上・まんなか・右上 と 同じ 並び)---- */
+.p-recipes {
+  position: absolute;
+  top: 222mm;
+  left: 12mm;
+  right: 12mm;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+}
+.p-recipes .p-recipe { flex: 1; }
+
+/* カードの プレゼント:絵の 右(ハチの 下・オオカミの 右の 星空) */
+.page--poster-a .p-sticker { right: 9mm; top: 146mm; }

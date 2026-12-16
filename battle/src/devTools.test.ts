@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTOPLAY_KEY, SKIP_TUTORIAL_KEY, battleUrlFor, readAutoplay, readSkipTutorial, writeAutoplay, writeSkipTutorial } from './devTools';
+import { AUTOPLAY_KEY, BOSS_PICK_KEY, SKIP_TUTORIAL_KEY, battleUrlFor, readAutoplay, readBossPick, readSkipTutorial, writeAutoplay, writeBossPick, writeSkipTutorial } from './devTools';
 
 describe('開発者メニューの決まりごと', () => {
   it('自動プレイの状態を sessionStorage に残し、止めたら消す', () => {
@@ -32,6 +32,15 @@ describe('開発者メニューの決まりごと', () => {
     expect(window.sessionStorage.getItem(SKIP_TUTORIAL_KEY)).toBeNull();
     expect(readSkipTutorial(window.sessionStorage)).toBe(false);
     expect(readSkipTutorial(null)).toBe(false);
+  });
+
+  it('ボスの 指定 は sessionStorage に残し、ランダム(空の文字)に したら消す', () => {
+    writeBossPick('MON-0021', window.sessionStorage);
+    expect(readBossPick(window.sessionStorage)).toBe('MON-0021');
+    writeBossPick('', window.sessionStorage);
+    expect(window.sessionStorage.getItem(BOSS_PICK_KEY)).toBeNull();
+    expect(readBossPick(window.sessionStorage)).toBe('');
+    expect(readBossPick(null)).toBe('');
   });
 
   it('作ったモンスターで戦うページは ?photo=<フォルダ名>', () => {

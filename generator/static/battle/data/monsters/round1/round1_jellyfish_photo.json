@@ -1,0 +1,13 @@
+{
+  "id": "MON-0020",
+  "name": "ジェリード",
+  "source": {
+    "animal": "クラゲ",
+    "object": "写真"
+  },
+  "attribute": "水",
+  "attack": 1000,
+  "hp": 4000,
+  "description": "いちごの先から水の絵をパッと映し、相手をまよわせる。かわいい絵で、すきを作るよ！",
+  "image": "/monsters/round1/round1_jellyfish_photo.png"
+}

@@ -23,20 +23,26 @@
   pointer-events: none;
 }
 
-/* チュートリアルを 飛ばしているあいだの札(切り忘れ防止。画面の上の まんなか) */
-.dev-skip-badge {
+/* チュートリアルを 飛ばしている・ボスを 決めている あいだの札(切り忘れ防止。画面の上の まんなかに 横に並べる) */
+.dev-top-badges {
   position: fixed;
   left: 50%;
   top: 8px;
   z-index: 60;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.dev-skip-badge {
   margin: 0;
   padding: 3px 12px;
-  transform: translateX(-50%);
   color: #fff;
   font-size: 13px;
+  white-space: nowrap;
   background: #8A3A1Fcc;
   border-radius: 999px;
-  pointer-events: none;
 }
 
 /* 演出を くり返す(メニューを閉じているとき、画面の左下) */
