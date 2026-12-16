@@ -29,6 +29,13 @@ def test_gallery_page(client):
     assert res.status_code == 200 and "みんなの モンスター" in res.text
 
 
+def test_gallery_keeps_title_bgm_only_for_title_entry():
+    script = (config.STATIC_DIR / "gallery" / "gallery.js").read_text(encoding="utf-8")
+    assert 'FROM !== "title"' in script
+    assert 'TITLE_BGM_SRC = "/battle/audio/title-bgm.mp3"' in script
+    assert 'saveTitleBgmHandoff();' in script
+
+
 def test_gallery_lists_children_monsters_newest_first_with_numbers(client):
     make_output("20261202_090000", monster_name="きのう")
     make_output("20261203_090000", monster_name="けさ1")

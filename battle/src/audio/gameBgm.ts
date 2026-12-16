@@ -22,6 +22,62 @@ export const GAME_BGM_TRACKS: Record<GameBgmTrack, TrackSpec> = {
   tutorial: { path: assetUrl('/audio/tutorial-bgm.mp3'), loop: true, volume: 0.943 },
 };
 
+// タイトル → みんなのカードは別ページなので、HTMLAudio はページ移動で破棄される。
+// 再生位置を sessionStorage で受け渡し、次のページで同じ曲の続きから鳴らす。
+export const TITLE_BGM_HANDOFF_KEY = 'monjan-title-bgm-handoff';
+const TITLE_BGM_HANDOFF_MAX_AGE_MS = 30_000;
+
+interface TitleBgmHandoff {
+  position: number;
+  savedAt: number;
+  bgmVolume: number;
+  muted: boolean;
+}
+
+function sessionStorageOrNull(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try { return window.sessionStorage; } catch { return null; }
+}
+
+function takeTitleBgmHandoff(now = Date.now()): TitleBgmHandoff | null {
+  const storage = sessionStorageOrNull();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(TITLE_BGM_HANDOFF_KEY);
+    storage.removeItem(TITLE_BGM_HANDOFF_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<TitleBgmHandoff>;
+    const age = now - Number(value.savedAt);
+    if (!Number.isFinite(age) || age < 0 || age > TITLE_BGM_HANDOFF_MAX_AGE_MS) return null;
+    const position = Number(value.position);
+    const volume = Number(value.bgmVolume);
+    if (!Number.isFinite(position) || position < 0 || !Number.isFinite(volume)) return null;
+    return {
+      position: position + age / 1000,
+      savedAt: now,
+      bgmVolume: Math.min(1, Math.max(0, volume)),
+      muted: value.muted === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** タイトル曲の再生位置を、次に開く「みんなのカード」へ渡す。 */
+export function saveTitleBgmHandoff(now = Date.now()) {
+  const storage = sessionStorageOrNull();
+  if (!storage) return;
+  const audio = players.get('title');
+  const position = Number(audio?.currentTime);
+  const handoff: TitleBgmHandoff = {
+    position: Number.isFinite(position) && position >= 0 ? position : 0,
+    savedAt: now,
+    bgmVolume,
+    muted: bgmMuted,
+  };
+  try { storage.setItem(TITLE_BGM_HANDOFF_KEY, JSON.stringify(handoff)); } catch { /* 保存できなくてもページ移動は続ける */ }
+}
+
 /** HTMLAudio に入れる音量(1 をこえると エラーになるので 止める) */
 function audioVolume(track: GameBgmTrack) {
   return Math.min(1, GAME_BGM_TRACKS[track].volume * bgmVolume);
@@ -41,6 +97,23 @@ function getPlayer(track: GameBgmTrack): HTMLAudioElement | null {
     audio.preload = 'auto';
     audio.volume = audioVolume(track);
     audio.muted = bgmMuted;
+    if (track === 'title') {
+      const handoff = takeTitleBgmHandoff();
+      if (handoff) {
+        bgmVolume = handoff.bgmVolume;
+        bgmMuted = handoff.muted;
+        audio.volume = audioVolume(track);
+        audio.muted = bgmMuted;
+        // 読みこみ前でも多くのブラウザは位置を受け付ける。受け付けない場合は metadata のあとに再度合わせる。
+        const seek = () => {
+          const duration = audio?.duration;
+          const position = duration && Number.isFinite(duration) ? handoff.position % duration : handoff.position;
+          try { if (audio) audio.currentTime = position; } catch { /* loadedmetadata でもう一度試す */ }
+        };
+        seek();
+        audio.addEventListener?.('loadedmetadata', seek, { once: true });
+      }
+    }
     const created = audio;
     audio.addEventListener?.('error', () => {
       console.error(`[モンじゃん！] BGMを読み込めませんでした: ${spec.path}`, created.error);
