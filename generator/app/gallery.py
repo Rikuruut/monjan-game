@@ -46,12 +46,14 @@ def gallery_entries(outputs_dir: Path) -> list[dict[str, Any]]:
         if not is_numbered(result):
             continue
         count += 1   # 通し番号(2026年12月10日。card.card_number と同じ)
-        saved = (result.get("card") or {}).get("no")
+        card = result.get("card") or {}
+        saved = card.get("no")
         monster = result.get("monster") or {}
         battle = result.get("battle") or {}
         entries.append({
             "id": out_name,
-            "no": saved if isinstance(saved, int) else count,
+            # 番号まち(pc_link)は None(No.----)
+            "no": saved if isinstance(saved, int) else (None if card.get("pending") else count),
             "day": _day_label(out_name),
             "name": monster.get("monster_name") or DEFAULT_MONSTER_NAME,
             "element": monster.get("element") or "",

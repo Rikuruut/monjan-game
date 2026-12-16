@@ -189,7 +189,7 @@
   // 印刷の設定と 直近の印刷(/api/print-jobs)。カードの確認と はがき印刷の 2つの入れ物が 同じものを見る
   const PRINT_MODES = { off: "off(刷らない)", pdf: "pdf(PDF を作るだけ)", printer: "printer(プリンターへ送る)" };
   const PRINT_STATUS = {
-    queued: "待っている", making: "PDF を作っている", sending: "プリンターへ送っている",
+    queued: "待っている", waiting_no: "番号まち(1台目から No. を 待っている)", making: "PDF を作っている", sending: "プリンターへ送っている",
     sent: "✓ 送った", saved: "✓ PDF だけ(pdf)", failed: "× 失敗",
   };
   let printData = null;       // 最後に読めた /api/print-jobs
@@ -293,6 +293,53 @@
     });
     reload.addEventListener("click", load);
     return { show: load };
+  };
+
+  // ---- PC 2台の つなぎ(/api/pc-link/status。app/pc_link.py。2026年12月16日)----
+  // 2台で 展示するときに、どちらの PC か・1台目と つながっているか・番号まちの 枚数を 見る(読むだけ)
+  const PCLINK_POLL_MS = 5000;
+  services.slots["svc-pclink"] = function (box) {
+    const stats = h("dl", "mdm-storage");
+    const problems = h("ul", "mdm-state");
+    const note = h("p", "mdm-note",
+      ".env の PC_LINK(off = 1台だけ / main = 1台目(番号係)/ sub = 2台目)。2台目は 1台目から No. を もらい、" +
+      "つながらないあいだは「番号まち」(刷るときに 最大90秒 待ち、来なければ No.---- で 刷る)。");
+    box.append(stats, problems, note);
+    let timer = 0;
+    let shown = false;
+    const put = (pairs) => {
+      stats.replaceChildren();
+      for (const [label, value] of pairs) {
+        const cell = h("div");
+        cell.append(h("dt", null, label), h("dd", null, value));
+        stats.append(cell);
+      }
+    };
+    async function load() {
+      clearTimeout(timer);
+      if (!shown) return;
+      try {
+        const s = await api("/api/pc-link/status", { cache: "no-store" });
+        const pairs = [["この PC", (s.role_label || s.role) + "(" + (s.pc || "?") + ")"]];
+        if (s.role === "main") {
+          pairs.push(["最後に 出した No.", Number.isInteger(s.last_no) ? String(s.last_no).padStart(4, "0") : "まだ"]);
+          const seen = Object.entries(s.seen || {}).map(([pc, at]) => pc + " " + timeOf(at));
+          pairs.push(["2台目から", seen.length ? seen.join("・") : "まだ 連絡なし"]);
+        } else if (s.role === "sub") {
+          pairs.push(["1台目", s.main_url || "(MAIN_PC_URL が 空)"]);
+          pairs.push(["つながり", s.connected === true ? "✓ つながっている" : s.connected === false ? "× つながらない" : "確かめ中"]);
+          pairs.push(["番号まち", (s.pending || 0) + " 枚"]);
+          if (s.last_error) pairs.push(["最後の エラー", s.last_error]);
+        }
+        put(pairs);
+        fillList(problems, (s.problems || []).map((p) => "⚠ " + p));
+      } catch (e) {
+        put([["この PC", "(読めませんでした)"]]);
+        fillList(problems, []);
+      }
+      timer = setTimeout(load, PCLINK_POLL_MS);
+    }
+    return { show: () => { shown = true; load(); }, hide: () => { shown = false; clearTimeout(timer); } };
   };
 
   // ---- モンスター(outputs/ の 新しい順に 30件)----

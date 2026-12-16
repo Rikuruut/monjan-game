@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 
 from . import config, session
 from .battle import make_battle_stats, monster_image_url
-from .card import next_card_number
+from . import pc_link
 from .env import env_flag
 from .generator import GenerationResult, PartialCallback, get_generator
 from .openai_client import allow_person, character_mode, image_candidates, image_prompt_style
@@ -498,8 +498,9 @@ async def _save_success(
     """できた絵と結果を保存し、PC とスマホに知らせる。"""
     report = await run.report(monster, notes, generator_notes=generation.notes)
     now = datetime.now()
-    # カードの No.(通し番号。2026年12月10日から。app/card.py)。生成は generate_lock で1つずつなので、番号はかぶらない
-    card_no = await run_in_threadpool(next_card_number, config.OUTPUTS_DIR)
+    # カードの No.(通し番号。2026年12月10日から。app/card.py)。生成は generate_lock で1つずつなので、番号はかぶらない。
+    # PC 2台(.env の PC_LINK)のときは 1台目が 2台分を 出す。2台目は 返事を 最大2秒 待ち、なければ 番号まち(app/pc_link.py)
+    card = await run_in_threadpool(pc_link.assign_card_number, pc_link.new_request_id())
 
     # 画像を作っているあいだに、子供がスマホで名前を選んでいたら、その名前にする
     # (report の monster は同じ辞書なので、ここで変えれば返事と result.json の両方に入る)
@@ -512,7 +513,7 @@ async def _save_success(
         "needs_retake": False,
         # じゃんけんバトルの ⚔ と ♡(app/battle.py)
         "battle": make_battle_stats(),
-        "card": {"no": card_no},
+        "card": card,
     }
     photo = run.photo_bytes if env_flag("KEEP_SOURCE_PHOTOS") else None
     out_dir = await run_in_threadpool(save_result, config.OUTPUTS_DIR, photo, generation.image_bytes, result)
@@ -524,6 +525,8 @@ async def _save_success(
         await run_in_threadpool(session.save_candidate, out_dir.name, 0, generation.image_bytes)
         _watch_candidates(run, candidates, out_dir.name)
     session.photo_outputs[run.photo_id] = out_dir.name
+    if card.get("pending"):
+        pc_link.filler.wake()   # 保存したので 番号まちを 埋めに 行かせる
 
     # ローディング:終わり。スマホにもモンスターの絵を見せるため、画像のURLも送る
     await ws_manager.notify_progress(

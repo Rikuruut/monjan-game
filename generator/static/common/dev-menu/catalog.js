@@ -334,6 +334,7 @@
       groups: [
         { title: "カードの確認", items: [{ t: "slot", id: "svc-card", page: "any" }] },
         { title: "はがき印刷(サーバー経由)", items: [{ t: "slot", id: "svc-print", page: "any" }] },
+        { title: "PC 2台の つなぎ(No. の 番号係)", badge: "view", items: [{ t: "slot", id: "svc-pclink", page: "any" }] },
       ],
     },
     {

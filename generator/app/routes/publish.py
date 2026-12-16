@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from .. import config
 from ..battle import DEMO_ID
-from ..publish import public_card_link, publish_mode, publish_url, publisher, site_dir
+from ..pc_link import KEY_HEADER, key_matches, link_role
+from ..publish import (
+    INBOX_MAX_BYTES,
+    inbox_versions,
+    public_card_link,
+    publish_mode,
+    publish_url,
+    publisher,
+    save_inbox_card,
+    site_dir,
+)
 from ..qr_style import styled_qr_svg
 from ..session import find_monster
 from .link import _qr_png
@@ -28,6 +38,43 @@ async def api_publish_now() -> dict:
     if publish_mode() == "off":
         raise HTTPException(status_code=400, detail="PUBLISH_MODE=off です(.env で local か cloudflare に)")
     return await run_in_threadpool(publisher.sync, True)
+
+
+# 2台目の PC から カードを 受け取る(2026年12月16日。PC 2台の カードを 1つの サイトに まとめる。app/publish.py)。
+# 会場の Wi-Fi の 中だけで 使う。1台目(PC_LINK=main)だけが 受け、合いことば(PC_LINK_KEY)が 合わなければ 受け取らない
+def _check_hub_request(request: Request) -> None:
+    if not key_matches(request.headers.get(KEY_HEADER, "")):
+        raise HTTPException(status_code=403, detail="合いことばが ちがいます(2台の .env の PC_LINK_KEY を そろえる)")
+    if link_role() != "main":
+        raise HTTPException(status_code=409, detail="この PC は 1台目(PC_LINK=main)では ありません")
+    if publish_mode() == "off":
+        raise HTTPException(status_code=409, detail="この PC は PUBLISH_MODE=off です")
+
+
+@router.get("/api/publish-inbox")
+async def api_publish_inbox(request: Request) -> dict:
+    """もう 届いている カード(日付-No. → 絵の版)。"""
+    _check_hub_request(request)
+    return {"cards": await run_in_threadpool(inbox_versions)}
+
+
+@router.post("/api/publish-inbox/{slug}")
+async def api_publish_inbox_card(
+    slug: str, request: Request, no: int = 0, version: int = 0,
+    name: str = "", element: str = "", day: str = "", created: str = "",
+) -> dict:
+    """カード1枚(本文が 絵)を 受け取り、すぐ サイトを 作り直させる。"""
+    _check_hub_request(request)
+    if int(request.headers.get("content-length") or 0) > INBOX_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="絵が 大きすぎます")
+    data = await request.body()
+    meta = {"no": no, "version": version, "name": name, "element": element, "day": day, "created": created}
+    try:
+        saved = await run_in_threadpool(save_inbox_card, slug, meta, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    publisher.wake()
+    return {"ok": True, "slug": saved["slug"]}
 
 
 @router.get("/api/publish-qr")

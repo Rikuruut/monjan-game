@@ -48,6 +48,7 @@ from typing import Any
 from PIL import Image
 
 from . import config
+from . import pc_link
 from . import print_calibration
 from .card import card_design_mtime, make_card_pdf
 from .env import env_str
@@ -77,12 +78,13 @@ MAX_BACK_COPIES = 20
 
 # 状態
 QUEUED = "queued"       # 列で待っている
+WAITING = "waiting_no"  # (PC 2台の 2台目)1台目から No. が 届くのを 待っている(app/pc_link.py。最大 90秒)
 MAKING = "making"       # PDF を作っている
 SENDING = "sending"     # プリンターへ送っている
 SENT = "sent"           # プリンターへ送った(PRINT_MODE=printer)
 SAVED = "saved"         # PDF だけ作った(PRINT_MODE=pdf)
 FAILED = "failed"
-ACTIVE = (QUEUED, MAKING, SENDING)
+ACTIVE = (QUEUED, WAITING, MAKING, SENDING)
 # 1回だけにするとき、刷ったとみなす状態(print.json の。失敗は 次の「たたかう!」で もう一度)。
 # 待っている・作っている・送っている は、このサーバーの列に いま あるときだけ(下の submit)。
 # print.json に残っていても 列になければ、サーバーが止まって 刷れなかったもの(recover_interrupted)
@@ -247,6 +249,7 @@ class PrintQueue:
     make_pdf・make_back_pdf・send は 差しかえられる(テストで ブラウザ・プリンターを使わないため)。
     うら(submit_back)も 同じ列に積む(プリンターへ 同時に 送らないため)。うらの仕事は kind が "back"・output_dir が 空。
     ものさし(submit_calibration)も 同じ(kind が "calib"・side に 面)。
+    wait_number(フォルダ名, 秒)は 番号まちの カードに No. が 付くのを 待つ(PC 2台の 2台目。app/pc_link.py)。
     """
 
     def __init__(
@@ -256,8 +259,10 @@ class PrintQueue:
         send: Callable[..., Any] = send_to_printer,
         make_back_pdf: Callable[[], Path] = make_back_pdf,
         make_calib: Callable[[str], Path] = make_calibration_sheet,
+        wait_number: Callable[[str, float], int | None] | None = None,
     ) -> None:
         self._autostart = autostart
+        self._wait_number = wait_number or (lambda name, timeout: pc_link.filler.wait_for_number(name, timeout))
         self._make_pdf = make_pdf
         self._make_back_pdf = make_back_pdf
         self._make_calib = make_calib
@@ -287,6 +292,8 @@ class PrintQueue:
             }
             self._jobs.appendleft(job)
             _write_print_state(out_name, job)
+        # 番号まちを 待つ 期限は 積んだ 時から 数える(前の子の カードで 待った分を 次の子で また 待たない)
+        job_deadline[id(job)] = time.monotonic() + pc_link.PRINT_WAIT_SECONDS
         self._queue.put(job)
         logger.info("カードを 刷る列に積みました: %s(No.%s・%s)", out_name, no, mode)
         if self._autostart:
@@ -436,6 +443,8 @@ class PrintQueue:
         back, calib = kind == "back", kind == "calib"
         out_name = job["output_dir"] or job["name"]
         try:
+            if not back and not calib:
+                self._wait_for_number(job)
             self._set(job, status=MAKING)
             if calib:
                 pdf = self._make_calib(job["side"])
@@ -464,6 +473,28 @@ class PrintQueue:
             logger.warning("カードを 刷れませんでした(%s): %s", out_name, e)
             self._set(job, status=FAILED, error=str(e), finished_at=_now())
 
+
+    def _wait_for_number(self, job: dict[str, Any]) -> None:
+        """(PC 2台の 2台目)番号まちの カードは 1台目から No. が 届くまで 待ってから 刷る(D1。設計書 ../design/card-number-hub.md)。
+
+        待つのは 積んでから 最大 90秒(PRINT_WAIT_SECONDS)。届かなければ No.---- の まま 刷る(子供を 待たせない)。
+        """
+        deadline = job_deadline.pop(id(job), time.monotonic() + pc_link.PRINT_WAIT_SECONDS)
+        result = read_result(config.OUTPUTS_DIR / job["output_dir"]) or {}
+        if not pc_link.is_pending(result):
+            return
+        self._set(job, status=WAITING)
+        no = self._wait_number(job["output_dir"], max(0.0, deadline - time.monotonic()))
+        if isinstance(no, int):
+            self._set(job, no=no)
+            logger.info("番号が 届いたので 刷ります: %s(No.%04d)", job["output_dir"], no)
+        else:
+            self._set(job, number_missing=True)
+            logger.warning("1台目から 番号が 届かないので No.---- で 刷ります: %s", job["output_dir"])
+
+
+# 積んだ仕事ごとの 番号まちの 期限(time.monotonic()。仕事の dict は print.json に 書くので そこへは 入れない)
+job_deadline: dict[int, float] = {}
 
 print_queue = PrintQueue()
 

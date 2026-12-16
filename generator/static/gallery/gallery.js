@@ -129,7 +129,8 @@ for (const type of ["contextmenu", "dragstart", "selectstart"]) {
 }
 
 function noLabel(m) {
-  return "No." + String(m.no).padStart(4, "0");
+  // PC 2台で 2台目の「番号まち」(1台目から まだ No. が 届いていない)は null
+  return "No." + (Number.isInteger(m.no) ? String(m.no).padStart(4, "0") : "----");
 }
 
 function tileOf(m, index) {

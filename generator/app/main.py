@@ -22,12 +22,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
 from . import config  # 先に読み込む(.env の読み込みとログの設定)
-from . import data_usage, pipeline
+from . import data_usage, pc_link, pipeline
 from .kiosk import kiosk_enabled, open_kiosk_in_background
 from .net_utils import port_in_use
 from .printing import print_queue
 from .publish import publisher
 from .routes import gallery, generate, link, monsters, name_test, pages, publish
+from .routes import pc_link as pc_link_routes
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,9 @@ async def lifespan(app: FastAPI):
     print(f"  スマホ用ページ: {config.phone_url()}", flush=True)
     print("", flush=True)
     print("  ※ PCとスマホを同じWi-Fiにつないでください")
+    # PC 2台の つなぎ(app/pc_link.py。.env の PC_LINK が off なら 何も出さない)。役を 大きく 出す(書き忘れに 気づくため)
+    for line in pc_link.startup_lines():
+        print(line)
     print("=" * 56)
     print("", flush=True)
     # 前のサーバーで 刷り終わらなかった カードを「失敗」に直す(開発者メニューの「印刷」から 刷りなおせる)
@@ -63,6 +67,8 @@ async def lifespan(app: FastAPI):
         logger.warning("印刷の記録を 確かめられませんでした: %s", e)
     # 公開版の みんなのカード(app/publish.py。.env の PUBLISH_MODE が off なら 何もしない)。止まっていたあいだの分も 追いつく
     publisher.start()
+    # (2台目)番号まちの カードに 1台目から 番号を もらう 作業スレッド。止まっていたあいだの 番号まちも 埋める
+    pc_link.filler.start()
     if publisher.status()["url"] and publisher.status()["mode"] == "cloudflare":
         print(f"  公開の みんなのカード: {publisher.status()['url']}", flush=True)
     async with anyio.create_task_group() as tasks:
@@ -123,7 +129,7 @@ if (config.BATTLE_DIR / "index.html").is_file():
 else:
     logger.warning("static/battle/ がありません。battle/ で npm.cmd run build してください")
 
-for module in (pages, link, generate, monsters, name_test, gallery, publish):
+for module in (pages, link, generate, monsters, name_test, gallery, publish, pc_link_routes):
     app.include_router(module.router)
 
 

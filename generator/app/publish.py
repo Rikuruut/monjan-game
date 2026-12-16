@@ -15,6 +15,10 @@
     PUBLISH_PROJECT… Cloudflare Pages の プロジェクト名(英小文字・数字・-)
     PUBLISH_URL    … 公開の URL(QR に使う。空なら https://<PUBLISH_PROJECT>.pages.dev/)
     CLOUDFLARE_API_TOKEN・CLOUDFLARE_ACCOUNT_ID … wrangler が読む(コードに書かない)
+- PC 2台で 展示するとき(2026年12月16日。依頼者と決めた。app/pc_link.py):Pages は 上げるたびに サイトを 丸ごと 置きかえるので、
+  上げるのは 1台目(PC_LINK=main)だけ。2台目(PC_LINK=sub)は 自分の カードの絵を 会場の Wi-Fi ごしに
+  1台目(MAIN_PC_URL)の /api/publish-inbox へ 届ける(outputs/public-inbox/)。1台目は 自分の カードと 届いた カードを まぜて 1つの サイトにする。
+  No. は 1台目が 2台分を 1本の 通し番号で 出す(番号まちの カードは 番号が 付いてから 載せる)。合いことばは PC_LINK_KEY
 ※ generator/CLAUDE.md の「みんなのカード」は「クラウドには上げない」と決めていた。文化祭のために 依頼者が変えた
   (学校の許可・いつ消すかは 依頼者が決める。取り下げは tools/unpublish_all)
 """
@@ -22,6 +26,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -30,6 +35,8 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime
@@ -43,6 +50,7 @@ from .card import CARD_PNG_NAME, card_png_is_fresh
 from .env import env_str
 from .gallery import gallery_entries
 from .image_store import image_path
+from .pc_link import KEY_HEADER as HUB_KEY_HEADER, link_key, link_role, main_pc_url
 from .storage import RESULT_NAME
 
 logger = logging.getLogger(__name__)
@@ -79,6 +87,14 @@ SAVE_QUALITY = 88
 SAVE_BACKGROUND = (255, 255, 255)
 THUMB_QUALITY = 78
 
+# 2台目の PC から 届いた カード(2026年12月16日)。outputs/public-inbox/<日付-No.>.card(絵)と .json(名前など)
+INBOX_DIR_NAME = "public-inbox"
+INBOX_CARD_SUFFIX = ".card"
+INBOX_MAX_BYTES = 12 * 1024 * 1024      # カードの絵は 約3MB
+SLUG_PATTERN = re.compile(r"^\d{8}-\d{4}$")
+CREATED_PATTERN = re.compile(r"^\d{8}_\d{6}$")
+HUB_TIMEOUT_SECONDS = 30
+
 SCAN_SECONDS = 10           # 印の付いたフォルダを 見に行く間かく
 DEPLOY_GAP_SECONDS = 30     # 上げる間かく(Cloudflare Pages の無料は 月500回まで)
 DEPLOY_TIMEOUT_SECONDS = 300   # はじめの1回は wrangler の取りこみ(npx)で 長くかかる
@@ -102,6 +118,16 @@ def publish_url() -> str:
         return url if url.endswith("/") else url + "/"
     project = publish_project()
     return f"https://{project}.pages.dev/" if project else ""
+
+
+def publish_hub() -> str:
+    """(2台目の PC だけ)カードを 届ける 1台目の PC の URL(pc_link の MAIN_PC_URL)。空なら 自分で 上げる。"""
+    return main_pc_url() if link_role() == "sub" else ""
+
+
+def hub_key() -> str:
+    """届け先の 合いことば(pc_link の PC_LINK_KEY。2台で 同じ)。"""
+    return link_key()
 
 
 def site_base_url() -> str:
@@ -130,6 +156,10 @@ def public_card_link(out_name: str) -> dict[str, str] | None:
 
 def site_dir() -> Path:
     return config.OUTPUTS_DIR / SITE_DIR_NAME
+
+
+def inbox_dir() -> Path:
+    return config.OUTPUTS_DIR / INBOX_DIR_NAME
 
 
 def _now() -> str:
@@ -182,8 +212,126 @@ def public_entries(outputs_dir: Path | None = None) -> list[dict[str, Any]]:
             continue
         if e["id"] in hidden or str(e["no"]) in hidden:
             continue
+        if not isinstance(e["no"], int):   # 番号まち(pc_link)は 番号が 付いてから 載せる
+            continue
         entries.append(e)
     return entries
+
+
+# ---- 2台目の PC から 届いた カード(1台目の側) ----
+
+def save_inbox_card(slug: str, meta: dict[str, Any], data: bytes) -> dict[str, Any]:
+    """届いた カードを outputs/public-inbox/ に 残す。おかしければ ValueError(理由)。残した 名前など を返す。"""
+    if not SLUG_PATTERN.match(slug or ""):
+        raise ValueError("カードの名前(日付-No.)が おかしい")
+    if not data or len(data) > INBOX_MAX_BYTES:
+        raise ValueError("絵が 空か 大きすぎる")
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im.verify()
+    except Exception as e:
+        raise ValueError(f"絵として 開けない: {e}") from e
+    created = str(meta.get("created") or "")
+    clean = {
+        "slug": slug,
+        "no": int(slug[9:]),
+        "day": str(meta.get("day") or "")[:12],
+        "name": str(meta.get("name") or "")[:20],
+        "element": str(meta.get("element") or "")[:4],
+        "created": created if CREATED_PATTERN.match(created) else slug[:8] + "_000000",
+        "version": int(meta.get("version") or 0),
+        "received_at": _now(),
+    }
+    folder = inbox_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / f".{slug}.{os.getpid()}.tmp"
+    tmp.write_bytes(data)
+    os.replace(tmp, folder / (slug + INBOX_CARD_SUFFIX))
+    # 名前など は 絵の あとに 書く(.json が あれば 絵も そろっている)
+    tmp.write_text(json.dumps(clean, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, folder / (slug + ".json"))
+    return clean
+
+
+def _read_inbox() -> list[dict[str, Any]]:
+    folder = inbox_dir()
+    items = []
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        if not SLUG_PATTERN.match(path.stem) or not (folder / (path.stem + INBOX_CARD_SUFFIX)).is_file():
+            continue
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(meta, dict):
+            items.append({**meta, "slug": path.stem})
+    return items
+
+
+def inbox_numbers() -> list[int]:
+    """届いている カードの No.(1台目の 番号の 帳面が 消えたときの 安全網。pc_link.NumberBook)。"""
+    return [int(m.get("no") or 0) for m in _read_inbox()]
+
+
+def inbox_versions() -> dict[str, int]:
+    """届いている カード(日付-No. → 絵の版)。2台目が「どれを 届けるか」を 決めるのに 使う。"""
+    return {m["slug"]: int(m.get("version") or 0) for m in _read_inbox()}
+
+
+def inbox_entries() -> list[dict[str, Any]]:
+    """届いた カードを build_site に渡す形で(隠したものは 出さない。隠すのは 1台目の public-hidden.txt に 日付-No. か No.)。"""
+    hidden = read_hidden()
+    entries = []
+    for m in _read_inbox():
+        no = int(m.get("no") or 0)
+        if m["slug"] in hidden or str(no) in hidden:
+            continue
+        entries.append({
+            "id": str(m.get("created") or m["slug"]),
+            "slug": m["slug"],
+            "no": no,
+            "day": str(m.get("day") or ""),
+            "name": str(m.get("name") or ""),
+            "element": str(m.get("element") or ""),
+            "source": inbox_dir() / (m["slug"] + INBOX_CARD_SUFFIX),
+            "version": int(m.get("version") or 0),
+        })
+    return entries
+
+
+def merge_entries(local: list[dict[str, Any]], inbox: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """この PC の カードと 届いた カードを 新しい順に まぜる。同じ 日付-No. は この PC のものを 残す。"""
+    if not inbox:
+        return local
+    slugs = {card_slug(e) for e in local}
+    extra = []
+    for e in inbox:
+        if e["slug"] in slugs:
+            logger.warning("届いた カード %s は この PC の カードと 同じ No. なので 載せません(2台を つないでいない(PC_LINK=off)・1台目の outputs/ を 片づけた など)", e["slug"])
+            continue
+        extra.append(e)
+    return sorted(local + extra, key=lambda e: e["id"], reverse=True)
+
+
+# ---- 1台目へ 届ける(2台目の側) ----
+
+def hub_list(hub: str) -> dict[str, int]:
+    """1台目に もう 届いている カード(日付-No. → 絵の版)。"""
+    req = urllib.request.Request(hub + "/api/publish-inbox", headers={HUB_KEY_HEADER: hub_key()})
+    with urllib.request.urlopen(req, timeout=HUB_TIMEOUT_SECONDS) as res:
+        cards = json.loads(res.read().decode("utf-8")).get("cards") or {}
+    return {str(k): int(v) for k, v in cards.items()}
+
+
+def hub_send(hub: str, slug: str, meta: dict[str, Any], data: bytes) -> None:
+    """カード1枚を 1台目へ 送る(名前など は URL に・絵は 本文に)。"""
+    query = urllib.parse.urlencode({k: str(v) for k, v in meta.items()})
+    req = urllib.request.Request(
+        f"{hub}/api/publish-inbox/{slug}?{query}", data=data, method="POST",
+        headers={HUB_KEY_HEADER: hub_key(), "Content-Type": "application/octet-stream"},
+    )
+    with urllib.request.urlopen(req, timeout=HUB_TIMEOUT_SECONDS) as res:
+        res.read()
 
 
 # ---- カードの絵 ----
@@ -284,10 +432,11 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
     cards = []
     keep: set[str] = set()
     for e in entries:
-        source = image_path(config.OUTPUTS_DIR / e["id"] / CARD_PNG_NAME)
+        # 届いた カード(inbox_entries)は 絵の場所・名前・版を 持っている
+        source = e.get("source") or image_path(config.OUTPUTS_DIR / e["id"] / CARD_PNG_NAME)
         if not source.is_file():
             continue
-        slug = card_slug(e)
+        slug = e.get("slug") or card_slug(e)
         full = dest / "cards" / f"{slug}.webp"
         thumb = dest / "thumbs" / f"{slug}.webp"
         save = dest / "save" / f"{slug}.jpg"
@@ -295,7 +444,7 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
             if not out.is_file() or out.stat().st_mtime < source.stat().st_mtime:
                 (_save_jpeg if out.suffix == ".jpg" else _save_webp)(source, out, width, quality)
         # 絵が作り直されたら URL を変える(スマホに 前の絵が 残らないように)
-        version = int(source.stat().st_mtime)
+        version = e.get("version") or int(source.stat().st_mtime)
         keep.add(slug)
         cards.append({
             "id": slug,
@@ -415,6 +564,7 @@ class Publisher:
         render: Callable[[str], None] = render_card_png,
         deploy: Callable[[Path], str] = deploy_to_cloudflare,
     ) -> None:
+        self._hub_warned = False
         self._render = render
         self._deploy = deploy
         self._wake = threading.Event()
@@ -426,7 +576,7 @@ class Publisher:
         self._failed_renders: dict[str, float] = {}
         self._status: dict[str, Any] = {
             "count": 0, "pending": 0, "last_build": "", "last_deploy": "", "last_error": "", "deploying": False,
-            "deploy_log": "",
+            "deploy_log": "", "inbox": 0, "relayed": 0, "relay_pending": 0, "last_relay": "",
         }
 
     def start(self) -> None:
@@ -446,6 +596,7 @@ class Publisher:
     def status(self) -> dict[str, Any]:
         with self._lock:
             return {**self._status, "mode": publish_mode(), "project": publish_project(), "url": publish_url(),
+                    "hub": publish_hub(),
                     "running": bool(self._thread and self._thread.is_alive())}
 
     def _set(self, **changes: Any) -> None:
@@ -490,8 +641,14 @@ class Publisher:
                     self._failed_renders[e["id"]] = time.monotonic()
                     pending += 1
                     self._set(last_error=f"{_now()[11:]} 絵を作れませんでした({e['id']}): {err}")
-            built = build_site(entries)
-            self._set(count=built["count"], pending=pending, last_build=_now())
+            hub = publish_hub()
+            # 2台目(hub あり)は 自分の カードだけで 手元の見本を作り、1台目へ 届ける(上げない)
+            inbox = [] if hub else inbox_entries()
+            built = build_site(merge_entries(entries, inbox))
+            self._set(count=built["count"], pending=pending, last_build=_now(), inbox=len(inbox))
+            if hub:
+                self._relay(hub, entries)
+                return self.status()
             if mode != "cloudflare" or built["signature"] == self._deployed_signature:
                 return self.status()
             if not force and time.monotonic() - self._last_deploy_at < DEPLOY_GAP_SECONDS:
@@ -508,6 +665,40 @@ class Publisher:
             self._set(deploying=False, last_deploy=_now(), last_error="", deploy_log=log)
             logger.info("カードを 上げました(%d まい): %s", built["count"], publish_url())
             return self.status()
+
+    def _relay(self, hub: str, entries: list[dict[str, Any]]) -> None:
+        """(2台目)まだ 届いていない・絵が 変わった カードを 1台目へ 送る。つながらなければ 次の 見回りで もう一度。"""
+        try:
+            have = hub_list(hub)
+            sent = waiting = 0
+            for e in entries:
+                source = image_path(config.OUTPUTS_DIR / e["id"] / CARD_PNG_NAME)
+                if not source.is_file():
+                    waiting += 1
+                    continue
+                slug = card_slug(e)
+                version = int(source.stat().st_mtime)
+                if have.get(slug) == version:
+                    continue
+                meta = {"no": int(e["no"]), "day": e["day"], "name": e["name"], "element": e["element"],
+                        "created": e["id"], "version": version}
+                hub_send(hub, slug, meta, source.read_bytes())
+                sent += 1
+        except Exception as e:
+            detail = e.read().decode("utf-8", "replace")[:200] if isinstance(e, urllib.error.HTTPError) else ""
+            if not self._hub_warned:
+                logger.warning("1台目の PC(%s)へ カードを 届けられませんでした(10秒ごとに やり直します): %s %s", hub, e, detail)
+                self._hub_warned = True
+            self._set(last_error=f"{_now()[11:]} 1台目へ 届けられませんでした: {e} {detail}".strip())
+            return
+        if self._hub_warned:
+            logger.info("1台目の PC へ つながりました(%s)", hub)
+            self._hub_warned = False
+        changes: dict[str, Any] = {"relayed": len(entries) - waiting, "relay_pending": waiting, "last_error": ""}
+        if sent:
+            changes["last_relay"] = _now()
+            logger.info("カードを 1台目の PC へ 届けました(%d まい)", sent)
+        self._set(**changes)
 
 
 publisher = Publisher()

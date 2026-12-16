@@ -381,3 +381,179 @@ def test_public_link_off(client, monkeypatch):
     monkeypatch.setenv("PUBLISH_PROJECT", "monjan-cards")
     _make("20261211_090000")
     assert client.get("/api/public-link/20261211_090000").status_code == 404
+
+
+# ---- PC 2台の カードを 1つの サイトに(2026年12月16日。2台目 → 1台目の /api/publish-inbox。.env の PC_LINK) ----
+LINK_KEY = "test-link-key-0123456789"
+
+
+def _as_main(monkeypatch):
+    monkeypatch.setenv("PC_LINK", "main")
+    monkeypatch.setenv("MAIN_PC_URL", "")
+    monkeypatch.setenv("PC_LINK_KEY", LINK_KEY)
+
+
+def _as_sub(monkeypatch, url="http://192.168.0.10:8000/"):
+    monkeypatch.setenv("PC_LINK", "sub")
+    monkeypatch.setenv("MAIN_PC_URL", url)
+    monkeypatch.setenv("PC_LINK_KEY", LINK_KEY)
+
+
+def _key():
+    return {publish.HUB_KEY_HEADER: LINK_KEY}
+
+
+def _relay_from_second_pc(monkeypatch, names):
+    """2台目の PC の 動き:自分の カードを 届ける(送ったものを 返す)。終わったら 2台目の outputs/ を 片づける。"""
+    import shutil
+    for name, no in names:
+        _make(name, monster_name="ニダイメ")
+        result = config.OUTPUTS_DIR / name / "result.json"
+        data = json.loads(result.read_text(encoding="utf-8"))
+        data["card"] = {"no": no, "linked": True}
+        result.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    sent = []
+    _as_sub(monkeypatch)
+    monkeypatch.setattr(publish, "hub_list", lambda hub: {slug: meta["version"] for slug, meta, _ in sent})
+    monkeypatch.setattr(publish, "hub_send", lambda hub, slug, meta, data: sent.append((slug, meta, data)))
+    p = Publisher(render=_fake_render, deploy=lambda folder: pytest.fail("2台目は 上げない"))
+    status = p.sync()
+    assert status["hub"] == "http://192.168.0.10:8000" and status["relayed"] == len(names)
+    count = len(sent)
+    p.sync()
+    assert len(sent) == count          # 届いているものは 送り直さない
+    for name, _ in names:
+        shutil.rmtree(config.OUTPUTS_DIR / name)
+    shutil.rmtree(site_dir())
+    return sent
+
+
+def test_two_pcs_make_one_site(client, monkeypatch):
+    monkeypatch.setenv("PUBLISH_MODE", "cloudflare")
+    monkeypatch.setenv("PUBLISH_PROJECT", "monjan-cards")
+    # 番号は 1台目が 2台分を 出すので、2台目の カードは 1台目と かぶらない 番号(2・3)
+    sent = _relay_from_second_pc(monkeypatch, [("20270116_101500", 2), ("20270116_103000", 3)])
+    assert [s[0] for s in sent] == ["20270116-0003", "20270116-0002"]
+
+    # ここから 1台目
+    _as_main(monkeypatch)
+    _make("20270116_102000", monster_name="イチダイメ")    # 1台目の No.1
+    for slug, meta, data in sent:
+        res = client.post(f"/api/publish-inbox/{slug}", params=meta, content=data, headers=_key())
+        assert res.status_code == 200, res.text
+    assert client.get("/api/publish-inbox", headers=_key()).json()["cards"] == {s[0]: s[1]["version"] for s in sent}
+    assert sorted(publish.inbox_numbers()) == [2, 3]
+
+    deployed = []
+    p = Publisher(render=_fake_render, deploy=lambda folder: deployed.append(folder) or "ok")
+    status = p.sync(force=True)
+    assert status["count"] == 3 and status["inbox"] == 2 and len(deployed) == 1
+    cards = json.loads((site_dir() / "cards.json").read_text(encoding="utf-8"))["cards"]
+    # 作った 時刻の 新しい順に まざる
+    assert [c["id"] for c in cards] == ["20270116-0003", "20270116-0001", "20270116-0002"]
+    assert cards[0]["name"] == "ニダイメ" and cards[0]["no"] == 3
+    for c in cards:
+        assert (site_dir() / c["card"].split("?")[0]).is_file()
+        assert (site_dir() / c["save"].split("?")[0]).is_file()
+
+    # 1台目の public-hidden.txt で 届いた カードも 隠せる
+    (config.OUTPUTS_DIR / publish.HIDDEN_NAME).write_text("2\n", encoding="utf-8")
+    assert p.sync(force=True)["count"] == 2
+    assert not (site_dir() / "cards" / "20270116-0002.webp").exists()
+
+
+def test_inbox_refuses_bad_requests(client, monkeypatch):
+    png = _png_bytes()
+    _as_main(monkeypatch)
+    monkeypatch.setenv("PUBLISH_MODE", "off")
+    assert client.post("/api/publish-inbox/20270116-0002", content=png, headers=_key()).status_code == 409
+    monkeypatch.setenv("PUBLISH_MODE", "local")
+    assert client.post("/api/publish-inbox/20270116-0002", content=png).status_code == 403
+    assert client.get("/api/publish-inbox", headers={publish.HUB_KEY_HEADER: "x"}).status_code == 403
+    assert client.post("/api/publish-inbox/..%5Cevil", content=png, headers=_key()).status_code in (400, 404)
+    assert client.post("/api/publish-inbox/20270116-0002", content=b"not an image", headers=_key()).status_code == 400
+    assert not list(publish.inbox_dir().glob("*")) if publish.inbox_dir().is_dir() else True
+    # 届ける側(2台目)・つないでいない PC は 受け取らない
+    _as_sub(monkeypatch)
+    assert client.post("/api/publish-inbox/20270116-0002", content=png, headers=_key()).status_code == 409
+    monkeypatch.setenv("PC_LINK", "off")
+    assert client.post("/api/publish-inbox/20270116-0002", content=png, headers=_key()).status_code == 409
+    # 合いことばが 短い(16文字 未満)ときは 合っていても 受けない
+    _as_main(monkeypatch)
+    monkeypatch.setenv("PC_LINK_KEY", "short")
+    assert client.post("/api/publish-inbox/20270116-0002", content=png, headers={publish.HUB_KEY_HEADER: "short"}).status_code == 403
+
+
+def test_same_number_keeps_local_card(client, monkeypatch):
+    monkeypatch.setenv("PUBLISH_MODE", "local")
+    _as_main(monkeypatch)
+    _make("20270116_102000", monster_name="イチダイメ")        # この PC の No.1
+    res = client.post("/api/publish-inbox/20270116-0001", params={"name": "カブリ", "version": 5}, content=_png_bytes(), headers=_key())
+    assert res.status_code == 200
+    Publisher(render=_fake_render).sync()
+    cards = json.loads((site_dir() / "cards.json").read_text(encoding="utf-8"))["cards"]
+    assert [c["name"] for c in cards] == ["イチダイメ"]
+
+
+def test_relay_failure_is_reported_and_retried(monkeypatch):
+    monkeypatch.setenv("PUBLISH_MODE", "cloudflare")
+    _as_sub(monkeypatch)
+    _make("20270116_101500")
+    calls = []
+
+    def listing(hub):
+        calls.append(hub)
+        if len(calls) == 1:
+            raise OSError("つながらない")
+        return {}
+
+    sent = []
+    monkeypatch.setattr(publish, "hub_list", listing)
+    monkeypatch.setattr(publish, "hub_send", lambda hub, slug, meta, data: sent.append(slug))
+    p = Publisher(render=_fake_render, deploy=lambda folder: pytest.fail("2台目は 上げない"))
+    assert "届けられませんでした" in p.sync()["last_error"] and not sent
+    status = p.sync()
+    assert status["last_error"] == "" and sent == ["20270116-0001"]
+
+
+def test_pending_card_waits_for_number(monkeypatch):
+    # 番号まち(1台目から まだ No. が 来ていない)の カードは 載せず・届けず、番号が 付いたら 載る
+    monkeypatch.setenv("PUBLISH_MODE", "cloudflare")
+    _as_sub(monkeypatch)
+    _make("20270116_101500")
+    result = config.OUTPUTS_DIR / "20270116_101500" / "result.json"
+    data = json.loads(result.read_text(encoding="utf-8"))
+    data["card"] = {"no": None, "pending": True, "request_id": "a" * 32}
+    result.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    assert publish.public_entries() == []
+    assert publish.public_card_link("20270116_101500") is None
+    sent = []
+    monkeypatch.setattr(publish, "hub_list", lambda hub: {})
+    monkeypatch.setattr(publish, "hub_send", lambda hub, slug, meta, data: sent.append(slug))
+    p = Publisher(render=_fake_render, deploy=lambda folder: pytest.fail("2台目は 上げない"))
+    p.sync()
+    assert sent == []
+    data["card"] = {"no": 7, "linked": True, "request_id": "a" * 32}
+    result.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    p.sync()
+    assert sent == ["20270116-0007"]
+
+
+def test_publish_hub_setting(monkeypatch):
+    # 届け先は 2台目(PC_LINK=sub)の MAIN_PC_URL。1台目・つないでいない PC は 届けない
+    _as_sub(monkeypatch, " http://192.168.0.10:8000/ ")
+    assert publish.publish_hub() == "http://192.168.0.10:8000"
+    monkeypatch.setenv("MAIN_PC_URL", "192.168.0.10:8000")     # http:// が ない
+    assert publish.publish_hub() == ""
+    _as_main(monkeypatch)
+    monkeypatch.setenv("MAIN_PC_URL", "http://192.168.0.10:8000")
+    assert publish.publish_hub() == ""
+    monkeypatch.setenv("PC_LINK", "off")
+    assert publish.publish_hub() == ""
+
+
+def _png_bytes():
+    import io as _io
+    buf = _io.BytesIO()
+    Image.new("RGBA", (200, 280), (10, 120, 60, 255)).save(buf, format="PNG")
+    return buf.getvalue()

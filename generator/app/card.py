@@ -3,7 +3,9 @@
 カードに載せる情報は、まだ決まっていない(2026年11月9日の試作)。
 載せる項目を変えるときは、ここの to_card() だけを直す(カードのページ static/card/ はこの JSON を読むだけ)。
 ⚔♡は バトルと同じ数字(result.json の battle)を、個数(1000 = 1個)にして載せる。
-No. は「その日に作った順」。絵ができたときに決めて result.json の card.no に残す(刷り直しても変わらないように)。
+No. は 通し番号。絵ができたときに決めて result.json の card.no に残す(刷り直しても変わらないように)。
+PC 2台で 展示するときは 1台目が 2台分の 番号を 出す(app/pc_link.py)。2台目で 番号を まだ もらっていない
+「番号まち」(card.pending)は No. なし(----)として 扱う。
 
 PDF は Edge(なければ Chrome)を画面に出さずに起動し、カードのページを PDF にして
 outputs/<フォルダ>/card.pdf に残す(あとで見直す・刷り直すため)。API は使わない。
@@ -77,9 +79,12 @@ def card_number(outputs_dir: Path, out_name: str, result: dict[str, Any]) -> int
     """そのモンスターの No.。残っていればそれ、なければ 全体で 何番目かを数える。番号なしは None。"""
     if not is_numbered(result):
         return None
-    saved = (result.get("card") or {}).get("no")
+    card = result.get("card") or {}
+    saved = card.get("no")
     if isinstance(saved, int):
         return saved
+    if card.get("pending"):   # 番号まち(pc_link)。数え直しで 仮の番号を 出さない
+        return None
     if not OUTPUT_NAME_PATTERN.match(out_name or ""):
         return None
     names = [name for name, _ in _numbered_folders(outputs_dir)]

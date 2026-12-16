@@ -13,7 +13,15 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app import card, kiosk
-from app.card import CARD_PDF_NAME, CARD_PNG_NAME, card_number, next_card_number, pdf_command, png_command, to_card
+from app.card import (
+    CARD_PDF_NAME,
+    CARD_PNG_NAME,
+    card_number,
+    next_card_number,
+    pdf_command,
+    png_command,
+    to_card,
+)
 from app import config, session
 from app.routes import monsters
 from tests.helpers import make_output, upload
