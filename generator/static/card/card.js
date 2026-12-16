@@ -145,7 +145,8 @@ function fill(card) {
 function loadImage(src) {
   const img = document.getElementById("card-img");
   return new Promise((resolve) => {
-    img.onload = img.onerror = () => resolve();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
     img.src = src;
   });
 }
@@ -168,15 +169,19 @@ async function main() {
     // 絵・ロゴ・フォントを読み終えてから印刷する(ロゴは読めなくても止めない)
     const logo = document.getElementById("card-logo");
     const mark = document.getElementById("card-mark");   // 裏面(2ページ目)のマーク
-    await Promise.all([loadImage(card.image), document.fonts.ready, logo.decode().catch(() => {}), mark.decode().catch(() => {})]);
+    const [hasImage] = await Promise.all([loadImage(card.image), document.fonts.ready, logo.decode().catch(() => {}), mark.decode().catch(() => {})]);
     fitName();
     cardEl.dataset.ready = "1";
+    if (embed && window.parent !== window) {
+      window.parent.postMessage(hasImage ? "monjan-card-ready" : "monjan-card-error", location.origin);
+    }
     if (params.get("print") === "1") {
       window.print();   // 印刷のダイアログが閉じる(キオスクの印刷なら送り終える)まで、ここで止まる
       // 撮影の画面の見えない iframe で開いているときは、終わったことを知らせる(画面が iframe を片づける)
       if (window.parent !== window) window.parent.postMessage("monjan-card-printed", location.origin);
     }
   } catch (e) {
+    if (embed && window.parent !== window) window.parent.postMessage("monjan-card-error", location.origin);
     const err = document.getElementById("card-error");
     err.hidden = false;
     err.textContent = "カードを つくれませんでした(" + e.message + ")";

@@ -1,6 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { plainText, TypedText, useTypewriter } from './GuideMascot';
+import { GuideMascot, plainText, TypedText, useTypewriter } from './GuideMascot';
+import { bootTasks, runBoot } from '../boot/bootLoader';
+import * as guideArt from './guideArt';
 
 // 案内役の モンモンの 部品(導入と 戦闘の指南で 共用。2026年12月12日に 切り出した)
 
@@ -12,6 +14,46 @@ function Typer({ text, charMs }: { text: string; charMs: number }) {
     </p>
   );
 }
+
+describe('モンモンの初登場', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('スプラッシュで展開した2枚を初回から再登場までそのまま使う', async () => {
+    const images: HTMLImageElement[] = [];
+    vi.stubGlobal('Image', class {
+      constructor() {
+        const image = document.createElement('img');
+        Object.defineProperty(image, 'naturalWidth', { value: 1024 });
+        image.decode = vi.fn(async () => {});
+        images.push(image);
+        return image;
+      }
+    });
+    const tasks = bootTasks(false).filter(task => /^mascot(-talk)?\.webp$/.test(task.label));
+    const report = await runBoot(tasks, 1000);
+    expect(report.entries.map(entry => entry.ok)).toEqual([true, true]);
+    for (const talking of [true, false]) {
+      const { container, unmount } = render(<GuideMascot talking={talking} />);
+      expect(container.querySelector('.intro__mascot')).toBeNull();
+      expect(container.querySelector('.intro__guide-art--idle')).toBe(images[0]);
+      expect(container.querySelector('.intro__guide-art--talk')).toBe(images[1]);
+      unmount();
+    }
+    expect(images).toHaveLength(2);
+    for (const image of images) expect(image.decode).toHaveBeenCalledTimes(1);
+  });
+
+  it('通常顔が読めなければ、口を開けた顔だけで表示する', () => {
+    const talk = new Image();
+    vi.spyOn(guideArt, 'currentGuideArt').mockReturnValue({ idle: null, talk });
+    const { container } = render(<GuideMascot talking />);
+    expect(container.querySelector('.intro__mascot')).toBeNull();
+    expect(container.querySelector('.intro__guide--solo .intro__guide-art--idle')).toBe(talk);
+  });
+});
 
 describe('GuideMascot の 字送り', () => {
   beforeEach(() => { vi.useFakeTimers(); });

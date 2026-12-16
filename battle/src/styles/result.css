@@ -128,6 +128,18 @@
 /* ありがとう:もらえるカード(左)と、ことば(右)                          */
 /* ------------------------------------------------------------------ */
 .thanks-card { position: absolute; z-index: 2; inset: 0; }
+.thanks-preparing {
+  position: absolute;
+  top: 415px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  color: var(--white);
+  font: 36px var(--font-title);
+  text-shadow: var(--ink-outline);
+  visibility: hidden;
+  animation: show-loading 0s 300ms forwards;
+}
 .thanks-card__visual { position: absolute; left: 150px; top: 70px; width: 800px; }
 /* もらえるカードの登場は ThanksScreen.tsx(GSAP。外の .thanks-card__visual が落ちてくる) */
 .acquired-card__card { box-shadow: 0 0 0 4px var(--ink), 0 0 60px #fff2c0, 0 0 120px #c8f0c099; }

@@ -75,7 +75,13 @@ export type GameSound =
   | 'boss-howl'
   // ビーグライドの 登場(2026年12月16日。design/boss-intro-bee.md):ジェットが 近づいて 通り過ぎる(録音)・ピタッと 止まった 羽音(合成だけ)
   | 'boss-jet'
-  | 'boss-buzz';
+  | 'boss-buzz'
+  // ブロロオン(2026年12月16日):エンジンが かかる・空ぶかし・通過・急ブレーキ(録音。読めないときは 合成)と ライオンの 咆哮(合成だけ)
+  | 'boss-engine'
+  | 'boss-rev'
+  | 'boss-pass'
+  | 'boss-brake'
+  | 'boss-roar';
 
 export type GameSoundOptions = {
   attribute?: string;
@@ -224,6 +230,16 @@ export const SAMPLES: Partial<Record<SampleKey, SampleSpec>> = {
   // ビーグライドの 点が 出る 時刻(BEE_JET_AT)に 2.33秒の 所から 鳴らし、2回目の 横切り(BEE_PASS_AT[1])で いちばん大きく なるように。
   // ピタッと 止まる 所(登場から 約3.35秒)で 0.6秒かけて 消す(1.9秒まで)
   'boss-jet': { file: 'boss-jet.mp3', gain: 0.17, offsetSec: 2.33, maxSec: 1.9, fadeSec: 0.6 },
+  // ブロロオン(2026年12月16日。依頼者が入れた 効果音ラボの 3つ。bossIntro.ts の LION_*)。強さは K特性の 120ms の最大で そろえた
+  // 「車のエンジンをかける1」約11秒:0〜0.6秒 セル → 0.65〜1.0秒 かかって ブォン(-20.2dB)→ アイドリング(約 -27dB)。急発進の 前まで(2.3秒・0.3秒で 消す)
+  'boss-engine': { file: 'boss-engine.mp3', gain: 0.28, maxSec: 2.3, fadeSec: 0.3 },
+  // 空ぶかし 2回目:同じ 音の ブォンの 所(0.62秒〜)だけ もう一度
+  'boss-rev': { file: 'boss-engine.mp3', gain: 0.32, offsetSec: 0.62, maxSec: 0.6, fadeSec: 0.3 },
+  // 「スーパーカー通過」約4.4秒:1.98秒が いちばん大きい(-18.4dB)。急発進の 0.2秒後(画面の 外へ 出きる 所)に 山が 来るよう 1.78秒から。
+  // 画面が からっぽの あいだに 遠ざかる
+  'boss-pass': { file: 'boss-pass.mp3', gain: 0.24, offsetSec: 1.78, maxSec: 0.8, fadeSec: 0.4 },
+  // 「車の急ブレーキ2」約3.3秒:0.3〜2.3秒 キーッ(-16.3dB)→ 2.9秒で 止まる。2.2秒から 鳴らして(ドリフトの 0.7秒)止まる 所を 着地に 合わせる
+  'boss-brake': { file: 'boss-brake.mp3', gain: 0.2, offsetSec: 2.2, maxSec: 0.85, fadeSec: 0.15 },
 };
 // 録音が読めないときに鳴らす合成音(新しく足した場面)
 const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
@@ -239,6 +255,7 @@ const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
   'boss-alarm': 'start',
   'boss-impact': 'summon',
   'boss-alarm-short': 'start',
+  'boss-pass': 'boss-jet',
 };
 const sampleBuffers = new Map<string, AudioBuffer>();
 let samplesContext: AudioContext | null = null;
@@ -737,6 +754,31 @@ function scheduleGameSound(context: AudioContext, output: AudioNode, kind: GameS
         tone(now + index * 0.033, 218 + (index % 2) * 6, 0.03, 0.05 * fade, 'sawtooth');
       }
       break;
+    case 'boss-engine':
+      // 合成の エンジン(録音が ないとき):セルの 小刻みな 音 6回 → かかって ブォン(のこぎり波 60 → 140 → 75Hz)→ 低い アイドリング
+      for (let index = 0; index < 6; index += 1) tone(now + index * 0.1, 70, 0.06, 0.05, 'square', 55);
+      tone(now + 0.65, 60, 0.35, 0.09, 'sawtooth', 140);
+      tone(now + 1.0, 140, 0.4, 0.07, 'sawtooth', 75);
+      tone(now + 1.4, 75, 0.9, 0.04, 'sawtooth', 70);
+      break;
+    case 'boss-rev':
+      // 空ぶかし:ブォン(のこぎり波 70 → 170 → 80Hz)
+      tone(now, 70, 0.22, 0.1, 'sawtooth', 170);
+      tone(now + 0.22, 170, 0.35, 0.07, 'sawtooth', 80);
+      break;
+    case 'boss-brake':
+      // 急ブレーキ:高い 雑音の キーッ(2600Hz 付近を 細く)を 0.9秒 → すっと 止まる
+      noise(now, 0.9, 0.12, 2600, 8, 'bandpass', 2300);
+      tone(now, 2400, 0.85, 0.02, 'triangle', 2100);
+      break;
+    case 'boss-roar': {
+      // ライオンの 咆哮(合成だけ):低い のこぎり波 120 → 160 → 70Hz に 雑音の かすれを 重ねる。約1秒
+      tone(now, 120, 0.3, 0.1, 'sawtooth', 160);
+      tone(now + 0.3, 160, 0.7, 0.09, 'sawtooth', 70);
+      tone(now, 240, 0.9, 0.03, 'square', 120);
+      noise(now, 1.0, 0.12, 700, 0.8, 'lowpass', 300);
+      break;
+    }
     case 'rare-draw':
       // ★3 を引いた:下から 光が上がる(スライド)→ キラキラと上がる和音 → 高い鈴の余韻
       tone(now, 523.25, 0.22, 0.05, 'triangle', 1046.5);

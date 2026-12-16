@@ -26,24 +26,33 @@ describe('モンスターデータ検証', () => {
   });
 
   it('設定JSONのIDからプレイヤーとCPUを選ぶ', async () => {
-    const values = [
-      {
+    const values: Record<string, unknown> = {
+      '/data/game-config.json': {
         samplePlayerMonsterId: 'MON-0001',
         sampleCpuMonsterId: 'MON-0002',
         monsters: ['/player.json', '/cpu.json'],
       },
-      player,
-      cpu,
-    ];
-    const fetcher = vi.fn(async () => ({
-      ok: true,
-      json: async () => values.shift(),
+      '/player.json': player,
+      '/cpu.json': cpu,
+    };
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => ({
+      ok: String(input) in values,
+      json: async () => values[String(input)],
     })) as unknown as typeof fetch;
 
     await expect(loadGameData(fetcher)).resolves.toMatchObject({
       player: { id: 'MON-0001' },
       cpu: { id: 'MON-0002' },
     });
+  });
+
+  it('設定を待つ間にボス・1体目・生成結果も取りに行く', async () => {
+    const fetcher = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch;
+    const loading = loadGameData(fetcher, { photoId: 'abc' });
+    for (const url of ['/data/game-config.json', '/data/bosses.json', '/data/round1.json', '/api/battle-monster/abc']) {
+      expect(fetcher).toHaveBeenCalledWith(url);
+    }
+    await expect(loading).rejects.toThrow();
   });
 
   it('生成したモンスターの ID があれば、プレイヤーはサーバーから読み、CPU は見本から選ぶ', async () => {

@@ -86,8 +86,19 @@ fitStage();
 // 場面ごとの見出しとボタン
 // ----------------------------------------------------------------------
 const SCENES = ["s1", "s2", "s3", "s4"];
+let activeFusion = null;
+let imageRetry = null;
+let battleLeaving = false;
+let saveStatus = "";
+let choiceSaves = [];
 
 function headlineFor(scene) {
+  if (scene === "s3" && imageRetry) return "えが よめなかったよ";
+  if (scene === "s4" && !naming.active && !namedHold) {
+    if (activeFusion?.waitingNames) return "なまえを かんがえているよ…";
+    if (saveStatus === "error") return "カードを ほぞんできなかったよ";
+    if (saveStatus === "saving") return "カードを じゅんびしているよ…";
+  }
   if (scene === "s4" && naming.active && naming.mode === "ask") return "この すがたで いい?";
   if (scene === "s4" && naming.active && naming.mode === "look") return "すがたを えらぼう!";
   if (scene === "s1") return "スマホで しゃしんを とってね";
@@ -313,7 +324,6 @@ state.looks = [];
 state.chosenLook = null;
 let lookWaiter = null;
 let lookWaitTimer = null;
-let lookSave = null;
 
 function lookReady(look) { return !!look && look.status === "ready"; }
 function visibleLooks() { return state.looks.filter((l) => l && l.status !== "failed"); }
@@ -526,15 +536,10 @@ function finishLook(look, { quiet = false } = {}) {
 // 選んだ絵をサーバーに知らせる(monster.png になる)。1枚目のままなら送らない。見本(写真の ID がない)も送らない
 function sendChosenLook(index) {
   if (!index || cardId() === "demo") return;
-  lookSave = postForm("/api/choose-image", { photo_id: state.photoId, index }).then((res) => {
-    if (!res.ok) throw new Error(String(res.status));
-  }).catch((e) => {
-    showDevError("えらんだ すがたを 送れませんでした: " + e.message);
-  });
+  saveChoice("/api/choose-image", { photo_id: state.photoId, index });
 }
 
 function stopLooks() {
-  lookSave = null;
   clearTimeout(lookWaitTimer);
   lookWaiter = null;
   state.looks = [];
@@ -1254,12 +1259,17 @@ function buttonsFor(scene) {
     right: null,
   };
   if (scene === "s3") {
+    if (imageRetry) return retryButtons(imageRetry);
     if (state.generating) return powerButtons();
     return { left: null, center: { label: "まってね", disabled: true }, right: null };
   }
   if (naming.active) return namingButtons();
   // 誕生したが まだ名前が決まっていない(なまええらびが出るまでの短い間)・けってい した直後は 押せない
   if (namedHold) return { left: null, center: { label: "けってい!", disabled: true }, right: null };
+  if (saveStatus === "error") return retryButtons(finishChoices);
+  if (activeFusion || saveStatus || battleLeaving) {
+    return { left: null, center: { label: "まってね", disabled: true }, right: null };
+  }
   if (!state.chosenName && state.nameChoices.length > 1) return { left: null, center: { label: "まってね", disabled: true }, right: null };
   return {
     left: { label: "もう一回", action: restart },
@@ -1361,7 +1371,18 @@ function startCardPrint(id) {
     .catch((e) => console.warn("カードを 刷る列に積めませんでした:", e));
 }
 
+function retryButtons(retry) {
+  return {
+    left: { label: "はじめへ", action: restart },
+    center: { label: "もういちど", action: retry },
+    right: null,
+  };
+}
+
 function goBattle() {
+  if (battleLeaving || activeFusion || saveStatus || imageRetry) return;
+  battleLeaving = true;
+  renderControls();
   const id = cardId();
   startCardPrint(id);
   const url = id !== "demo"
@@ -1588,7 +1609,7 @@ async function requestCapture() {
 }
 
 function onPhotoReceived(msg) {
-  if (state.generating) return;   // がったい中は、新しい写真で場面を変えない
+  if (state.generating || activeFusion || imageRetry || saveStatus || battleLeaving) return;
   clearTimeout(endTimer);         // 撮り直し・失敗のあとに s1 へ戻る予定があれば取り消す(届いた写真を消さないように)
   state.photoId = msg.photo_id;
   state.animal = msg.animal || "";
@@ -1606,11 +1627,19 @@ function onPhotoReceived(msg) {
 // ----------------------------------------------------------------------
 async function startFusion() {
   if (manualPlayHooks && manualPlayHooks.fusion()) return;
-  if (!state.photoId || state.generating) return;
+  if (!state.photoId || state.generating || activeFusion) return;
+  const run = fusionRun;
+  const photoId = state.photoId;
   await beginFusion();
+  if (run !== fusionRun) return;
+  const job = { photoId, preview: null, waitingNames: false, received: false };
+  activeFusion = job;
 
   try {
-    const data = await postForm("/api/generate", { photo_id: state.photoId }).then((r) => r.json());
+    const data = await postForm("/api/generate", { photo_id: photoId }).then((r) => r.json());
+    if (run !== fusionRun) return;
+    job.received = true;
+    job.waitingNames = false;
     showDevResult(data);
     if (!data.ok) {
       failFusion((data.step ? "【" + data.step + "】で失敗\n" : "") + (data.error || "生成に失敗しました"));
@@ -1620,18 +1649,22 @@ async function startFusion() {
       // 名前の候補が WebSocket で届かなかったとき(つなぎ直しの最中など)は、結果の候補を使う
       if (!state.nameChoices.length) setNameChoices(nameChoicesFromMonster(data.monster));
       // 誕生 → なまええらび(名前は 誕生のあとに 落ち着いて選ぶ。2026年11月27日)
-      const run = fusionRun;
-      await birth(data);
+      // 先に誕生したら同じ絵を使い続け、確定した説明だけを更新する。
+      if (job.preview) fillCard(data, false);
+      const shown = job.preview && await job.preview;
+      if (run !== fusionRun) return;
+      if (!shown) await birth(data);
       if (run !== fusionRun) return;
       // 誕生 → ほかの すがた(絵の候補があるとき。2026年12月7日)→ なまええらび
       const looked = await runLooks(data);
       if (run !== fusionRun) return;
       await runNaming(data.monster, { afterLook: looked });
       if (run !== fusionRun) return;   // 待っているあいだに「はじめに もどす」などで取り消された
-      reportRevealed(state.photoId);   // スマホにも絵と名前を見せてよい(誕生と なまええらびが終わった)
+      activeFusion = null;
+      await finishChoices();
     }
   } catch (e) {
-    failFusion("通信に失敗しました: " + e.message);
+    if (run === fusionRun) failFusion("通信に失敗しました: " + e.message);
   }
 }
 
@@ -1648,10 +1681,31 @@ function useMashGuide() {
   return EGG_MASH_ON && !!el("egg-call") && !!stage.querySelector(".mash-guide");
 }
 
+// 導入で渡された固定素材を、生成待ちの間だけ2本ずつ読む。読めなければ対戦側で取得する。
+async function warmBattle(run) {
+  let paths;
+  try { paths = JSON.parse(sessionStorage.getItem("monjan-battle-assets")); } catch { return; }
+  if (!Array.isArray(paths)) return;
+  const files = paths.filter(path => typeof path === "string" &&
+    /^\/battle\/(assets|backgrounds|monsters|audio)\/[a-zA-Z0-9_/-]+\.(png|webp|mp3|wav)$/.test(path));
+  async function worker() {
+    while (run === fusionRun && state.generating && files.length) {
+      try {
+        const res = await fetch(files.shift(), { priority: "low" });
+        if (res.ok) await res.arrayBuffer();
+      } catch { /* 通信が切れても対戦を止めない */ }
+    }
+  }
+  await Promise.all([worker(), worker()]);
+}
+
 async function beginFusion() {
+  const run = fusionRun;
   state.generating = true;
   resetMachine();
   await setScene("s3");
+  if (run !== fusionRun) return;
+  void warmBattle(run);
   startTips();
   startEggCall();
   if (useMashGuide()) {
@@ -1665,9 +1719,8 @@ async function beginFusion() {
 // 撮り直し・失敗:見出しで知らせて、少ししたら s1 に戻る
 let endTimer = null;
 function endWithMessage(headline, detail) {
-  state.generating = false;
-  stopTimers();
-  stopNameWait();
+  cancelRunning();
+  renderScene("s3");
   // 名前の候補を消す(撮り直し・失敗のあとに なまええらびが出ないように)
   state.nameChoices = [];
   renderControls();
@@ -1679,8 +1732,11 @@ function endWithMessage(headline, detail) {
 }
 
 // たんじょう:カードを用意し、画像を読みこんでから、誕生の演出で見せる
-async function birth(data) {
+async function birth(data, preview = false) {
   const beatRun = fusionRun;
+  // 変身中に読み込みが失敗しても、必ず結果を受け取る。
+  fillCard(data, false);
+  const loaded = loadBirthImage(data.monster_url);
   if (eggCall.mashOn && !stage.dataset.eggType) {
     // 途中通知が欠けても、結果だけで進化を最後まで進められるようにする。
     const element = data.monster?.element;
@@ -1688,24 +1744,84 @@ async function birth(data) {
   }
   if (!(await finishPower()) || beatRun !== fusionRun) return;
   stopTimers();
-  fillCard(data);
   state.generating = false;
   if (state.scene === "s3") renderControls();   // 連打のボタンを「まってね」に戻す(誕生の演出中は ためない)
   // たまごが タイプの絵に変わるのを 見せてから 割る(タイプが 結果の直前・結果だけで 届いたとき。2026年12月2日)
-  const run = fusionRun;
   await settleEggType((data.monster || {}).element);
-  if (run !== fusionRun) return;   // 待っているあいだに「はじめに もどす」などで取り消された
+  let ok = await loaded;
+  if (beatRun !== fusionRun) return false;
+  if (preview && !ok) return false; // 保存済みURLが届いたらそちらで再試行
+  if (!ok) ok = await loadBirthImage(data.monster_url);
+  while (!ok && beatRun === fusionRun) {
+    await new Promise((resolve) => {
+      imageRetry = resolve;
+      renderControls();
+    });
+    if (beatRun !== fusionRun) return false;
+    imageRetry = null;
+    renderControls();
+    ok = await loadBirthImage(data.monster_url);
+  }
+  if (beatRun !== fusionRun) return false;
+  await playBirth();
+  return beatRun === fusionRun;
+}
+
+let cancelBirthLoad = null;
+function loadBirthImage(url) {
+  if (!url) return Promise.resolve(true);
   return new Promise((resolve) => {
     const img = el("card-img");
-    const show = () => {
-      // 1回きり。残しておくと、あとで絵だけ入れかえたとき(開発者メニューの「s4 たんじょう」など)に、
-      // 前の誕生の演出と音がもう一度流れた(2026年11月9日)
+    const finish = (ok) => {
+      if (cancelBirthLoad !== cancel) return;
+      clearTimeout(timer);
+      cancelBirthLoad = null;
       img.onload = img.onerror = null;
-      playBirth().then(resolve);
+      resolve(ok);
     };
-    if (!img.getAttribute("src") || (img.complete && img.naturalWidth)) show();
-    else { img.onload = show; img.onerror = show; }
+    const cancel = () => finish(false);
+    cancelBirthLoad?.();
+    cancelBirthLoad = cancel;
+    const timer = setTimeout(cancel, 5000);
+    img.onload = () => finish(img.naturalWidth > 0);
+    img.onerror = cancel;
+    img.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
+    if (img.complete) finish(img.naturalWidth > 0);
   });
+}
+
+// 選んだ瞬間から保存。確定演出中に結果を確認し、失敗した項目だけを再送する。
+function saveChoice(url, fields) {
+  const save = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await postForm(url, fields, controller.signal);
+      if (!res.ok || !(await res.json()).ok) throw new Error(String(res.status));
+      return true;
+    } catch (error) {
+      if (state.photoId === fields.photo_id) showDevError("カードの保存に失敗しました: " + error.message);
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  choiceSaves.push({ save, pending: save() });
+}
+
+async function finishChoices() {
+  const run = fusionRun;
+  if (saveStatus === "error") {
+    for (const entry of choiceSaves) entry.pending = entry.save();
+  }
+  saveStatus = "saving";
+  renderControls();
+  const saved = await Promise.all(choiceSaves.map(entry => entry.pending));
+  if (run !== fusionRun) return;
+  choiceSaves = choiceSaves.filter((_, i) => !saved[i]);
+  saveStatus = choiceSaves.length ? "error" : "";
+  renderControls();
+  if (!saveStatus) void reportRevealed(state.photoId);
 }
 
 // PC で誕生の演出が終わったことをサーバーに知らせる(サーバーがスマホに revealed を送り、スマホが絵を見せる)
@@ -1714,7 +1830,6 @@ async function reportRevealed(photoId) {
   const chosen = state.chosenLook ?? 0;
   try {
     // 絵と名前の確定を知らせる。保存された絵と選択が一致したときだけ候補が片付く。
-    if (lookSave) await lookSave;
     await postForm("/api/revealed", { photo_id: photoId, chosen_image: chosen });
   } catch (e) {
     // 送れなくても、スマホは少し待てば絵を見せる(phone.js の REVEAL_FALLBACK_SECONDS)
@@ -1725,6 +1840,7 @@ const CSS_BIRTH_MS = 1800;   // themeFx のないテーマで、CSS のカード
 
 // 誕生の演出。テーマの演出(window.themeFx.birth)があればまかせ、なければすぐ s4 にする
 async function playBirth() {
+  const run = fusionRun;
   const fx = window.themeFx;
   if (!fx || typeof fx.birth !== "function") {
     sound("crack");
@@ -1736,7 +1852,7 @@ async function playBirth() {
     return new Promise((resolve) => setTimeout(resolve, CSS_BIRTH_MS));
   }
   let shown = false;
-  const showCard = () => { if (!shown) { shown = true; renderScene("s4"); } };
+  const showCard = () => { if (!shown && run === fusionRun) { shown = true; renderScene("s4"); } };
   try {
     await fx.birth(showCard, limitBreak.level);
   } catch (e) {
@@ -1758,7 +1874,7 @@ const ELEMENT_STYLES = {
   "無": { icon: "⚪", cls: "el-neutral" },
 };
 
-function fillCard(data) {
+function fillCard(data, setImage = true) {
   const m = data.monster || {};
   // 名前は 誕生のあとの なまええらびで決める。それまでは「???」(候補が1つ以下のときは runNaming が すぐ決める)
   el("card-name").textContent = state.chosenName || "???";
@@ -1768,11 +1884,18 @@ function fillCard(data) {
   const animal = (data.settings || {}).animal || state.animal;
   el("card-recipe").textContent = animal && m.object_name ? animal + " × " + m.object_name : "";
   el("card-desc").textContent = m.description || "";
-  if (data.monster_url) el("card-img").src = data.monster_url + "?t=" + Date.now();
+  if (setImage && data.monster_url) el("card-img").src = data.monster_url + "?t=" + Date.now();
 }
 
 // 動いているもの(撮り直しのあとの戻り・テストプレイ・ローディングのタイマー)を止める
 function cancelRunning() {
+  activeFusion = null;
+  cancelBirthLoad?.();
+  imageRetry?.();
+  imageRetry = null;
+  saveStatus = "";
+  choiceSaves = [];
+  battleLeaving = false;
   clearTimeout(endTimer);
   stopTestPlay();
   stopTimers();
@@ -1873,7 +1996,25 @@ function showProgressAt(ratio) {
 
 
 function onProgress(msg) {
+  // テストプレイの仮IDは state.photoId と異なる。本物の合体中だけ照合する。
+  if (activeFusion && msg.photo_id && msg.photo_id !== activeFusion.photoId) return;
   if (state.scene !== "s3") return;
+  if (msg.stage === "birth") {
+    const job = activeFusion;
+    if (!job || job.received || job.preview || job.photoId !== msg.photo_id || !msg.image_url) return;
+    job.preview = birth({
+      monster_url: msg.image_url,
+      monster: { element: msg.element, object_name: msg.object_name },
+    }, true).then((shown) => {
+      if (shown && activeFusion === job && !job.received) {
+        job.waitingNames = true;
+        renderControls();
+      }
+      return shown;
+    }).catch(() => false);
+    return;
+  }
+  if (activeFusion?.preview) return; // 確定した名前の候補はPOSTの結果から取得
   if (msg.stage === "naming") {
     // 進み具合(卵を出すタイマー)は がったい開始の beginFusion → startNaming で もう動いているので、段の札だけ
     setSteps("naming");
@@ -2032,12 +2173,12 @@ function clearNamed() {
 }
 
 // 子供が なまええらびで名前を選んだ。サーバーに送って、保存する名前にする(バトル・カードもこの名前)。
-// テストプレイ・見本(写真の ID がない)は送らない。送れなくても止めない(最初の名前のまま進む)
+// テストプレイ・見本は送らない。保存は finishChoices で確認する。
 function chooseName(name) {
   if (state.chosenName || !name) return;
   applyChosenName(name);
   if (cardId() !== "demo") {
-    postForm("/api/choose-name", { photo_id: state.photoId, name }).catch(() => {});
+    saveChoice("/api/choose-name", { photo_id: state.photoId, name });
   }
 }
 
@@ -2086,6 +2227,8 @@ function stopTimers() {
 }
 
 function resetMachine() {
+  choiceSaves = [];
+  saveStatus = "";
   stopLooks();
   setProgress(0);
   setSteps("");

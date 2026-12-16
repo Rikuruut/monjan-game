@@ -65,7 +65,7 @@ const ALL_SOUNDS: GameSound[] = [
   'boss-alarm',
   'boss-impact',
   'boss-alarm-short',
-  'boss-howl', 'boss-jet', 'boss-buzz',
+  'boss-howl', 'boss-jet', 'boss-buzz', 'boss-engine', 'boss-rev', 'boss-pass', 'boss-brake', 'boss-roar',
 ];
 
 function installFakeAudioContext(options: {

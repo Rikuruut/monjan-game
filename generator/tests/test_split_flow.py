@@ -1,6 +1,7 @@
 """判定を2つに分けた流れ(短いプロンプト)と、途中の絵のテスト。からうちモードなので料金0円。"""
 
 import hashlib
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -85,6 +86,32 @@ def test_split_flow_order(client, stages):
     plan = data["monster"]["design_plan"]
     assert "animal_identity" not in plan
     assert plan["fusion_part"] and plan["staging"]
+
+
+def test_birth_can_start_before_names_on_pc_only(client, monkeypatch):
+    photo_id = upload(client)["photo_id"]
+    original = pipeline.describe
+    received = threading.Event()
+    waiting = []
+    previews = []
+
+    def wait_for_picture(*args, **kwargs):
+        waiting.append(received.wait(5))
+        return original(*args, **kwargs)
+
+    async def record(role, message):
+        if message.get("stage") == "birth":
+            previews.append((role, message["photo_id"], message["image_url"], bool(pipeline.birth_images.get(photo_id))))
+            received.set()
+        return 1
+
+    monkeypatch.setattr(pipeline, "describe", wait_for_picture)
+    monkeypatch.setattr(ws_manager, "broadcast", record)
+    result = client.post("/api/generate", data={"photo_id": photo_id}).json()
+    assert result["ok"] and waiting == [True]
+    assert previews == [("pc", photo_id, f"/api/birth-image/{photo_id}", True)]
+    assert photo_id not in pipeline.birth_images
+    assert client.get(previews[0][2]).content == client.get(result["monster_url"]).content
 
 
 def test_quick_check_unreadable_is_retake_without_drawing(client, stages, monkeypatch):

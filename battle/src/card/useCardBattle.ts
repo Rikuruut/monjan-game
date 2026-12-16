@@ -31,7 +31,10 @@ import { getAttributeTheme } from '../attributes';
 import { abandonTurnLog, recordView } from './turnLog';
 import { attackDurationMs, leadHits } from './attackStyle';
 import { newAutoMemo, nextAutoKey, sendAutoKey } from './autoplay';
-import { BEE_HOVER_AT, BEE_JET_AT, WOLF_HOWL_AT, bossIntroTimes, usesShortAlarm, type BossIntroStyle } from './bossIntro';
+import {
+  BEE_HOVER_AT, BEE_JET_AT, LION_DRIFT_AT, LION_ENGINE_AT, LION_LAUNCH_AT, LION_REV_SOUND_AT, LION_ROAR_AT, WOLF_HOWL_AT,
+  bossIntroTimes, usesShortAlarm, type BossIntroStyle,
+} from './bossIntro';
 import { readAutoplay } from '../devTools';
 import { isPinch, NO_ACHIEVEMENTS, type BattleAchievements } from '../game/titles';
 import { CEREMONY_BGM, CEREMONY_LOCK_MS, CEREMONY_MS, CEREMONY_SOUNDS, ceremonyKind, type CeremonyBgm, type CeremonyKind } from './ceremony';
@@ -646,6 +649,14 @@ export function useCardBattle({
       if (bossStyle === 'bee') {
         schedule(() => playSound('boss-jet', { signal: encounterAudio.signal }), Math.round(intro.at(BEE_JET_AT) * 1000));
         schedule(() => playSound('boss-buzz', { signal: encounterAudio.signal }), Math.round(intro.at(BEE_HOVER_AT) * 1000));
+      }
+      // ブロロオン(lion。2026年12月16日):エンジンが かかる → 空ぶかし → 咆哮 → 急発進(通過)→ ドリフト(急ブレーキ)
+      if (bossStyle === 'lion') {
+        const lionSounds: [GameSound, number][] = [
+          ['boss-engine', LION_ENGINE_AT], ['boss-rev', LION_REV_SOUND_AT], ['boss-roar', LION_ROAR_AT],
+          ['boss-pass', LION_LAUNCH_AT], ['boss-brake', LION_DRIFT_AT],
+        ];
+        lionSounds.forEach(([sound, t]) => schedule(() => playSound(sound, { signal: encounterAudio.signal }), Math.round(intro.at(t) * 1000)));
       }
       schedule(() => playSound('boss-impact', { signal: encounterAudio.signal }), Math.max(0, times.land - BOSS_IMPACT_LEAD_MS));
       schedule(() => setEncounterStep('cpu'), times.land);

@@ -1,6 +1,7 @@
 import { warmGameAudio } from '../audio/gameAudio';
 import { preloadGameBgm } from '../audio/gameBgm';
 import { preloadImage } from '../preload';
+import { GUIDE_IMAGE_PATHS, prepareGuideArt } from '../components/guideArt';
 import { BATTLE_AUDIO, BATTLE_IMAGES, FONT_CSS, FONT_FACES, FONT_SAMPLE, GENERATOR_FILES, TITLE_IMAGES } from './assetManifest';
 
 // 起動のスプラッシュで 先に読む(2026年11月30日)。一覧は assetManifest.ts。
@@ -63,20 +64,39 @@ async function loadFonts(): Promise<void> {
 
 /**
  * 先に読むものの一覧。早く要るもの(タイトル)を先に並べる(同じサーバーへの読みこみは 6本ずつなので、並べた順に始まる)。
- * inThisPage:このページで バトルまで遊ぶか(standalone・開発用)。展示では バトルは別のページなので キャッシュだけ
+ * 展示では導入までの絵を先に読み、撮影・対戦の分はそれぞれ直前の画面で準備する。
  */
 export function bootTasks(inThisPage: boolean): BootTask[] {
   const fileName = (url: string) => url.slice(url.lastIndexOf('/') + 1);
   return [
-    ...TITLE_IMAGES.map((url): BootTask => ({ label: fileName(url), kind: 'image', run: () => preloadImage(url) })),
+    ...TITLE_IMAGES.map((url): BootTask => ({
+      label: fileName(url), kind: 'image',
+      run: async () => {
+        if (url !== GUIDE_IMAGE_PATHS.idle && url !== GUIDE_IMAGE_PATHS.talk) return preloadImage(url);
+        const art = await prepareGuideArt();
+        if (!(url === GUIDE_IMAGE_PATHS.idle ? art.idle : art.talk)) throw new Error(fileName(url));
+      },
+    })),
     { label: '字体', kind: 'font', run: loadFonts },
     { label: 'タイトル BGM', kind: 'audio', run: () => preloadGameBgm('title') },
     { label: '効果音・じゃんけんの声', kind: 'audio', run: warmGameAudio },
-    ...BATTLE_IMAGES.map((url): BootTask => inThisPage
-      ? { label: fileName(url), kind: 'image', run: () => preloadImage(url) }
-      : { label: fileName(url), kind: 'cache', run: () => warmCache(url) }),
-    ...[...BATTLE_AUDIO, ...GENERATOR_FILES].map((url): BootTask => ({ label: fileName(url), kind: 'cache', run: () => warmCache(url) })),
+    ...(inThisPage ? BATTLE_IMAGES : INTRO_IMAGES).filter(url => !TITLE_IMAGES.includes(url))
+      .map((url): BootTask => ({ label: fileName(url), kind: 'image', run: () => preloadImage(url) })),
+    ...(inThisPage ? BATTLE_AUDIO : []).map((url): BootTask => ({ label: fileName(url), kind: 'cache', run: () => warmCache(url) })),
   ];
+}
+
+const INTRO_IMAGES = [
+  '/static/phone/animals/lion.webp', '/static/phone/camera-icon-192.png',
+  ...BATTLE_IMAGES.filter(url => /\/(boss_lion_car|round1_(spider_pinecone|gorilla_scissors|triceratops_pineapple))\.png$/.test(url)),
+];
+
+// 同じタブの次の画面へ、固定素材のパスだけを渡す。撮影画像や個別の結果は含めない。
+export function prepareGenerator() {
+  const next = [...BATTLE_IMAGES, ...BATTLE_AUDIO].filter(url =>
+    !url.startsWith('/static/') && !TITLE_IMAGES.includes(url) && !INTRO_IMAGES.includes(url));
+  try { sessionStorage.setItem('monjan-battle-assets', JSON.stringify(next)); } catch { /* 読めなくても遊べる */ }
+  void Promise.allSettled(GENERATOR_FILES.map(warmCache));
 }
 
 /** ぜんぶ並行で始め、終わるか limitMs で 解決する。エラーは その件の ok を false にするだけ */

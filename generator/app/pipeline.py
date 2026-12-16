@@ -32,7 +32,7 @@ from .recognizer import (Plan, apply_element, carrier_parts, choose_plan, combin
 from .validator import uses_photo
 from .storage import append_usage_log, save_result
 from .uploads import load_photo, remove_upload
-from .ws_manager import ws_manager
+from .ws_manager import ROLE_PC, ws_manager
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,8 @@ last_generate_seconds: float = 30.0
 
 # 途中の絵(photo_id → 何枚目か → PNG)。いま作っている1回分だけを持つ(次の生成を始めるときに消す)
 partials: dict[str, dict[int, bytes]] = {}
+# 1枚目が名前より早く完成したときの、PCの誕生演出用。保存・失敗・中断時に破棄する。
+birth_images: dict[str, bytes] = {}
 
 # 生成は1つずつ(PCのタブが2つあるときなどに、2回呼ばれて料金が2回かからないように)
 generate_lock = asyncio.Lock()
@@ -160,6 +162,8 @@ async def generate(photo_id: str) -> JSONResponse:
             logger.exception("生成の途中で思わぬエラーが起きました")
             await ws_manager.notify_progress("error")
             return _failed("サーバー", f"{type(e).__name__}: {e}")
+        finally:
+            birth_images.pop(photo_id, None)
 
 
 async def _generate_detailed(run: _Run) -> JSONResponse:
@@ -267,7 +271,21 @@ async def _generate_split(run: _Run) -> JSONResponse:
                         carrier_object=carrier_object, signature_mark=signature_mark,
                         signature_from=signature_from, character=first["character"],
                         logo_shape=first.get("logo_shape", ""))
-    draw_task = asyncio.create_task(_draw(run, object_name, element, design_plan, has_person, **draw_options))
+    # 完成した絵のみ先に見せる。スマホ・印刷・候補の確定は保存後のまま。
+    names_pending = True
+
+    async def draw_first() -> GenerationResult:
+        picture = await _draw(run, object_name, element, design_plan, has_person, **draw_options)
+        if names_pending:
+            birth_images[run.photo_id] = picture.image_bytes
+            await ws_manager.broadcast(ROLE_PC, {
+                "type": "progress", "stage": "birth", "photo_id": run.photo_id,
+                "image_url": f"/api/birth-image/{run.photo_id}", "element": element,
+                "object_name": first["object_name"],
+            })
+        return picture
+
+    draw_task = asyncio.create_task(draw_first())
     # 絵の候補(「ほかの すがた」)も 同時に描きはじめる。1枚目を待たせないよう、途中の絵なし・あとから届く
     candidates = _start_candidates(run, plan, parts, object_name, element, has_person, draw_options)
 
@@ -284,6 +302,7 @@ async def _generate_split(run: _Run) -> JSONResponse:
     except Exception as e:
         logger.warning("名前・説明を作れませんでした(既定値で続けます): %s", e)
         details, describe_error = None, str(e)
+    names_pending = False
     monster, notes = combine(run.animal, plan, check, details)
     monster["design_plan"].update(parts)
     if describe_error:

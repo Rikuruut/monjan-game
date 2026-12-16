@@ -139,6 +139,15 @@ def test_choose_name_updates_result(client):
     assert result["monster"]["name_chosen_by_child"] is True
 
 
+def test_failed_choice_does_not_confirm_name(client, monkeypatch):
+    photo_id = upload(client)["photo_id"]
+    client.post("/api/generate", data={"photo_id": photo_id})
+    name = session.name_choices[photo_id][0]
+    monkeypatch.setattr(session, "edit_result", lambda *args: False)
+    assert client.post("/api/choose-name", data={"photo_id": photo_id, "name": name}).status_code == 503
+    assert photo_id not in session.chosen_names
+
+
 def test_choose_name_not_in_choices_is_rejected(client):
     photo_id = upload(client)["photo_id"]
     client.post("/api/generate", data={"photo_id": photo_id})

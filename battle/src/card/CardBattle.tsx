@@ -1038,6 +1038,7 @@ function roundEndButton(destination: CardBattleApi['destination'], nextIsLast: b
 
 /** 設定ファイル(public/data/battle-config.json)を読んでから、カードバトルを始める */
 export function CardBattleEntry({
+  preparedConfig,
   player,
   cpu,
   practiceCpu,
@@ -1057,6 +1058,7 @@ export function CardBattleEntry({
 }: {
   player: Monster;
   cpu: Monster;
+  preparedConfig?: Promise<BattleConfig> | null;
   /** 開発者メニュー:チュートリアル(指南の3ターン)を 飛ばす。どのラウンドも 指南なしにする */
   skipTutorial?: boolean;
   /** 決着の演出で 勝ち・負けの曲に かえる */
@@ -1084,7 +1086,7 @@ export function CardBattleEntry({
   const [config, setConfig] = useState<BattleConfig | null>(null);
   useEffect(() => {
     let alive = true;
-    void loadBattleConfig(assetUrl('/data/battle-config.json')).then((loaded) => {
+    void (preparedConfig ?? loadBattleConfig(assetUrl('/data/battle-config.json'))).then((loaded) => {
       // チュートリアルを 飛ばすときは 指南を 切る(1体目は ふつうの 相手の手・パックの抽選になる)。
       // 対戦の途中では 変わらない(App が はじめた時の 値を 渡し、値が変わるときは バトルごと 作り直す)
       if (alive) setConfig(skipTutorial ? { ...loaded, rounds: loaded.rounds.map((round) => ({ ...round, tutorial: false })) } : loaded);

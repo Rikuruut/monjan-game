@@ -102,6 +102,9 @@ def test_sound_test_page_is_served(client):
 
 
 def test_cache_header_only_on_pages(client):
+    for path in (config.BATTLE_DIR / "assets").glob("index-*.js"):
+        assert "immutable" in client.get(f"/battle/assets/{path.name}").headers["cache-control"]
+    assert "immutable" not in client.get("/battle/assets/index-missing1.js").headers["cache-control"]
     assert client.get("/phone").headers["cache-control"] == "no-cache"
     assert client.get("/static/common/core.js").headers["cache-control"] == "no-cache"
     assert "cache-control" not in client.get("/api/animals").headers

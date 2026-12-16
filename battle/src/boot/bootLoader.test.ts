@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FONT_SAMPLE, GENERATOR_FILES } from './assetManifest';
-import { bootTasks, runBoot, type BootTask } from './bootLoader';
+import { assetUrl } from '../integration';
+import { bootTasks, prepareGenerator, runBoot, type BootTask } from './bootLoader';
 
 // 起動のスプラッシュの 先読み(並行で読む・上限で打ち切る・件ごとの時間)
 
@@ -38,15 +39,26 @@ describe('runBoot', () => {
 });
 
 describe('bootTasks', () => {
-  it('タイトルの絵・字体・音が 先頭。展示(別のページで戦う)では バトルの絵は キャッシュだけ', () => {
+  it('展示では導入までを優先し、対戦の素材は合体中に回す', () => {
     const exhibit = bootTasks(false);
     // 絵は 学校のロゴ・タイトルロゴ・タイトルの背景・導入のマスコット2枚(2026年12月2日に 学校のロゴ、12月12日に マスコットを足した)
     expect(exhibit.slice(0, 7).map((entry) => entry.kind)).toEqual(['image', 'image', 'image', 'image', 'image', 'font', 'audio']);
     expect(exhibit[0].label).toBe('miyajyo-logo.png');
-    expect(exhibit.find((entry) => entry.label === 'card-table-battle.png')?.kind).toBe('cache');
+    expect(exhibit.find((entry) => entry.label === 'card-table-battle.png')).toBeUndefined();
+    expect(exhibit.find((entry) => entry.label === 'boss_lion_car.png')?.kind).toBe('image');
     expect(bootTasks(true).find((entry) => entry.label === 'card-table-battle.png')?.kind).toBe('image');
-    // 撮影の画面の分も入っている
-    expect(exhibit.filter((entry) => entry.kind === 'cache').length).toBeGreaterThan(GENERATOR_FILES.length);
+    const fetcher = vi.fn(async () => new Response(''));
+    vi.stubGlobal('fetch', fetcher);
+    try {
+      prepareGenerator();
+      expect(fetcher).toHaveBeenCalledTimes(GENERATOR_FILES.length);
+      const paths = JSON.parse(sessionStorage.getItem('monjan-battle-assets')!);
+      expect(paths).toContain(assetUrl('/backgrounds/card-table-battle.png'));
+      expect(paths).not.toContain(assetUrl('/monsters/boss_lion_car.png'));
+    } finally {
+      sessionStorage.removeItem('monjan-battle-assets');
+      vi.unstubAllGlobals();
+    }
   });
 
   it('字体の見本に ひらがな・カタカナ・ゲームの漢字が入る', () => {

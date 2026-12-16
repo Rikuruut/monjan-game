@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { assetUrl } from '../integration';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { currentGuideArt, prepareGuideArt } from './guideArt';
 import { INTRO_CHAR_MS } from '../timings';
 import { TypedFuriganaText } from './Furigana';
 import { PadText } from './PadMark';
@@ -12,11 +12,7 @@ import { PadText } from './PadMark';
 /** 案内役の名前(仮) */
 export const GUIDE_NAME = 'モンモン';
 
-/** マスコットの絵(ふつう・口を開けた絵)。ないときは CSS の仮の すがた */
-export const GUIDE_IMAGE_PATHS = {
-  idle: assetUrl('/assets/guide/mascot.webp'),
-  talk: assetUrl('/assets/guide/mascot-talk.webp'),
-} as const;
+export { GUIDE_IMAGE_PATHS } from './guideArt';
 
 /** 見える字だけ([ ] を除く) */
 export const plainText = (text: string) => text.replace(/[[\]]/g, '');
@@ -85,37 +81,33 @@ export function useTypewriter(text: string, charMs = INTRO_CHAR_MS) {
   };
 }
 
-/** 案内役のマスコット(絵がないあいだは CSS の仮の すがた:丸い からだ・「モ」の角・目・口) */
+/** 先読みした画像自体を最初の描画前に配置する。1枚だけならその絵を弾ませる。 */
 export function GuideMascot({ talking, className, testId = 'intro-guide' }: { talking: boolean; className?: string; testId?: string }) {
-  const [art, setArt] = useState<'unknown' | 'ok' | 'none'>('unknown');
-  // 口を開けた絵が ないときは、ふつうの絵を 弾ませて 話しているように見せる
-  const [talkArt, setTalkArt] = useState(true);
-  const classes = ['intro__guide', className ?? '', talking ? 'intro__guide--talk' : '', art === 'ok' && !talkArt ? 'intro__guide--solo' : ''];
+  const [art, setArt] = useState(currentGuideArt);
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!art) {
+      let alive = true;
+      void prepareGuideArt().then(loaded => { if (alive) setArt(loaded); });
+      return () => { alive = false; };
+    }
+    const host = root.current;
+    if (!host || (!art.idle && !art.talk)) return;
+    const images: HTMLImageElement[] = [];
+    for (const image of [art.idle, art.talk]) {
+      if (!image) continue;
+      // 指南とスポットライトが重なる場合も、表示中の絵を別の枠に移さない。
+      const node = image.isConnected ? image.cloneNode(false) as HTMLImageElement : image;
+      node.className = 'intro__guide-art intro__guide-art--' + (images.length ? 'talk' : 'idle');
+      images.push(node);
+    }
+    host.append(...images);
+    return () => { for (const image of images) image.remove(); };
+  }, [art]);
+  const classes = ['intro__guide', className ?? '', talking ? 'intro__guide--talk' : '', !art?.idle || !art.talk ? 'intro__guide--solo' : ''];
   return (
-    <div className={classes.filter(Boolean).join(' ')} data-testid={testId} aria-hidden="true">
-      {art !== 'none' && (
-        <>
-          <img
-            className="intro__guide-art intro__guide-art--idle"
-            src={GUIDE_IMAGE_PATHS.idle}
-            alt=""
-            draggable={false}
-            hidden={art !== 'ok'}
-            onLoad={() => setArt('ok')}
-            onError={() => setArt('none')}
-          />
-          {art === 'ok' && talkArt && (
-            <img
-              className="intro__guide-art intro__guide-art--talk"
-              src={GUIDE_IMAGE_PATHS.talk}
-              alt=""
-              draggable={false}
-              onError={() => setTalkArt(false)}
-            />
-          )}
-        </>
-      )}
-      {art !== 'ok' && (
+    <div ref={root} className={classes.filter(Boolean).join(' ')} data-testid={testId} aria-hidden="true">
+      {art && !art.idle && !art.talk && (
         <span className="intro__mascot" aria-hidden="true">
           <i className="intro__horn intro__horn--l" />
           <i className="intro__horn intro__horn--r" />

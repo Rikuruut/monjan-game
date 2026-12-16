@@ -103,6 +103,38 @@ describe('カードバトルのリザルト → カードゲット', () => {
     expect(screen.getByTitle('もらえるカード')).toHaveAttribute('src', '/card?id=abc&embed=1');
   });
 
+  it('結果からカードの枠を保ち、その枠の準備完了だけを受け取る', async () => {
+    const props = { monster: monster('ゴリザミ'), cardUrl: '/card?id=abc&embed=1', onTitle: vi.fn() };
+    const { rerender } = render(<ThanksScreen {...props} active={false} />);
+    const frame = screen.getByTitle('もらえるカード') as HTMLIFrameElement;
+    expect(frame).not.toBeVisible();
+    const ready = (source: Window | null) => fireEvent(window,
+      new MessageEvent('message', { data: 'monjan-card-ready', origin: location.origin, source }));
+    ready(window);
+    rerender(<ThanksScreen {...props} />);
+    expect(screen.getByTitle('もらえるカード')).toBe(frame);
+    expect(frame).not.toBeVisible();
+    ready(frame.contentWindow);
+    expect(screen.queryByText('カードを じゅんびしているよ…')).toBeNull();
+    // 最初の100msは落下前で透明。
+    await waitFor(() => expect(frame).toBeVisible(), { timeout: 2500 });
+  });
+
+  it('表示前には時間切れにせず、表示後も届かなければ手元のカードに切り替える', async () => {
+    vi.useFakeTimers();
+    try {
+      const props = { monster: monster('ゴリザミ'), cardUrl: '/card?id=demo&embed=1', onTitle: vi.fn() };
+      const { rerender, container } = render(<ThanksScreen {...props} active={false} />);
+      act(() => vi.advanceTimersByTime(3000));
+      expect(screen.getByTitle('もらえるカード')).toBeInTheDocument();
+      rerender(<ThanksScreen {...props} />);
+      act(() => vi.advanceTimersByTime(1800));
+      vi.useRealTimers();
+      expect(screen.queryByTitle('もらえるカード')).toBeNull();
+      await waitFor(() => expect(container.querySelector('.acquired-card')).toBeVisible(), { timeout: 2500 });
+    } finally { vi.useRealTimers(); }
+  });
+
   it('カードゲット:公開していれば「おうちでも みられるよ」の QR を出す・なければ 出さない', async () => {
     const fetchMock = vi.fn(async (url: string) => (url.endsWith('/abc')
       ? new Response(JSON.stringify({ url: 'https://x/#c=1', qr: '/api/public-link-qr/abc' }))

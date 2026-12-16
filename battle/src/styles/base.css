@@ -474,13 +474,24 @@ button { font: inherit; }
 }
 .error-screen h1 { margin: 0; font-family: var(--font-title); font-weight: 400; color: var(--sun); }
 .error-screen span { font-size: 80px; }
+.error-screen button {
+  padding: 18px 48px;
+  border: 4px solid white;
+  border-radius: 50px;
+  font: 40px var(--font-title);
+  background: var(--leaf);
+  color: var(--ink);
+  cursor: pointer;
+}
+.loading-screen > * { visibility: hidden; animation: show-loading 0s 300ms forwards; }
+@keyframes show-loading { to { visibility: visible; } }
 .loader {
   width: 120px;
   height: 120px;
   border: 14px solid #ffffff55;
   border-top-color: var(--leaf);
   border-radius: 50%;
-  animation: spin 1s linear infinite;
+  animation: spin 1s linear infinite, show-loading 0s 300ms forwards;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 

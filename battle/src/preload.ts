@@ -1,4 +1,10 @@
 import { HAND_META } from './components/HandIcon';
+import { TITLE_LOGO_PATH } from './components/Scenery';
+import { getAttributeTheme } from './attributes';
+import { preloadStyleArt } from './BattleEffects';
+import { attackStyleOf } from './card/attackStyle';
+import { prepareMashSprites } from './card/mashEnergyRenderer';
+import type { Monster } from './types';
 import type { GameData } from './data/loadGameData';
 import { assetUrl } from './integration';
 
@@ -21,9 +27,18 @@ export function preloadImages(urls: string[]): Promise<void> {
   return Promise.all(urls.map(preloadImage)).then(() => undefined);
 }
 
-/** データが読めたら呼ぶ:自分・本番の相手・練習の相手・じゃんけんの手・バトルの背景 */
+/** 最初の遊び方で使う手だけを待ち、残りは説明中に展開する。 */
 export function preloadBattleImages(data: GameData) {
+  const hands = preloadImages(Object.values(HAND_META).map((meta) => meta.image));
   const monsters = [data.player.image, data.cpu.image, data.practiceCpu.image];
-  const hands = Object.values(HAND_META).map((meta) => meta.image);
-  void preloadImages([...new Set([...monsters, ...hands, BATTLE_BACKGROUND])]);
+  void preloadImages([...new Set([...monsters, BATTLE_BACKGROUND, TITLE_LOGO_PATH,
+    assetUrl('/assets/packs/pack-mascot.webp'), assetUrl('/assets/card-mark.png')])]);
+  return hands;
+}
+
+/** 説明中に自分と1体目、対戦中にボスの分だけを用意する。 */
+export function prepareFighter(monster: Monster, player = false) {
+  const theme = getAttributeTheme(monster.attribute);
+  preloadStyleArt(attackStyleOf(monster), theme, player);
+  prepareMashSprites(theme);
 }

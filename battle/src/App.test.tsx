@@ -7,6 +7,7 @@ import { startGameBgm } from './audio/gameBgm';
 import { previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
 import { playGameSound } from './audio/gameAudio';
 import { bootOnce } from './boot/bootLoader';
+import { prepareGuideArt } from './components/guideArt';
 import { navigateTo, readLaunch } from './integration';
 import {
   AUTOPLAY_HOWTO_MS,
@@ -57,10 +58,16 @@ vi.mock('./integration', async (importOriginal) => ({
   navigateTo: vi.fn(),
 }));
 
+vi.mock('./components/guideArt', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./components/guideArt')>(),
+  prepareGuideArt: vi.fn(async () => ({ idle: new Image(), talk: new Image() })),
+}));
+
 // 起動のスプラッシュの読みこみ(中身は boot/bootLoader.test.ts)。既定は すぐ終わる
 const BOOT_REPORT = { totalMs: 10, timedOut: false, entries: [] };
 vi.mock('./boot/bootLoader', () => ({
   bootOnce: vi.fn(async () => BOOT_REPORT),
+  prepareGenerator: vi.fn(),
   lastBootReport: vi.fn(() => null),
 }));
 
@@ -177,6 +184,22 @@ async function skipHowTo() {
 }
 
 describe('画面の切りかえと 会場の3つのボタン', () => {
+  it('対戦データの応答がないときは中ボタンで読み直し、遊び方から設定を引き継ぐ', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    render(<App launch={readLaunch('?photo=abc', true)} />);
+    await advance(8000);
+    expect(screen.getByRole('alert')).toHaveTextContent('もういちど');
+    mockDataFetch();
+    press('Enter');
+    await flush();
+    expect(howtoPage()).toBe(0);
+    const configRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/battle-config.json'));
+    expect(configRequests()).toHaveLength(1);
+    await skipHowTo();
+    expect(configRequests()).toHaveLength(1);
+  });
+
   it('単体ではスタートで あそびかた → カードバトル(パック選び)から。BGM は タイトルから流す', async () => {
     await renderTitle();
     await flush();
@@ -293,6 +316,18 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(startBattleBgm).not.toHaveBeenCalled();
   });
 
+  it('スプラッシュを省いてすぐスタートしても、モンモンの準備が終わるまで導入を始めない', async () => {
+    let finish!: () => void;
+    vi.mocked(prepareGuideArt).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ idle: new Image(), talk: null });
+    }));
+    await renderTitle('', true);
+    press('Enter');
+    expect(screen.queryByTestId('intro')).toBeNull();
+    await act(async () => { finish(); });
+    expect(screen.getByTestId('intro')).toBeInTheDocument();
+  });
+
   it('展示ではタイトルのスタートで 導入(4枚)→ 撮影・合体の画面へ移る', async () => {
     await renderTitle('', true);
     press('Enter');
@@ -343,6 +378,8 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(screen.getByRole('heading', { name: 'しょうり！' })).toBeInTheDocument();
     // 見本の 称号:モンじゃん王
     expect(screen.getByText('モンじゃん王')).toBeInTheDocument();
+    const preview = screen.getByTitle('もらえるカード');
+    expect(preview).not.toBeVisible();
 
     // 発表の途中の ● は 完成へ飛ぶだけ(カードゲットへは 進まない)
     press('Enter');
@@ -352,6 +389,7 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(playGameSound).toHaveBeenCalledWith('card-get');
     expect(screen.getByRole('heading').textContent).toBe('せかいに 1まいだけのきみの カードをゲット！');
     expect(screen.getByTitle('もらえるカード')).toHaveAttribute('src', '/card?id=abc&embed=1');
+    expect(screen.getByTitle('もらえるカード')).toBe(preview);
 
     press('Enter');
     expect(screen.getByRole('button', { name: /スタート！/ })).toBeInTheDocument();

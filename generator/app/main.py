@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 from contextlib import asynccontextmanager
 
@@ -97,7 +98,10 @@ class NoCacheForPages:
 
         async def send_with_header(message) -> None:
             if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["Cache-Control"] = "no-cache"
+                # ビルドごとに名前が変わるJS/CSSだけを再確認なしで使う。
+                hashed = re.fullmatch(r"/(?:static/)?battle/assets/index-[\w-]{8,}\.(?:js|css)", scope["path"])
+                immutable = hashed and message["status"] == 200
+                MutableHeaders(scope=message)["Cache-Control"] = "public, max-age=31536000, immutable" if immutable else "no-cache"
             await send(message)
 
         await self.app(scope, receive, send_with_header)

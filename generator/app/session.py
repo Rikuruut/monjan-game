@@ -71,13 +71,13 @@ def apply_chosen_name(photo_id: str, monster: dict) -> None:
         monster["name_chosen_by_child"] = True
 
 
-def save_chosen_name(out_name: str, name: str) -> None:
-    """画像ができたあとに選んだ名前を、保存した result.json に書く(失敗しても処理は続ける)。"""
+def save_chosen_name(out_name: str, name: str) -> bool:
+    """選んだ名前を result.json に書き、保存できたか返す。"""
     def change(data: dict[str, Any]) -> None:
         data["monster"]["monster_name"] = name
         data["monster"]["name_chosen_by_child"] = True
 
-    edit_result(out_name, change)
+    return edit_result(out_name, change)
 
 
 def save_candidate(out_name: str, index: int, png: bytes) -> bool:
@@ -147,7 +147,8 @@ def choose_image(out_name: str, index: int) -> None:
         if not 0 <= index <= MAX_IMAGE_CANDIDATES or not src.is_file():
             raise FileNotFoundError(src.name)
         save_image(out_dir / MONSTER_NAME, src.read_bytes())
-        edit_result(out_name, change)
+        if not edit_result(out_name, change):
+            raise OSError("選んだ絵を記録できませんでした")
 
 
 def find_monster(monster_id: str) -> tuple[str, dict[str, Any], str | None]:

@@ -174,12 +174,16 @@ type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Respons
 
 /** 設定ファイルを読む。読めなければ既定値(バトルは止めない) */
 export async function loadBattleConfig(url: string, fetcher: Fetcher = fetch): Promise<BattleConfig> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    const response = await fetcher(url);
+    const response = await fetcher(url, { signal: controller.signal });
     if (!response.ok) return DEFAULT_BATTLE_CONFIG;
     return parseBattleConfig(await response.json());
   } catch {
     return DEFAULT_BATTLE_CONFIG;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

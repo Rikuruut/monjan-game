@@ -174,10 +174,12 @@
 
   if (arrived) {
     // requestAnimationFrame は 画面が描かれないあいだ止まり、幕が閉じたまま残るおそれがあるので タイマーで呼ぶ
-    const start = () => setTimeout(open, 30);
-    if (document.readyState === "complete") start();
-    else window.addEventListener("load", start, { once: true });
-    setTimeout(start, OPEN_TIMEOUT_MS);
+    // 遊び方の手の絵が届くまで幕を保つ。読み込み失敗でも3秒で案内を見せる。
+    if (location.pathname.startsWith("/battle/")) {
+      window.addEventListener("monjan-battle-ready", open, { once: true });
+    } else if (document.readyState === "complete") setTimeout(open, 30);
+    else window.addEventListener("load", () => setTimeout(open, 30), { once: true });
+    setTimeout(open, OPEN_TIMEOUT_MS);
   }
 
   window.monjanCurtain = { leave, swap };

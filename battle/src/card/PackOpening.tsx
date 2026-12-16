@@ -27,7 +27,7 @@ const CARD_GAP = 236;
 const PACK_ZOOM = 0.72;
 
 // 外装:看板モンスター3体の絵(public/assets/packs/pack-mascot.webp。cardbattle.css の .cb-pack の背景)の上に、
-// 「5まい いり」の帯(上)と タイトルロゴ(下)を重ねる。
+// タイトルロゴ(下)を重ねる(上の「5まい いり」の帯は 2026年12月16日に 外した。看板モンスターに かぶるため)。
 // 絵は ボスの看板モンスター3体(ライオン×車・イルカ×かさ・ティラノ×はさみ。public/monsters/boss_*.png)を画像生成に渡して描かせた
 // (2026年12月8日。generator/tools/make_pack_cover.py。前の 見本3体の絵は generator/archive/20261208_before_pack_cover/)
 // ゴッドパック(仮)は 帯の字が「ゴッドパック」になり、ホロの光が流れて、きらめき(✦)が またたく
@@ -105,7 +105,8 @@ function PackFace({ index, god }: { index: number; god: boolean }) {
   return (
     <>
       <PackSkin className="cb-pack__body">
-        <span className="cb-pack__count" aria-hidden="true">{god ? 'ゴッドパック' : '5まい いり'}</span>
+        {/* ふつうのパックの「5まい いり」は 看板モンスターに かぶるので 外した(2026年12月16日。依頼者と決めた)。ゴッドパックの 帯だけ 残す */}
+        {god && <span className="cb-pack__count" aria-hidden="true">ゴッドパック</span>}
         {god && <span className="cb-pack__holo" aria-hidden="true" />}
         <img className="cb-pack__logo" src={TITLE_LOGO_PATH} alt="" aria-hidden="true" draggable={false} />
         {/* 光の すじ(ホイルの照り返し) */}
@@ -282,7 +283,9 @@ export function PackOpening({ battle }: { battle: CardBattleApi }) {
         scraps(0.96, 16, 24);
       }, undefined, tear)
       .fromTo('.cb-pack-stage__rays', { opacity: 0, scale: 0.4, rotation: 0 }, { opacity: 1, scale: 1, rotation: 25, duration: 0.6, ease: 'power2.out' }, tear)
-      .fromTo('.cb-pack-stage__flash', { opacity: 1 }, { opacity: 0, duration: 0.45, ease: 'power2.out' }, tear)
+      // フラッシュは ビリッの 一瞬だけ。immediateRender: false が ないと、fromTo が はじめの opacity を すぐ当てて、
+      // 開けはじめから 破れるまで 白い光が 出っぱなしになり パックが 見づらかった(2026年12月16日に 直した。強さも 1 → 0.6)
+      .fromTo('.cb-pack-stage__flash', { opacity: 0.6 }, { opacity: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, tear)
       .call(() => {
         void fireRef.current?.({
           particleCount: godOpened ? 140 : 70,

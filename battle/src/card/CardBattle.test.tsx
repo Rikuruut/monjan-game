@@ -71,7 +71,9 @@ import type { Hand, Monster } from '../types';
 import { CardBattle, type CardBattleOutcome } from './CardBattle';
 import { demoSetup, sendCardDev } from './cardDev';
 import { drawDuration, packFlipAt, shownDrawCard } from './useCardBattle';
-import { BEE_HOVER_AT, BEE_JET_AT, WOLF_HOWL_AT, bossIntroStyle, bossIntroTimes } from './bossIntro';
+import {
+  BEE_HOVER_AT, BEE_JET_AT, LION_DRIFT_AT, LION_ENGINE_AT, LION_LAUNCH_AT, LION_REV_SOUND_AT, LION_ROAR_AT, WOLF_HOWL_AT, bossIntroStyle, bossIntroTimes,
+} from './bossIntro';
 import { CEREMONY_LOCK_MS, CEREMONY_MS } from './ceremony';
 import { setBattleBgmFinisherGain } from '../audio/battleBgm';
 
@@ -1395,7 +1397,8 @@ describe('カードバトル:エンカウント', () => {
       const { playSound } = renderBoss('MON-0007', { packIntro: true });
       const times = bossIntroTimes('lion').ms;
       expect(copy()).toBe('ボスが くるぞ！！');
-      expect(playSound).toHaveBeenCalledWith('boss-alarm', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      // ブロロオンは エンジンの 音と 重ねないよう 短い 警報(2026年12月16日)
+      expect(playSound).toHaveBeenCalledWith('boss-alarm-short', expect.objectContaining({ signal: expect.any(AbortSignal) }));
       expect(playSound).not.toHaveBeenCalledWith('start');
       // 着地の 衝撃音は いちばん大きい所が 着地に 重なるよう 先に 鳴らす
       wait(times.land - BOSS_IMPACT_LEAD_MS - 1);
@@ -1419,8 +1422,8 @@ describe('カードバトル:エンカウント', () => {
       expect(screen.getAllByTestId(/^pack-[0-9]$/)).toHaveLength(5);
     });
 
-    it('ゆっくりめ:どのボスも 約8.5〜9.5秒(はじめの案より 間を のばした。ロウガライドは 下で 約10.5秒)', () => {
-      for (const style of ['lion', 'dolphin', 'trex', 'common'] as const) {
+    it('ゆっくりめ:どのボスも 約8.5〜9.5秒(はじめの案より 間を のばした。ロウガライド・ビーグライド・ブロロオンは 下で 約10〜10.5秒)', () => {
+      for (const style of ['dolphin', 'trex', 'common'] as const) {
         const { end } = bossIntroTimes(style).ms;
         expect(end).toBeGreaterThanOrEqual(8500);
         expect(end).toBeLessThanOrEqual(9500);
@@ -1435,7 +1438,7 @@ describe('カードバトル:エンカウント', () => {
       expect(wolf).toBeLessThanOrEqual(10550);
       expect(bossIntroTimes('wolf').ms.land - bossIntroTimes('common').ms.land).toBe(1300);
       expect(bossIntroTimes('common').ms.end).toBe(8600);
-      expect(bossIntroTimes('lion').ms.end).toBe(8750);
+      expect(bossIntroTimes('trex').ms.end).toBe(8850);
     });
 
     it('ロウガライド:警報は 短い版、影が 頭を上げる 時刻に 遠吠え。ほかの ボスは いまの 警報だけ', () => {
@@ -1452,8 +1455,8 @@ describe('カードバトル:エンカウント', () => {
     });
 
     it('ほかの ボスでは 遠吠えも 夜空も 出ない', () => {
-      const { playSound } = renderBoss('MON-0007', { packIntro: true });
-      wait(bossIntroTimes('lion').ms.end);
+      const { playSound } = renderBoss('MON-0009', { packIntro: true });
+      wait(bossIntroTimes('trex').ms.end);
       expect(playSound).not.toHaveBeenCalledWith('boss-howl', expect.anything());
       expect(playSound).not.toHaveBeenCalledWith('boss-alarm-short', expect.anything());
       expect(document.querySelector('.wx-moon')).toBeNull();
@@ -1533,6 +1536,52 @@ describe('カードバトル:エンカウント', () => {
       expect(signals.every((signal) => signal.aborted)).toBe(true);
       wait(bossIntroTimes('bee').ms.end);
       expect(playSound).not.toHaveBeenCalledWith('boss-buzz', expect.anything());
+    });
+
+    // ブロロオン(2026年12月16日に 作り直した。design/boss-intro-lion.md「エンジン ぜんかい」)
+    it('ブロロオン:約10.5秒(着地は 急ブレーキが 止まる 所)。ほかの ボスの 長さは 変わらない', () => {
+      expect(bossIntroTimes('lion').ms.end).toBe(10500);
+      expect(bossIntroTimes('lion').ms.land).toBe(Math.round(bossIntroTimes('lion').at(4.1) * 1000));
+      expect(bossIntroTimes('common').ms.end).toBe(8600);
+      expect(bossIntroTimes('bee').ms.end).toBe(10050);
+      expect(bossIntroTimes('wolf').ms.end).toBe(10500);
+    });
+
+    it('ブロロオン:エンジン → 空ぶかし → 咆哮 → 通過 → 急ブレーキ を 決めた 時刻に 1回ずつ', () => {
+      const { playSound } = renderBoss('MON-0007', { packIntro: true });
+      const intro = bossIntroTimes('lion');
+      const count = (name: string) => playSound.mock.calls.filter(([sound]) => sound === name).length;
+      const order: [string, number][] = [
+        ['boss-engine', LION_ENGINE_AT], ['boss-rev', LION_REV_SOUND_AT], ['boss-roar', LION_ROAR_AT], ['boss-pass', LION_LAUNCH_AT], ['boss-brake', LION_DRIFT_AT],
+      ];
+      let now = 0;
+      for (const [sound, t] of order) {
+        const due = Math.round(intro.at(t) * 1000);
+        wait(due - 1 - now);
+        expect(count(sound)).toBe(0);
+        wait(1);
+        expect(playSound).toHaveBeenCalledWith(sound, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        now = due;
+      }
+      expect(document.querySelectorAll('.lx-eye')).toHaveLength(2);
+      wait(intro.ms.end - now - 1);
+      for (const [sound] of order) expect(count(sound)).toBe(1);
+      expect(count('boss-jet')).toBe(0);
+    });
+
+    it('ブロロオン:飛ばすと 地面・ライト・煙・タイヤの 跡が 残らず、音も 止まり、残りの 音は 鳴らない', () => {
+      const { playSound } = renderBoss('MON-0007', { packIntro: true });
+      wait(Math.round(bossIntroTimes('lion').at(LION_ENGINE_AT) * 1000) + 100);
+      const signals = playSound.mock.calls
+        .filter(([sound]) => sound === 'boss-alarm-short' || sound === 'boss-engine')
+        .map(([, options]) => (options as { signal: AbortSignal }).signal);
+      expect(signals).toHaveLength(2);
+      press('Enter');
+      expect(screen.queryByTestId('encounter')).not.toBeInTheDocument();
+      expect(document.querySelector('.lx-ground, .lx-skids, .lx-eye, .lx-red, .lx-smoke, .lx-flame, .lx-speed')).toBeNull();
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+      wait(bossIntroTimes('lion').ms.end);
+      for (const sound of ['boss-rev', 'boss-roar', 'boss-pass', 'boss-brake']) expect(playSound).not.toHaveBeenCalledWith(sound, expect.anything());
     });
 
     it.each(['Enter', 'ArrowLeft', 'ArrowRight'] as const)('%s で 飛ばすと すぐ パック選び(残りの予約で 二重に進まない・部品も 残らない)', (key) => {

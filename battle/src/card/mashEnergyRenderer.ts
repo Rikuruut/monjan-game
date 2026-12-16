@@ -144,6 +144,17 @@ interface ParticleKind {
   weight: number;
 }
 
+// 共有するのは描き終えた絵と固定の設定だけ。粒の位置・経過時間は勝負ごとに初期化する。
+const sprites = new Map<AttributeTheme, ParticleKind[]>();
+export function prepareMashSprites(theme: AttributeTheme): ParticleKind[] {
+  let kinds = sprites.get(theme);
+  if (!kinds) {
+    kinds = kindsFor(theme);
+    sprites.set(theme, kinds);
+  }
+  return kinds;
+}
+
 function kindsFor(theme: AttributeTheme): ParticleKind[] {
   const p = PALETTE[theme];
   const base = { spread: 0.4, drift: 0, gravity: 0, spin: 0, grow: 0, stretch: 1, rise: 0, alpha: 1, weight: 1 };
@@ -283,7 +294,7 @@ export class EnergyRenderer {
     const tint = (c: RGB): RGB => (same ? mix(c, SIDE_RIM.cpu, 0.32) : c);
     const cp = PALETTE[themes.cpu];
     this.pal = { player: PALETTE[themes.player], cpu: { main: tint(cp.main), outer: tint(cp.outer), hot: tint(cp.hot) } };
-    this.kinds = { player: kindsFor(themes.player), cpu: kindsFor(themes.cpu) };
+    this.kinds = { player: prepareMashSprites(themes.player), cpu: prepareMashSprites(themes.cpu) };
     this.glow = { player: glowSprite(this.pal.player.outer), cpu: glowSprite(this.pal.cpu.outer) };
     this.spark = [streakSprite(this.pal.player.hot), streakSprite(this.pal.cpu.hot), streakSprite([255, 250, 220])];
     this.white = glowSprite([255, 240, 200]);

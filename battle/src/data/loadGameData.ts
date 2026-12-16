@@ -102,12 +102,12 @@ async function imageAvailable(fetcher: Fetcher, monster: Monster): Promise<boole
 // 絵が読めない見本だと、相手が「？」の枠になってしまうので、絵が読めるものだけから選ぶ
 async function pickPracticeCpu(
   fetcher: Fetcher,
+  round1: Monster[],
   monsters: Monster[],
   player: Monster,
   cpu: Monster,
   pickIndex: (length: number) => number,
 ): Promise<Monster> {
-  const round1 = await loadRound1Opponents(fetcher);
   const listed = round1.filter((monster) => monster.id !== cpu.id && monster.id !== player.id);
   if (listed.length > 0) return listed[pickIndex(listed.length)] ?? listed[0];
   const others = monsters.filter((monster) => monster.id !== cpu.id && monster.id !== player.id);
@@ -187,27 +187,27 @@ export function loadBoss(fetcher: Fetcher = fetch, options: Pick<LoadOptions, 'b
   return pickBoss(fetcher, pickIndex, options.bossId);
 }
 
-export async function loadGameData(fetcher: Fetcher = fetch, options: LoadOptions = {}): Promise<GameData> {
+async function loadSamples(fetcher: Fetcher) {
   const config = parseConfig(await fetchJson(fetcher, assetUrl('/data/game-config.json')));
   const monsters = await Promise.all(
     config.monsters.map(async (path) => withAssetImage(parseMonster(await fetchJson(fetcher, assetUrl(path))))),
   );
+  return { config, monsters };
+}
+
+export async function loadGameData(fetcher: Fetcher = fetch, options: LoadOptions = {}): Promise<GameData> {
   const pickIndex = options.pickIndex ?? ((length: number) => Math.floor(Math.random() * length));
-  const boss = await pickBoss(fetcher, pickIndex, options.bossId);
-
-  if (options.photoId) {
-    // 撮影・合体の画面で生まれたモンスター。画像はサーバーの API(/api/monster-image/…)なので、そのまま使う
-    const player = parseMonster(await fetchJson(fetcher, battleMonsterUrl(options.photoId, options.playerName)));
-    // ボスの一覧が読めないときは、これまでどおり 見本のモンスターから毎回ランダムに選ぶ
-    const cpu = boss ?? monsters[pickIndex(monsters.length)];
-    if (!cpu) throw new Error('対戦に使うモンスターが見つかりません。');
-    return { player, cpu, practiceCpu: await pickPracticeCpu(fetcher, monsters, player, cpu, pickIndex) };
-  }
-
-  const player = monsters.find((monster) => monster.id === config.samplePlayerMonsterId);
-  // 見本の道も ボスは 看板から。一覧が読めないときだけ これまでどおり game-config の sampleCpuMonsterId
-  const cpu = boss ?? monsters.find((monster) => monster.id === config.sampleCpuMonsterId);
+  // 4系統の通信を並行し、抽選はボス → 1体目の順を保つ。
+  const [{ config, monsters }, boss, round1, generated] = await Promise.all([
+    loadSamples(fetcher),
+    pickBoss(fetcher, pickIndex, options.bossId),
+    loadRound1Opponents(fetcher),
+    options.photoId ? fetchJson(fetcher, battleMonsterUrl(options.photoId, options.playerName)).then(parseMonster) : null,
+  ]);
+  const player = generated ?? monsters.find((monster) => monster.id === config.samplePlayerMonsterId);
+  const cpu = boss ?? (generated ? monsters[pickIndex(monsters.length)]
+    : monsters.find((monster) => monster.id === config.sampleCpuMonsterId));
 
   if (!player || !cpu) throw new Error('対戦に使うモンスターが見つかりません。');
-  return { player, cpu, practiceCpu: await pickPracticeCpu(fetcher, monsters, player, cpu, pickIndex) };
+  return { player, cpu, practiceCpu: await pickPracticeCpu(fetcher, round1, monsters, player, cpu, pickIndex) };
 }

@@ -5,7 +5,7 @@ import { JANKEN_VOICE_PATH, SAMPLES } from '../audio/gameAudio';
 import { HAND_META } from '../components/HandIcon';
 import { SCHOOL_LOGO_PATH, TITLE_LOGO_PATH } from '../components/Scenery';
 import { assetUrl } from '../integration';
-import { GUIDE_IMAGE_PATHS } from '../components/GuideMascot';
+import { GUIDE_IMAGE_PATHS } from '../components/guideArt';
 
 // 起動のスプラッシュ(screens/SplashScreen.tsx)で 先に読むものの一覧(2026年11月30日)。
 // ページが変わると(タイトル → 撮影 → バトル)、展開した絵・音・字体は捨てられ、のこるのは ブラウザの HTTP キャッシュだけ。
@@ -17,7 +17,7 @@ export const TITLE_IMAGES = [
   SCHOOL_LOGO_PATH,
   TITLE_LOGO_PATH,
   assetUrl('/backgrounds/fantasy-title-soft.webp'),
-  // 導入(screens/IntroScreen.tsx)のマスコット。絵を置くまでは 読みこみ失敗で終わるだけ
+  // 導入のモンモンは展開した画像を保持し、初登場から2枚を切り替える。
   GUIDE_IMAGE_PATHS.idle,
   GUIDE_IMAGE_PATHS.talk,
 ];
@@ -41,6 +41,8 @@ export const BATTLE_IMAGES = [
   // 1体目の相手(data/round1.json。足したら ここにも)
   ...['round1_rabbit_pinecone', 'round1_scorpion_pliers', 'round1_gorilla_scissors', 'round1_triceratops_pineapple', 'round1_jellyfish_photo']
     .map((name) => assetUrl(`/monsters/round1/${name}.png`)),
+  // 導入の「カードで バトル」の場面だけで使う(1体目の一覧には いない スパイダイク)
+  assetUrl('/monsters/round1/round1_spider_pinecone.png'),
 ];
 
 /** バトルの音(キャッシュだけ。タイトル BGM と 効果音は 別に 展開まで読む) */
@@ -58,6 +60,12 @@ const EGG_KEYS = ['base', 'fire', 'water', 'nature', 'light', 'thunder', 'dark',
 export const GENERATOR_FILES = [
   // 画面と部品
   '/static/common/common.css',
+  '/static/common/monmon.css',
+  '/static/common/dev-menu/menu.css',
+  ...['catalog', 'navigation', 'services', 'shell'].map(name => `/static/common/dev-menu/${name}.js`),
+  '/static/themes/fusion/evolution/view.css',
+  '/static/themes/fusion/evolution/particles.js',
+  '/static/themes/fusion/evolution/view.js',
   '/static/themes/fusion/style.css',
   '/static/vendor/howler/howler.core.min.js',
   '/static/vendor/gsap/gsap.min.js',

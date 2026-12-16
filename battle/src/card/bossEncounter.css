@@ -171,10 +171,26 @@
 .bx-p-shard { width: 70px; height: 56px; margin: -28px 0 0 -35px; background: linear-gradient(135deg, #e9e2d6, #8c8173 60%, #3b342c); clip-path: polygon(10% 0, 100% 30%, 70% 100%, 0 75%); }
 .bx-p-dust { width: 16px; height: 16px; margin: -8px; background: #a08a6c; border-radius: 3px; }
 
-/* A. ライオン × 車 */
-.lx-glow { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 80%, #ff5a00aa, #7a0a00 45%, transparent 80%); opacity: 0; }
-.lx-light { position: absolute; top: 500px; width: 300px; height: 300px; margin: -150px; border-radius: 50%; background: radial-gradient(circle, #fff 0 10%, #fff7c0 22%, #ffd24088 40%, transparent 68%); opacity: 0; }
-.lx-speed { position: absolute; height: 8px; border-radius: 8px; background: linear-gradient(90deg, #fff, #ffd23f 20%, #ff6a00 60%, transparent); opacity: 0; }
+/* A. ライオン × 車(ブロロオン。2026年12月16日に 作り直した。design/boss-intro-lion.md):暗い 赤の 地面・胸の ライト・赤い 照らし・排気の 炎・タイヤの 煙と 跡 */
+.lx-ground {
+  position: absolute; inset: 0; opacity: 0;
+  background: linear-gradient(#000 0, #0c0302 52%, #2a0904 70%, #3e0e05 82%, #1c0503 100%);
+}
+.lx-ground::after { content: ''; position: absolute; left: 0; right: 0; top: 70%; height: 6px; background: linear-gradient(90deg, transparent, #ff6a2a55 30%, #ff6a2a55 70%, transparent); }
+.lx-skids { position: absolute; left: 0; top: 760px; width: 1920px; height: 240px; }
+.lx-skids svg { display: block; width: 100%; height: 100%; }
+.lx-skid { fill: none; stroke: #050101; stroke-width: 16; stroke-linecap: round; stroke-opacity: 0.7; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.lx-eye {
+  position: absolute; width: 110px; height: 30px; margin: -15px 0 0 -55px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(ellipse, #fff 0 18%, #ffd0c0 30%, #ff2a1a 55%, #ff2a1a00 72%);
+}
+.lx-eye::before { content: ''; position: absolute; left: -110px; top: -70px; right: -110px; bottom: -70px; border-radius: 50%; background: radial-gradient(ellipse, #ff3a1a77, #ff3a1a00 65%); }
+.lx-red { position: absolute; left: 540px; top: 150px; width: 840px; height: 630px; border-radius: 30px; background: radial-gradient(ellipse at 50% 55%, #ff4a1a66, #b0100088 60%, #6a000044); opacity: 0; }
+.lx-roar { position: absolute; left: 960px; top: 465px; width: 500px; height: 500px; margin: -250px; border-radius: 50%; border: 12px solid #ffcf9a; box-shadow: 0 0 30px #ff3a00; opacity: 0; }
+.lx-flame { width: 90px; height: 30px; margin: -15px 0 0 -45px; border-radius: 50%; background: radial-gradient(ellipse at 30% 50%, #fff7c0, #ffb000 30%, #ff4a00cc 55%, #ff4a0000 72%); }
+.lx-smoke { width: 140px; height: 140px; margin: -70px; border-radius: 50%; background: radial-gradient(circle, #e8dfda88, #a8998f44 45%, #8a7e7800 70%); }
+.lx-smoke:not(.bx-p) { position: absolute; }
+.lx-speed { position: absolute; height: 8px; border-radius: 8px; background: linear-gradient(90deg, transparent, #ff6a00 40%, #ffd23f 80%, #fff); opacity: 0; }
 /* B. イルカ × 傘 */
 .dx-tint { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 70%, #1a5fa8dd, #06183a 70%); opacity: 0; }
 .dx-rain { position: absolute; width: 4px; height: 110px; border-radius: 4px; background: linear-gradient(transparent, #d8f3ffcc); rotate: 12deg; opacity: 0; }

@@ -59,6 +59,15 @@ async def api_photo(photo_id: str) -> FileResponse:
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+@router.get("/api/birth-image/{photo_id}")
+async def api_birth_image(photo_id: str) -> Response:
+    """名前の処理中にPCで使う1枚目。取得前に保存が完了したら保存済みの絵を返す。"""
+    image = pipeline.birth_images.get(check_photo_id(photo_id))
+    if image is None:
+        return await api_monster_image(photo_id)
+    return Response(content=image, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/api/monster-image/{photo_id}")
 async def api_monster_image(photo_id: str) -> FileResponse:
     """できたモンスターの絵(PC画面とスマホに出す)。サーバーを再起動すると、前の絵はここからは見られない。"""
@@ -94,6 +103,8 @@ async def api_choose_image(photo_id: str = Form(...), index: int = Form(...)) ->
         await run_in_threadpool(session.choose_image, out_name, index)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="その絵の候補は見つかりませんでした")
+    except OSError:
+        raise HTTPException(status_code=503, detail="絵を保存できませんでした")
     logger.info("子供が絵の候補を選びました: %s → %d", photo_id, index)
     return JSONResponse({"ok": True, "index": index, "image_url": monster_image_url(photo_id)})
 
@@ -145,11 +156,10 @@ async def api_choose_name(photo_id: str = Form(...), name: str = Form(...)) -> J
     if name not in choices:
         raise HTTPException(status_code=400, detail="候補にない名前です")
 
-    session.chosen_names[photo_id] = name
-
     out_name = session.photo_outputs.get(photo_id)
-    if out_name:
-        await run_in_threadpool(session.save_chosen_name, out_name, name)
+    if out_name and not await run_in_threadpool(session.save_chosen_name, out_name, name):
+        raise HTTPException(status_code=503, detail="名前を保存できませんでした")
+    session.chosen_names[photo_id] = name
 
     await ws_manager.notify_name_chosen(photo_id, name)
     logger.info("子供が名前を選びました: %s → %s", photo_id, name)

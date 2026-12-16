@@ -12,7 +12,7 @@ import { GUIDE_NAME, GuideMascot, plainText, TypedText, useTypewriter } from '..
 // まずは スマホで とってね」と話す。はっきりした物語ではなく、世界観と いま何をするかを 伝える。
 // ● で次へ(文字が出ている途中なら まず全文を出す)・◀ で もどる・▶ で次へ。自動送りは しない(あそびかたと同じ)。
 // セリフは INTRO_LINES、マスコットの名前は GUIDE_NAME(どちらも仮。依頼者が直す)。見た目は styles/intro.css。
-// マスコットの絵は assets/guide/ に置く(読めないあいだは CSS の仮の すがた)。仕様は design/intro-guide.md
+// マスコットの絵は assets/guide/ に置き、スプラッシュ中に展開しておく。仕様は design/intro-guide.md
 
 // マスコット・字送り(GuideMascot・TypedText・useTypewriter)は 戦闘の指南と共用(components/GuideMascot.tsx。2026年12月12日に 切り出した)
 export { GUIDE_IMAGE_PATHS, GUIDE_NAME, plainText } from '../components/GuideMascot';
@@ -30,11 +30,15 @@ export const INTRO_LINES: { text: string; scene: IntroScene }[] = [
   { text: 'まずはスマホで [どうぶつ] を選んで、\n[モノ]の写真をとってね！', scene: 'phone' },
 ];
 
-// 絵は いまある素材を使う(撮影ページの 動物の絵・ボスの絵・スマホの撮影アプリの アイコン)。
+// 絵は いまある素材を使う(撮影ページの 動物の絵・ボスと 1体目の相手の絵・スマホの撮影アプリの アイコン)。
 // /static/ は サーバーが配るので、単体の開発(npm run dev)では 読めず 絵文字になる
 const LION_PATH = '/static/phone/animals/lion.webp';
 const CAMERA_ICON_PATH = '/static/phone/camera-icon-192.png';
-const BOSS_PATHS = ['boss_lion_car', 'boss_wolf_bicycle', 'boss_bee_airplane'].map((name) => assetUrl(`/monsters/${name}.png`));
+// 合体の例(ライオン × 車 = ブロロオン)
+const FUSION_RESULT_PATH = assetUrl('/monsters/boss_lion_car.png');
+// 「カードで バトル」の場面に並べる3体(2026年12月16日。依頼者が決めた:スパイダイク・ゴリザー・トリクラップル)
+const BATTLE_MONSTER_PATHS = ['round1_spider_pinecone', 'round1_gorilla_scissors', 'round1_triceratops_pineapple']
+  .map((name) => assetUrl(`/monsters/round1/${name}.png`));
 
 /** 読めないときは 代わりの絵文字を出す絵 */
 function Picture({ src, fallback, className }: { src: string; fallback: string; className: string }) {
@@ -52,14 +56,14 @@ function SceneArt({ scene }: { scene: IntroScene }): ReactNode {
         <b className="intro__op intro__pop" aria-hidden="true">＋</b>
         <span className="intro__bubble-pic intro__pop"><span className="intro__pic intro__emoji" aria-hidden="true">🚗</span><b>モノ</b></span>
         <b className="intro__op intro__pop" aria-hidden="true">→</b>
-        <span className="intro__bubble-pic intro__bubble-pic--result intro__pop"><Picture src={BOSS_PATHS[0]} fallback="✨" className="intro__pic" /><b>モンスター！</b></span>
+        <span className="intro__bubble-pic intro__bubble-pic--result intro__pop"><Picture src={FUSION_RESULT_PATH} fallback="✨" className="intro__pic" /><b>モンスター！</b></span>
       </div>
     );
   }
   if (scene === 'battle') {
     return (
       <div className="intro__bosses">
-        {BOSS_PATHS.map((src, index) => (
+        {BATTLE_MONSTER_PATHS.map((src, index) => (
           <span key={src} className={`intro__boss intro__boss--${index} intro__pop`}><Picture src={src} fallback="👾" className="intro__pic" /></span>
         ))}
       </div>

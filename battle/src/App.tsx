@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { bootOnce } from './boot/bootLoader';
+import { bootOnce, prepareGenerator } from './boot/bootLoader';
 import { CardBattleEntry, type CardBattleOutcome } from './card/CardBattle';
 import { CEREMONY_LOCK_MS, RESULT_MS, type CeremonyBgm } from './card/ceremony';
 import type { GodPackLook } from './card/useCardBattle';
 import type { Star } from './game/cards';
 import type { Monster } from './types';
+import { loadBattleConfig, type BattleConfig } from './game/config';
 import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './card/cardDev';
 import { SoundControls } from './components/SoundControls';
 import { loadBoss, loadGameData, type GameData } from './data/loadGameData';
@@ -14,6 +15,7 @@ import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import type { BattleBgmSong } from './audio/battleBgm';
 import {
   BASE_URL,
+  assetUrl,
   DEMO_PHOTO_ID,
   GALLERY_URL,
   GENERATOR_URL,
@@ -25,13 +27,14 @@ import {
   type Launch,
   type PadButton,
 } from './integration';
-import { preloadBattleImages } from './preload';
+import { preloadBattleImages, prepareFighter } from './preload';
 import { CardResultScreen } from './screens/CardResultScreen';
 import { HowToScreen } from './screens/HowToScreen';
 import { IntroScreen } from './screens/IntroScreen';
 import { SplashScreen } from './screens/SplashScreen';
 import { ThanksScreen } from './screens/ThanksScreen';
 import { TitleScreen } from './screens/TitleScreen';
+import { currentGuideArt, prepareGuideArt } from './components/guideArt';
 import { Stage } from './stage';
 import { sendAutoKey } from './card/autoplay';
 import { AUTOPLAY_HOWTO_MS, AUTOPLAY_INTRO_MS, AUTOPLAY_SLOW, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS, SPLASH_MAX_MS } from './timings';
@@ -100,7 +103,11 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // そのあと 開発者メニューから始めたバトルで「撮影のモンスターではない」ことになり、刷るカードが出なかった(2026年11月16日)
   const [launch] = useState<Launch>(() => launchProp ?? readLaunch());
   const [data, setData] = useState<GameData | null>(null);
+  const [guideReady, setGuideReady] = useState(() => currentGuideArt() !== null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [preparedConfig, setPreparedConfig] = useState<Promise<BattleConfig> | null>(null);
+  const retry = () => { setError(''); setAttempt((n) => n + 1); };
   // 撮影・合体の画面の「たたかう!」から来たときは、タイトルを飛ばして あそびかた(1体目から パック選びのとき)→ バトルから
   const [screen, setScreen] = useState<AppScreen>(() => {
     if (!launch.skipTitle) return (splashProp ?? (launchProp === undefined && !readBooted())) ? 'splash' : 'title';
@@ -145,20 +152,57 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     void loadBoss(fetch, { bossId: id }).then((boss) => { if (boss) setPickedBoss(boss); });
   };
 
+  // 同じタブで再読み込みしたときも、スプラッシュを省略してタイトルで先読みする。
   useEffect(() => {
-    let alive = true;
-    loadGameData(fetch, { photoId: launch.photoId, playerName: launch.playerName, bossId: readBossPick() })
-      .then((loaded) => { if (alive) setData(loaded); })
-      .catch((reason: unknown) => {
-        if (alive) setError(reason instanceof Error ? reason.message : 'データを読み込めませんでした。');
-      });
-    return () => { alive = false; };
+    let active = true;
+    void prepareGuideArt().then(() => { if (active) setGuideReady(true); });
+    return () => { active = false; };
   }, []);
 
-  // バトルで使う大きな絵を、先に読んでおく(待たない)
   useEffect(() => {
-    if (data) preloadBattleImages(data);
-  }, [data]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setError('じかんが かかっています。');
+    }, 8000);
+    const request: typeof fetch = (url, init) => fetch(url, { ...init, signal: controller.signal });
+    loadGameData(request, { photoId: launch.photoId, playerName: launch.playerName, bossId: readBossPick() })
+      .then((loaded) => { if (!controller.signal.aborted) setData(loaded); })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'データを読み込めませんでした。');
+      }).finally(() => window.clearTimeout(timer));
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [launch, attempt]);
+
+  // 展示のタイトルからは撮影へ移るため、ここで対戦用の画像を展開しない。
+  useEffect(() => {
+    if (!data && !error) return;
+    let alive = true;
+    const ready = () => { if (alive) window.dispatchEvent(new Event('monjan-battle-ready')); };
+    if (data && (launch.skipTitle || !launch.toGenerator)) void preloadBattleImages(data).then(ready);
+    else ready();
+    return () => { alive = false; };
+  }, [data, error, launch]);
+
+  useEffect(() => {
+    if (screen === 'howto') setPreparedConfig(loadBattleConfig(assetUrl('/data/battle-config.json')));
+    else if (screen !== 'battle') setPreparedConfig(null);
+  }, [screen, attempt]);
+
+  useEffect(() => {
+    if (!data || (screen !== 'howto' && screen !== 'battle')) return;
+    const prepare = () => {
+      prepareFighter(data.player, true);
+      prepareFighter(data.practiceCpu);
+      if (screen === 'battle') prepareFighter(run.boss ?? data.cpu);
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prepare, { timeout: 800 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(prepare, 100);
+    return () => window.clearTimeout(timer);
+  }, [data, screen, run.boss]);
 
   // BGM:タイトル = title / バトルの画面 = battle-bgm.mp3(ボス戦は boss-bgm.mp3)/ リザルト = 勝利・敗北(1回だけ)/ カードゲット = result
   // あそびかた = tutorial-bgm.mp3
@@ -197,6 +241,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // タイトルの「スタート!」。展示では 導入(マスコットの説明)→ 撮影・合体の画面へ進む(バトルには「たたかう!」で戻ってくる)
   const pressStart = () => {
     if (launch.toGenerator) {
+      prepareGenerator();
       playSound('start');
       setOutcome(null);
       setScreen('intro');
@@ -259,6 +304,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
 
   // 会場の3つのボタン。バトルのあいだは カードバトルが自分で受け取る。ほかの画面は 中ボタンで進む
   const pressPad = (button: PadButton) => {
+    if (error && button === 'center') { retry(); return; }
     if (!data) return;
     if (screen === 'title' && button === 'right') openGallery();
     if (button !== 'center') return;
@@ -347,6 +393,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       <Stage>
         <main className="screen error-screen" role="alert">
           <div><span aria-hidden="true">⚠️</span><h1>よみこめませんでした</h1><p>{error}</p><p>スタッフに しらせてね。</p></div>
+          <button type="button" onClick={retry}>● もういちど</button>
         </main>
       </Stage>
     );
@@ -358,7 +405,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       </Stage>
     );
   }
-  if (!data || !fighters) {
+  if (!data || !fighters || (screen === 'intro' && !guideReady)) {
     return (
       <Stage>
         <main className="screen loading-screen"><div className="loader" /><p>モンスターを よんでいるよ…</p></main>
@@ -376,12 +423,12 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   } else if (screen === 'result' && outcome) {
     content = <CardResultScreen monster={data.player} outcome={outcome} onContinue={showCardGet} playSound={playSound} />;
   } else if (screen === 'card') {
-    // 実際に刷るカード(generator の /card。撮影のモンスターのとき)と「この カードを ゲット！」
-    content = <ThanksScreen monster={data.player} cardUrl={cardPreviewUrl(launch, data.player)} homeLinkUrl={publicLinkUrl(launch)} onTitle={returnToTitle} />;
+    content = null; // 結果画面から同じ iframe を保持する
   } else {
     content = (
       <CardBattleEntry
         key={run.id}
+        preparedConfig={preparedConfig}
         player={fighters.player}
         cpu={fighters.cpu}
         practiceCpu={fighters.practiceCpu}
@@ -407,6 +454,10 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       {/* 開発者メニューは舞台の外(窓の右はしに出す) */}
       <Stage>
         {content}
+        {(screen === 'result' || screen === 'card') && (
+          <ThanksScreen active={screen === 'card'} monster={data.player} cardUrl={cardPreviewUrl(launch, data.player)}
+            homeLinkUrl={publicLinkUrl(launch)} onTitle={returnToTitle} />
+        )}
         <SoundControls
           enabled={sound.soundEnabled}
           bgmVolume={sound.bgmVolume}

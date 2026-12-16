@@ -8,10 +8,10 @@ function fetchJson(url, options) {
 }
 
 // フォームの形で POST する(返事そのものを返す。値は { 名前: 値 })
-function postForm(url, fields) {
+function postForm(url, fields, signal) {
   const body = new FormData();
   Object.entries(fields).forEach(([name, value]) => body.append(name, value));
-  return fetch(url, { method: "POST", body });
+  return fetch(url, { method: "POST", body, signal });
 }
 
 // <select> に選択肢を足す(items は { value, text, selected })

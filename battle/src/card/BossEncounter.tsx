@@ -2,7 +2,10 @@ import { useRef, type CSSProperties } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
 import type { Monster } from '../types';
-import { BEE_HOVER_AT, BEE_PASS_AT, BOSS_WARNING_EXIT, WOLF_HOWL_AT, WOLF_TEMPO, bossIntroStyle, bossIntroTimes, wolfTime, type BossIntroStyle } from './bossIntro';
+import {
+  BEE_HOVER_AT, BEE_PASS_AT, BOSS_WARNING_EXIT, LION_DRIFT_AT, LION_ENGINE_AT, LION_IGNITE_AT, LION_LAUNCH_AT, LION_REV_AT, LION_ROAR_AT,
+  WOLF_HOWL_AT, WOLF_TEMPO, bossIntroStyle, bossIntroTimes, wolfTime, type BossIntroStyle,
+} from './bossIntro';
 import { Fighter } from './EncounterIntro';
 import type { EncounterStep } from './useCardBattle';
 import './bossEncounter.css';
@@ -10,7 +13,7 @@ import './bossEncounter.css';
 // ボスの登場(2026年12月13日。依頼者と決めた。試作 design/boss-intro.html の「ゆっくりめ」を そのまま写した)。
 // 最後のラウンドだけ、通常戦の EncounterIntro の代わりに出す。
 //   ① 警告:暗転 → 赤黒・黄黒の 警告帯・⚠ ・「ボスが くるぞ！！」・地鳴り
-//   ③ ボスごとの登場(id で決める。bossIntro.ts):ライオン = ヘッドライト → 爆走で突入 → ドリフト /
+//   ③ ボスごとの登場(id で決める。bossIntro.ts):ライオン × 車 = 暗闇で エンジンが かかる → 空ぶかし → 咆哮 → 急発進 → ドリフトで もどる /
 //      イルカ = 雨・波紋 → 水柱で 浮かび上がる → 着水 / ティラノ = X 斬り → 画面が 4つに割れて 開く → 咆哮 /
 //      オオカミ = 満月 → 影の 遠吠え → 月が タイヤに → 飛び乗って 転がりおりる → 紫の 煙 /
 //      ハチ × ひこうき = 青空 → 白い 影が 手前を 2回 横切る(突風・花びら・飛行機雲)→ 正面から 突っこんで ピタッと ホバリング → 風の 輪 /
@@ -151,39 +154,131 @@ interface IntroContext {
   later: ((at: (t: number) => number, moveAt: number) => void)[];
 }
 
-// ---------- A. ライオン × 車:ヘッドライト → スピード線 → 右から 爆走で 突入 → ドリフトで 止まる → 火花と炎
-function lionIntro({ tl, fx, hero, parts, shaker, effects }: IntroContext) {
-  const glow = el('lx-glow', fx);
-  const lights = [el('lx-light', fx), el('lx-light', fx)];
-  gsap.set(lights[0], { left: 870 });
-  gsap.set(lights[1], { left: 1050 });
-  // 遠くに 2つの光 → エンジンを ふかすように ふくらむ → 手前へ せまって 広がる
-  tl.fromTo(lights, { opacity: 0, scale: 0.12 }, { opacity: 1, scale: 0.4, duration: 0.25, ease: 'power2.out', immediateRender: false }, 1.3)
-    .to(lights, { scale: 0.58, duration: 0.1, ease: 'power2.out', yoyo: true, repeat: 3 }, 1.55)
-    .to(lights[0], { x: -700, scale: 3.4, opacity: 0, duration: 0.28, ease: 'power3.in' }, 1.95)
-    .to(lights[1], { x: 700, scale: 3.4, opacity: 0, duration: 0.28, ease: 'power3.in' }, 1.95)
-    .fromTo(glow, { opacity: 0 }, { opacity: 1, duration: 0.4, immediateRender: false }, 2.0);
-  shake(tl, shaker, 1.55, 0.3, effects, { flat: true, dur: 0.4, max: 18 }); // エンジンの ふるえ
-  // 横に 走る 赤・橙の スピード線
-  const n = Math.round(26 * effects.count);
+// ---------- A. ライオン × 車(ブロロオン。2026年12月16日に 作り直した。design/boss-intro-lion.md「エンジン ぜんかい」):
+// 暗闇に 沈んだ 絵 → エンジンの セル → かかって ブォン(胸の ライトが 点く・排気の 炎)→ 空ぶかし → 3回目が 咆哮(赤く 照らす)→
+// ブルブル(間)→ 急発進で 左へ 画面の 外へ(タイヤの 煙・跡)→ からっぽ(スピード線)→ 右から ドリフトで もどる(煙・弧の 跡・火花)→ 着地。
+// 音は useCardBattle(同じ LION_* の 時刻)。文字の 説明は 出さない・白く 光らせない・ぼかしの filter は 使わない
+// 胸の ライト(絵 1024×768 の (205, 365)・(460, 385) を 舞台へ。傾きは 絵に 合わせる)
+const LION_EYES = [{ x: 708, y: 449, rotation: 52 }, { x: 917, y: 466, rotation: -18 }];
+// 車の うしろ(排気の 炎が 出る 所)・足もと(タイヤ)
+const LION_EXHAUST = { x: 1340, y: 430 };
+const LION_FEET_Y = 760;
+// ドリフトで もどる 道:[秒, 絵の x のずれ, 傾き, skew]
+const LION_DRIFT: [number, number, number, number][] = [[LION_DRIFT_AT, 1600, 0, -18], [LION_DRIFT_AT + 0.35, 260, -9, -6], [LION_DRIFT_AT + 0.6, -40, -4, 0]];
+
+function lionIntro({ tl, fx, front, hero, parts, shaker, effects, one, later }: IntroContext) {
+  const T = bossIntroTimes('lion').raw.land;
+  const shade = one('.bx-shade');
+  const ground = el('lx-ground', fx);
+  const skids = el('lx-skids', fx,
+    // 描き直す 範囲を 小さく するため、跡の ある 下の 帯(y 760〜1000)だけの SVG
+    '<svg viewBox="0 760 1920 240">' +
+    '<path class="lx-skid lx-skid--launch" d="M1180 790 C980 794 780 800 560 812" pathLength="1"/><path class="lx-skid lx-skid--launch" d="M1200 846 C1000 850 800 856 580 868" pathLength="1"/>' +
+    '<path class="lx-skid lx-skid--drift" d="M1980 900 C1700 930 1400 880 1060 805" pathLength="1"/><path class="lx-skid lx-skid--drift" d="M1980 955 C1700 985 1400 935 1060 860" pathLength="1"/></svg>');
+  const eyes = LION_EYES.map(({ x, y, rotation }) => {
+    const eye = el('lx-eye', front);
+    gsap.set(eye, { left: x, top: y, rotation });
+    return eye;
+  });
+  const red = el('lx-red', front);
+  // 絵と いっしょに 動く もの(ライト・赤い 照らし)
+  const body = [hero, ...eyes, red];
+
+  // 1. 暗闇に 沈んだ 絵と 暗い 赤の 地面
+  tl.set(hero, { opacity: 1 }, LION_ENGINE_AT)
+    .fromTo(shade, { opacity: 1 }, { opacity: 1, duration: 0.01, immediateRender: false }, LION_ENGINE_AT)
+    .fromTo(ground, { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, LION_ENGINE_AT);
+  // 2. セル:小刻みに ゆれる(音の 0.1秒ごとの 山に 合わせる)
+  for (let i = 0; i < 6; i++) tl.to(body, { y: 4, duration: 0.04, ease: 'power1.out', yoyo: true, repeat: 1 }, LION_ENGINE_AT + 0.05 + i * 0.1);
+  // 排気の 炎(車の うしろから 右上へ)
+  const exhaust = (t: number, n: number, far: number) =>
+    burst(tl, t, parts, { n, cls: 'lx-flame', x: LION_EXHAUST.x, y: LION_EXHAUST.y, spread: 20, angle: [-Math.PI * 0.08, Math.PI * 0.04], dist: [far * 0.4, far], dur: 0.45, scale: 1.1, endScale: 1.6 }, effects);
+  const squat = (t: number, depth: number) =>
+    tl.to(body, { y: depth, duration: 0.07, ease: 'power2.out' }, t).to(body, { y: 0, duration: 0.3, ease: 'elastic.out(1, 0.45)' }, t + 0.07);
+  // 3. かかって ブォン:胸の ライトが 目を 開くように 点く
+  tl.fromTo(eyes, { opacity: 0, scaleX: 0.2, scaleY: 0 }, { opacity: 1, scaleX: 1, scaleY: 1, duration: 0.2, ease: 'back.out(2)', immediateRender: false }, LION_IGNITE_AT);
+  squat(LION_IGNITE_AT, 10);
+  exhaust(LION_IGNITE_AT, 10, 260);
+  shake(tl, shaker, LION_IGNITE_AT, 0.35, effects);
+  // 4. 空ぶかし 2回目(強く)
+  squat(LION_REV_AT, 16);
+  exhaust(LION_REV_AT, 14, 380);
+  shake(tl, shaker, LION_REV_AT, 0.45, effects);
+  tl.to(eyes, { scale: 1.25, duration: 0.12, ease: 'power2.out', yoyo: true, repeat: 1 }, LION_REV_AT);
+  // 5. 3回目 = 咆哮:幕が うすく なり 赤く 照らされる・赤い 音の 輪・火の粉
+  tl.to(shade, { opacity: 0.55, duration: 0.2, ease: 'power2.out' }, LION_ROAR_AT)
+    .fromTo(red, { opacity: 0 }, { opacity: 0.6, duration: 0.15, ease: 'power2.out', immediateRender: false }, LION_ROAR_AT)
+    .to(red, { opacity: 0.35, duration: 0.4, ease: 'sine.inOut' }, LION_ROAR_AT + 0.15)
+    .to(hero, { scale: 1.05, duration: 0.1, ease: 'power2.out' }, LION_ROAR_AT)
+    .to(hero, { scale: 1, duration: 0.5, ease: 'elastic.out(1, 0.35)' }, LION_ROAR_AT + 0.1);
+  for (let i = 0; i < 3; i++) {
+    const ring = el('lx-roar', front);
+    // 額縁の ふち(約 1.7倍)から 広げて 顔に かぶせない
+    tl.fromTo(ring, { scale: 1.7, opacity: 1 }, { scale: 3.6, opacity: 0, duration: 0.7, ease: 'power2.out', immediateRender: false }, LION_ROAR_AT + i * 0.13);
+  }
+  burst(tl, LION_ROAR_AT, parts, { n: 20, cls: 'bx-p-ember', x: HERO.cx, y: HERO.cy, rim: [430, 330], dist: [150, 450], dur: 1.0, scale: 1.2, endScale: 0.5 }, effects);
+  shake(tl, shaker, LION_ROAR_AT, 0.6, effects);
+
+  // 6. 急発進:うしろへ 沈んで → 左へ 一気に 画面の 外へ。タイヤの 煙と まっすぐの 跡
+  const go = LION_LAUNCH_AT;
+  tl.to(body, { x: 35, duration: 0.06, ease: 'power2.out' }, go)
+    .to(body, { x: -1700, skewX: 22, duration: 0.14, ease: 'power3.in' }, go + 0.06)
+    .set([...eyes, red], { opacity: 0 }, go + 0.2)
+    .set(shade, { opacity: 0 }, go + 0.2);
+  burst(tl, go, parts, { n: 12, cls: 'lx-smoke', x: 980, y: LION_FEET_Y, spread: 260, angle: [-Math.PI * 0.45, -Math.PI * 0.05], dist: [80, 260], dur: 1.0, scale: 1.2, endScale: 2.4 }, effects);
+  tl.fromTo(all(skids, '.lx-skid--launch'), { strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, duration: 0.16, ease: 'power2.in', immediateRender: false }, go + 0.04);
+  shake(tl, shaker, go + 0.06, 0.5, effects);
+  // 7. からっぽの 画面を スピード線が 流れる(画面の 外を 回っている あいだ)
+  const n = Math.round(20 * effects.count);
   for (let i = 0; i < n; i++) {
     const line = el('lx-speed', fx);
     const width = rand(400, 1000);
-    gsap.set(line, { top: rand(80, 1000), width, height: rand(4, 12), left: 0 });
-    const t = rand(1.75, 3.0);
-    tl.fromTo(line, { x: 1950, opacity: 1 }, { x: -width - 50, duration: rand(0.22, 0.38), ease: 'none', immediateRender: false }, t)
+    gsap.set(line, { top: rand(120, 980), width, height: rand(4, 12), left: 0 });
+    const t = rand(go + 0.1, LION_DRIFT_AT + 0.25);
+    tl.fromTo(line, { x: -width - 50, opacity: 1 }, { x: 1950, duration: rand(0.2, 0.32), ease: 'none', immediateRender: false }, t)
       .set(line, { opacity: 0 }, '>');
   }
-  // 右の画面外から 爆走で 突入 → 行きすぎて ドリフト → 止まる
-  const T = 2.15;
-  tl.set(hero, { opacity: 1 }, T)
-    .fromTo(hero, { x: 1500, skewX: -28, rotation: 0 }, { x: -90, skewX: 6, duration: 0.2, ease: 'power3.out', immediateRender: false }, T)
-    .to(hero, { x: 40, rotation: -7, skewX: -4, duration: 0.14, ease: 'power2.out' }, T + 0.2)
-    .to(hero, { x: 0, rotation: 0, skewX: 0, duration: 0.5, ease: 'elastic.out(1, 0.45)' }, T + 0.34);
-  burst(tl, T + 0.18, parts, { n: 34, cls: 'bx-p-spark', x: 960, y: 760, spread: 320, angle: [Math.PI * 0.85, Math.PI * 1.25], dist: [250, 700], dur: 0.6, gravity: 220 }, effects);
-  burst(tl, T + 0.2, parts, { n: 22, cls: 'bx-p-ember', x: 960, y: 740, spread: 380, angle: [-Math.PI * 0.85, -Math.PI * 0.15], dist: [140, 420], dur: 1.0, scale: 1.4, endScale: 0.5 }, effects);
-  shake(tl, shaker, T + 0.2, 0.85, effects);
+  // 8. 右から ドリフトで もどる(ふつうの 明るさ)。煙の 弧・タイヤの 跡・火花
+  const [t0, x0, r0, k0] = LION_DRIFT[0];
+  tl.set(hero, { x: x0, rotation: r0, skewX: k0 }, t0);
+  for (let i = 1; i < LION_DRIFT.length; i++) {
+    const [ta] = LION_DRIFT[i - 1];
+    const [tb, x, rotation, skewX] = LION_DRIFT[i];
+    tl.to(hero, { x, rotation, skewX, duration: tb - ta, ease: i === 1 ? 'power2.out' : 'sine.inOut' }, ta);
+  }
+  const [tLast] = LION_DRIFT[LION_DRIFT.length - 1];
+  tl.to(hero, { x: 0, rotation: 0, skewX: 0, duration: T - tLast, ease: 'power1.out' }, tLast);
+  tl.fromTo(all(skids, '.lx-skid--drift'), { strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, duration: T - t0 - 0.05, ease: 'power2.out', immediateRender: false }, t0 + 0.05);
+  const puffs = Math.round(16 * effects.count);
+  for (let i = 0; i < puffs; i++) {
+    const p = i / Math.max(1, puffs - 1);
+    const puff = el('bx-p lx-smoke', parts);
+    const at = t0 + 0.05 + p * (T - t0 - 0.1);
+    gsap.set(puff, { left: 1800 - p * 760 + rand(-40, 40), top: 900 - p * 80 + rand(-20, 20) });
+    tl.fromTo(puff, { scale: 0.6, opacity: 0.75, y: 0 }, { scale: 2.6, opacity: 0, y: -90, duration: 0.9, ease: 'power1.out', immediateRender: false }, at);
+  }
+  burst(tl, t0 + 0.1, parts, { n: 24, cls: 'bx-p-spark', x: 1350, y: 820, spread: 200, angle: [-Math.PI * 0.15, Math.PI * 0.1], dist: [200, 600], dur: 0.6, gravity: 200 }, effects);
+  shake(tl, shaker, t0 + 0.1, 0.32, effects, { flat: true, dur: T - t0 - 0.15, max: 14 });
+  // 9. 着地:ぐっと つぶれて もどる・火の粉
+  tl.to(hero, { scaleX: 1.05, scaleY: 0.95, duration: 0.07, ease: 'power2.out' }, T)
+    .to(hero, { scaleX: 1, scaleY: 1, duration: 0.5, ease: 'elastic.out(1, 0.4)' }, T + 0.07);
+  burst(tl, T, parts, { n: 14, cls: 'bx-p-ember', x: HERO.cx, y: 740, spread: 380, angle: [-Math.PI * 0.85, -Math.PI * 0.15], dist: [140, 420], dur: 1.0, scale: 1.4, endScale: 0.5 }, effects);
+  shake(tl, shaker, T, 0.85, effects);
+
+  later.push((at, moveAt) => {
+    // ブルブル:咆哮の あと 間を またいで 急発進まで 細かく ふるえる(「動きを減らす」では なし)
+    if (effects.count >= 1) {
+      const from = at(LION_ROAR_AT + 0.25);
+      const span = at(go) - from;
+      const steps = Math.max(2, Math.round(span / 0.05 / 2) * 2);
+      tl.to(body, { x: 4, duration: span / steps, ease: 'sine.inOut', yoyo: true, repeat: steps - 1 }, from);
+    }
+    // ボスが 右へ 移るとき 地面と タイヤの 跡を 消す
+    tl.to([ground, skids], { opacity: 0, duration: 0.3, ease: 'power1.in', overwrite: false }, moveAt);
+  });
 }
+
+const all = (root: Element, selector: string) => [...root.querySelectorAll(selector)];
 
 // ---------- B. イルカ × 傘:青く暗く → 雨 → 波紋 → 水柱と いっしょに 浮かび上がる → 着水の しぶき・水の輪・泡
 function dolphinIntro({ tl, fx, hero, shaker, effects, later }: IntroContext) {

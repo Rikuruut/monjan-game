@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { Hearts, MonsterCard, Swords, statCount } from '../components/MonsterCard';
 import { Backdrop } from '../components/Scenery';
@@ -17,12 +17,14 @@ import type { Monster } from '../types';
 // homeLinkUrl:「おうちで みる」QR の もと(integration.ts の publicLinkUrl)。読めたら ことばの下に QR を出す
 // (2026年12月11日。来場者が 自分の スマホで 読むと、公開版の みんなのカードで その子の カードが 開く。読めなければ 何も出さない)
 export function ThanksScreen({
+  active = true,
   monster,
   cardUrl,
   homeLinkUrl = null,
   onTitle,
   lead = 'きみの カードを',
 }: {
+  active?: boolean;
   monster: Monster;
   cardUrl: string | null;
   homeLinkUrl?: string | null;
@@ -30,12 +32,32 @@ export function ThanksScreen({
   lead?: string;
 }) {
   const theme = getAttributeTheme(monster.attribute);
-  const homeQr = useHomeQr(homeLinkUrl);
+  const homeQr = useHomeQr(active ? homeLinkUrl : null);
   const rootRef = useRef<HTMLElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [status, setStatus] = useState<'waiting' | 'ready' | 'failed'>('waiting');
+  const printed = Boolean(cardUrl) && status !== 'failed';
+  const waiting = printed && status === 'waiting';
+  // iframe の load だけではカードのデータも絵もまだ揃っていない。
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== location.origin || event.source !== frameRef.current?.contentWindow) return;
+      if (event.data === 'monjan-card-ready') setStatus('ready');
+      if (event.data === 'monjan-card-error') setStatus('failed');
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [waiting]);
+  useEffect(() => {
+    if (!active || !waiting) return;
+    const timer = window.setTimeout(() => setStatus('failed'), 1800);
+    return () => window.clearTimeout(timer);
+  }, [active, waiting]);
   // もらえるカードが 上から落ちて はずみ、「ゲット!」が1文字ずつ たたきつけられ、ことばが ポンと出る
   useGSAP(() => {
     const root = rootRef.current;
-    if (!root) return;
+    if (!root || !active || waiting) return;
     const visual = root.querySelector('.thanks-card__visual');
     if (visual) landFromAbove(visual, 0.1);
     // 着地(0.1秒 + 落ちる 0.42秒)に 祝福の演出を合わせる。待ち時間は 足さない
@@ -43,9 +65,10 @@ export function ThanksScreen({
     popIn(root.querySelectorAll('.thanks-title__pre, .thanks-message'), 0.35);
     const get = root.querySelector('.thanks-title__get');
     if (get) slamChars(get, 0.6, 0.08);
-  }, { scope: rootRef });
+  }, { scope: rootRef, dependencies: [active, waiting], revertOnUpdate: true });
   return (
-    <main ref={rootRef} className="screen thanks-screen">
+    <main ref={rootRef} className="screen thanks-screen" inert={!active}
+      aria-hidden={!active} style={active ? undefined : { visibility: 'hidden', pointerEvents: 'none' }}>
       <Backdrop rays />
       {/* 着地の祝福(後光・衝撃波・星・紙ふぶき)。カードの うしろの層なので カードの絵・No.・QR には かからない */}
       <div className="thanks-fx" aria-hidden="true">
@@ -59,11 +82,13 @@ export function ThanksScreen({
         ))}
       </div>
       <section className="thanks-card">
-        <div className={cx('thanks-card__visual', cardUrl && 'thanks-card__visual--printed')}>
-          {cardUrl ? (
+        {active && waiting && <p className="thanks-preparing" role="status">カードを じゅんびしているよ…</p>}
+        <div className={cx('thanks-card__visual', printed && 'thanks-card__visual--printed')}
+          style={waiting ? { visibility: 'hidden' } : undefined}>
+          {printed && cardUrl ? (
             <div className="printed-card">
               {/* フォーカスを取らない(会場の3つのボタンは、このページで受ける) */}
-              <iframe className="printed-card__frame" src={cardUrl} title="もらえるカード" tabIndex={-1} />
+              <iframe ref={frameRef} className="printed-card__frame" src={cardUrl} title="もらえるカード" tabIndex={-1} />
             </div>
           ) : (
             <div className={`acquired-card acquired-card--${theme}`}>
@@ -75,7 +100,8 @@ export function ThanksScreen({
             </div>
           )}
         </div>
-        <div className={cx('thanks-card__side', homeQr && 'thanks-card__side--home')}>
+        <div className={cx('thanks-card__side', homeQr && 'thanks-card__side--home')}
+          style={waiting ? { opacity: 0 } : undefined}>
           <h1>
             <span className="thanks-title__pre">せかいに 1まいだけの</span>
             <span className="thanks-title__lead">{lead}</span><br />
