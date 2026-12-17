@@ -70,7 +70,7 @@ export function TutorialPointer({ battle }: { battle: CardBattleApi }) {
 
 export function TutorialGuideSpeech({ battle }: { battle: CardBattleApi }) {
   const line = tutorialLine(battle);
-  // 字送りは 導入と 同じ速さ(指南の場面は useCardBattle.ts の tutorialHold で 長めに 見せる)
+  // 字送りは 導入と 同じ速さ(指南の場面は useCardAttack.ts の showImpact で 長めに 見せる)
   const typer = useTypewriter(line ?? '', TUTORIAL_CHAR_MS);
   if (!battle.tutorial) return null;
   const tie = battle.view === 'reveal' && battle.clash?.winner === 'rendan';

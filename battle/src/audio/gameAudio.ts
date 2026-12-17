@@ -1,4 +1,5 @@
 import { getAttributeTheme } from '../attributes';
+import { inBatches } from '../boot/queue';
 import { assetUrl } from '../integration';
 
 export type GameSound =
@@ -259,44 +260,50 @@ const SYNTH_FALLBACK: Partial<Record<GameSound, GameSound>> = {
 };
 const sampleBuffers = new Map<string, AudioBuffer>();
 let samplesContext: AudioContext | null = null;
-// 読みこみ中の まとまり(起動のスプラッシュが 終わるのを待つ。warmGameAudio)
-let samplesLoading: Promise<void> | null = null;
+const sampleRequests = new Map<string, Promise<void>>();
 let warnedSamples = false;
 
-/** 録音の効果音を前もって読みこむ(AudioContext ごとに1回。読めなかったものは 合成音のまま) */
-function preloadSamples(context: AudioContext) {
-  if (samplesContext === context) return;
-  if (typeof fetch !== 'function' || typeof context.decodeAudioData !== 'function') return;
-  samplesContext = context;
-  sampleBuffers.clear();
-  const files = [...new Set(Object.values(SAMPLES).map((spec) => spec!.file))];
-  samplesLoading = Promise.all(files.map((file) =>
-    fetch(SAMPLE_BASE + file)
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.arrayBuffer();
-      })
-      .then((data) => context.decodeAudioData(data))
-      .then((buffer) => {
-        if (samplesContext === context) sampleBuffers.set(file, buffer);
-      })
-      .catch((error: unknown) => {
-        if (!warnedSamples) {
-          warnedSamples = true;
-          console.warn(`${AUDIO_LOG_PREFIX} 録音の効果音を読みこめませんでした(合成音で鳴らします): ${SAMPLE_BASE}${file}`, error);
-        }
-      }),
-  )).then(() => undefined);
+export const TITLE_SOUNDS = [SAMPLES.start!.file, SAMPLES.select!.file, SAMPLES.toggle!.file];
+
+export function prepareSample(file: string): Promise<void> {
+  const context = getAudioContext();
+  if (!context || typeof context.decodeAudioData !== 'function') return Promise.reject(new Error('Web Audio'));
+  if (samplesContext !== context) {
+    samplesContext = context;
+    sampleBuffers.clear();
+    sampleRequests.clear();
+  }
+  const existing = sampleRequests.get(file);
+  if (existing) return existing;
+  const loading = fetch(SAMPLE_BASE + file, { signal: AbortSignal.timeout(4000) })
+    .then(response => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then(data => context.decodeAudioData(data))
+    .then(buffer => { if (samplesContext === context) sampleBuffers.set(file, buffer); })
+    .catch(error => {
+      if (samplesContext === context) sampleRequests.delete(file);
+      throw error;
+    });
+  sampleRequests.set(file, loading);
+  return loading;
 }
 
-/**
- * 起動のスプラッシュ(boot/)から:AudioContext を作り、録音の効果音・じゃんけんの声を 読みこんで 展開しておく。
- * 終わったら解決する(読めなかった音があっても 解決。その音は 合成音のまま)
- */
-export function warmGameAudio(): Promise<void> {
+/** 対戦用の録音は遊び方に入ってから展開する。表示と操作は待たせない。 */
+export async function warmGameAudio(): Promise<void> {
   const context = getAudioContext();
-  if (!context) return Promise.resolve();
-  return Promise.all([samplesLoading, jankenVoiceLoading]).then(() => undefined);
+  if (!context || typeof context.decodeAudioData !== 'function') return;
+  preloadJankenVoice(context);
+  const files = [...new Set(Object.values(SAMPLES).map(spec => spec!.file))];
+  await Promise.all([jankenVoiceLoading, inBatches(files, 3, async file => {
+    try {
+      if (context === audioContext) await prepareSample(file);
+    } catch (error) {
+      if (!warnedSamples) console.warn(`${AUDIO_LOG_PREFIX} 合成音で鳴らします: ${file}`, error);
+      warnedSamples = true;
+    }
+  })]);
 }
 
 /** 録音の効果音を鳴らす。読めていなければ false(合成音にまかせる) */
@@ -371,8 +378,6 @@ function getAudioContext(): AudioContext | null {
       masterGain.connect(outputLimiter);
       outputLimiter.connect(audioContext.destination);
       applyMasterVolume();
-      preloadJankenVoice(audioContext);
-      preloadSamples(audioContext);
     } catch (error) {
       audioContext = null;
       masterGain = null;
@@ -928,6 +933,6 @@ export function closeGameAudio() {
   noiseContext = null;
   sampleBuffers.clear();
   samplesContext = null;
-  samplesLoading = null;
+  sampleRequests.clear();
   warnedSamples = false;
 }

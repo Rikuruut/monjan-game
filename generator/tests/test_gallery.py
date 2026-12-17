@@ -27,6 +27,15 @@ def _edit_result(name, **changes):
 def test_gallery_page(client):
     res = client.get("/gallery")
     assert res.status_code == 200 and "みんなの モンスター" in res.text
+    assert '<script type="module" src="/static/gallery/gallery.js">' in res.text
+
+
+@pytest.mark.parametrize("filename", ["gallery.js", "gallery-list.js", "gallery-viewer.js"])
+def test_gallery_modules_served_as_javascript(client, filename):
+    # モジュールは配信時の種類が違うとブラウザが読み込みを拒否する。
+    res = client.get(f"/static/gallery/{filename}")
+    assert res.status_code == 200
+    assert res.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
 
 
 def test_gallery_keeps_title_bgm_only_for_title_entry():

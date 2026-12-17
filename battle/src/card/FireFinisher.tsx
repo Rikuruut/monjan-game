@@ -113,7 +113,7 @@ function drawSparks(ctx: CanvasRenderingContext2D, ms: number, hit: boolean, x: 
   }
 }
 
-// 命中の切り替えは useCardBattle のタイマーだけが行う。描画が遅れてもHP・音と同期する。
+// 命中の切り替えは useCardAttack のタイマーだけが行う。描画が遅れてもHP・音と同期する。
 export function FireFinisher({ hit }: { hit: boolean }) {
   const sprite = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLImageElement>(null);

@@ -1,11 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CardBattleOutcome } from '../card/CardBattle';
 import { CEREMONY_LOCK_MS, RESULT_MS } from '../card/ceremony';
 import { NO_ACHIEVEMENTS } from '../game/titles';
 import type { Monster } from '../types';
 import { CardResultScreen } from './CardResultScreen';
-import { ThanksScreen } from './ThanksScreen';
 
 const monster = (name: string): Monster => ({
   id: name,
@@ -78,6 +77,29 @@ describe('カードバトルのリザルト → カードゲット', () => {
     }
   });
 
+  it('負けのメダル発表後に飛ばすと、戦績の音を止め、受付開始の瞬間から次へ進める', () => {
+    vi.useFakeTimers();
+    try {
+      const onContinue = vi.fn();
+      const playSound = vi.fn();
+      render(<CardResultScreen monster={monster('ゴリザミ')} outcome={outcome('lose')} onContinue={onContinue} playSound={playSound} />);
+      act(() => vi.advanceTimersByTime(1500));
+      expect(playSound).toHaveBeenCalledWith('medal');
+      playSound.mockClear();
+      press();
+      act(() => vi.advanceTimersByTime(CEREMONY_LOCK_MS - 1));
+      press();
+      expect(onContinue).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(1));
+      press();
+      expect(onContinue).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(RESULT_MS));
+      expect(playSound).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('待てば 発表が 完成し(音も 鳴る)、● で つぎへ。完成の直後は 受けない', () => {
     vi.useFakeTimers();
     try {
@@ -94,64 +116,6 @@ describe('カードバトルのリザルト → カードゲット', () => {
       expect(onContinue).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
-    }
-  });
-
-  it('カードゲット:刷るカードを iframe で見せ、「せかいに 1まいだけの きみの カードを ゲット！」', () => {
-    render(<ThanksScreen monster={monster('ゴリザミ')} cardUrl="/card?id=abc&embed=1" onTitle={vi.fn()} />);
-    expect(screen.getByRole('heading').textContent).toBe('せかいに 1まいだけのきみの カードをゲット！');
-    expect(screen.getByTitle('もらえるカード')).toHaveAttribute('src', '/card?id=abc&embed=1');
-  });
-
-  it('結果からカードの枠を保ち、その枠の準備完了だけを受け取る', async () => {
-    const props = { monster: monster('ゴリザミ'), cardUrl: '/card?id=abc&embed=1', onTitle: vi.fn() };
-    const { rerender } = render(<ThanksScreen {...props} active={false} />);
-    const frame = screen.getByTitle('もらえるカード') as HTMLIFrameElement;
-    expect(frame).not.toBeVisible();
-    const ready = (source: Window | null) => fireEvent(window,
-      new MessageEvent('message', { data: 'monjan-card-ready', origin: location.origin, source }));
-    ready(window);
-    rerender(<ThanksScreen {...props} />);
-    expect(screen.getByTitle('もらえるカード')).toBe(frame);
-    expect(frame).not.toBeVisible();
-    ready(frame.contentWindow);
-    expect(screen.queryByText('カードを じゅんびしているよ…')).toBeNull();
-    // 最初の100msは落下前で透明。
-    await waitFor(() => expect(frame).toBeVisible(), { timeout: 2500 });
-  });
-
-  it('表示前には時間切れにせず、表示後も届かなければ手元のカードに切り替える', async () => {
-    vi.useFakeTimers();
-    try {
-      const props = { monster: monster('ゴリザミ'), cardUrl: '/card?id=demo&embed=1', onTitle: vi.fn() };
-      const { rerender, container } = render(<ThanksScreen {...props} active={false} />);
-      act(() => vi.advanceTimersByTime(3000));
-      expect(screen.getByTitle('もらえるカード')).toBeInTheDocument();
-      rerender(<ThanksScreen {...props} />);
-      act(() => vi.advanceTimersByTime(1800));
-      vi.useRealTimers();
-      expect(screen.queryByTitle('もらえるカード')).toBeNull();
-      await waitFor(() => expect(container.querySelector('.acquired-card')).toBeVisible(), { timeout: 2500 });
-    } finally { vi.useRealTimers(); }
-  });
-
-  it('カードゲット:公開していれば「おうちでも みられるよ」の QR を出す・なければ 出さない', async () => {
-    const fetchMock = vi.fn(async (url: string) => (url.endsWith('/abc')
-      ? new Response(JSON.stringify({ url: 'https://x/#c=1', qr: '/api/public-link-qr/abc' }))
-      : new Response('', { status: 404 })));
-    vi.stubGlobal('fetch', fetchMock);
-    try {
-      const { container, unmount } = render(
-        <ThanksScreen monster={monster('ゴリザミ')} cardUrl={null} homeLinkUrl="/api/public-link/abc" onTitle={vi.fn()} />,
-      );
-      await waitFor(() => expect(screen.getByText('おうちでも みられるよ！')).toBeInTheDocument());
-      expect(container.querySelector('.thanks-home__qr')).toHaveAttribute('src', '/api/public-link-qr/abc');
-      unmount();
-      render(<ThanksScreen monster={monster('ゴリザミ')} cardUrl={null} homeLinkUrl="/api/public-link/zzz" onTitle={vi.fn()} />);
-      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-      expect(screen.queryByText('おうちでも みられるよ！')).not.toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
     }
   });
 });

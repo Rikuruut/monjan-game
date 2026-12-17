@@ -16,10 +16,11 @@ import type { Star } from './game/cards';
 import type { CardDemoKind, CardDevCommand, ForcedResult } from './card/cardDev';
 import type { GodPackLook } from './card/useCardBattle';
 import type { GameData } from './data/loadGameData';
+import { battleTimings } from './data/battleRequest';
 import type { Autoplay } from './devTools';
 import { navigateTo } from './integration';
 
-// 開発者メニュー(D キー・⚙)。パネルは 共通(generator/static/common/dev-menu/)で、React の外の 専用の要素に 取り付ける。
+// 開発者メニュー(D キー)。パネルは 共通(generator/static/common/dev-menu/)で、React の外の 専用の要素に 取り付ける。
 // ここは バトルの 現在地・データ・できる操作を パネルへ渡す(host)だけ。React の状態が 変わっても パネルは 作り直さない(表示の更新だけ)。
 // 画面・演出・操作のボタンは 押すと パネルが閉じ、画面いっぱいで見られる。演出は 画面の左下の「▶ もう一度」で くり返せる
 
@@ -93,7 +94,7 @@ interface LastDemo {
 }
 
 interface DevMenuProps {
-  data: GameData;
+  data: GameData | null;
   screen: AppScreen;
   /** はじめるラウンド(1 = 1体目・2 = ボス) */
   round: number;
@@ -152,11 +153,12 @@ export function DevMenu(props: DevMenuProps) {
         const { screen, round } = p();
         return `バトル › ${screen === 'battle' ? (round >= 2 ? 'ボス' : '1体目から') : SCREEN_LABELS[screen]}`;
       },
-      status: () => ({ data: p().realData ? '実データ' : '見本を使用中' }),
+      status: () => ({ data: !p().data ? '対戦データ未取得' : p().realData ? '実データ' : '見本を使用中' }),
       leaveRisk: () => (p().screen === 'battle' ? '進行中の対戦' : null),
       navigate: navigateTo,
       cardTarget: () => {
         const { cardId, cardUrl, data } = p();
+        if (!data) return { id: null, label: '対戦データ未取得', viewUrl: null };
         return { id: cardId, label: `${cardId ? 'いまのモンスター' : '見本'}(${data.player.name})`, viewUrl: cardUrl };
       },
       autoplay: {
@@ -240,7 +242,11 @@ export function DevMenu(props: DevMenuProps) {
       text(id) {
         const { data } = p();
         if (id === 'turn-log') return turnLogText();
-        if (id === 'boot-report') return bootReportText();
+        if (id === 'boot-report') {
+          const timings = battleTimings();
+          return timings ? bootReportText() + '\n\n対戦データ (応答まで)\n' + timings : bootReportText();
+        }
+        if (!data) return '対戦データ未取得';
         if (id === 'data-player') return JSON.stringify(data.player, null, 2);
         if (id === 'data-cpu') return JSON.stringify(data.cpu, null, 2);
         if (id === 'data-practice') return JSON.stringify(data.practiceCpu, null, 2);

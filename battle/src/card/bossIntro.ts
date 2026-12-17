@@ -2,7 +2,7 @@ import { CARD_BOSS_HOLD_MS } from '../timings';
 import type { Monster } from '../types';
 
 // ボスの登場(2026年12月13日。依頼者と決めた。試作は design/boss-intro.html。仕様は CLAUDE.md の「ボスの登場」)。
-// 段の時刻を ここ1か所で決める:useCardBattle.ts(タイマーで 段と終わりを進める)と BossEncounter.tsx(見た目の GSAP)が 同じ表を読む。
+// 段の時刻を ここ1か所で決める:useEncounter.ts(タイマーで 段と終わりを進める)と BossEncounter.tsx(見た目の GSAP)が 同じ表を読む。
 
 /** ボスごとの 登場のしかた。ここに ない id のボスは common(これから増えるボス) */
 export type BossIntroStyle = 'lion' | 'dolphin' | 'trex' | 'wolf' | 'bee' | 'common';
@@ -50,7 +50,7 @@ const INTRO: Record<BossIntroStyle, { pre: number; land: number; hold?: ExtraHol
   common: { pre: 2.15, land: 2.2 },
 };
 
-/** ロウガライドの 遠吠えの 時刻(秒。間を のばす前)。見た目(影が 頭を 上げる)と 音(useCardBattle)が 同じものを読む */
+/** ロウガライドの 遠吠えの 時刻(秒。間を のばす前)。見た目(影が 頭を 上げる)と 音(useEncounter)が 同じものを読む */
 export const WOLF_HOWL_AT = wolfTime(1.6);
 
 /** ビーグライドの 白い 影が 画面の まんなかを 横切る 時刻(秒。間を のばす前。1回目・2回目)。見た目と 音の 目安 */
@@ -65,7 +65,7 @@ export function usesShortAlarm(style: BossIntroStyle): boolean {
   return style === 'wolf' || style === 'bee' || style === 'lion';
 }
 
-// ブロロオンの 時刻(秒。間を のばす前)。見た目(BossEncounter)と 音(useCardBattle)が 同じものを 読む。
+// ブロロオンの 時刻(秒。間を のばす前)。見た目(BossEncounter)と 音(useEncounter)が 同じものを 読む。
 // 音は 効果音ラボ「車のエンジンをかける1」(0〜0.6秒 セル → 0.65〜1.0秒 かかって ブォン)・「スーパーカー通過」・「車の急ブレーキ2」(gameAudio.ts)
 /** エンジンの 音を 鳴らしはじめる(セルが 回る。絵は 暗いまま) */
 export const LION_ENGINE_AT = 1.25;
@@ -91,7 +91,7 @@ export interface BossIntroTimes {
   gaps: [number, number][];
   /** raw の 時刻 → 間を のばしたあとの 時刻(秒) */
   at: (t: number) => number;
-  /** 間を のばしたあとの 段の始まり(ms。useCardBattle のタイマー用) */
+  /** 間を のばしたあとの 段の始まり(ms。useEncounter のタイマー用) */
   ms: { land: number; player: number; vs: number; out: number; end: number };
 }
 

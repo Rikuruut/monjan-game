@@ -4,7 +4,7 @@ import { App } from './App';
 import { CEREMONY_LOCK_MS } from './card/ceremony';
 import { INTRO_LINES } from './screens/IntroScreen';
 import { saveTitleBgmHandoff, startGameBgm } from './audio/gameBgm';
-import { previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
+import { preloadBattleBgm, previewBattleBgmSeam, startBattleBgm, stopBattleBgm } from './audio/battleBgm';
 import { playGameSound } from './audio/gameAudio';
 import { bootOnce } from './boot/bootLoader';
 import { prepareGuideArt } from './components/guideArt';
@@ -68,6 +68,8 @@ vi.mock('./components/guideArt', async (importOriginal) => ({
 const BOOT_REPORT = { totalMs: 10, timedOut: false, entries: [] };
 vi.mock('./boot/bootLoader', () => ({
   bootOnce: vi.fn(async () => BOOT_REPORT),
+  prepareIntro: vi.fn(),
+  prepareBattleAudio: vi.fn(),
   prepareGenerator: vi.fn(),
   lastBootReport: vi.fn(() => null),
 }));
@@ -146,7 +148,10 @@ const menu = () => screen.getByRole('complementary', { name: '開発者メニュ
 
 /** タイトルまで読みこんでから 偽のタイマーにする */
 async function renderTitle(search = '', integrated = false) {
-  render(<App launch={readLaunch(search, integrated)} />);
+  // データ取得後の描画と、タイトルがキー入力を登録する effect まで待つ。
+  await act(async () => {
+    render(<App launch={readLaunch(search, integrated)} />);
+  });
   await screen.findByRole('button', { name: /スタート！/ });
   vi.useFakeTimers();
 }
@@ -327,6 +332,22 @@ describe('画面の切りかえと 会場の3つのボタン', () => {
     expect(screen.queryByTestId('intro')).toBeNull();
     await act(async () => { finish(); });
     expect(screen.getByTestId('intro')).toBeInTheDocument();
+  });
+
+  it('展示では対戦サーバーが無応答でも8秒経過後にスタートと導入を操作できる', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    vi.useFakeTimers();
+    render(<App launch={readLaunch('', true)} splash />);
+    await flush();
+    await advance(SPLASH_MIN_MS);
+    await advance(9000);
+    expect(screen.getByRole('button', { name: /スタート！/ })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(startGameBgm).toHaveBeenCalledWith('title');
+    expect(preloadBattleBgm).not.toHaveBeenCalled();
+    press('Enter');
+    expect(screen.getByTestId('intro')).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).includes('/data/') || init?.method === 'HEAD')).toBe(false);
   });
 
   it('展示ではタイトルのスタートで 導入(4枚)→ 撮影・合体の画面へ移る', async () => {
@@ -613,7 +634,7 @@ describe('起動のスプラッシュ', () => {
     vi.useFakeTimers();
     render(<App launch={readLaunch('', false)} splash />);
     expect(screen.getByTestId('splash')).toBeInTheDocument();
-    expect(bootOnce).toHaveBeenCalledWith(true, SPLASH_MAX_MS, 0);
+    expect(bootOnce).toHaveBeenCalledWith(true, SPLASH_MAX_MS, 0, expect.any(Function));
     await flush();
     // 3つのボタンは 効かない
     press('Enter');
@@ -642,12 +663,16 @@ describe('起動のスプラッシュ', () => {
   });
 
   it('読みこみが長いときは 待つが、上限で 打ち切って タイトルへ', async () => {
-    vi.mocked(bootOnce).mockReturnValueOnce(new Promise(() => {}));
+    vi.mocked(bootOnce).mockImplementationOnce((_local, _limit, _run, report) => {
+      report?.(0.6);
+      return new Promise(() => {});
+    });
     vi.useFakeTimers();
     render(<App launch={readLaunch('', false)} splash />);
     await flush();
     await advance(SPLASH_MIN_MS);
     expect(screen.getByTestId('splash')).not.toHaveClass('splash--leaving');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60');
     await advance(SPLASH_MAX_MS - SPLASH_MIN_MS);
     expect(screen.getByTestId('splash')).toHaveClass('splash--leaving');
     await advance(SPLASH_FADE_MS);

@@ -265,7 +265,7 @@ function HandRow({ battle, sparkle }: { battle: CardBattleApi; sparkle?: Sparkle
   // 引いたカードが 山札の位置から 表向きに ひらきながら トレイの上へ 大きく せり上がる → 少し見せる → 手札の自分の位置へ
   // delay:スキルの ドロー・リセットで 何枚か引くときの 時間差(秒)。待つあいだは 見せない
   // ★3 は 山札で 赤金に光ってから めくれ、せり上がった所で もう一段 大きく はじけて(star3Fx.ts)、CARD_RARE_DRAW_EXTRA_MS 長く見せる
-  // (2026年12月11日 依頼者と決めた「中」。音は useCardBattle.ts の playRareDraws が 同じ時刻に鳴らす)
+  // (2026年12月11日 依頼者と決めた「中」。音は useTurnFlow.ts の playRareDraws が 同じ時刻に鳴らす)
   const drawFromDeck = (cell: HTMLElement, deck: HTMLElement, delay = 0) => {
     const star3 = cell.querySelector('.cb-card--star3') !== null;
     const sealDraw = cell.querySelector('.cb-hand__slot--seal-draw') !== null;

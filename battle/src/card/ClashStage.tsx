@@ -39,7 +39,7 @@ export function ClashStage({
   const copy = revealed ? (guidedResult ? { shout: '' } : resultCopy(clash)) : { shout: BEAT_COPY[beat] ?? '' };
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // ---- 動き(GSAP。進む時間は useCardBattle のタイマーが決める。ここは見た目だけ) ----
+  // ---- 動き(GSAP。進む時間は useCardClash のタイマーが決める。ここは見た目だけ) ----
   // すべりこむ:左右から 回りながら入って、着地で つぶれる
   useGSAP(() => {
     const inSec = CARD_CLASH_IN_MS / 1000;

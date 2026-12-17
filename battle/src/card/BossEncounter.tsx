@@ -7,7 +7,7 @@ import {
   WOLF_HOWL_AT, WOLF_TEMPO, bossIntroStyle, bossIntroTimes, wolfTime, type BossIntroStyle,
 } from './bossIntro';
 import { Fighter } from './EncounterIntro';
-import type { EncounterStep } from './useCardBattle';
+import type { EncounterStep } from './useEncounter';
 import './bossEncounter.css';
 
 // ボスの登場(2026年12月13日。依頼者と決めた。試作 design/boss-intro.html の「ゆっくりめ」を そのまま写した)。
@@ -21,7 +21,7 @@ import './bossEncounter.css';
 //   ② 中央に 大きく着地(衝撃の輪・後光・集中線・金の粒。粒は 額縁の ふちから出して 顔に かぶせない)
 //   ④ 王冠・BOSS・名前(手前から 飛びこむ・光沢が 横切る)
 //   ⑤ ボスが 右へ(王冠の札)→ 自分が 左から →「さいしゅう けっせん」・VS・稲妻 →「ボスに いどもう！」→ はける
-// 段と終わりを進めるのは useCardBattle.ts のタイマー(同じ bossIntro.ts の 時刻)。ここは 見た目だけで、出たときに 1本の timeline を流す。
+// 段と終わりを進めるのは useEncounter.ts のタイマー(同じ bossIntro.ts の 時刻)。ここは 見た目だけで、出たときに 1本の timeline を流す。
 // 飛ばす(どのボタンでも)と この部品ごと 消えて、useGSAP が 動きを もどし、足した粒も 片づける。
 // 白く光るのは 着地と VS の 2回だけ(約3秒あく。WCAG 2.3.1)。「動きを減らす」では 光らせず、揺れ 3割・粒 半分
 
@@ -157,7 +157,7 @@ interface IntroContext {
 // ---------- A. ライオン × 車(ブロロオン。2026年12月16日に 作り直した。design/boss-intro-lion.md「エンジン ぜんかい」):
 // 暗闇に 沈んだ 絵 → エンジンの セル → かかって ブォン(胸の ライトが 点く・排気の 炎)→ 空ぶかし → 3回目が 咆哮(赤く 照らす)→
 // ブルブル(間)→ 急発進で 左へ 画面の 外へ(タイヤの 煙・跡)→ からっぽ(スピード線)→ 右から ドリフトで もどる(煙・弧の 跡・火花)→ 着地。
-// 音は useCardBattle(同じ LION_* の 時刻)。文字の 説明は 出さない・白く 光らせない・ぼかしの filter は 使わない
+// 音は useEncounter(同じ LION_* の 時刻)。文字の 説明は 出さない・白く 光らせない・ぼかしの filter は 使わない
 // 胸の ライト(絵 1024×768 の (205, 365)・(460, 385) を 舞台へ。傾きは 絵に 合わせる)
 const LION_EYES = [{ x: 708, y: 449, rotation: 52 }, { x: 917, y: 466, rotation: -18 }];
 // 車の うしろ(排気の 炎が 出る 所)・足もと(タイヤ)
@@ -432,7 +432,7 @@ function wolfIntro({ tl, fx, front, hero, parts, shaker, effects, later }: Intro
   stars.forEach((star) => tl.fromTo(star, { opacity: 0 }, { opacity: rand(0.6, 1), duration: 0.3 * k, immediateRender: false }, w(1.3 + rand(0, 0.3))));
   // 2. 尾根の うしろから 満月が のぼる
   tl.fromTo(moon, { y: 430, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5 * k, ease: 'power2.out', immediateRender: false }, w(1.35));
-  // 3. 影が 現れて 頭を 上げ、遠吠え(音は useCardBattle が WOLF_HOWL_AT に 鳴らす)。月の 光が ゆっくり 1回 ふくらむ
+  // 3. 影が 現れて 頭を 上げ、遠吠え(音は useEncounter が WOLF_HOWL_AT に 鳴らす)。月の 光が ゆっくり 1回 ふくらむ
   tl.fromTo(wolf, { opacity: 0, rotation: 10 }, { opacity: 1, duration: 0.25 * k, immediateRender: false }, w(1.45))
     .to(wolf, { rotation: -3, scaleY: 1.04, duration: 0.35 * k, ease: 'power2.out' }, WOLF_HOWL_AT)
     .fromTo(glow, { scale: 1 }, { scale: 1.3, duration: 0.4 * k, ease: 'sine.inOut', yoyo: true, repeat: 1, immediateRender: false }, WOLF_HOWL_AT);

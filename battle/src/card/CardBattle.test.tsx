@@ -809,6 +809,25 @@ describe('カードバトル:必殺技', () => {
     expect(playSound.mock.calls.filter(([sound]) => sound === 'hp-loss')).toHaveLength(1);
   });
 
+  it('必殺技の自動発動の1ms前に決定しても、攻撃と命中は手動発動の時刻に1回だけ', () => {
+    const cpu = [janken('x', 'rock', 3), janken('y', 'paper', 2)];
+    const { playSound } = renderBattle({ setup: withHands([janken('a', 'scissors', 1), finisher], cpu) });
+    const hpBefore = hpOf(1);
+    press('ArrowRight');
+    press('Enter');
+    press('Enter');
+    wait(SPECIAL_READY_MS + SPECIAL_INPUT_MS - 1);
+    press('Enter');
+    wait(1);
+    expect(playSound.mock.calls.filter(([sound]) => sound === 'attack')).toHaveLength(1);
+    wait(CARD_FINISHER_ATTACK_MS - 2);
+    expect(hpOf(1)).toBe(hpBefore);
+    wait(1);
+    expect(hpOf(1)).toMatch(/^HP 0 \//);
+    wait(1);
+    expect(playSound.mock.calls.filter(([sound]) => sound === 'hp-loss')).toHaveLength(1);
+  });
+
   it('onFinish があると、おわりの帯は「つぎへ」で、中ボタンで 結果を渡す(リザルトへ)', () => {
     const onFinish = vi.fn();
     const cpu = [janken('x', 'rock', 3), janken('y', 'paper', 2)];
@@ -1192,6 +1211,20 @@ describe('カードバトル:パック選び・開封', () => {
     wait(CARD_MERGE_MS);
     expect(screen.getAllByTestId(/^hand-item-/)).toHaveLength(4);
     expect(guide()).not.toBe('');
+  });
+
+  it('自動開封の直前に決定しても、抽選と5枚の開封は1回だけ', () => {
+    const setup = vi.fn((state: BattleState) => state);
+    const { playSound } = renderPack(setup);
+    wait(config.packAutoOpenMs - 1);
+    press('Enter');
+    expect(setup).toHaveBeenCalledTimes(1);
+    wait(1);
+    press('Enter');
+    wait(TO_READY_MAX);
+    expect(setup).toHaveBeenCalledTimes(1);
+    expect(playSound.mock.calls.filter(([sound]) => sound === 'card-flip')).toHaveLength(config.packSize);
+    expect(packGuide()).toBe('● で バトル スタート！');
   });
 
   it('えらばずに 待つと 自動で開き、めくり終わって 待つと 自動で バトルへ', () => {
@@ -1999,7 +2032,7 @@ describe('カードバトル:指南と 次のラウンド(本番の並び)', () 
   afterEach(() => { vi.useRealTimers(); });
 
   const config: BattleConfig = { ...DEFAULT_BATTLE_CONFIG, godPackRate: 0 };
-  // 指南の2ターンは ゆっくり(相手のターン・命中・ドロー・合体。useCardBattle.ts の tutorialHold)
+  // 指南の2ターンは ゆっくり(相手のターン・命中・ドロー・合体。useCardAttack.ts の showImpact)
   const TUT_CPU_MS = CARD_TUTORIAL_THINK_MS + CARD_TUTORIAL_PLACE_MS;
   const HOLD = CARD_TUTORIAL_HOLD_MS;
   // モンモンの 吹き出し(名前・「れんしゅう 1/3」こみ)と セリフだけ(字送りの まだ出ていない字も 場所を取るので 全文が入る)
@@ -2396,6 +2429,23 @@ describe('カードバトル:手札えらびの 時間制限', () => {
     expect(guide()).toBe('しょうぶ！');
   });
 
+  it('時間切れ直前に選択を取り消して別のカードへ移っても、制限時間は延びない', () => {
+    renderBattle({ setup: hands });
+    wait(LIMIT - 1);
+    const initial = cursorIndex();
+    press('Enter');
+    expect(screen.getByTestId('armed-tag')).toBeInTheDocument();
+    press('ArrowRight');
+    expect(cursorIndex()).toBe(initial);
+    expect(screen.queryByTestId('armed-tag')).toBeNull();
+    press('ArrowRight');
+    expect(cursorIndex()).toBe(initial + 1);
+    expect(guide()).toBe(GUIDE_PICK);
+    wait(1);
+    expect(guide()).toBe('しょうぶ！');
+    expect(screen.queryByTestId('hand-timer')).toBeNull();
+  });
+
   it('スキルの演出の あいだは 数えない(もどったら つづきから)', () => {
     renderBattle({ setup: hands });
     wait(10000);
@@ -2512,7 +2562,7 @@ describe('カードバトル:決着の演出(⑪ 表彰式)と 称号の 実績'
     expect(onCeremonyBgm).toHaveBeenCalledTimes(1);
   });
 
-  it('演出の途中で ● を押すと 完成へ飛び、のこりの 音は 鳴らさないが 曲は かえる', () => {
+  it.each([0, 600])('決着から%dmsで ● を押すと 残りの音を止め、曲は1回だけ切り替える', (elapsed) => {
     const onCeremonyBgm = vi.fn();
     const playSound = vi.fn();
     render(
@@ -2529,6 +2579,7 @@ describe('カードバトル:決着の演出(⑪ 表彰式)と 称号の 実績'
     );
     wait(CARD_CPU_TURN_MS);
     finishWithSpecial();
+    wait(elapsed);
     press('Enter');
     expect(onCeremonyBgm).toHaveBeenCalledWith('win');
     wait(CEREMONY_MS.clear);

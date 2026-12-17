@@ -1,81 +1,18 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import type { GameSound } from '../audio/gameAudio';
-import { Backdrop, Logo } from '../components/Scenery';
+import { GUIDE_NAME, GuideMascot, plainText, TypedText, useTypewriter } from '../components/GuideMascot';
+import { Backdrop } from '../components/Scenery';
 import { Deck } from '../Deck';
 import { popIn } from '../fx/entrance';
 import { useGSAP } from '../fx/gsap';
-import { assetUrl, usePadButtons, type PadButton } from '../integration';
-import { GUIDE_NAME, GuideMascot, plainText, TypedText, useTypewriter } from '../components/GuideMascot';
+import { usePadButtons } from '../integration';
+import { INTRO_LINES } from './introContent';
+import { IntroSceneArt } from './IntroSceneArt';
 
-// 導入(2026年12月12日。依頼者と決めた):タイトルの「スタート!」のあと、撮影の画面へ移る前に、
-// 案内役の 小さなマスコットが 4枚で「この せかいでは どうぶつと モノが がったい できる → きみだけの モンスターで たたかおう →
-// まずは スマホで とってね」と話す。はっきりした物語ではなく、世界観と いま何をするかを 伝える。
-// ● で次へ(文字が出ている途中なら まず全文を出す)・◀ で もどる・▶ で次へ。自動送りは しない(あそびかたと同じ)。
-// セリフは INTRO_LINES、マスコットの名前は GUIDE_NAME(どちらも仮。依頼者が直す)。見た目は styles/intro.css。
-// マスコットの絵は assets/guide/ に置き、スプラッシュ中に展開しておく。仕様は design/intro-guide.md
-
-// マスコット・字送り(GuideMascot・TypedText・useTypewriter)は 戦闘の指南と共用(components/GuideMascot.tsx。2026年12月12日に 切り出した)
+export { INTRO_LINES } from './introContent';
 export { GUIDE_IMAGE_PATHS, GUIDE_NAME, plainText } from '../components/GuideMascot';
 
-type IntroScene = 'logo' | 'fusion' | 'battle' | 'phone';
-
-/**
- * セリフ(\n で 改行・[ ] で かこんだ語は 色を変えて 目立たせる)と、吹き出しの上に出す絵(2026年12月12日に 依頼者が 直した)。
- * 漢字を足したら boot/assetManifest.ts の GAME_KANJI にも足す(先読みしていない字が 遅れて出ないように。テストで確かめる)
- */
-export const INTRO_LINES: { text: string; scene: IntroScene }[] = [
-  { text: `やあ！僕は${GUIDE_NAME}。\nモンじゃんの世界へようこそ！`, scene: 'logo' },
-  { text: 'この世界では、[どうぶつ] と 身の回りの [モノ] が\n合体できるんだ！', scene: 'fusion' },
-  { text: 'きみだけのモンスターをつくって、\nカードでバトルしよう！', scene: 'battle' },
-  { text: 'まずはスマホで [どうぶつ] を選んで、\n[モノ]の写真をとってね！', scene: 'phone' },
-];
-
-// 絵は いまある素材を使う(撮影ページの 動物の絵・ボスと 1体目の相手の絵・スマホの撮影アプリの アイコン)。
-// /static/ は サーバーが配るので、単体の開発(npm run dev)では 読めず 絵文字になる
-const LION_PATH = '/static/phone/animals/lion.webp';
-const CAMERA_ICON_PATH = '/static/phone/camera-icon-192.png';
-// 合体の例(ライオン × 車 = ブロロオン)
-const FUSION_RESULT_PATH = assetUrl('/monsters/boss_lion_car.png');
-// 「カードで バトル」の場面に並べる3体(2026年12月16日。依頼者が決めた:スパイダイク・ゴリザー・トリクラップル)
-const BATTLE_MONSTER_PATHS = ['round1_spider_pinecone', 'round1_gorilla_scissors', 'round1_triceratops_pineapple']
-  .map((name) => assetUrl(`/monsters/round1/${name}.png`));
-
-/** 読めないときは 代わりの絵文字を出す絵 */
-function Picture({ src, fallback, className }: { src: string; fallback: string; className: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <span className={`${className} intro__emoji`} aria-hidden="true">{fallback}</span>;
-  return <img className={className} src={src} alt="" draggable={false} onError={() => setFailed(true)} />;
-}
-
-function SceneArt({ scene }: { scene: IntroScene }): ReactNode {
-  if (scene === 'logo') return <Logo className="intro__logo intro__pop" />;
-  if (scene === 'fusion') {
-    return (
-      <div className="intro__fusion">
-        <span className="intro__bubble-pic intro__pop"><Picture src={LION_PATH} fallback="🦁" className="intro__pic" /><b>どうぶつ</b></span>
-        <b className="intro__op intro__pop" aria-hidden="true">＋</b>
-        <span className="intro__bubble-pic intro__pop"><span className="intro__pic intro__emoji" aria-hidden="true">🚗</span><b>モノ</b></span>
-        <b className="intro__op intro__pop" aria-hidden="true">→</b>
-        <span className="intro__bubble-pic intro__bubble-pic--result intro__pop"><Picture src={FUSION_RESULT_PATH} fallback="✨" className="intro__pic" /><b>モンスター！</b></span>
-      </div>
-    );
-  }
-  if (scene === 'battle') {
-    return (
-      <div className="intro__bosses">
-        {BATTLE_MONSTER_PATHS.map((src, index) => (
-          <span key={src} className={`intro__boss intro__boss--${index} intro__pop`}><Picture src={src} fallback="👾" className="intro__pic" /></span>
-        ))}
-      </div>
-    );
-  }
-  return (
-    <div className="intro__phone intro__pop">
-      <span className="intro__phone-body"><Picture src={CAMERA_ICON_PATH} fallback="📷" className="intro__phone-icon" /></span>
-    </div>
-  );
-}
-
+// タイトルから撮影へ進む前の4枚。セリフと画像は introContent.ts、見た目は styles/intro.css。
 export function IntroScreen({
   onDone,
   playSound,
@@ -95,12 +32,6 @@ export function IntroScreen({
   const { shown, typing } = typer;
   const last = page >= INTRO_LINES.length - 1;
 
-  const finish = () => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    playSound('start');
-    onDone();
-  };
   const move = (delta: 1 | -1) => {
     if (doneRef.current) return;
     // 文字の途中で 次へ を押したら、まず全文を出す(読む前に 飛ばないように)
@@ -108,18 +39,22 @@ export function IntroScreen({
       typer.showAll();
       return;
     }
-    const next = pageRef.current + delta;
-    if (next < 0) return;
-    if (next >= INTRO_LINES.length) {
-      finish();
+    const nextPage = pageRef.current + delta;
+    if (nextPage < 0) return;
+    if (nextPage >= INTRO_LINES.length) {
+      doneRef.current = true;
+      playSound('start');
+      onDone();
       return;
     }
     playSound(delta > 0 ? 'select' : 'toggle');
-    pageRef.current = next;
-    setPage(next);
+    pageRef.current = nextPage;
+    setPage(nextPage);
   };
 
-  usePadButtons((button: PadButton) => move(button === 'left' ? -1 : 1));
+  const back = () => move(-1);
+  const next = () => move(1);
+  usePadButtons((button) => button === 'left' ? back() : next());
 
   // ページが変わったら 絵が ポンと出て、マスコットが 少し はねる(見た目だけ)
   useGSAP(() => {
@@ -133,7 +68,7 @@ export function IntroScreen({
     <main ref={rootRef} className="screen intro" data-testid="intro" data-page={page}>
       <Backdrop />
       <section key={`art-${page}`} className={`intro__art intro__art--${line.scene}`} aria-hidden="true">
-        <SceneArt scene={line.scene} />
+        <IntroSceneArt scene={line.scene} />
       </section>
       <GuideMascot talking={typing} />
       <section key={`speech-${page}`} className="intro__speech" role="dialog" aria-label={plainText(line.text).replace('\n', '')}>
@@ -150,9 +85,9 @@ export function IntroScreen({
       </ol>
       <Deck
         knobs={{
-          left: { label: 'もどる', onClick: () => move(-1), disabled: page === 0 },
-          center: { label: last && !typing ? 'はじめる！' : 'つぎへ', onClick: () => move(1), call: true },
-          right: { label: 'つぎへ', onClick: () => move(1) },
+          left: { label: 'もどる', onClick: back, disabled: page === 0 },
+          center: { label: last && !typing ? 'はじめる！' : 'つぎへ', onClick: next, call: true },
+          right: { label: 'つぎへ', onClick: next },
         }}
       />
     </main>

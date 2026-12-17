@@ -73,6 +73,14 @@ export const GENERATOR_FILES = [
   '/static/vendor/tsparticles/tsparticles.bundle.min.js',
   '/static/common/sound.js',
   '/static/common/shared.js',
+  '/static/common/capture.js',
+  '/static/common/fusion-progress.js',
+  '/static/common/fusion.js',
+  '/static/common/birth.js',
+  '/static/common/look-candidates.js',
+  '/static/common/choices.js',
+  '/static/common/card-output.js',
+  '/static/common/result.js',
   '/static/common/core.js',
   '/static/common/dev.js',
   '/static/common/boot.js',
@@ -98,6 +106,7 @@ export const GENERATOR_FILES = [
 // そのままだと 初めて出る字で 字体が遅れて切りかわるので、ゲームで使う字を 先に読んでおく
 // (6.4MB を全部は読まない。使う字の入った 小分けファイルだけ)
 export const FONT_CSS = '/static/vendor/fonts/gacha.css';
+export const TITLE_LETTERS = 'スタート！みどりのボタンをおしてねみんなのカード●▶じゅんびちゅう…0123456789%';
 /** 字体と太さ(gacha.css にある組み合わせ。CSS の font の書き方) */
 export const FONT_FACES = [
   '400 1em "Dela Gothic One"',

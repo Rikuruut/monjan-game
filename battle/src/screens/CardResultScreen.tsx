@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { getAttributeTheme } from '../attributes';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { useCeremonyPlayback } from '../card/useCeremonyPlayback';
+import { useCeremonyTimeline } from '../card/useCeremonyTimeline';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import type { CardBattleOutcome } from '../card/CardBattle';
-import { CEREMONY_LOCK_MS, RESULT_MS } from '../card/ceremony';
+import { RESULT_MS } from '../card/ceremony';
 import {
-  createCeremonyParticles,
+  ceremonyColor,
   Crown,
   fitText,
   GoldText,
@@ -18,19 +19,13 @@ import {
 import { MonsterCard, MonsterImage } from '../components/MonsterCard';
 import { Backdrop } from '../components/Scenery';
 import { Deck } from '../Deck';
-import { gsap, useGSAP } from '../fx/gsap';
+import { gsap } from '../fx/gsap';
 import { judgeTitles } from '../game/titles';
-import { useTimers } from '../hooks/useTimers';
 import { usePadButtons, type PadButton } from '../integration';
 import type { Monster } from '../types';
 
 type PlaySound = (sound: GameSound, options?: GameSoundOptions) => void;
 
-// タイプの色(cardbattle.css の .cb-type-* と同じ)
-const TYPE_COLOR: Record<string, string> = {
-  fire: '#ff6a00', water: '#1a8fe8', nature: '#5cc23a', light: '#ffd23f', thunder: '#eef23a',
-  dark: '#7b4fd8', wind: '#7ad9b8', earth: '#b0844f', neutral: '#ff9f1c',
-};
 // メダルの まんなか(粒が 集まる・はじける 位置)
 const MEDAL_AT = { x: 990, y: 412 };
 // 左の 自分のモンスターの 中心
@@ -76,12 +71,7 @@ export function CardResultScreen({
   if (win) rows.push({ label: 'のこり HP', value: outcome.playerHp, tail: ` / ${outcome.playerMaxHp}` });
 
   const rootRef = useRef<HTMLElement>(null);
-  const timelineRef = useRef<gsap.core.Timeline | null>(null);
-  const idleRef = useRef<(() => void) | null>(null);
-  const skippingRef = useRef(false);
-  const [done, setDone] = useState(false);
-  const readyAtRef = useRef(0);
-  const { schedule, clearTimers } = useTimers();
+  const { done, start, press } = useCeremonyPlayback({ playSound, onContinue });
 
   // 発表の 音と 完成の 予約(進み方は タイマー。見た目の GSAP は 待たない)
   useEffect(() => {
@@ -90,39 +80,13 @@ export function CardResultScreen({
     rows.forEach((row, index) => {
       if (row.value !== undefined) cues.push({ at: ROW_START_MS + index * ROW_STEP_MS + 420, sound: 'stamp' });
     });
-    for (const cue of cues) schedule(() => playSound?.(cue.sound), cue.at);
-    schedule(() => complete(), RESULT_MS);
-    return clearTimers;
+    start({ duration: RESULT_MS, sounds: cues });
   }, []);
-
-  const complete = () => {
-    clearTimers();
-    readyAtRef.current = Date.now() + CEREMONY_LOCK_MS;
-    setDone(true);
-  };
-  const press = () => {
-    if (!done) {
-      complete();
-      return;
-    }
-    if (Date.now() < readyAtRef.current) return;
-    onContinue();
-  };
   usePadButtons((button: PadButton) => {
     if (button === 'center') press();
   });
 
-  useGSAP((_context, contextSafe) => {
-    const root = rootRef.current;
-    if (!root || !contextSafe) return;
-    const q = (selector: string) => root.querySelector<HTMLElement>(selector);
-    const particles = createCeremonyParticles({
-      back: q('.rs-canvas--back') as HTMLCanvasElement | null,
-      front: q('.rs-canvas--front') as HTMLCanvasElement | null,
-    });
-    const fx = (run: () => void) => () => {
-      if (!skippingRef.current) run();
-    };
+  useCeremonyTimeline(rootRef, outcome.result, done, ({ root, q, particles, fx, onIdle }) => {
     const shaker = q('.rs-shaker');
     const hero = q('.cr-hero');
     const body = q('.cr-hero__body');
@@ -131,19 +95,13 @@ export function CardResultScreen({
     const spots = [q('.rs-spot--l'), q('.rs-spot--r')];
     const crown = q('.cr-crown');
 
-    // 長い名前は 字を 小さく(動かす前に 測る)
     fitText(q('.rs-title .cr-gold'), 620, 0.6);
-    const name = q('.cr-hero .monster-card__head h2');
-    const head = name?.parentElement;
-    const badge = head?.querySelector<HTMLElement>('.attribute-badge');
-    if (name && head && badge) fitText(name, head.clientWidth - badge.offsetWidth - 44, 0.55);
 
     gsap.set(hero, { yPercent: -50 });
     gsap.set(q('.cr-hero__gloss'), { xPercent: -34 });
     gsap.set(spots[0], { rotation: -14 });
     gsap.set(spots[1], { rotation: 22 });
     const tl = gsap.timeline();
-    timelineRef.current = tl;
     tl.fromTo(q('.rs-rays'), { opacity: 0 }, { opacity: 1, duration: 0.6 }, 0);
     // 0.0〜0.3 見出しと モンスター(勝ちは 王冠を のせた まま。降りてくる動きは 決着の場面で 見せたので くり返さない)
     popInAt(tl, q('.rs-eyebrow'), 0.05);
@@ -187,7 +145,7 @@ export function CardResultScreen({
       tl.to(counter, { v: value, duration: 0.3, ease: 'power1.out', onUpdate: () => { number.textContent = String(Math.round(counter.v)); } }, at);
       tl.fromTo(number, { scale: 1.7 }, { scale: 1, immediateRender: false, duration: 0.2, ease: 'back.out(3)' }, at + 0.3);
     });
-    idleRef.current = contextSafe(() => {
+    onIdle(() => {
       root.querySelectorAll<HTMLElement>('.rs-row b[data-value]').forEach((number) => {
         number.textContent = number.dataset.value ?? number.textContent;
       });
@@ -212,34 +170,10 @@ export function CardResultScreen({
         },
       });
     });
-    let idled = false;
-    const idle = idleRef.current;
-    idleRef.current = () => {
-      if (idled) return;
-      idled = true;
-      idle?.();
-    };
-    tl.eventCallback('onComplete', () => idleRef.current?.());
-    return () => {
-      particles.dispose();
-      timelineRef.current = null;
-      idleRef.current = null;
-    };
-  }, { scope: rootRef, dependencies: [outcome.result], revertOnUpdate: true });
+    return tl;
+  });
 
-  // 完成(時間が来た・● で 飛ばした):発表を 終わりまで進めて ゆっくりの動きへ
-  useEffect(() => {
-    if (!done) return;
-    const tl = timelineRef.current;
-    if (tl && tl.progress() < 1) {
-      skippingRef.current = true;
-      tl.progress(1);
-      skippingRef.current = false;
-    }
-    idleRef.current?.();
-  }, [done]);
-
-  const typeColor = TYPE_COLOR[getAttributeTheme(monster.attribute)] ?? TYPE_COLOR.neutral;
+  const typeColor = ceremonyColor(monster.attribute);
   return (
     // key:勝ち・負けが変わったら(開発者メニューで かち → まけ など)作り直す
     <main key={outcome.result} ref={rootRef} className={`screen result-screen card-result rs-screen rs-screen--${outcome.result}`}>

@@ -12,6 +12,61 @@
 .splash--leaving {
   opacity: 0;
 }
+
+/* ロゴの下、または対戦入口の中央。画面の基準は1920×1080。 */
+.load-status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 660px;
+  height: 136px;
+  box-sizing: border-box;
+  padding: 0 44px 0 168px;
+  background: linear-gradient(155deg, #1b5546, #0c302d);
+  border: 4px solid #b5ea79;
+  border-radius: 68px;
+  box-shadow: inset 0 -7px #082a2780, 0 10px 30px #001c1a66;
+  color: #fff;
+  font: 400 34px/1.4 var(--font-title);
+}
+.splash .load-status {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.load-status .load-status__guide {
+  width: 196px;
+  height: 196px;
+  left: -28px;
+  bottom: -16px;
+}
+.load-status__body { flex: 1; }
+.load-status__line { display: flex; justify-content: space-between; align-items: baseline; }
+.load-status__line b { color: #ffea8c; font-weight: 400; font-variant-numeric: tabular-nums; }
+.load-status__track {
+  height: 22px;
+  margin-top: 10px;
+  background: #06231f;
+  border: 3px solid #07221d;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.load-status__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #87dd56, #ffdf61);
+  box-shadow: inset 0 5px #ffffff4d;
+  transition: width 180ms ease-out;
+}
+.load-status__track:not([aria-valuenow]) .load-status__fill {
+  width: 38%;
+  animation: finding-guide 1.1s ease-in-out infinite alternate;
+}
+@keyframes finding-guide { to { transform: translateX(163%); } }
+@media (prefers-reduced-motion: reduce) {
+  .load-status__track:not([aria-valuenow]) .load-status__fill { animation: none; }
+}
 .splash__logo {
   grid-area: 1 / 1;
   display: block;

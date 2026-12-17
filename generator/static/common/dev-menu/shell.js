@@ -612,12 +612,7 @@
     const saved = safely(() => window.localStorage.getItem(CAT_KEY), null);
     current = catalog.category(saved) ? saved : "fav";
 
-    const toggle = h("button", "mdm-toggle", "⚙");
-    toggle.type = "button";
-    toggle.title = "開発者メニュー(D キー)";
-    toggle.setAttribute("aria-label", "開発者メニューを開く");
-    toggle.addEventListener("click", () => setOpen(!open));
-
+    // 右下の ⚙ は 置かない(2026年12月17日。依頼者が決めた。開くのは D キーだけ)
     const backdrop = h("div", "mdm-backdrop");
     backdrop.hidden = true;
     // うしろの ゲームへ クリックを 渡さない
@@ -689,8 +684,8 @@
     previewBox.hidden = true;
     previewBox.addEventListener("click", (ev) => { if (ev.target === previewBox) closePreview(); });
 
-    document.body.append(toggle, backdrop, panel, previewBox);
-    dom = { toggle, backdrop, panel, where, chips, body, select, confirm: confirmBox, preview: previewBox };
+    document.body.append(backdrop, panel, previewBox);
+    dom = { backdrop, panel, where, chips, body, select, confirm: confirmBox, preview: previewBox };
     // 返す「外す」は 自分が つないだ分だけ(あとから 別のページ部品が つなぎ直していたら 何もしない。
     // React は 前の画面の 後片づけを 次の画面の 取り付けより あとに 走らせることがある)
     return () => { if (host === nextHost) detach(); };
@@ -702,7 +697,7 @@
     closeConfirm(false);
     open = false;
     Object.keys(slotApis).forEach((key) => slotApis[key].forEach((api) => safely(() => { if (api.hide) api.hide(); if (api.destroy) api.destroy(); })));
-    [dom.toggle, dom.backdrop, dom.panel, dom.preview].forEach((node) => node.remove());
+    [dom.backdrop, dom.panel, dom.preview].forEach((node) => node.remove());
     dom = null;
     host = null;
     updaters = {};

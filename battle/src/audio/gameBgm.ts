@@ -125,17 +125,18 @@ function getPlayer(track: GameBgmTrack): HTMLAudioElement | null {
 
 /**
  * 起動のスプラッシュ(boot/)から:その曲を 止まらずに鳴らせるところまで 先に読みこむ(鳴らさない)。
- * 読めたら・読めなかったら 解決する
+ * 失敗は起動レポートに残し、タイトル操作は待たせない。
  */
 export function preloadGameBgm(track: GameBgmTrack): Promise<void> {
   const audio = getPlayer(track);
   // HAVE_ENOUGH_DATA(4)なら もう読めている
   if (!audio || audio.readyState >= 4 || typeof audio.addEventListener !== 'function') return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
+  return new Promise((resolve, reject) => {
+    const done = (event: Event) => {
       audio.removeEventListener('canplaythrough', done);
       audio.removeEventListener('error', done);
-      resolve();
+      if (event.type === 'error') reject(new Error(track));
+      else resolve();
     };
     audio.addEventListener('canplaythrough', done);
     audio.addEventListener('error', done);

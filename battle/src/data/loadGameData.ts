@@ -17,6 +17,8 @@ export interface GameData {
 type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export interface LoadOptions {
+  /** 必要なデータの組ごとの進捗(0〜1)。 */
+  onProgress?: (value: number) => void;
   /** 生成したモンスターの ID。あればプレイヤーをサーバーから読み、CPU は見本から選ぶ */
   photoId?: string | null;
   /** 見本(テストプレイ)のときの名前。サーバーに渡す */
@@ -77,7 +79,7 @@ function parseConfig(value: unknown): GameConfig {
 
 async function fetchJson(fetcher: Fetcher, path: string): Promise<unknown> {
   const response = await fetcher(path);
-  if (!response.ok) throw new Error(`${path} を読み込めませんでした。`);
+  if (!response.ok) throw new Error(path.startsWith('/api/') ? 'きみの モンスターを 読み込めませんでした。' : `${path} を読み込めませんでした。`);
   return response.json();
 }
 
@@ -198,16 +200,24 @@ async function loadSamples(fetcher: Fetcher) {
 export async function loadGameData(fetcher: Fetcher = fetch, options: LoadOptions = {}): Promise<GameData> {
   const pickIndex = options.pickIndex ?? ((length: number) => Math.floor(Math.random() * length));
   // 4系統の通信を並行し、抽選はボス → 1体目の順を保つ。
+  let completed = 0;
+  const total = options.photoId ? 4 : 3;
+  const done = <T>(value: T): T => {
+    if (++completed < total) options.onProgress?.(completed / total);
+    return value;
+  };
   const [{ config, monsters }, boss, round1, generated] = await Promise.all([
-    loadSamples(fetcher),
-    pickBoss(fetcher, pickIndex, options.bossId),
-    loadRound1Opponents(fetcher),
-    options.photoId ? fetchJson(fetcher, battleMonsterUrl(options.photoId, options.playerName)).then(parseMonster) : null,
+    loadSamples(fetcher).then(done),
+    pickBoss(fetcher, pickIndex, options.bossId).then(done),
+    loadRound1Opponents(fetcher).then(done),
+    options.photoId ? fetchJson(fetcher, battleMonsterUrl(options.photoId, options.playerName)).then(parseMonster).then(done) : null,
   ]);
   const player = generated ?? monsters.find((monster) => monster.id === config.samplePlayerMonsterId);
   const cpu = boss ?? (generated ? monsters[pickIndex(monsters.length)]
     : monsters.find((monster) => monster.id === config.sampleCpuMonsterId));
 
   if (!player || !cpu) throw new Error('対戦に使うモンスターが見つかりません。');
-  return { player, cpu, practiceCpu: await pickPracticeCpu(fetcher, round1, monsters, player, cpu, pickIndex) };
+  const practiceCpu = await pickPracticeCpu(fetcher, round1, monsters, player, cpu, pickIndex);
+  options.onProgress?.(1);
+  return { player, cpu, practiceCpu };
 }

@@ -6,14 +6,14 @@
 //   ?open=<フォルダ名>:そのカードを 大きく見せた状態から
 //   ?from=title:PC のタイトルの → から来た(「もどる」で /battle/ へ。90秒 押されなければ 自動で もどる)
 //   ?from=dev・?dev=1:一覧から 開発者メニューへ戻れる
-//   開発者メニュー(D キー・⚙。共通パネル common/dev-menu/)は ?from=title・?from=dev・?dev=1 のときだけ 読む。
+//   開発者メニュー(D キー。共通パネル common/dev-menu/)は ?from=title・?from=dev・?dev=1 のときだけ 読む。
 //   スマホ・一般の人が見る 素の /gallery では 読まない(2026年12月14日。design/dev-menu.md)
 // 操作は タップ・クリックと、会場の3つのボタン(← / Enter・Space / →)だけで できる
-"use strict";
+import { createGalleryList, noLabel } from "./gallery-list.js";
+import { cardViewUrl, createCardViewer } from "./gallery-viewer.js";
 
 const params = new URLSearchParams(location.search);
 const DEV = params.get("dev") === "1";
-const PAGE = 60;
 const FROM = params.get("from");
 const HAS_BACK = FROM === "title" || FROM === "dev" || DEV;
 // PC で 放っておかれたら タイトルへ もどる(キオスクが 一覧のまま止まらないように)
@@ -95,31 +95,11 @@ function saveTitleBgmHandoff() {
 
 startTitleBgm();
 
-// タイプのアイコン(card.js の ELEMENT_LABELS と同じ)
-const ELEMENT_ICONS = {
-  "火": "🔥", "水": "💧", "草": "🌿", "光": "✨", "雷": "⚡", "闇": "🌙", "風": "🌪️", "土": "🪨", "無": "⚪",
-};
-
-const gridEl = document.getElementById("g-grid");
-const countEl = document.getElementById("g-count");
-const moreEl = document.getElementById("g-more");
-const viewerEl = document.getElementById("g-viewer");
-const cardEl = document.getElementById("g-card");
-const devEl = document.getElementById("g-dev");
-const prevEl = document.getElementById("g-prev");
-const nextEl = document.getElementById("g-next");
 const backEl = document.getElementById("g-back");
-const closeEl = document.getElementById("g-close");
-if (DEV) {
-  viewerEl.classList.add("g-viewer--record");
-  closeEl.textContent = "← 一覧に戻る";
-}
-
-const monsters = [];   // 読んだぶん(新しい順)
-let total = 0;
+const list = createGalleryList(selectCard);
+const { monsters, tileAt, loadMore } = list;
+const viewer = createCardViewer({ showRecord: DEV, onMove: moveCursor, onClose: restoreCursor });
 let cursor = 0;        // ← → で えらんでいる位置(-1 = 「もどる」)
-let viewing = -1;      // 大きく見せている位置(-1 = 一覧)
-let loading = null;
 
 // ---- キオスク・スマホで 選択・長押しのメニュー・ドラッグを止める(開発者向けの欄の中は ふつう) ----
 for (const type of ["contextmenu", "dragstart", "selectstart"]) {
@@ -128,88 +108,24 @@ for (const type of ["contextmenu", "dragstart", "selectstart"]) {
   });
 }
 
-function noLabel(m) {
-  // PC 2台で 2台目の「番号まち」(1台目から まだ No. が 届いていない)は null
-  return "No." + (Number.isInteger(m.no) ? String(m.no).padStart(4, "0") : "----");
+function selectCard(index) {
+  setCursor(index, false);
+  openViewer(index);
 }
 
-function tileOf(m, index) {
-  const li = document.createElement("li");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "g-tile";
-  btn.dataset.element = m.element;
-  btn.dataset.index = String(index);
-  btn.setAttribute("aria-label", `${m.name}(${noLabel(m)})`);
-
-  const img = document.createElement("img");
-  img.className = "g-thumb";
-  img.src = m.thumb;
-  img.alt = "";
-  img.loading = "lazy";
-  img.decoding = "async";
-
-  const info = document.createElement("div");
-  info.className = "g-info";
-  const meta = document.createElement("div");
-  meta.className = "g-meta";
-  const no = document.createElement("span");
-  no.textContent = `${m.day} ${noLabel(m)}`;
-  const el = document.createElement("span");
-  el.textContent = ELEMENT_ICONS[m.element] || "";
-  meta.append(no, el);
-  const name = document.createElement("p");
-  name.className = "g-name";
-  name.textContent = m.name;
-  const recipe = document.createElement("p");
-  recipe.className = "g-recipe";
-  recipe.textContent = [m.animal, m.object].filter(Boolean).join(" × ");
-  info.append(meta, name, recipe);
-
-  btn.append(img, info);
-  btn.addEventListener("click", () => {
-    setCursor(index, false);
-    openViewer(index);
-  });
-  li.append(btn);
-  return li;
+function openViewer(index) {
+  viewer.open(monsters[index], index, list.total);
 }
 
-async function loadMore() {
-  if (loading) return loading;
-  loading = (async () => {
-    try {
-      const res = await fetch(`/api/gallery?offset=${monsters.length}&limit=${PAGE}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(res.status);
-      const data = await res.json();
-      total = data.total;
-      const start = monsters.length;
-      data.monsters.forEach((m, i) => {
-        monsters.push(m);
-        gridEl.append(tileOf(m, start + i));
-      });
-      countEl.textContent = total ? `ぜんぶで ${total} たい` : "";
-      document.getElementById("g-empty").hidden = total > 0;
-      moreEl.hidden = monsters.length >= total;
-    } catch (e) {
-      console.warn("一覧を読めませんでした", e);
-      document.getElementById("g-error").hidden = false;
-    } finally {
-      loading = null;
-    }
-  })();
-  return loading;
-}
-moreEl.addEventListener("click", () => loadMore());
-
-function tileAt(index) {
-  return gridEl.querySelector(`.g-tile[data-index="${index}"]`);
+function restoreCursor() {
+  setCursor(cursor);
+  tileAt(cursor)?.focus({ preventScroll: true });
 }
 
 function setCursor(index, scroll = true) {
   document.querySelector(".is-cursor")?.classList.remove("is-cursor");
   // 先頭のカードで ← を押すと「もどる」へ(大きく見せているあいだは カードだけ)
-  const min = HAS_BACK && viewing < 0 ? -1 : 0;
+  const min = HAS_BACK && !viewer.current ? -1 : 0;
   cursor = Math.max(min, Math.min(index, monsters.length - 1));
   const target = cursor < 0 ? backEl : tileAt(cursor);
   if (!target) return;
@@ -220,72 +136,15 @@ function setCursor(index, scroll = true) {
 // 端まで来たら つづきを読む(会場のボタンでも ぜんぶ見られるように)
 async function moveCursor(step) {
   let next = cursor + step;
-  if (next >= monsters.length && monsters.length < total) {
+  if (next >= monsters.length && monsters.length < list.total) {
     await loadMore();
   }
-  if (viewing >= 0) {
+  if (viewer.current) {
     next = Math.max(0, Math.min(next, monsters.length - 1));
-    if (next !== viewing) openViewer(next);
+    if (monsters[next] !== viewer.current) openViewer(next);
     setCursor(next, false);
   } else {
     setCursor(next);
-  }
-}
-
-// ---- 大きく見せる ----
-function openViewer(index) {
-  const m = monsters[index];
-  if (!m) return;
-  viewing = index;
-  cardEl.src = `/card?id=${encodeURIComponent(m.id)}&embed=1`;
-  viewerEl.hidden = false;
-  document.body.classList.add("viewer-open");
-  prevEl.disabled = index <= 0;
-  nextEl.disabled = index >= total - 1;
-  if (DEV) showDetail(m);
-}
-
-function closeViewer() {
-  viewing = -1;
-  viewerEl.hidden = true;
-  cardEl.src = "about:blank";
-  document.body.classList.remove("viewer-open");
-  setCursor(cursor);
-  tileAt(cursor)?.focus({ preventScroll: true });
-}
-
-prevEl.addEventListener("click", () => moveCursor(-1));
-nextEl.addEventListener("click", () => moveCursor(1));
-closeEl.addEventListener("click", closeViewer);
-// カードの外(暗いところ)を押しても とじる
-viewerEl.addEventListener("click", (e) => {
-  if (e.target === viewerEl) closeViewer();
-});
-
-// 開発者向け:作り方の記録
-async function showDetail(m) {
-  devEl.hidden = false;
-  devEl.textContent = "よみこみ中…";
-  try {
-    const res = await fetch(`/api/gallery-detail/${encodeURIComponent(m.id)}`, { cache: "no-store" });
-    if (!res.ok) throw new Error(res.status);
-    const d = await res.json();
-    if (monsters[viewing]?.id !== m.id) return;   // 読むあいだに となりへ移った
-    devEl.textContent = "";
-    const section = (title, text) => {
-      const h = document.createElement("h2");
-      h.textContent = title;
-      const pre = document.createElement("pre");
-      pre.textContent = text;
-      devEl.append(h, pre);
-    };
-    section("フォルダ", `${d.id}(${d.created_at})${d.cost_yen != null ? ` 約${Number(d.cost_yen).toFixed(1)}円` : ""}`);
-    section("説明", d.description || "(なし)");
-    section("画像のプロンプト", d.image_prompt || "(なし)");
-    section("design_plan", JSON.stringify(d.design_plan, null, 2));
-    section("settings", JSON.stringify(d.settings, null, 2));
-  } catch (e) {
-    devEl.textContent = "記録を読めませんでした";
   }
 }
 
@@ -341,21 +200,21 @@ document.addEventListener("keydown", (e) => {
   if (key === "ArrowLeft") moveCursor(-1);
   else if (key === "ArrowRight") moveCursor(1);
   else if (key === "Enter" || key === " ") {
-    if (viewing >= 0) closeViewer();
+    if (viewer.current) viewer.close();
     else if (cursor < 0) goBack();
     else openViewer(cursor);
-  } else if (key === "Escape" && viewing >= 0) closeViewer();
+  } else if (key === "Escape" && viewer.current) viewer.close();
   else handled = false;
   if (handled) {
     e.preventDefault();
     document.body.classList.add("keys");
-    if (viewing < 0) setCursor(cursor);
+    if (!viewer.current) setCursor(cursor);
   }
 });
 // タップ・マウスに もどったら カーソルの光と キーの案内を消す
 document.addEventListener("pointerdown", () => {
   document.body.classList.remove("keys");
-  if (viewing < 0) document.querySelector(".is-cursor")?.classList.remove("is-cursor");
+  if (!viewer.current) document.querySelector(".is-cursor")?.classList.remove("is-cursor");
 });
 
 // ---- 開発者メニュー(共通パネル)----
@@ -388,13 +247,13 @@ function attachDevMenu() {
   dev.services.ensurePerf(() => dev.shell.refresh());
   dev.shell.attach({
     page: "gallery",
-    location: () => (DEV ? "カード + 記録" : "みんなのカード") + (viewing >= 0 && monsters[viewing] ? " › " + monsters[viewing].name : ""),
-    status: () => ({ data: total ? "実データ(" + total + " たい)" : "データ なし" }),
+    location: () => (DEV ? "カード + 記録" : "みんなのカード") + (viewer.current ? " › " + viewer.current.name : ""),
+    status: () => ({ data: list.total ? "実データ(" + list.total + " たい)" : "データ なし" }),
     leaveRisk: () => null,
     // いま 大きく見せている カード(なければ カーソルの カード)
     cardTarget: () => {
-      const m = monsters[viewing >= 0 ? viewing : cursor];
-      return m ? { id: m.id, label: m.name + "(" + noLabel(m) + ")", viewUrl: "/card?id=" + encodeURIComponent(m.id) + "&embed=1" } : null;
+      const m = viewer.current ?? monsters[cursor];
+      return m ? { id: m.id, label: m.name + "(" + noLabel(m) + ")", viewUrl: cardViewUrl(m.id) } : null;
     },
     onOpenChange: () => resetIdle(),
   });
@@ -408,8 +267,5 @@ loadMore().then(() => {
   // カードが1枚もないときは はじめから「もどる」に
   if (!monsters.length && HAS_BACK) cursor = -1;
   const index = monsters.findIndex((m) => m.id === params.get("open"));
-  if (index >= 0) {
-    setCursor(index, false);
-    openViewer(index);
-  }
+  if (index >= 0) selectCard(index);
 });

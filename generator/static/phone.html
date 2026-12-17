@@ -29,7 +29,7 @@
   </div>
 
   <!-- 撮影待ち:動物をえらんで撮影する(2026年12月1日に プルダウン → カテゴリの折りたたみ + 絵のタイル。依頼者のモックアップ)。
-       カテゴリとタイルは phone.js が /api/animals から作る -->
+       カテゴリとタイルは phone/animal-picker.js が /api/animals から作る -->
   <div id="view-ready" class="view pick hidden">
     <h1 class="pick-title">いきものを えらんでね!</h1>
     <div id="pick-list" class="pick-list"></div>
@@ -47,7 +47,7 @@
   </div>
 
   <!-- 系統えらび(2026年12月12日。依頼者と決めた:かっこいい / かわいい / こわい)。
-       はじめは 動物ごとの おすすめ(app/moods.py)を選んでおく。タイルは phone.js が /api/animals の moods から作る -->
+       はじめは 動物ごとの おすすめ(app/moods.py)を選んでおく。タイルは phone/mood-picker.js が /api/animals の moods から作る -->
   <div id="view-mood" class="view pick mood hidden">
     <h1 class="pick-title">どんな モンスターに する?</h1>
     <div class="mood-animal pick-chosen">
@@ -119,6 +119,6 @@
   </div>
 
   <script src="/static/common/shared.js"></script>
-  <script src="/static/phone.js"></script>
+  <script type="module" src="/static/phone.js"></script>
 </body>
 </html>

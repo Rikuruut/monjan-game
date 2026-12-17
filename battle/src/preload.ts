@@ -12,19 +12,26 @@ import { assetUrl } from './integration';
 // ゲームの進み方は待たない(読めなくても、出たときに読むだけ)
 const BATTLE_BACKGROUND = assetUrl('/backgrounds/card-table-battle.png');
 
-/** 絵を1枚 読んで展開する。読めたら・読めなかったら 解決する(起動のスプラッシュは これを待つ) */
+// 同じページで複数の場面が使う画像の取得と展開を共有。失敗時は次の要求で取り直す。
+const decoded = new Map<string, Promise<void>>();
 export function preloadImage(url: string): Promise<void> {
   if (typeof Image === 'undefined') return Promise.resolve();
+  const cached = decoded.get(url);
+  if (cached) return cached;
   const img = new Image();
   img.decoding = 'async';
   img.src = url;
-  // decode のない環境(テストの jsdom など)では、読みこみだけ
   if (typeof img.decode !== 'function') return Promise.resolve();
-  return img.decode().catch(() => {});
+  const loading = img.decode().catch(error => {
+    decoded.delete(url);
+    throw error;
+  });
+  decoded.set(url, loading);
+  return loading;
 }
 
 export function preloadImages(urls: string[]): Promise<void> {
-  return Promise.all(urls.map(preloadImage)).then(() => undefined);
+  return Promise.allSettled(urls.map(preloadImage)).then(() => undefined);
 }
 
 /** 最初の遊び方で使う手だけを待ち、残りは説明中に展開する。 */

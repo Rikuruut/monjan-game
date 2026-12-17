@@ -2,7 +2,7 @@ import type { GameSound } from '../audio/gameAudio';
 
 // 決着の演出(⑪。2026年12月13日。依頼者と決めた。試作は design/result-ceremony.html・仕様は design/result-ceremony.md)。
 // 時刻は round-end に入った瞬間(命中を見せ終わったとき)を 0 とした ms。
-// 進み方(完成・音・BGM)は useCardBattle.ts が この表で タイマーを積み、見た目の GSAP(RoundEndCeremony.tsx)も 同じ表を読む
+// 進み方(完成・音・BGM)は useCeremonyPlayback.ts が この表で タイマーを積み、見た目の GSAP(RoundEndCeremony.tsx)も 同じ表を読む
 
 /** next:次のラウンド(ボス)へ / clear:全ラウンドに 勝った(ボス撃破)/ lose:負け */
 export type CeremonyKind = 'next' | 'clear' | 'lose';

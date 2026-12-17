@@ -1,41 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
+import { LoadingStatus } from '../components/LoadingStatus';
 import { SCHOOL_LOGO_PATH, TITLE_LOGO_PATH } from '../components/Scenery';
 import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
-import { SPLASH_FADE_MS, SPLASH_MAX_MS, SPLASH_MIN_MS, SPLASH_STUDIO_MS } from '../timings';
+import { useSplashSequence, type SplashOptions } from '../hooks/useSplashSequence';
+import { SPLASH_FADE_MS, SPLASH_STUDIO_MS } from '../timings';
 
-// 起動のスプラッシュ(2026年11月30日):黒い画面に ゲームロゴが 浮かび上がり、そのあいだに 字体・絵・音を 先に読む(boot/)。
-// ロゴを見せる最短の時間(SPLASH_MIN_MS)と 読みこみ(load)の 両方が終わったら 黒へ消えて onDone。
-// 読みこみが長くても SPLASH_MAX_MS で打ち切る。3つのボタンは効かない(飛ばすと 読みこみの意味がないので)。
-// 2026年12月2日:はじめに 白い画面で「MIYAJYO presents」(学校のロゴ。よくあるゲームの 会社ロゴの出し方)→ 黒へ → モンじゃん! のロゴ。
-// タイトルコール・アニメを足すときは ここの timeline に足して、SPLASH_MIN_MS を のばす
-
-export function SplashScreen({ load, onDone }: { load: () => Promise<unknown>; onDone: () => void }) {
+// 学校のロゴとゲームロゴの演出。タイトルへ進む時刻は useSplashSequence が決める。
+export function SplashScreen(options: SplashOptions) {
   const rootRef = useRef<HTMLElement>(null);
-  const [leaving, setLeaving] = useState(false);
-  const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
-
-  useEffect(() => {
-    let alive = true;
-    let minDone = false;
-    let loadDone = false;
-    let leaveTimer = 0;
-    const leave = () => {
-      if (!alive || leaveTimer) return;
-      setLeaving(true);
-      leaveTimer = window.setTimeout(() => { if (alive) onDoneRef.current(); }, SPLASH_FADE_MS);
-    };
-    const check = () => { if (minDone && loadDone) leave(); };
-    const minTimer = window.setTimeout(() => { minDone = true; check(); }, SPLASH_MIN_MS);
-    const maxTimer = window.setTimeout(leave, SPLASH_MAX_MS);
-    load().catch(() => {}).finally(() => { loadDone = true; check(); });
-    return () => {
-      alive = false;
-      window.clearTimeout(minTimer);
-      window.clearTimeout(maxTimer);
-      window.clearTimeout(leaveTimer);
-    };
-  }, [load]);
+  const { leaving, waiting, progress } = useSplashSequence(options);
 
   // 1. 学校のロゴ:白い画面が ふわっと出る → MIYAJYO が 左から右へ 現れて 少し寄る → presents が 字間を広げながら → 黒へ消える
   // 2. モンじゃん! のロゴが 暗がりから ふわっと 浮かび上がる(光が ぼやけて にじみ、しずまる)→ うしろの光が ゆっくり ひろがる
@@ -81,6 +54,7 @@ export function SplashScreen({ load, onDone }: { load: () => Promise<unknown>; o
       style={{ '--splash-fade': `${SPLASH_FADE_MS}ms` } as CSSProperties}
     >
       <div className="splash__glow" aria-hidden="true" />
+      {waiting && <LoadingStatus progress={progress} />}
       <img className="splash__logo" src={TITLE_LOGO_PATH} alt="モンじゃん！" width={1774} height={887} draggable={false} />
       {/* 学校のロゴ(黒い層の上に重ねる。GSAP が出して 消す) */}
       <div className="splash__studio" data-testid="splash-studio">

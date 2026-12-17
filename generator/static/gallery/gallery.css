@@ -147,7 +147,7 @@ main { padding: 6px 14px max(24px, env(safe-area-inset-bottom)); }
 }
 
 .g-empty { text-align: center; font-size: 20px; font-weight: 700; margin: 48px 0; }
-.g-more {
+.g-more:not([hidden]) {
   display: block;
   margin: 22px auto 0;
   padding: 12px 36px;

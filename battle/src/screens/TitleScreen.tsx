@@ -1,15 +1,24 @@
 import { useRef } from 'react';
+import { PadMark } from '../components/PadMark';
 import { Backdrop, Logo } from '../components/Scenery';
 import { landFromAbove, popIn } from '../fx/entrance';
 import { useGSAP } from '../fx/gsap';
-import { PadMark } from '../components/PadMark';
+import { usePadButtons } from '../integration';
 
-// タイトル:ロゴの下に 大きな金の札「● スタート！」、右下に「みんなの カード ▶」。
-// 2026年12月7日:下の操作盤(Deck)の帯をやめた(依頼者と決めた。ゲームらしく・遠くから見やすく)。
-// 会場の3つのボタンは これまでどおり App.tsx の usePadButtons が受ける(中 = スタート・→ = みんなの カード)。ここのボタンはマウスでも押せる見本
-// onGallery:→ ボタン「みんなの カード」(展示だけ。2026年12月3日。ないときは出さない)
-export function TitleScreen({ onStart, onGallery }: { onStart: () => void; onGallery?: () => void }) {
+interface TitleScreenProps {
+  onStart: () => void;
+  /** 展示だけ。「みんなの カード」の表示と右ボタンの操作を一緒に有効にする。 */
+  onGallery?: () => void;
+}
+
+export function TitleScreen({ onStart, onGallery }: TitleScreenProps) {
   const rootRef = useRef<HTMLElement>(null);
+
+  usePadButtons((button) => {
+    if (button === 'center') onStart();
+    if (button === 'right') onGallery?.();
+  });
+
   // ロゴが 上から落ちてきて はずみ、スタートの札と案内が ポンと出る。
   // 登場の動き(GSAP)は 外の枠、脈打ち(CSS)は 中の要素に付けて、transform を取り合わないようにしている
   useGSAP(() => {

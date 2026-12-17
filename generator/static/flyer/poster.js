@@ -28,7 +28,7 @@ for (const frame of document.querySelectorAll("iframe[data-monster]")) {
     .then((res) => res.json())
     .then((m) => {
       const card = toCardData(m);
-      // 物の名前を ポスターの 式に そろえたいときは data-object で 上書き(ジェリードの「写真」→「いちご」など。まだ 決めていない)
+      // 物の名前を ポスターの 式に そろえたいときは data-object で 上書き
       if (frame.dataset.object) card.object = frame.dataset.object;
       frame.src = "/card?embed=1&data=" + encodeURIComponent(JSON.stringify(card));
     })

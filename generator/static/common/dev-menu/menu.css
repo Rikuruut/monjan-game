@@ -1,7 +1,7 @@
 /* モンじゃん! 開発者メニューの 共通パネル(2026年12月14日。design/dev-menu.md の 2.)。
    撮影・一覧は <link> で、バトルは Vite が 同じファイルを 取りこむ。ゲーム本体の CSS と ぶつからないよう 名前は mdm- で始める。
    右から開く 幅 760px(最大 96vw)・高さ 100%。左列(目的)176px・右(操作)は 残り。ゲームの拡大縮小とは 別(窓に 直接 置く) */
-.mdm, .mdm-toggle, .mdm-backdrop, .mdm-preview {
+.mdm, .mdm-backdrop, .mdm-preview {
   --mdm-navy: #1F2F4F;
   --mdm-paper: #F7F4EE;
   --mdm-card: #ffffff;
@@ -14,16 +14,6 @@
 }
 .mdm, .mdm * { box-sizing: border-box; -webkit-user-select: text; user-select: text; }
 .mdm [hidden], .mdm-backdrop[hidden], .mdm-preview[hidden], .mdm[hidden] { display: none !important; }
-
-/* ⚙(右下) */
-.mdm-toggle {
-  position: fixed; right: 14px; bottom: 12px; z-index: 9000;
-  width: 38px; height: 38px; padding: 0;
-  font-size: 24px; line-height: 1; color: #8fb1d6;
-  background: none; border: 2px solid #3f5a85; border-radius: 50%;
-  opacity: 0.45; cursor: pointer;
-}
-.mdm-toggle:hover, .mdm-toggle:focus-visible { opacity: 1; }
 
 /* うしろの ゲームへ クリックを 渡さない(映像は 見えるまま) */
 .mdm-backdrop { position: fixed; inset: 0; z-index: 9001; background: transparent; }

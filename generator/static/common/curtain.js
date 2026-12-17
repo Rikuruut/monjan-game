@@ -2,7 +2,7 @@
 //
 //   葉と花びらが うずを巻いて画面を覆い(閉じる)→ 次のページへ移る → 次のページは 覆われた状態から始まり、
 //   葉が 右上へ 風に飛ばされて開く。撮影側(themes/fusion/index.html)と バトル側(battle/index.html)の両方が <head> で読む。
-//   window.monjanCurtain.leave(url) で 閉じてから移る(撮影側の core.js の goBattle・バトル側の integration.ts の navigateTo)。
+//   window.monjanCurtain.leave(url) で 閉じてから移る(撮影側の result.js の goBattle・バトル側の integration.ts の navigateTo)。
 //   window.monjanCurtain.swap(fn) は ページの中の画面の切りかえ用(2026年12月1日。スマホ phone.js):閉じる → fn() → 開く。
 //   読めないとき・使わないときは、これまでどおり すぐ移る(呼ぶ側が location.href にする)。
 //

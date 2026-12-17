@@ -93,6 +93,21 @@ def test_themes_and_pc_page(client, monkeypatch):
     assert client.get("/").headers["cache-control"] == "no-cache"
 
 
+def test_pc_screen_scripts_are_ready_before_core(client):
+    # core.js は読み込み時に各画面のボタンと表示を用意する。
+    page = client.get("/").text
+    core = page.index('<script src="/static/common/core.js">')
+    for name in (
+        "capture.js", "fusion-progress.js", "fusion.js", "birth.js", "look-candidates.js", "choices.js",
+        "card-output.js", "result.js",
+    ):
+        path = f"/static/common/{name}"
+        assert page.index(f'<script src="{path}">') < core
+        script = client.get(path)
+        assert script.status_code == 200
+        assert script.headers["cache-control"] == "no-cache"
+
+
 def test_sound_test_page_is_served(client):
     res = client.get("/sound-test")
     assert res.status_code == 200
@@ -115,6 +130,7 @@ def test_phone_is_camera_app(client):
     html = client.get("/phone").text
     assert "<title>モンじゃんカメラ</title>" in html
     assert "/static/phone/camera-apple-touch-icon.png" in html
+    assert '<script type="module" src="/static/phone.js">' in html
     assert "data-gallery-open" not in html and "gallery-sheet" not in html
     manifest = client.get("/static/phone/camera.webmanifest")
     assert manifest.status_code == 200
@@ -122,6 +138,15 @@ def test_phone_is_camera_app(client):
     assert data["short_name"] == "モンじゃんカメラ" and data["start_url"] == "/phone"
     for icon in data["icons"]:
         assert client.get(icon["src"]).status_code == 200
+
+
+@pytest.mark.parametrize("script", [
+    "phone.js", "phone/animal-picker.js", "phone/mood-picker.js", "phone/photo-capture.js", "phone/photo.js",
+])
+def test_phone_modules_served_as_javascript(client, script):
+    res = client.get(f"/static/{script}")
+    assert res.status_code == 200
+    assert res.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
 
 
 def test_info_and_qr(client):

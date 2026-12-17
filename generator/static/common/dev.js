@@ -62,19 +62,19 @@ const genHost = {
   page: "gen",
   location: () => "撮影 › " + (SCENE_LABELS[state.scene] || state.scene),
   status: () => ({
-    data: cardId() !== "demo" ? "実データ" : state.scene === "s1" && !stage.classList.contains("has-photo") ? "撮影待ち(データなし)" : "見本を使用中",
+    data: cardOutput.cardId() !== "demo" ? "実データ" : state.scene === "s1" && !stage.classList.contains("has-photo") ? "撮影待ち(データなし)" : "見本を使用中",
     manual: manualPlay ? "手動テスト中" : "",
   }),
   // 本物の写真が 届いたあと(合体中・誕生後)は、ページを移ると その表示を 失う
-  leaveRisk: () => (cardId() !== "demo" && state.scene !== "s1"
+  leaveRisk: () => (cardOutput.cardId() !== "demo" && state.scene !== "s1"
     ? (state.generating ? "進行中の合体の表示" : "この写真・モンスターの表示") + "(できた絵は outputs/ に 残ります)"
     : null),
   cardTarget: () => {
-    const id = cardId();
+    const id = cardOutput.cardId();
     return {
       id,
-      label: id === "demo" ? "見本(" + shownDemoName() + ")" : "いまのモンスター(" + (state.chosenName || "名前を決める前") + ")",
-      viewUrl: cardUrl(id, "&embed=1"),
+      label: id === "demo" ? "見本(" + cardOutput.shownDemoName() + ")" : "いまのモンスター(" + (state.chosenName || "名前を決める前") + ")",
+      viewUrl: cardOutput.cardUrl(id, "&embed=1"),
     };
   },
   slots: DEV_SLOTS,
@@ -292,7 +292,7 @@ async function prepareDemoLooks(ready = [1, 2]) {
   const urls = await demoLooks();
   const sample = demoSample();
   sample.candidate_urls = urls;
-  ready.forEach((i) => setLook(i, urls[i], "ready"));
+  ready.forEach((i) => choiceScreen.setLook(i, urls[i], "ready"));
   return sample;
 }
 
@@ -301,9 +301,9 @@ async function demoAfterBirth(ready) {
   const run = fusionRun;
   const sample = await prepareDemoLooks(ready);
   if (run !== fusionRun) return;
-  const looked = await runLooks(sample);
+  const looked = await choiceScreen.runLooks(sample);
   if (run !== fusionRun) return;
-  await runNaming(sample.monster, { afterLook: looked });
+  await choiceScreen.runNaming(sample.monster, { afterLook: looked });
 }
 
 // 見本のデータで、その場面を表示する。progress は s3 の進み具合(0〜1)
@@ -314,27 +314,25 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
   state.chosenName = "";
   state.mood = "";   // 見本は 系統なし(手動テストプレイは このあと 選んだ系統を 入れ直す)
   state.animal = params.get("animal") || "ゴリラ";
-  el("animal-name").textContent = state.animal;
-  showAnimalIcon(state.animal, "🦍");
-  el("photo").src = params.get("photo") || DEMO_PHOTO;
-  stage.classList.toggle("has-photo", scene !== "s1");
-  stage.classList.toggle("has-animal", scene !== "s1");
-  el("card-img").removeAttribute("src");
-  clearPartial();
+  captureScreen.showPhoto(params.get("photo") || DEMO_PHOTO, {
+    visible: scene !== "s1", fallback: "🦍",
+  });
+  birthScreen.clearImage();
+  fusionScreen.clearPartial();
   renderScene(scene);
   if (scene === "s3") {
-    startTips();
-    showProgressAt(progress);
-    setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
+    fusionProgress.startTips();
+    fusionProgress.showProgressAt(progress);
+    choiceScreen.setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
     // そのタイプの卵(開発者メニューの「たまごのタイプ」か &element=火。なければ 無地の卵)
-    if (eggType) setEggType(eggType);
+    if (eggType) fusionScreen.setEggType(eggType);
     el("demo-progress").value = progress;
     el("demo-progress-value").textContent = Number(progress).toFixed(2);
   }
   if (scene === "s4") {
     // たんじょうは「この すがたで いい?」→ なまええらびから(名前は 誕生のあとに選ぶ。2026年11月27日。すがたは 2026年12月7日)
-    setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
-    fillCard(demoSample());
+    choiceScreen.setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
+    birthScreen.showDemoCard(demoSample());
     demoAfterBirth();
   }
 }
@@ -344,7 +342,7 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
 const BIRTH_DEMO_DELAY_MS = 300;   // がったい中の画面が描かれるのを待つだけの短い間
 function playBirthDemo() {
   showDemo("s3", { progress: 1 });
-  setTimeout(() => birth(demoSample()).then(() => demoAfterBirth()), BIRTH_DEMO_DELAY_MS);
+  setTimeout(() => birthScreen.show(demoSample()).then(() => demoAfterBirth()), BIRTH_DEMO_DELAY_MS);
 }
 
 function runDemo() {
@@ -409,14 +407,15 @@ function playTestRun(onDone) {
       // 絵の候補:1枚目は 1枚目と同時に届き、2枚目は あとから届く(すがたえらびで「かいているよ…」の枠も通す)
       const sample = await prepareDemoLooks([1]);
       if (run !== testPlayRun) return;
-      birth(sample).then(async () => {
+      birthScreen.show(sample).then(async () => {
         if (run !== testPlayRun) return;
         // 守りの時間(出るまで + 出てから)が明けてから押す。押さないと 誕生のあとで止まり、通しの自動プレイが進まない。
         // はじめの1回は 前に押してから NAME_QUIET_MS あける(連打の守り。そのあとは すぐ押せるが、見えるよう あいだを あける)
         // ゆっくり(通しの自動プレイの ✓)は 押す間かくを のばす
         const k = readAutoplay().slow ? 2 : 1;
+        const { NAME_OPEN_DELAY_MS, NAME_ENTRY_MS, LOOK_DONE_MS } = choiceScreen.timing;
         const askOpen = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6 * k;
-        afterSeconds(askOpen + 0.5, () => setLook(2, sample.candidate_urls[2], "ready"));
+        afterSeconds(askOpen + 0.5, () => choiceScreen.setLook(2, sample.candidate_urls[2], "ready"));
         let nameOpen;
         if (Math.random() < 0.5) {
           // ▶ で「ほかの すがたを みる」→ ● で すがたえらび → ▶ を 0〜2回(1枚目のまま・候補1・候補2)→ ● ●
@@ -436,9 +435,9 @@ function playTestRun(onDone) {
         afterSeconds(nameOpen, () => press("right"));
         afterSeconds(nameOpen + 1.0 * k, () => press("center"));
         afterSeconds(nameOpen + 2.0 * k, () => press("center"));
-        const looked = await runLooks(sample);
+        const looked = await choiceScreen.runLooks(sample);
         if (run !== testPlayRun) return;
-        await runNaming(sample.monster, { afterLook: looked });
+        await choiceScreen.runNaming(sample.monster, { afterLook: looked });
         if (run === testPlayRun && onDone) onDone();
       });
     });
@@ -465,7 +464,7 @@ function startManualPlay(settings) {
   };
   // 系統(2026年12月14日。②B):本番の 写真の知らせ(photo_received の mood)の代わり。「もう一回」「とりなおす」でも 同じ系統
   state.mood = manualPlay.mood || "";
-  el("animal-name").textContent = [state.mood ? devOptionLabel("manual-mood", state.mood) : "", state.animal].filter(Boolean).join(" ");
+  captureScreen.showAnimalName(state.mood ? devOptionLabel("manual-mood", state.mood) : "");
   manualPlayHooks = {
     capture: () => { startManualPlay(manualPlay); return true; },   // s1「スマホで とる」・s2「とりなおす」
     fusion: () => { runManualFusion(); return true; },              // s2「がったい!」
@@ -517,13 +516,13 @@ async function runManualFusion() {
     if (run !== testPlayRun) return;
     sample.monster.element = element;
     if (cand === "off") { sample.candidates = 0; sample.candidate_urls = []; }
-    if (cand === "fail") { setLook(1, "", "failed"); setLook(2, "", "failed"); }
-    await birth(sample);
+    if (cand === "fail") { choiceScreen.setLook(1, "", "failed"); choiceScreen.setLook(2, "", "failed"); }
+    await birthScreen.show(sample);
     if (run !== testPlayRun) return;
-    if (cand === "late") afterSeconds(MANUAL_LATE_CANDIDATE_S, () => setLook(2, sample.candidate_urls[2], "ready"));
-    const looked = await runLooks(sample);
+    if (cand === "late") afterSeconds(MANUAL_LATE_CANDIDATE_S, () => choiceScreen.setLook(2, sample.candidate_urls[2], "ready"));
+    const looked = await choiceScreen.runLooks(sample);
     if (run !== testPlayRun) return;
-    await runNaming(sample.monster, { afterLook: looked });
+    await choiceScreen.runNaming(sample.monster, { afterLook: looked });
   });
 }
 
@@ -536,10 +535,10 @@ const TEST_MASH_STOP_BEFORE_S = 3;
 function scheduleTestMash(drawSeconds) {
   const end = 3 + drawSeconds - TEST_MASH_STOP_BEFORE_S;
   const buttons = ["left", "center", "right"];
-  // 色連打(core.js の EGG_MASH):色が 出ていれば 9割は その色(のこりは まちがい・首かしげの 道)。出ていなければ でたらめ
+  // 色連打(fusion.js の EGG_MASH):色が 出ていれば 9割は その色(のこりは まちがい・首かしげの 道)。出ていなければ でたらめ
   const tapAt = (t) => afterSeconds(t, () => {
     if (state.scene !== "s3") return;
-    const asked = eggCall.phase === "mash" && Math.random() < 0.9 ? eggCall.target : null;
+    const asked = fusionScreen.mashTarget && Math.random() < 0.9 ? fusionScreen.mashTarget : null;
     press(asked || buttons[Math.floor(Math.random() * buttons.length)]);
   });
   if (Math.random() < 0.5) {
@@ -562,21 +561,21 @@ el("demo-progress").addEventListener("input", () => {
   const value = Number(el("demo-progress").value);
   el("demo-progress-value").textContent = value.toFixed(2);
   if (state.scene !== "s3") showDemo("s3", { progress: value });
-  else showProgressAt(value);
+  else fusionProgress.showProgressAt(value);
 });
 function demoNameChosen() {
   // 名前の候補を順番に「選ばれた」ことにする(下のボタンで選んだときと同じ動き。決めたあとでも選び直せる)
   const names = state.nameChoices.length ? state.nameChoices : [demoName(), ...DEMO_OTHER_NAMES];
   const current = state.chosenName || names[0];   // まだ選ばれていなければ、いまの名前(先頭)の次から
   const next = names[(names.indexOf(current) + 1) % names.length];
-  onNameChosen({ name: next });
+  choiceScreen.onNameChosen({ name: next });
 }
 function demoPartial() {
   // 途中の絵を、見本の絵で 1枚目 → 2枚目 → 1枚目… と進める(#partial-img のあるテーマだけ見える)
   if (state.scene !== "s3") showDemo("s3", { progress: 0.6 });
   if (!el("partial-img")) { toast("このテーマには 途中の絵が ないよ"); return; }
   const next = (Number(stage.dataset.partial || 0) % DEMO_PARTIAL_COUNT) + 1;
-  showPartial(params.get("img") || DEMO_IMG, next);
+  fusionScreen.showPartial(params.get("img") || DEMO_IMG, next);
 }
 // たまごのタイプ(2026年11月27日):がったい中にして、卵を そのタイプに変身させる。
 // 卵が まだ出ていなければ がったい中(0.6)を出し、卵が出終わってから(約2秒)変身させる(出ている途中だと 絵が変わるだけで 変身が見えない)
@@ -586,9 +585,9 @@ function selectDemoEgg(type) {
   demoEggType = type;
   clearTimeout(demoEggTimer);
   const eggShown = state.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
-  if (eggShown) { setEggType(demoEggType); return; }
+  if (eggShown) { fusionScreen.setEggType(demoEggType); return; }
   showDemo("s3", { progress: 0.6, eggType: "" });   // 無地で出してから
-  demoEggTimer = setTimeout(() => setEggType(demoEggType), EGG_APPEAR_WAIT_MS);
+  demoEggTimer = setTimeout(() => fusionScreen.setEggType(demoEggType), EGG_APPEAR_WAIT_MS);
 }
 // ③ 属性の力の 見くらべ(2026年12月14日。design/fusion-wait-03.md):卵が 出ていなければ 出してから(約3.6秒あと)
 function demoAura(kind) {
@@ -690,7 +689,7 @@ function runAutoplayStep() {
     if (!readAutoplay().on) return;
     // 開発者メニューを 開いているあいだは ページを移らない(閉じたら 進む)
     if (devMenu.shell.isOpen()) { setTimeout(next, 500); return; }
-    goBattle();
+    resultScreen.goBattle();
   }, AUTOPLAY_BATTLE_DELAY_MS));
 }
 

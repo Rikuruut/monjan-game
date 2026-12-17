@@ -81,7 +81,7 @@ export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
   // 自動再生が止められた場合も、スタートボタンやミュート解除のユーザー操作で必ず再試行する。
   useEffect(() => {
     if (!ready) return;
-    preloadBattleBgm('battle');
+    if (track === 'tutorial' || isBattleSong(track)) preloadBattleBgm('battle');
     // バトルの画面に入ったら ボス戦の曲も 先に読んでおく(ボスの登場で すぐ鳴るように)
     if (isBattleSong(track) || track === 'silent') preloadBattleBgm('boss');
     if (isBattleSong(track)) {

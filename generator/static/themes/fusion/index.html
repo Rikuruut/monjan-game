@@ -20,7 +20,7 @@
   テーマ:fusion「たんじょうのもり」(2026年11月2日。宇宙のうず → しぜんのうず → いまの形に作りかえた。元は archive/20261102_before_fusion_*/)
   深い森の奥で、葉っぱ・花びら・光の粒がつむじ風になって回る。写真と動物の玉は、がったいが始まると らせんを描いて うずに吸いこまれ、うずの中心に たまごが生まれる。
   最後は、うずが中心の一点に縮んで止まり、風が はじけて 葉と花びらが舞い、カードが生まれる。
-  動き(撮影・生成・場面の進行・開発者メニュー)は /static/common/ の JavaScript(core.js・dev.js・boot.js)が共通で受け持つ。
+  動き(撮影・生成・場面の進行・開発者メニュー)は /static/common/ の JavaScript が共通で受け持つ。
   使う要素(ID)は、core.js の先頭の「テーマとの約束」を参照。
   進み具合は #stage の data-level(0〜5)で うずの腕と光の帯の明るさ、--progress(0〜1)で 中心の光の大きさ・たまごのヒビ に変える(style.css)。
 -->
@@ -127,7 +127,7 @@
         </svg>
         </div>
         <div class="vortex-core"></div>
-        <!-- 画像生成の途中の絵(core.js が src と #stage の data-partial を付ける)。
+        <!-- 画像生成の途中の絵(fusion.js が src と #stage の data-partial を付ける)。
              2026年11月26日から このテーマでは見せない(モンスターのたまごに置きかえた。何が生まれるかは誕生まで ひみつ)。
              core.js の約束の要素なので残し、届いた合図(partialchange)で 卵を ゆらす -->
         <img id="partial-img" class="vortex-peek" alt="" decoding="async">
@@ -497,9 +497,9 @@
       <!-- タイプが分かって 卵が変わったときの ひとこと(「🔥 ほのおタイプの たまご!」。effects.js が 文を入れて 出して消す) -->
       <p class="egg-type-pop" aria-hidden="true"></p>
       <!-- たまごの色あそび(2026年12月13日。design/fusion-wait-01.md の ①):たまごが 1色を おねがいする 吹き出し(1個を 使い回す)。
-           core.js が 色の丸(.pad-mark--left / center / right)と ◀ ● ▶ を入れ、返事待ちのあいだ show を付ける。
+           fusion.js が 色の丸(.pad-mark--left / center / right)と ◀ ● ▶ を入れ、返事待ちのあいだ show を付ける。
            卵の外に置く(卵の 変形で 記号が つぶれないように)。押せる場所を ふさがない。
-           ⑤:中の丸を 下の ボタンの面と そろえる(.knob-mark。core.js が use の href を 対象の色へ 差しかえる。?eggpad=0 では 隠して これまでの 字) -->
+           ⑤:中の丸を 下の ボタンの面と そろえる(.knob-mark。fusion.js が use の href を 対象の色へ 差しかえる。?eggpad=0 では 隠して これまでの 字) -->
       <div id="egg-call" class="egg-call" aria-hidden="true"><span class="pad-mark pad-mark--center"><span class="pad-mark__glyph">●</span><svg class="knob-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><use href="#knob-glyph-center"/></svg></span></div>
       <p id="center-mark" class="center-mark">?</p>
       <!-- 誕生:中心の一点の光、はじける風(白い風の三日月8枚。--i で向きを変える)、衝撃波の輪 -->
@@ -526,7 +526,7 @@
     <aside class="board board-right">
       <h3>なまえ</h3>
     </aside>
-    <!-- たんじょう:誕生のあとの なまええらび(core.js が #stage に naming と data-name-step を付ける。2026年11月27日)。
+    <!-- たんじょう:誕生のあとの なまええらび(choices.js が #stage に naming と data-name-step を付ける。2026年11月27日)。
          縮んだカードの下に 名前の札3つ。←→ で カーソル(li.cursor)、● の1回目で li.armed、2回目で けってい -->
     <div class="name-pick">
       <!-- いまの段(① えらぶ → ② けってい)。光らせる段は #stage の data-name-step で style.css が決める -->
@@ -541,7 +541,7 @@
       <p id="name-help" class="name-help"></p>
     </div>
     <!-- この すがたで いい?(2026年12月7日。#stage に asking が付くあいだだけ出る):カードの左右に 大きな札2枚を 左右対称に。
-         ←→ で カーソル(.cursor。core.js の renderAsk)、● 1回で決める。左 = これにする・右 = ほかの すがたを みる -->
+         ←→ で カーソル(.cursor。choices.js の renderAsk)、● 1回で決める。左 = これにする・右 = ほかの すがたを みる -->
     <div id="ask-choices" class="ask-choices" aria-hidden="true">
       <div class="ask-choice ask-keep" data-i="0">
         <span class="ask-icon">👍</span>
@@ -673,6 +673,14 @@
 <script src="/static/themes/fusion/evolution/particles.js"></script>
 <script src="/static/themes/fusion/evolution/view.js"></script>
 <script src="/static/common/shared.js"></script>
+<script src="/static/common/capture.js"></script>
+<script src="/static/common/fusion-progress.js"></script>
+<script src="/static/common/fusion.js"></script>
+<script src="/static/common/birth.js"></script>
+<script src="/static/common/look-candidates.js"></script>
+<script src="/static/common/choices.js"></script>
+<script src="/static/common/card-output.js"></script>
+<script src="/static/common/result.js"></script>
 <script src="/static/common/core.js"></script>
 <!-- 開発者メニューの 共通パネル(バトル・一覧と 同じもの。2026年12月14日。design/dev-menu.md)。dev.js の前に この順で -->
 <link rel="stylesheet" href="/static/common/dev-menu/menu.css">

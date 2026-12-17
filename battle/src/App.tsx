@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { bootOnce, prepareGenerator } from './boot/bootLoader';
+import { bootOnce, prepareGenerator, prepareIntro, prepareBattleAudio } from './boot/bootLoader';
+import { LoadingStatus } from './components/LoadingStatus';
+import { battleRequest } from './data/battleRequest';
 import { CardBattleEntry, type CardBattleOutcome } from './card/CardBattle';
 import { CEREMONY_LOCK_MS, RESULT_MS, type CeremonyBgm } from './card/ceremony';
 import type { GodPackLook } from './card/useCardBattle';
@@ -26,7 +28,6 @@ import {
   publicLinkUrl,
   usePadButtons,
   type Launch,
-  type PadButton,
 } from './integration';
 import { preloadBattleImages, prepareFighter } from './preload';
 import { CardResultScreen } from './screens/CardResultScreen';
@@ -126,12 +127,19 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     boss: null,
   });
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
+  const [preview, setPreview] = useState<'win' | 'lose'>('win');
+  const result = useMemo(() => outcome ?? (data && screen === 'result' ? sampleOutcome(data, preview) : null), [data, screen, outcome, preview]);
+  const [progress, setProgress] = useState(0);
   // 決着の演出で 流しはじめた 勝ち・負けの曲(リザルトで 頭から かけ直さずに つづける)
   const [endingBgm, setEndingBgm] = useState<CeremonyBgm | null>(null);
   // 戦闘の曲(ボス戦は boss-bgm.mp3。ボスの登場の 警告のあいだは silent)。CardBattle が 知らせる
   const [battleSong, setBattleSong] = useState<BattleBgmSong | 'silent'>('battle');
-  // 開発者メニュー(D キー・⚙)。開く・閉じるは 共通パネル(DevMenu.tsx → common/dev-menu/shell.js)が受け、ここは 開いているかを 知るだけ
+  // 開発者メニュー(D キー)。開く・閉じるは 共通パネル(DevMenu.tsx → common/dev-menu/shell.js)が受け、ここは 開いているかを 知るだけ
   const [devOpen, setDevOpen] = useState(false);
+  // 展示のタイトルと導入は対戦相手を使わない。開発者メニューの見本も必要になってから読む。
+  const exhibit = launch.toGenerator && (screen === 'splash' || screen === 'title' || screen === 'intro');
+  const needData = !exhibit || devOpen;
+  const playable = exhibit || !!data;
   const [forced, setForced] = useState<ForcedResult>('normal');
   const [autoplay, setAutoplayState] = useState<Autoplay>(() => readAutoplay());
   const setAutoplay = (next: Autoplay) => {
@@ -161,29 +169,43 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   }, []);
 
   useEffect(() => {
+    if (!needData || data) return;
+    setError('');
     const controller = new AbortController();
+    const { signal } = controller;
+    setProgress(0);
     const timer = window.setTimeout(() => {
       controller.abort();
       setError('じかんが かかっています。');
     }, 8000);
-    const request: typeof fetch = (url, init) => fetch(url, { ...init, signal: controller.signal });
-    loadGameData(request, { photoId: launch.photoId, playerName: launch.playerName, bossId: readBossPick() })
+    loadGameData(battleRequest(signal), {
+      photoId: launch.photoId, playerName: launch.playerName, bossId: readBossPick(),
+      onProgress: value => { if (!signal.aborted) setProgress(value); },
+    })
       .then((loaded) => { if (!controller.signal.aborted) setData(loaded); })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'データを読み込めませんでした。');
       }).finally(() => window.clearTimeout(timer));
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [launch, attempt]);
+  }, [launch, attempt, needData, data]);
+
+  useEffect(() => {
+    if (screen === 'title') prepareIntro(launch.toGenerator);
+  }, [screen, launch.toGenerator]);
+
+  useEffect(() => {
+    if (data && (screen === 'howto' || screen === 'battle')) prepareBattleAudio();
+  }, [data, screen]);
 
   // 展示のタイトルからは撮影へ移るため、ここで対戦用の画像を展開しない。
   useEffect(() => {
-    if (!data && !error) return;
+    if (!playable && !error) return;
     let alive = true;
     const ready = () => { if (alive) window.dispatchEvent(new Event('monjan-battle-ready')); };
     if (data && (launch.skipTitle || !launch.toGenerator)) void preloadBattleImages(data).then(ready);
     else ready();
     return () => { alive = false; };
-  }, [data, error, launch]);
+  }, [data, error, launch, playable]);
 
   useEffect(() => {
     if (screen === 'howto') setPreparedConfig(loadBattleConfig(assetUrl('/data/battle-config.json')));
@@ -213,10 +235,10 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     : screen === 'howto'
       ? 'tutorial'
       : screen === 'result'
-        ? (outcome?.result === 'win' ? 'win' : 'lose')
+        ? (result?.result === 'win' ? 'win' : 'lose')
         : screen === 'card' ? 'result' : 'title';
   // スプラッシュのあいだは BGM を流さない(タイトルになってから)
-  const sound = useGameSound(data !== null && screen !== 'splash', bgmTrack);
+  const sound = useGameSound(playable && screen !== 'splash', bgmTrack);
   const { playSound } = sound;
 
   /** バトルを はじめから(options で 相手・パック・演出を変える) */
@@ -254,7 +276,6 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
 
   // タイトルの →「みんなの カード」(展示だけ。サーバーのページなので 単体の開発では出さない)
   const openGallery = () => {
-    if (!launch.toGenerator) return;
     playSound('select');
     saveTitleBgmHandoff();
     navigateTo(GALLERY_URL);
@@ -275,11 +296,11 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // あそびかた の 最後の ●:パック選びから
   const finishHowTo = () => startBattle({ round: 1, packIntro: true });
 
-  // 起動のスプラッシュ:そのあいだに 先に読む(展示では バトルは別のページなので、バトルの分は キャッシュだけ)。
+  // 展示の対戦素材は撮影・合体に入ってから先読みする。
   // splashRun は 開発者メニューで もう一度 見るたびに増やす(読みこみも 測りなおす)
   const [splashRun, setSplashRun] = useState(0);
   const loadBoot = useCallback(
-    () => bootOnce(!launch.toGenerator, SPLASH_MAX_MS, splashRun),
+    (onProgress: (value: number) => void) => bootOnce(!launch.toGenerator, SPLASH_MAX_MS, splashRun, onProgress),
     [launch.toGenerator, splashRun],
   );
   const finishSplash = () => {
@@ -304,21 +325,13 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     setScreen('card');
   };
 
-  // 会場の3つのボタン。バトルのあいだは カードバトルが自分で受け取る。ほかの画面は 中ボタンで進む
-  const pressPad = (button: PadButton) => {
-    if (error && button === 'center') { retry(); return; }
-    if (!data) return;
-    if (screen === 'title' && button === 'right') openGallery();
-    if (button !== 'center') return;
-    if (screen === 'title') pressStart();
-    // リザルトは 画面が 自分で受け取る(発表の途中の ● は 完成へ飛ぶだけ。CardResultScreen)
-    else if (screen === 'card') returnToTitle();
-  };
-  usePadButtons(pressPad);
+  // 読み込みエラー以外の操作は、表示中の画面が受け取る。
+  usePadButtons((button) => {
+    if (button === 'center' && !exhibit && error) retry();
+  });
 
   // ---- 開発者メニューから(押したら パネルが 自分で閉じて、画面いっぱいで見せる) ----
   const jumpTo = (target: DevJump, round: number) => {
-    if (!data) return;
     if (target === 'title') returnToTitle();
     else if (target === 'splash') {
       setOutcome(null);
@@ -334,7 +347,8 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     } else if (target === 'pack') startBattle({ round, packIntro: true });
     else if (target === 'battle') startBattle({ round, packIntro: false });
     else if (target === 'result-win' || target === 'result-lose') {
-      setOutcome(sampleOutcome(data, target === 'result-win' ? 'win' : 'lose'));
+      setPreview(target === 'result-win' ? 'win' : 'lose');
+      setOutcome(null);
       setScreen('result');
     } else showCardGet();
   };
@@ -359,7 +373,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // あそびかた は 会場の ● を 少しずつ送って 3枚を めくる。バトルは カードバトルが 画面の状態を見て 自分で押す(card/autoplay.ts)。
   // スプラッシュのあいだ・メニューを開いているあいだは 止まる
   useEffect(() => {
-    if (!autoplay.on || !data || devOpen || screen === 'splash' || screen === 'battle') return;
+    if (!autoplay.on || !playable || devOpen || screen === 'splash' || screen === 'battle') return;
     if (screen === 'intro') {
       const timer = window.setInterval(() => sendAutoKey('center'), autoplay.slow ? AUTOPLAY_SLOW.introMs : AUTOPLAY_INTRO_MS);
       return () => window.clearInterval(timer);
@@ -368,7 +382,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       const timer = window.setInterval(() => sendAutoKey('center'), autoplay.slow ? AUTOPLAY_SLOW.howtoMs : AUTOPLAY_HOWTO_MS);
       return () => window.clearInterval(timer);
     }
-    // タイトル(スタート)・リザルト(カードゲットへ)・カードゲット(タイトルへ もどる)は 少し待って ● を送る(pressPad が受け取る)
+    // タイトル(スタート)・リザルト(カードゲットへ)・カードゲット(タイトルへ もどる)は 少し待って ● を送る
     const timer = window.setTimeout(() => {
       if (screen === 'card') setAutoplay({ ...autoplay, loops: autoplay.loops + 1 });
       sendAutoKey('center');
@@ -379,7 +393,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         ? Math.max(autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS, RESULT_MS + CEREMONY_LOCK_MS + 300)
         : (autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS));
     return () => window.clearTimeout(timer);
-  }, [autoplay, data, devOpen, screen]);
+  }, [autoplay, playable, devOpen, screen]);
 
   // 演出を見るときは、両方のモンスターのタイプを選んだものにする(攻撃の色・音)
   const fighters = useMemo(() => {
@@ -390,7 +404,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     return { ...base, player: { ...base.player, attribute: run.attribute }, cpu: { ...base.cpu, attribute: run.attribute } };
   }, [data, run.attribute, run.demo, run.boss]);
 
-  if (error) {
+  if (error && !exhibit) {
     return (
       <Stage>
         <main className="screen error-screen" role="alert">
@@ -407,23 +421,23 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       </Stage>
     );
   }
-  if (!data || !fighters || (screen === 'intro' && !guideReady)) {
+  let content: ReactNode;
+  if (screen === 'title' && playable) {
+    content = <TitleScreen onStart={pressStart} onGallery={launch.toGenerator ? openGallery : undefined} />;
+  } else if (screen === 'intro' && playable && guideReady) {
+    content = <IntroScreen onDone={finishIntro} playSound={playSound} />;
+  } else if (!data || !fighters || screen === 'intro') {
     return (
       <Stage>
-        <main className="screen loading-screen"><div className="loader" /><p>モンスターを よんでいるよ…</p></main>
+        <main className="screen loading-screen">
+          <LoadingStatus progress={screen === 'intro' ? undefined : progress} />
+        </main>
       </Stage>
     );
-  }
-
-  let content: ReactNode;
-  if (screen === 'title') {
-    content = <TitleScreen onStart={pressStart} onGallery={launch.toGenerator ? openGallery : undefined} />;
-  } else if (screen === 'intro') {
-    content = <IntroScreen onDone={finishIntro} playSound={playSound} />;
   } else if (screen === 'howto') {
     content = <HowToScreen player={data.player} cpu={data.practiceCpu} onDone={finishHowTo} playSound={playSound} />;
-  } else if (screen === 'result' && outcome) {
-    content = <CardResultScreen monster={data.player} outcome={outcome} onContinue={showCardGet} playSound={playSound} />;
+  } else if (screen === 'result' && result) {
+    content = <CardResultScreen monster={data.player} outcome={result} onContinue={showCardGet} playSound={playSound} />;
   } else if (screen === 'card') {
     content = null; // 結果画面から同じ iframe を保持する
   } else {
@@ -456,7 +470,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       {/* 開発者メニューは舞台の外(窓の右はしに出す) */}
       <Stage>
         {content}
-        {(screen === 'result' || screen === 'card') && (
+        {data && (screen === 'result' || screen === 'card') && (
           <ThanksScreen active={screen === 'card'} monster={data.player} cardUrl={cardPreviewUrl(launch, data.player)}
             homeLinkUrl={publicLinkUrl(launch)} onTitle={returnToTitle} />
         )}
@@ -477,7 +491,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         forced={forced}
         realData={launch.photoId !== null && launch.photoId !== DEMO_PHOTO_ID}
         cardId={launch.toGenerator && launch.photoId !== null && launch.photoId !== DEMO_PHOTO_ID ? launch.photoId : null}
-        cardUrl={cardPreviewUrl(launch, data.player)}
+        cardUrl={cardPreviewUrl(launch, data?.player)}
         onOpenChange={setDevOpen}
         onJump={jumpTo}
         onDemo={showDemo}
@@ -487,7 +501,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         onSkipTutorial={setSkipTutorial}
         onSkipTutorialNow={() => startBattle({ round: 1, packIntro: true, skipTutorial: true })}
         bossPick={bossPick}
-        bossPickName={bossPick ? (pickedBoss ?? data.cpu).name : ''}
+        bossPickName={bossPick ? (pickedBoss ?? data?.cpu)?.name ?? '' : ''}
         onBossPick={setBossPick}
         onBgmSeam={showBgmSeam}
         onCommand={sendCommand}

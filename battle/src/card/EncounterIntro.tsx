@@ -4,10 +4,10 @@ import { TIERS } from '../fx/feedback';
 import { gsap, prefersReducedMotion, useGSAP } from '../fx/gsap';
 import { createShaker, type Shaker } from '../fx/shake';
 import type { Monster } from '../types';
-import type { EncounterStep } from './useCardBattle';
+import type { EncounterStep } from './useEncounter';
 
 // エンカウント(バトル スタートのあと、最初の相手のターンの前。2026年11月19日 依頼者と決めた:ワイプ + 登場)。
-// 段(step)は useCardBattle.ts のタイマーが進める。ここは 段ごとの見た目だけ(GSAP。動きの終わりを待って進めない)。
+// 段(step)は useEncounter.ts のタイマーが進める。ここは 段ごとの見た目だけ(GSAP。動きの終わりを待って進めない)。
 //   flash  :画面が白く2回光る(0.4秒で2回。WCAG 2.3.1 の 1秒3回以下。「動きを減らす」では うすい色だけ)
 //   wipe   :斜めの黒い帯が 左右から閉じる(ふちに 金の光が走る)。うしろに 集中線
 //   cpu    :相手が 黒い影で 上から ドスンと落ちる → 輪と粒 → 白く光って 色づく → 名前の札「○○ が あらわれた!」

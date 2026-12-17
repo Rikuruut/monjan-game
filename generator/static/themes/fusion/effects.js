@@ -233,7 +233,7 @@
   //   誕生(birth)  … 雷は うずへ 特大の落雷。ほかは 白い光で はじける → 晴れて(s4 の CSS)上から光の筋が差しこむ
   //   動かすのは 位置・大きさ・回転・透明度だけ。光の点滅は 1秒に3回以下(落雷どうしは 4秒以上あける)
   // ----------------------------------------------------------------------
-  // いまのタイプ(core.js が #stage に付ける data-egg-type。fire など。まだ分からないときは "")
+  // いまのタイプ(fusion.js が #stage に付ける data-egg-type。fire など。まだ分からないときは "")
   const eggType = () => stage.dataset.eggType || "";
   const gales = $$(".gale");
   const edgeGlow = $(".edge-glow");
@@ -451,12 +451,12 @@
   const eggWhole = $(".egg-whole");   // 割れる前の 1枚の絵(つなぎ目かくし。割れる瞬間に消す)
   const eggShards = $$(".egg-shards i");
   const cracks = $(".cracks");
-  // ※ 足もとの 光の輪(#power-meter)は 入れない(誕生のあとに clearProps: "all" で消すと、core.js が書いた --power まで消えるため)
+  // ※ 足もとの 光の輪(#power-meter)は 入れない(誕生のあとに clearProps: "all" で消すと、fusion.js が書いた --power まで消えるため)
   const eggPillar = $(".egg-pillar");  // 出るときに 地面から立つ 光の柱
   const eggParts = [egg, eggHop, $(".egg-squish"), eggShadow, eggPillar, eggBody, eggGlow, eggFlash, eggLeft, eggRight, eggWhole, cracks, eggRays, eggRaysIn, ...eggShards];
   const caption = $(".peek-caption-text");
   const eggVisible = () => stage.dataset.scene === "s3" && Number(stage.dataset.level || 0) >= 2;
-  // いまの進み具合(0〜1。core.js が #stage に書く --progress)
+  // いまの進み具合(0〜1。fusion-progress.js が #stage に書く --progress)
   const progressNow = () => Number(stage.style.getPropertyValue("--progress")) || 0;
   // ----- ヒビ:まんなかを 縦に1本 + 小さな枝3本(2026年11月27日。依頼者が 参考画像を見せて 決めた)-----
   //   本線(固定):卵の てっぺんから 底まで 細かいジグザグ。進捗 GROW(0.50 → 0.92)で 上から下へ伸びる。
@@ -819,7 +819,7 @@
   }
 
   // ----- タイプの卵に 変身する(2026年11月27日。依頼者と決めた)-----
-  //   卵は 無地(base)で出て、タイプが分かると(core.js の eggtypechange)そのタイプの絵(eggs/<key>.webp。tools/make_eggs.py)に変わる。
+  //   卵は 無地(base)で出て、タイプが分かると(fusion.js の eggtypechange)そのタイプの絵(eggs/<key>.webp。tools/make_eggs.py)に変わる。
   //   卵が出ていれば:ぎゅっと縮む → 卵だけ 白く光る(.egg-flash。画面全体は 光らせない)→ そのあいだに 絵を差しかえ
   //   → 光がうすれて 新しい殻 → ポンと はずむ・衝撃波・粒・「🔥 火タイプの たまご!」。
   //   卵が まだ出ていない・出ている とちゅうなら 絵だけ差しかえる(出るときから その絵)。
@@ -852,7 +852,7 @@
     // 変身と「火タイプの たまご!」を 優先(色あそびは そのあと)
     transformHoldFrom = performance.now();
     transformBusyUntil = Math.max(transformBusyUntil, transformHoldFrom + CALL_FX.afterTransformMs);
-    killGesture();   // しぐさの とちゅうでも 変身を 優先(core.js の 中断は free の しぐさを 見ないので ここで)
+    killGesture();   // しぐさの とちゅうでも 変身を 優先(fusion.js の 中断は free の しぐさを 見ないので ここで)
     killAura();      // ③ も 変身を 優先(前の タイプの 形を 残さない)
     transformUntil = performance.now() + 1200;   // 変身(約1.15秒)の あいだの 満タンは 文字と 脈だけ
     gsap.killTweensOf([egg, eggFlash, eggGlow]);
@@ -974,7 +974,7 @@
   }
 
   // ----------------------------------------------------------------------
-  // がったい中の連打:パワーを ためる(2026年11月16日。core.js が数えて powertap を送る)
+  // がったい中の連打:パワーを ためる(2026年11月16日。fusion.js が数えて powertap を送る)
   //   2026年11月27日に うずの右の ゲージ・押すたびの細い雷・火花をやめて、たまごに一本化した(依頼者と決めた。
   //   目を向ける先を たまご1つにするため。その前は archive/20261127_before_type_weather/)
   //   たまり具合 … 台座の手前の光の帯と足もとの魔法陣(#power-meter)。
@@ -1106,7 +1106,7 @@
         return seenPeak < at && peak >= at;
       });
       seenPeak = peak;
-      // 色連打(core.js の onlyMax):1色ごとの よろこびが ほめるので「いいぞ!」「もっと!」は 出さない(MAX だけ)
+      // 色連打(fusion.js の onlyMax):1色ごとの よろこびが ほめるので「いいぞ!」「もっと!」は 出さない(MAX だけ)
       if (mark?.[0] === 1) {
         releasePower(mark[1], ev.detail.releaseMs);
         return;
@@ -1138,7 +1138,7 @@
   // ----------------------------------------------------------------------
   // ④ 一打ずつ 手応えが返る ボタンと たまご(2026年12月14日。design/fusion-wait-04.md)
   //   ?eggpress=0 で ④の前(ボタンは core.js の .pressed と CSS の 80ms の transition・卵は 0.35秒の elastic・音は zap)。
-  //   開発者メニューの「④ 押し心地」でも 切りかえ(core.js の window.monjanEggPress → setPressOn)
+  //   開発者メニューの「④ 押し心地」でも 切りかえ(fusion.js の window.monjanEggPress → setPressOn)
   //   ボタン(④A)… 押した面(.knob-face)だけを Web Animations で 沈めて はね返す(合成器で動く transform と、面の上の 光 .knob-shine の opacity だけ)。
   //                台座 .knob-base・字・押せる範囲は 動かさない。左・中・右 それぞれ 動きは 1本で、戻る とちゅうに 押されたら いまの形から 沈め直す。
   //                いまの形は 前の動きの 経過時間から 計算する(入力のたびに スタイルや 大きさを 読まない)
@@ -1192,7 +1192,7 @@
     const face = btn && btn.querySelector(".knob-face");
     if (face) knobs[pos] = { btn, face, shine: face.querySelector(".knob-shine"), anim: null, shineAnim: null, from: REST };
   });
-  // 押した面を 沈めて はね返す(core.js の flashButton から。押した処理の中で すぐ 始める)。扱ったら true
+  // 押した面を 沈めて はね返す(fusion.js の animatePress から。押した処理の中で すぐ 始める)。扱ったら true
   function knobPress(pos) {
     const k = knobs[pos];
     if (!pressOn || !k || !k.face.animate) return false;
@@ -1311,7 +1311,7 @@
     clear(powerParts)();
   }
 
-  // いまの パワー(0〜1。core.js が #power-meter に書く --power)
+  // いまの パワー(0〜1。fusion.js が #power-meter に書く --power)
   const powerRatio = () => Number(powerMeter.style.getPropertyValue("--power")) || 0;
 
   // ----------------------------------------------------------------------
@@ -1396,7 +1396,7 @@
       resetBornFx();
       gsap.killTweensOf(moved());
       gsap.set(moved(), { clearProps: "all" });
-      // 光の輪は 誕生で消した透明度だけ もどす(core.js が書いた --power は残す)
+      // 光の輪は 誕生で消した透明度だけ もどす(fusion.js が書いた --power は残す)
       gsap.killTweensOf(powerMeter);
       gsap.set(powerMeter, { clearProps: "transform,opacity" });
     }
@@ -1409,7 +1409,7 @@
   onScene();
 
   // ----------------------------------------------------------------------
-  // 誕生(core.js の playBirth から呼ばれる)。2026年12月13日に「大きな絵を先に見せて カードに収める」形に作り直した
+  // 誕生(birth.js の playBirth から呼ばれる)。2026年12月13日に「大きな絵を先に見せて カードに収める」形に作り直した
   // (design/birth-handoff.md の ④。依頼者が プレビューで見て決めた。前の「カードが回って出る」形は archive/20261213_before_birth_reveal/)
   //   (進化の卵だけ、この前に 約3.2秒の ヒビの段:ピキッ…ピキッ…ピキピキッ → 間。crackSteps。下の秒は すべて その分 うしろへ)
   //   0〜1.6  光が集まり、鼓動に合わせて卵が膨らむ。最後はヒビに光を集める
@@ -2228,8 +2228,8 @@
   }
 
   // ----------------------------------------------------------------------
-  // たまごの色あそび(2026年12月13日。design/fusion-wait-01.md の ①。進行は core.js の「たまごの色あそび」、ここは 卵の動きだけ)
-  //   予告 callNotice … 跳ねるループを止め、小さく 2回 はずむ(色は core.js が あとで出す)
+  // たまごの色あそび(2026年12月13日。design/fusion-wait-01.md の ①。進行は fusion.js の「たまごの色あそび」、ここは 卵の動きだけ)
+  //   予告 callNotice … 跳ねるループを止め、小さく 2回 はずむ(色は fusion.js が あとで出す)
   //   正解 callJoy   … むにっ(底が軸)→ 跳ねる → 着地で 浅く つぶれ 魔法陣が はずむ・澄んだ音 → 弾み直す(約0.65秒)。
   //                    跳び方・頂点の間・着地・弾み直しは 系統ごと(②B。JOY_MOODS。押した直後の 60ms は 共通)
   //   2色の1色目 callHop … 小さく むにっ → 約16px 跳ねて 約0.28秒で 着地(魔法陣・着地の音は なし。②C)
@@ -2248,13 +2248,13 @@
     squash: [1.09, 0.89],      // 押した瞬間の つぶれ(横, 縦)
     stretch: [0.95, 1.07],     // 上がるときの のび
     circle: 1.06,              // 着地で 魔法陣が はずむ大きさ
-    landSound: { name: "tick", rate: 1.7, volume: 0.8 },   // 着地の 澄んだ音(最初の音 press は core.js が 押した瞬間に)
-    hop: { height: 16, squash: [1.04, 0.94] },             // 2色の回の 1色目(②C。長さは core.js の EGG_CALL.HOP_MS)
+    landSound: { name: "tick", rate: 1.7, volume: 0.8 },   // 着地の 澄んだ音(最初の音 press は fusion.js が 押した瞬間に)
+    hop: { height: 16, squash: [1.04, 0.94] },             // 2色の回の 1色目(②C。長さは fusion.js の EGG_CALL.HOP_MS)
     tiltDeg: 9,                // 首かしげの角度
     tiltSec: 0.35,
   };
   // よろこび方(②B)。jump:跳ぶ高さ(px。卵 358px)・apex:頂点で 止まる秒・fall:落ちる秒・land:着地の つぶれ・rebound:弾み直しの高さ(0 で なし)。
-  // どれも 0.65秒(core.js の JOY_MS)に 収める。"" は ① の ふつう
+  // どれも 0.65秒(fusion.js の JOY_MS)に 収める。"" は ① の ふつう
   const JOY_MOODS = {
     "":    { jump: 43, apex: 0,   fall: 0.1,  land: [1.06, 0.94], rebound: 8 },
     cool:  { jump: 48, apex: 0,   fall: 0.09, land: [1.11, 0.87], rebound: 3 },    // 力強く 跳び、深く 着地・弾み直しは 小さく
@@ -2348,7 +2348,7 @@
     }
   }
 
-  // 2色の回の 1色目(②C):小さく むにっ → 跳ねて 着地(着地の時刻に core.js が 次の色を出す)。魔法陣・着地の音は 省く
+  // 2色の回の 1色目(②C):小さく むにっ → 跳ねて 着地(着地の時刻に fusion.js が 次の色を出す)。魔法陣・着地の音は 省く
   function callHop(arg) {
     callActive = true;
     stopHops();
@@ -2383,7 +2383,7 @@
     if (eggVisible() && !appearing) startHops(0.5);
   }
 
-  // 完了・誕生・撮り直し・リセット(core.js の stopEggCall):専用の動き・しぐさ・遅れた音を 解くだけ。跳ねるループは 起こさない
+  // 完了・誕生・撮り直し・リセット(fusion.js の stopEggCall):専用の動き・しぐさ・遅れた音を 解くだけ。跳ねるループは 起こさない
   function callCancel() {
     callActive = false;
     killCallFx();
@@ -2392,7 +2392,7 @@
   // ----------------------------------------------------------------------
   // たまごの しぐさ(2026年12月14日。design/fusion-wait-02.md の ②A・②B)
   //   手を止めて 見ている子の ための、無音の 小さな動き。系統(スマホの かっこいい / かわいい / こわい)で 変わる。
-  //   いつ するかは core.js の takeEggGesture(自由連打・最後の操作から 2.5秒・次の予告まで 1.5秒以上・一区間に1回・8秒あける)、
+  //   いつ するかは fusion.js の takeEggGesture(自由連打・最後の操作から 2.5秒・次の予告まで 1.5秒以上・一区間に1回・8秒あける)、
   //   卵の側の 事情(登場・変身・節目の文字・ヒビの 強い ゆれ・呼びかけ中)は ここ(tryGesture)で 先に 見る。
   //   跳ねるループ(startHops)が 次のジャンプの 代わりに 呼ぶので、新しい 常時の 監視は ない。タイムラインは 1本だけ。
   //   予告と 同じ 2連ジャンプは 使わない(合図と まちがえないように)。押されたら その押下の中で 解く(releaseGesture)

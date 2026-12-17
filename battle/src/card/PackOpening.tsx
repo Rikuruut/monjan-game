@@ -8,7 +8,8 @@ import { CARD_PACK_TEAR_MS, CARD_PACK_TUG_MS } from '../timings';
 import { createShaker } from '../fx/shake';
 import { hitStop } from '../fx/hitStop';
 import { CardView } from './CardView';
-import { isRareCard, isStar3, type CardBattleApi } from './useCardBattle';
+import type { CardBattleApi } from './useCardBattle';
+import { isRareCard, isStar3 } from './usePackOpening';
 import { star3Burst } from './star3Fx';
 import { PadText } from '../components/PadMark';
 
@@ -16,7 +17,7 @@ import { PadText } from '../components/PadMark';
 // えらぶ(パックが並び、えらんだパックが浮いて ゆれる)→ あける(ほかのパックが消え、えらんだパックが まんなかで ぶるぶる →
 // 左の切りこみから 右へ ビリッと さけて 切れはしが飛び、粒が はじけ、裏向きのカードが 口から せり上がる)→ めくる(横に広がって 左から1枚ずつ)→ バトル スタートを待つ。
 // 外装は 看板モンスターの絵 + ロゴを 紙・アルミの袋に見せる(PackFace)。ラウンドの色(ふつう・銀・金)は 上下の圧着の帯の色で出す(絵は同じ)。
-// 進む時間は useCardBattle のタイマーが決める。ここは 見た目だけ(GSAP)
+// 進む時間は usePackOpening のタイマーが決める。ここは 見た目だけ(GSAP)
 
 // ラウンドごとの パックの色(設計書5-2:1体目 ふつう・2体目 銀・3体目 金)
 const TIERS = ['normal', 'silver', 'gold'] as const;

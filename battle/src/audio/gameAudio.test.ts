@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   closeGameAudio,
   playGameSound,
+  prepareSample,
+  TITLE_SOUNDS,
   setSfxMuted,
   setSfxVolume,
   unlockGameAudio,
@@ -187,6 +189,18 @@ describe('会場用効果音', () => {
     expect(oscillators.every((oscillator) => oscillator.stop.mock.calls.length === 1)).toBe(true);
   });
 
+  it('タイトル操作では3音だけを展開し、対戦に進んでも同じ音は再取得しない', async () => {
+    installFakeAudioContext({ voice: true });
+    await Promise.all(TITLE_SOUNDS.map(prepareSample));
+    await unlockGameAudio();
+    await playGameSound('start');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await warmGameAudio();
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls.filter(url => url.endsWith('/decision10.mp3'))).toHaveLength(1);
+    expect(urls.some(url => url.includes('jankenpon'))).toBe(true);
+  });
+
   it('開封の2回の引っぱりと破れに別の録音を使い、宝箱だけ150ms遅らせる', async () => {
     const { bufferSources, oscillators } = installFakeAudioContext({ voice: true });
     await warmGameAudio();
@@ -259,6 +273,7 @@ describe('会場用効果音', () => {
   it('じゃんけんの声:読めたら録音を鳴らし、鳴っているあいだは 合成音の かけ声を止める', async () => {
     const { bufferSources, contexts, oscillators } = installFakeAudioContext({ voice: true });
     await unlockGameAudio();
+    await warmGameAudio();
     await vi.waitFor(() => expect(contexts[0].decodeAudioData).toHaveBeenCalled());
     await Promise.resolve();
     await Promise.resolve();
@@ -280,7 +295,8 @@ describe('会場用効果音', () => {
   it('録音の効果音:読めたら 録音を鳴らし、長い音は 上限で止める。表にない音は 合成音のまま', async () => {
     const { bufferSources, contexts, oscillators } = installFakeAudioContext({ voice: true });
     await unlockGameAudio();
-    await vi.waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/static/sfx/blow2.mp3'));
+    await warmGameAudio();
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith('/static/sfx/blow2.mp3', expect.anything());
     await vi.waitFor(() => expect(contexts[0].decodeAudioData!.mock.calls.length).toBeGreaterThan(5));
     await Promise.resolve();
     await Promise.resolve();

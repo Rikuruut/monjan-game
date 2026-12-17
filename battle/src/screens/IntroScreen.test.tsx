@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FONT_SAMPLE } from '../boot/assetManifest';
 import { AUTOPLAY_INTRO_MS, AUTOPLAY_SLOW, INTRO_CHAR_MS } from '../timings';
 import { INTRO_LINES, IntroScreen, plainText } from './IntroScreen';
+import { INTRO_ART } from './introContent';
 
 // 導入(スタートのあと、撮影の画面へ移る前に マスコットが話す 4枚。2026年12月12日)
 
@@ -62,6 +63,38 @@ describe('導入', () => {
     expect(page()).toBe(1);
     press('ArrowLeft');
     expect(page()).toBe(0);
+  });
+
+  it('クリックでも全文表示は無音で、ページを進めたときと戻ったときだけ効果音を鳴らす', () => {
+    const { playSound } = setup();
+    const back = screen.getByRole('button', { name: 'もどる' });
+    const [center, right] = screen.getAllByRole('button', { name: 'つぎへ' });
+    expect(back).toBeDisabled();
+    fireEvent.click(right);
+    expect(rest()).toBe('');
+    expect(playSound).not.toHaveBeenCalled();
+    fireEvent.click(center);
+    expect(page()).toBe(1);
+    fireEvent.click(back);
+    expect(page()).toBe(0);
+    expect(rest()).toBe(plainText(INTRO_LINES[0].text));
+    expect(playSound.mock.calls).toEqual([['select'], ['toggle']]);
+  });
+
+  it('合体の例、対戦の3体、スマホを順番に表示し、画像の読み込み失敗はその絵だけ置き換える', () => {
+    setup();
+    const pictures = () => [...screen.getByTestId('intro').querySelectorAll('.intro__art img')];
+    const sources = () => pictures().map(img => img.getAttribute('src'));
+    const next = () => { press('Enter'); press('Enter'); };
+    next();
+    expect(sources()).toEqual([INTRO_ART.lion, INTRO_ART.fusionResult]);
+    fireEvent.error(pictures()[0]);
+    expect(screen.getByText('🦁')).toBeInTheDocument();
+    expect(sources()).toEqual([INTRO_ART.fusionResult]);
+    next();
+    expect(sources()).toEqual([INTRO_ART.spider, INTRO_ART.gorilla, INTRO_ART.triceratops]);
+    next();
+    expect(sources()).toEqual([INTRO_ART.camera]);
   });
 
   it('最後のページの ● で 終わる(1回だけ)', () => {

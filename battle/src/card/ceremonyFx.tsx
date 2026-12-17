@@ -1,10 +1,20 @@
 import { useId } from 'react';
+import { getAttributeTheme } from '../attributes';
 import { gsap, prefersReducedMotion } from '../fx/gsap';
 import type { TitleDef } from '../game/titles';
 import './ceremony.css';
 
 // 決着の演出(RoundEndCeremony)と リザルト(CardResultScreen)で 使う 見た目の部品。
 // 試作 design/result-ceremony.js から 移した(2026年12月13日)。どれも 見た目だけで、進み方は useTimers が決める
+
+// タイプの色(cardbattle.css の .cb-type-* と同じ)
+const TYPE_COLOR: Record<string, string> = {
+  fire: '#ff6a00', water: '#1a8fe8', nature: '#5cc23a', light: '#ffd23f', thunder: '#eef23a',
+  dark: '#7b4fd8', wind: '#7ad9b8', earth: '#b0844f', neutral: '#ff9f1c',
+};
+export function ceremonyColor(attribute: string) {
+  return TYPE_COLOR[getAttributeTheme(attribute)] ?? TYPE_COLOR.neutral;
+}
 
 // ---- 金の見出し(1文字ずつ:ふちの層 → 金の面 → 上の白い照り) ----
 

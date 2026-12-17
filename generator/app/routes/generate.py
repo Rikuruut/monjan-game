@@ -144,7 +144,7 @@ async def api_revealed(
 
 @router.post("/api/choose-name")
 async def api_choose_name(photo_id: str = Form(...), name: str = Form(...)) -> JSONResponse:
-    """子供が PC の3つのボタンで選んだ名前を受け取る(core.js の chooseName。2026年11月9日まではスマホで選んでいた)。
+    """子供が PC の3つのボタンで選んだ名前を受け取る(choices.js の chooseName。2026年11月9日まではスマホで選んでいた)。
 
     画像を作っている途中なら、保存のときにその名前にする。
     画像ができたあとなら、保存した result.json の名前を書きかえる。
