@@ -33,12 +33,12 @@ describe('撮影・合体の画面とのつなぎ', () => {
     expect(cardPreviewUrl(readLaunch('?play=demo&name=%E3%82%B4%E3%83%AA', true))).toBe('/card?id=demo&embed=1&name=%E3%82%B4%E3%83%AA');
     expect(cardPreviewUrl(readLaunch('?play=sample', true))).toBeNull();
     // 見本のモンスターは 中身を data= で渡す(刷るカードと同じ見た目)
-    const sample = { id: 'MON-0001', name: 'ミツキング', source: { animal: 'ゴリラ', object: 'はさみ' }, attribute: '土',
+    const sample = { id: 'MON-0001', name: 'ドライオン', source: { animal: 'ゴリラ', object: 'はさみ' }, attribute: '土',
       attack: 2000, hp: 4000, description: 'せつめい', image: '/battle/monsters/a.png' } as const;
     const url = cardPreviewUrl(readLaunch('?play=sample', true), sample)!;
     expect(url.startsWith('/card?embed=1&data=')).toBe(true);
     expect(JSON.parse(new URLSearchParams(url.split('?')[1]).get('data')!)).toEqual({
-      id: 'MON-0001', name: 'ミツキング', element: '土', attack: 2, hp: 4, animal: 'ゴリラ', object: 'はさみ',
+      id: 'MON-0001', name: 'ドライオン', element: '土', attack: 2, hp: 4, animal: 'ゴリラ', object: 'はさみ',
       description: 'せつめい', image: '/battle/monsters/a.png', no: null,
     });
     expect(cardPreviewUrl(readLaunch('?play=sample', false), sample)).toBeNull();   // 単体の開発用(サーバーなし)

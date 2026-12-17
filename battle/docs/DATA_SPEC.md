@@ -35,7 +35,6 @@ export interface Monster {
 
 ## サンプル
 一覧は `public/data/game-config.json` の `monsters`。本番では CPU の相手がここからランダムに選ばれる。
-- `MON-0001`: ミツキング（ゴリラ＋みつき、⚔1 / ♡1）→ `/monsters/monster_mitsuki.png`（JSON は `monster_bottle_ray.json`）
 - `MON-0002`: チョキチョキザウルス（ティラノサウルス＋ハサミ、⚔2 / ♡3）→ `/monsters/monster_saurus.png`（JSON は `monster_punch_eagle.json`）
 - `MON-0004`: ドライオン（ライオン＋ドライヤー、⚔1 / ♡2）→ `/monsters/cpu_lion_dryer.png`
 - `MON-0005`: サメラソル（サメ＋かさ、⚔3 / ♡2）→ `/monsters/cpu_shark_umbrella.png`

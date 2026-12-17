@@ -1,9 +1,8 @@
 {
   "version": "0.1.0",
-  "samplePlayerMonsterId": "MON-0001",
+  "samplePlayerMonsterId": "MON-0004",
   "sampleCpuMonsterId": "MON-0002",
   "monsters": [
-    "/data/monsters/monster_bottle_ray.json",
     "/data/monsters/monster_punch_eagle.json",
     "/data/monsters/cpu_lion_dryer.json",
     "/data/monsters/cpu_shark_umbrella.json",

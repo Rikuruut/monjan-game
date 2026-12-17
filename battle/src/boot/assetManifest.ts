@@ -34,7 +34,7 @@ export const BATTLE_IMAGES = [
   ...FX_ART_PATHS,
   ...Object.values(HAND_META).map((meta) => meta.image),
   // バトルの見本のモンスター(battle/public/data/monsters/ の image。CPU は ここから選ぶ)
-  ...['cpu_lion_dryer', 'cpu_penguin_kettle', 'cpu_shark_umbrella', 'monster_mitsuki', 'monster_saurus']
+  ...['cpu_lion_dryer', 'cpu_penguin_kettle', 'cpu_shark_umbrella', 'monster_saurus']
     .map((name) => assetUrl(`/monsters/${name}.png`)),
   // ボスの看板モンスター(data/bosses.json。絵は 依頼者が あとで置く。ないあいだは 読みこみ失敗で終わるだけ)
   ...['boss_lion_car', 'boss_wolf_bicycle', 'boss_bee_airplane'].map((name) => assetUrl(`/monsters/${name}.png`)),
