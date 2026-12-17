@@ -40,10 +40,12 @@ def names_of(sent):
 # ----------------------------------------------------------------------
 def test_recognize_instructions_did_not_change():
     # 部品に分ける前(2026年11月2日)の指示文と、タイプの節のほかは1字も変わっていない(詳しいプロンプトの結果を変えないため)。
-    # ハッシュは、2026年11月18日に タイプへ 雷を足したときの指示文(タイプの節だけが変わった)
+    # ハッシュは、2026年11月18日に タイプへ 雷を足したときの指示文(タイプの節だけが変わった)に、
+    # 2026年12月16日に 物の名前の節(_RULE_OBJECT_NAME)へ 似た物の見分け方・画面に映った実写の5行を足したもの
+    # (コミット 0688aaa。その前は 162e205a…/f01c21b1…。差は その5行だけと 確かめた)
     expected = {
-        False: "162e205a84dcc3207aae6c648bb5517017d2edf18fcd1311dd9563f5927b8a42",
-        True: "f01c21b1997b3d6aab22f87fb682634ff3395742a670f27d9eef82c3bbb013b6",
+        False: "cbbbe02f97f5c2090c3e25f1eb5dd217a3605889dae7c8d091d4da613f3c73a7",
+        True: "5fb1409db30f8afffe805e15fd8c96d57c7da2710a05fb88148fd70999e84f9e",
     }
     for allow_person, digest in expected.items():
         text = build_recognize_instructions(allow_person)
