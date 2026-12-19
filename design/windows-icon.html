@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>モンじゃん！｜ゲームアイコンの候補</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ed;color:#15372c;font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif}main{max-width:1120px;margin:auto;padding:32px}
+header,nav,.line,.tabs,.scale{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #d5dbcf;padding-bottom:18px}header img{width:132px}header b{margin-left:auto;letter-spacing:.13em;font-size:12px}
+h1{font-size:clamp(24px,3vw,34px);margin:20px 0 2px;letter-spacing:.02em}p{margin:0;color:#486357}
+nav{margin:22px 0 14px;justify-content:space-between}
+.tabs{gap:3px;background:#e2e8dd;padding:4px;border-radius:12px}button{border:0;font:inherit;color:#274b3e;background:none;font-weight:700;cursor:pointer;border-radius:9px;padding:6px 14px}button[aria-pressed=true]{background:#145944;color:white}button:focus-visible{outline:3px solid #de9100}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}article{border:1px solid #dce3d9;border-radius:20px;overflow:hidden;background:white}
+.scene,.scale{background:var(--bg,#19333c);color:var(--fg,white)}.scene{height:255px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}
+.icon{position:relative;display:inline-block;flex:none;width:1em;height:1em;line-height:1;vertical-align:middle;font-size:var(--size,160px)}
+.icon img{display:block;width:100%;height:100%;object-fit:contain}
+.a,.c{background:linear-gradient(155deg,#fff39e,#dfa230 46%,#fff2a9 65%,#bc701c);border-radius:23%;padding:.032em;box-shadow:0 0 0 .009em #4d2607}
+.crop{display:block;position:relative;overflow:hidden;border-radius:21.5%;height:100%;background:radial-gradient(ellipse at 45% 70%,#58cbb0,#087772 60%,#073745)}
+.crop img{position:absolute;max-width:none;width:135%;height:auto;left:-16%;top:-2%}
+.c .crop img{width:250%;left:-33%;top:-12%}
+.sticker .a{padding:0;background:none;box-shadow:none}.sticker .a .crop{overflow:visible;background:none}.sticker .a img{width:100%;top:0;left:0}
+.label{font-size:14px;font-weight:500;letter-spacing:.03em}
+.copy{padding:18px 20px 20px}h2{font-size:21px;margin:0;display:flex;align-items:center;gap:12px}h2 span{color:#207059;font:700 15px system-ui;background:#e6f2e9;padding:5px 9px;border-radius:9px}.copy p{margin-top:8px;min-height:48px}
+.scale{justify-content:space-evenly;flex-wrap:nowrap;padding:15px 6px 9px;border-top:1px solid #80999a55;align-items:flex-end;gap:0}.test{display:grid;justify-items:center;gap:8px;font-size:12px;font-variant-numeric:tabular-nums}
+footer{margin:18px 0;padding:16px;background:#e6eee3;border-radius:16px;display:flex;align-items:center;gap:12px}footer img{width:44px}footer p{margin-left:8px}footer b{color:#163c30}
+@media(max-width:760px){main{padding:16px}section{grid-template-columns:1fr}.scene{height:235px}.copy p{min-height:0}footer{flex-wrap:wrap}button{padding:6px 10px}}
+main{max-width:1260px}
+header a{font-weight:700;color:#165d4b;text-underline-offset:4px}
+#variants{grid-template-columns:repeat(4,minmax(0,1fr))}
+#variants .copy{padding:16px}
+#variants h2{font-size:19px}
+#variants .scene a{display:flex;align-items:center}
+#variants .scene a:focus-visible{outline:3px solid #fbb531}
+[hidden]{display:none!important}
+@media(max-width:1080px){#variants{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){#variants{grid-template-columns:1fr}}
+</style>
+<main>
+<header><img src="../generator/static/phone/logo.webp" alt="モンじゃん！"><b>WINDOWS　/　ゲームアイコン案</b></header>
+<h1>モンモンと、じゃんけんカード</h1>
+<p>大きな絵を押すと原寸のPNGが開きます。下の列では、16〜64 pxでの見え方を比べられます。</p>
+<nav>
+<div class="tabs" id="theme" aria-label="背景"><button aria-pressed="true">暗い背景</button><button>明るい背景</button><button>青い壁紙</button></div>
+<div class="tabs" id="size" aria-label="表示サイズ"><button aria-pressed="true">160 px</button><button>96 px</button><button>48 px</button><button>32 px</button></div>
+<div class="tabs" id="series" aria-label="候補の切り替え"><button>カード版 4案</button><button>初案 A・B・C</button></div>
+<div class="tabs" id="style" aria-label="A案の形" hidden><button aria-pressed="true">A 顔アップ</button><button>A 全身</button></div>
+</nav>
+<section id="variants"></section>
+<section id="original" hidden></section>
+<footer><img alt="" src="../generator/static/phone/icon-192.png"><img alt="" src="../generator/static/phone/camera-icon-192.png"><img alt="" src="../generator/static/phone/zukan-icon-192.png"><p><b>スマホ版のアイコン</b>　左から「モ」、撮影、図鑑。PC版を隣に置いたときの見え方も比べられます。</p></footer>
+</main>
+<script>
+const variants=[
+ ['手札で勝負','赤・青・緑のカードにグー・チョキ・パー。モンモンが次の一手を選ぶ場面。'],
+ ['飛び出す一枚','重ねたカードから顔と角が飛び出す。小さくしても大きな笑顔が目印に。'],
+ ['背中に3枚','グー・チョキ・パーのカードを扇状に並べて、手の形を大きく見せる。'],
+ ['とっておきのグー','光るカードを掲げてウインク。お気に入りの一枚を手に入れた瞬間。']
+];
+const designs=[
+ ['a','モンモン','../battle/public/assets/guide/mascot.webp','卵から生まれる楽しさを、黄色い顔と笑顔で表現。青緑の背景と金のふちでスマホ版とおそろいに。'],
+ ['b','角つきの「モ」','../generator/static/phone/icon-512.png','タイトルロゴのひと文字を大きく。スマホ版と同じ印で、タスクバーでも探しやすい。'],
+ ['c','ブロロオン','../battle/public/monsters/boss_lion_car.png','炎のたてがみと鋭い目でバトルの迫力を強調。金のふちを残してカードらしく。']
+];
+for(const [i,[title,desc]] of variants.entries()){
+ const n=i+1, src='windows-icon/a'+n+'.png';
+ const article=document.createElement('article');
+ const icon=px=>'<span class="icon" '+(px?'style="font-size:'+px+'px"':'')+'><img alt="" src="'+src+'"></span>';
+ article.innerHTML='<div class="scene"><a href="'+src+'" target="_blank" rel="noopener" aria-label="A-'+n+'のPNGを開く">'+icon()+'</a><span class="label">モンじゃん！</span></div><div class="scale">'+[16,24,32,48,64].map(px=>'<div class="test">'+icon(px)+px+' px</div>').join('')+'</div><div class="copy"><h2><span>A-'+n+'</span>'+title+'</h2><p>'+desc+'</p></div>';
+ document.getElementById('variants').append(article);
+}
+for(const [k,title,src,desc] of designs){
+ const icon=px=>'<span class="icon '+k+'" '+(px?'style="font-size:'+px+'px"':'')+'><span class="'+(k==='b'?'':'crop')+'"><img alt="" src="'+src+'"></span></span>';
+ const article=document.createElement('article');
+ article.innerHTML='<div class="scene">'+icon()+'<span class="label">モンじゃん！</span></div><div class="scale">'+[16,24,32,48,64].map(px=>'<div class="test">'+icon(px)+px+' px</div>').join('')+'</div><div class="copy"><h2><span>'+k.toUpperCase()+'</span>'+title+'</h2><p>'+desc+'</p></div>';
+ document.getElementById('original').append(article);
+}
+for(const group of document.querySelectorAll('.tabs')){
+ const buttons=[...group.children];
+ buttons.forEach((b,i)=>{
+  b.setAttribute('aria-pressed',i===0);
+  b.onclick=()=>{
+   buttons.forEach(item=>item.setAttribute('aria-pressed',b===item));
+   const style=document.body.style;
+   if(group.id==='theme'){
+    style.setProperty('--bg',['#19333c','#edf2f4','linear-gradient(115deg,#0735a4,#209be9)'][i]);
+    style.setProperty('--fg',i===1?'#19333c':'white');
+   }else if(group.id==='size')style.setProperty('--size',parseInt(b.textContent)+'px');
+   else if(group.id==='series'){
+    document.getElementById('variants').hidden=i===1;
+    document.getElementById('original').hidden=i===0;
+    document.getElementById('style').hidden=i===0;
+    document.querySelector('h1').textContent=i?'デスクトップで、どの顔が目に留まる？':'モンモンと、じゃんけんカード';
+    document.querySelector('main>p').textContent=i?'背景と大きさを変えて、下の小さな表示でも見分けられるか比べてみよう。':'大きな絵を押すと原寸のPNGが開きます。下の列では、16〜64 pxでの見え方を比べられます。';
+   }else document.body.classList.toggle('sticker',i===1);
+  };
+ });
+}
+</script>
+</html>
