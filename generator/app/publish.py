@@ -19,6 +19,13 @@
   上げるのは 1台目(PC_LINK=main)だけ。2台目(PC_LINK=sub)は 自分の カードの絵を 会場の Wi-Fi ごしに
   1台目(MAIN_PC_URL)の /api/publish-inbox へ 届ける(outputs/public-inbox/)。1台目は 自分の カードと 届いた カードを まぜて 1つの サイトにする。
   No. は 1台目が 2台分を 1本の 通し番号で 出す(番号まちの カードは 番号が 付いてから 載せる)。合いことばは PC_LINK_KEY
+- ほかの PC の ずかんも 並べる(2026年12月19日。依頼者と決めた:別の場所で 作っても 1つの ずかん(monjan-publish)で 見る・No. は かぶってよい):
+  それぞれの PC は これまでどおり 自分の Cloudflare に 上げ、ページ(static/public-gallery/app.js)が ほかの PC の ずかんの cards.json も 読んで
+  いっしょに 並べる(上げ直さないので 鍵の 共有も 上書きも ない)。cards.json に 書くのは:
+    tag     … この PC の 印(.env の PUBLISH_TAG)。ほかの ずかんでは この PC の カードの 名前が <日付-No.>-<印> に なる
+    sources … いっしょに 並べる ほかの ずかんの URL(.env の PUBLISH_ALSO。1段だけ 読む = ほかの ずかんの sources は 読まない)
+    hide    … ほかの ずかんの カードで この ずかんでは 隠すもの(public-hidden.txt の <日付-No.>-<印> の 行)
+    cards[].t … 作った 時刻(フォルダ名)。ずかんを まぜて 新しい順に 並べる
 ※ generator/CLAUDE.md の「みんなのカード」は「クラウドには上げない」と決めていた。文化祭のために 依頼者が変えた
   (学校の許可・いつ消すかは 依頼者が決める。取り下げは tools/unpublish_all)
 """
@@ -95,6 +102,12 @@ SLUG_PATTERN = re.compile(r"^\d{8}-\d{4}$")
 CREATED_PATTERN = re.compile(r"^\d{8}_\d{6}$")
 HUB_TIMEOUT_SECONDS = 30
 
+# ほかの PC の ずかん(2026年12月19日)。印は 英小文字・数字 1〜8文字(公開の URL に 出るので 個人名を 入れない)
+TAG_PATTERN = re.compile(r"^[a-z0-9]{1,8}$")
+SOURCE_URL_PATTERN = re.compile(r"^https://[a-z0-9.-]+(?::\d{1,5})?/(?:[\w.~-]+/)*$", re.I)
+MAX_SOURCES = 4
+EXTERNAL_ID_PATTERN = re.compile(r"^\d{8}-\d{4}-[a-z0-9]{1,8}$")   # ほかの ずかんの カード(<日付-No.>-<印>)
+
 SCAN_SECONDS = 10           # 印の付いたフォルダを 見に行く間かく
 DEPLOY_GAP_SECONDS = 30     # 上げる間かく(Cloudflare Pages の無料は 月500回まで)
 DEPLOY_TIMEOUT_SECONDS = 300   # はじめの1回は wrangler の取りこみ(npx)で 長くかかる
@@ -120,6 +133,66 @@ def publish_url() -> str:
     return f"https://{project}.pages.dev/" if project else ""
 
 
+def own_site_url() -> str:
+    """この PC が 上げる サイトの URL(PUBLISH_URL が ほかの ずかんを 指していても、上げ先は PUBLISH_PROJECT)。"""
+    project = publish_project()
+    return f"https://{project}.pages.dev/" if project else ""
+
+
+def publish_tag() -> str:
+    """この PC の 印(PUBLISH_TAG)。形が ちがえば 空。"""
+    tag = env_str("PUBLISH_TAG", lower=True)
+    return tag if TAG_PATTERN.match(tag) else ""
+
+
+def _parse_sources() -> tuple[list[str], list[str]]:
+    """PUBLISH_ALSO を 読む(使える URL, 使えない 書き方)。"""
+    own = {u.lower() for u in (publish_url(), own_site_url()) if u}
+    sources: list[str] = []
+    bad: list[str] = []
+    for raw in re.split(r"[\s,]+", env_str("PUBLISH_ALSO")):
+        if not raw:
+            continue
+        url = raw if raw.endswith("/") else raw + "/"
+        if not SOURCE_URL_PATTERN.match(url):
+            bad.append(raw)
+            continue
+        if url.lower() in own or url.lower() in {s.lower() for s in sources}:
+            continue
+        sources.append(url)
+    return sources[:MAX_SOURCES], bad
+
+
+def publish_sources() -> list[str]:
+    """いっしょに 並べる ほかの PC の ずかん(PUBLISH_ALSO。空白か , で 区切る)。https だけ・自分の サイトは 除く。"""
+    return _parse_sources()[0]
+
+
+def hidden_external(hidden: set[str] | None = None) -> list[str]:
+    """ほかの ずかんの カードで 隠すもの(public-hidden.txt の <日付-No.>-<印> の 行)。"""
+    hidden = read_hidden() if hidden is None else hidden
+    own = f"-{publish_tag()}" if publish_tag() else ""
+    # 自分の 印の 行は 自分の カード(public_entries で 隠す)
+    return sorted(w for w in hidden if EXTERNAL_ID_PATTERN.match(w) and not (own and w.endswith(own)))
+
+
+def link_problems() -> list[str]:
+    """ほかの PC の ずかんと まとめる 設定の まちがい(起動の ログ・/api/publish-status)。"""
+    problems = []
+    raw_tag = env_str("PUBLISH_TAG", lower=True)
+    if raw_tag and not publish_tag():
+        problems.append(f"PUBLISH_TAG={raw_tag} は 使えません(英小文字・数字 1〜8文字)")
+    for raw in _parse_sources()[1]:
+        problems.append(f"PUBLISH_ALSO の {raw} は 使えません(https://<名前>.pages.dev/ の 形で 書く)")
+    url = publish_url()
+    own = own_site_url()
+    # QR・ポスターが ほかの ずかん(まとめ先)を 指すのに 印が ないと、まとめ先の 同じ 日付-No. の カードが 開いてしまう
+    if url and own and url.lower() != own.lower() and not publish_tag():
+        problems.append(f"PUBLISH_URL が ほかの ずかん({url})を 指していますが PUBLISH_TAG が ありません"
+                        "(「おうちで みる」の QR で ちがう カードが 開くことが あります。自分の サイトなら 気にしなくて よい)")
+    return problems
+
+
 def publish_hub() -> str:
     """(2台目の PC だけ)カードを 届ける 1台目の PC の URL(pc_link の MAIN_PC_URL)。空なら 自分で 上げる。"""
     return main_pc_url() if link_role() == "sub" else ""
@@ -143,6 +216,8 @@ def public_card_link(out_name: str) -> dict[str, str] | None:
 
     載せる印が あり・隠していない ときだけ(「たたかう!」の直後は まだ 上がっていないが、URL は先に 決まる。
     ページは 届くまで 待って 自動で 開く)。公開が off・URL が ないときは None。
+    この PC に 印(PUBLISH_TAG)が あれば # の 名前に 付ける(PUBLISH_URL の まとめ先の ずかんでは <日付-No.>-<印> で 並ぶ。
+    自分の サイトで 開いても ページが 自分の 印を 外して 探す)。
     """
     base = site_base_url()
     if not base:
@@ -151,7 +226,9 @@ def public_card_link(out_name: str) -> dict[str, str] | None:
     if entry is None:
         return None
     slug = card_slug(entry)
-    return {"slug": slug, "url": f"{base}#c={slug}"}
+    # 会場で 2台目(PC_LINK=sub)の あいだは 1台目が 印なしの 名前で 上げるので 付けない
+    tag = "" if publish_hub() else publish_tag()
+    return {"slug": slug, "url": f"{base}#c={slug}" + (f"-{tag}" if tag else "")}
 
 
 def site_dir() -> Path:
@@ -206,13 +283,16 @@ def public_entries(outputs_dir: Path | None = None) -> list[dict[str, Any]]:
     """載せるモンスター(新しい順)。印のあるもの・隠していないものだけ。"""
     outputs_dir = outputs_dir or config.OUTPUTS_DIR
     hidden = read_hidden()
+    tag = publish_tag()
     entries = []
     for e in gallery_entries(outputs_dir):
         if not (outputs_dir / e["id"] / MARK_NAME).is_file():
             continue
-        if e["id"] in hidden or str(e["no"]) in hidden:
-            continue
         if not isinstance(e["no"], int):   # 番号まち(pc_link)は 番号が 付いてから 載せる
+            continue
+        # 隠すのは フォルダ名・No.・ページの # の 名前(<日付-No.>、印つきの <日付-No.>-<印> も)
+        slug = card_slug(e)
+        if e["id"] in hidden or str(e["no"]) in hidden or slug in hidden or (tag and f"{slug}-{tag}" in hidden):
             continue
         entries.append(e)
     return entries
@@ -446,7 +526,7 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
         # 絵が作り直されたら URL を変える(スマホに 前の絵が 残らないように)
         version = e.get("version") or int(source.stat().st_mtime)
         keep.add(slug)
-        cards.append({
+        card = {
             "id": slug,
             "no": int(e["no"]),
             "day": e["day"],
@@ -455,14 +535,20 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
             "card": f"cards/{slug}.webp?v={version}",
             "thumb": f"thumbs/{slug}.webp?v={version}",
             "save": f"save/{slug}.jpg?v={version}",
-        })
+        }
+        # 作った 時刻(ほかの PC の ずかんと まぜて 新しい順に 並べる。2026年12月19日)
+        if CREATED_PATTERN.match(str(e["id"])):
+            card["t"] = e["id"]
+        cards.append(card)
     # 隠した・消したカードの絵は 消す(次に上げると サイトからも消える)
     for folder, pattern in (("cards", "*.webp"), ("thumbs", "*.webp"), ("save", "*.jpg")):
         for path in (dest / folder).glob(pattern) if (dest / folder).is_dir() else []:
             if path.stem not in keep:
                 path.unlink(missing_ok=True)
 
-    body = json.dumps(cards, ensure_ascii=False, sort_keys=True)
+    # ほかの PC の ずかんを いっしょに 並べる 決まり(2026年12月19日。ページが 読む)
+    links = {"tag": publish_tag(), "sources": publish_sources(), "hide": hidden_external()}
+    body = json.dumps({"cards": cards, **links}, ensure_ascii=False, sort_keys=True)
     signature = hashlib.sha256(body.encode("utf-8"))
     for path in sorted(SITE_SOURCE.iterdir()):
         if path.is_file():
@@ -473,14 +559,14 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
             signature.update(name.encode("utf-8") + src.read_bytes())
     signature.update(font_css.encode("utf-8"))
     signature = signature.hexdigest()[:16]
-    data = {"count": len(cards), "updated_at": _now(), "cards": cards}
+    data = {"count": len(cards), "updated_at": _now(), **links, "cards": cards}
     # updated_at だけ 変わっても 書きかえない(上げる回数を ふやさない)
     old = dest / "cards.json"
     try:
         previous = json.loads(old.read_text(encoding="utf-8")) if old.is_file() else None
     except ValueError:
         previous = None
-    if not previous or previous.get("cards") != cards:
+    if not previous or previous.get("cards") != cards or any(previous.get(k) != v for k, v in links.items()):
         _write_if_changed(old, json.dumps(data, ensure_ascii=False, indent=1))
     return {"signature": signature, "count": len(cards)}
 
@@ -588,6 +674,10 @@ class Publisher:
             self._thread = threading.Thread(target=self._loop, name="card-publish", daemon=True)
             self._thread.start()
         logger.info("カードの公開を はじめました(PUBLISH_MODE=%s・%s)", publish_mode(), publish_url() or "URL なし")
+        for problem in link_problems():
+            logger.warning(problem)
+        if publish_sources():
+            logger.info("ほかの PC の ずかんも いっしょに 並べます: %s", " ".join(publish_sources()))
 
     def wake(self) -> None:
         """すぐ 見に行く(「たたかう!」・開発者メニューの「いま上げる」)。"""
@@ -596,7 +686,7 @@ class Publisher:
     def status(self) -> dict[str, Any]:
         with self._lock:
             return {**self._status, "mode": publish_mode(), "project": publish_project(), "url": publish_url(),
-                    "hub": publish_hub(),
+                    "hub": publish_hub(), "tag": publish_tag(), "also": publish_sources(), "link_problems": link_problems(),
                     "running": bool(self._thread and self._thread.is_alive())}
 
     def _set(self, **changes: Any) -> None:

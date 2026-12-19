@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
@@ -30,7 +30,17 @@ from ..printing import (
 from ..session import find_monster
 from ..storage import OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs, monster_path
 
+from .. import operations
+from .staff import local_only
+
 logger = logging.getLogger(__name__)
+
+
+def restrict_print(request: Request):
+    # 運営用の起動時も、従来の印刷経路を使えるのはゲームPCだけ。
+    if operations.enabled():
+        local_only(request)
+
 
 router = APIRouter()
 
@@ -121,7 +131,7 @@ async def api_card_pdf(monster_id: str) -> JSONResponse:
 
 
 # 印刷(2026年12月3日。app/printing.py):「たたかう!」で 自動で 刷る列に積む。刷り直し・ためし刷りは 開発者メニューから
-@router.post("/api/card-print/{monster_id}")
+@router.post("/api/card-print/{monster_id}", dependencies=[Depends(restrict_print)])
 async def api_card_print(monster_id: str, force: bool = False) -> JSONResponse:
     """カードを 刷る列に積んで すぐ返す(刷り上がりは待たない)。同じモンスターは1回だけ(force で もう一度)。"""
     if monster_id == DEMO_ID:
@@ -176,7 +186,7 @@ async def api_card_back_pdf() -> FileResponse:
 
 # 表・うら の 用紙の設定を 覚える(2026年12月9日。app/winprint.py。PRINT_ENGINE=gdi のとき 使う):
 # Windows の「印刷設定」の既定を 表用(光沢)/ うら用(郵便はがき)にして 押すと、その設定を outputs/print-devmode-<面>.json に残す
-@router.post("/api/print-devmode/{side}")
+@router.post("/api/print-devmode/{side}", dependencies=[Depends(restrict_print)])
 async def api_print_devmode(side: str, forget: bool = False) -> dict:
     if side not in winprint.SIDES:
         raise HTTPException(status_code=400, detail="面は front か back です")
@@ -189,7 +199,7 @@ async def api_print_devmode(side: str, forget: bool = False) -> dict:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/api/card-back-print")
+@router.post("/api/card-back-print", dependencies=[Depends(restrict_print)])
 async def api_card_back_print(copies: int = 10) -> JSONResponse:
     """カードの うらを copies 枚(1〜MAX_BACK_COPIES)刷る列に積んで すぐ返す。"""
     res = await run_in_threadpool(print_queue.submit_back, copies)
@@ -203,7 +213,7 @@ def _check_side(side: str) -> None:
         raise HTTPException(status_code=400, detail="面は front か back です")
 
 
-@router.post("/api/print-calibration-sheet/{side}")
+@router.post("/api/print-calibration-sheet/{side}", dependencies=[Depends(restrict_print)])
 async def api_print_calibration_sheet(side: str) -> JSONResponse:
     """ものさしを 1枚 刷る列に積んで すぐ返す(補正なし。表用は 光沢の面・うら用は 宛名面に)。"""
     _check_side(side)
@@ -228,7 +238,7 @@ class CalibrationMeasured(BaseModel):
     bottom: float
 
 
-@router.post("/api/print-calibration/{side}")
+@router.post("/api/print-calibration/{side}", dependencies=[Depends(restrict_print)])
 async def api_print_calibration(side: str, measured: CalibrationMeasured | None = None, forget: bool = False) -> JSONResponse:
     """測った値を 覚える(forget=true で 消す = 補正なし)。おかしな値は 400(理由つき)。"""
     _check_side(side)

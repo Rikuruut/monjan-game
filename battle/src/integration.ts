@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Monster } from './types';
+import { takeStaffHandoff } from './staffMode';
 
 // 撮影・合体の画面(../generator/。FastAPI のサーバー)とつなぐための決まりごと。
 //
@@ -74,10 +75,12 @@ export function publicLinkUrl(launch: Launch): string | null {
  * 別のページ(撮影・合体の画面)へ移る。
  * 撮影側の「葉のカーテン」(`generator/static/common/curtain.js`。`index.html` で読む)があれば、閉じてから移る。
  * 読めていないとき(テスト・サーバーなしの開発)は すぐ移る。
+ * replace:履歴に 残さない(スタッフ操作の 特別な 遷移。印刷を 頼んだ 画面へ「戻る」で 帰らない)
  */
-export function navigateTo(url: string) {
-  const curtain = (window as Window & { monjanCurtain?: { leave(url: string): void } }).monjanCurtain;
-  if (curtain) curtain.leave(url);
+export function navigateTo(url: string, options: { replace?: boolean } = {}) {
+  const curtain = (window as Window & { monjanCurtain?: { leave(url: string, opts?: { replace?: boolean }): void } }).monjanCurtain;
+  if (curtain) curtain.leave(url, options.replace ? { replace: true } : undefined);
+  else if (options.replace) window.location.replace(url);
   else window.location.href = url;
 }
 
@@ -94,6 +97,15 @@ export interface Launch {
   cardRound?: number;
   /** パック選び・開封を飛ばす(`?pack=0`。開発用) */
   cardSkipPack?: boolean;
+  /**
+   * スタッフ操作で 来た(design/staff-menu.md):card = カード作成のみの カードゲットだけを 見せる /
+   * replay = バトルのみ(この子で もう一度)。photoId は 引き継いだ 作品の フォルダ名
+   */
+  staff?: 'card' | 'replay';
+  /** スタッフの 目印は あったが 引き継ぎが 合わなかった(期限切れ・再読み込み など)。通常の タイトルにして URL を 消す */
+  staffRejected?: boolean;
+  /** 見本で すぐ戦う(`?play=demo`・`?play=sample`・`?card=1`・`?photo=demo`)。スタッフ画面を 開かない(タイトルへ もどるまで) */
+  sample?: boolean;
 }
 
 /**
@@ -108,14 +120,25 @@ export interface Launch {
  */
 export function readLaunch(search: string = window.location.search, integrated: boolean = import.meta.env.PROD): Launch {
   const params = new URLSearchParams(search);
+  // スタッフ操作(`?staff=card`・`?staff=replay`)。目印と 引き継ぎ(sessionStorage・30秒・1回だけ)が そろったときだけ。
+  // ほかの 引数は 見ない(特別な 操作を くり返さない)
+  const mark = params.get('staff');
+  if (mark !== null) {
+    const purpose = mark === 'card' || mark === 'replay' ? mark : null;
+    const handoff = purpose ? takeStaffHandoff(purpose) : null;
+    if (!purpose || !handoff) return { photoId: null, skipTitle: false, toGenerator: integrated, staffRejected: true };
+    return { photoId: handoff.id, skipTitle: true, toGenerator: integrated, staff: purpose };
+  }
   const demo = params.get('play') === 'demo';
   const photoId = demo ? DEMO_PHOTO_ID : params.get('photo') || null;
   const skipTitle = photoId !== null || params.get('play') === 'sample' || params.get('card') === '1';
+  const sample = photoId === DEMO_PHOTO_ID || params.get('play') === 'sample' || params.get('card') === '1';
   return {
     photoId,
     playerName: demo ? params.get('name') : null,
     skipTitle,
     toGenerator: integrated && !params.has('standalone'),
+    ...(sample ? { sample: true } : {}),
     ...(params.has('round') ? { cardRound: Number(params.get('round')) || 1 } : {}),
     ...(params.get('pack') === '0' ? { cardSkipPack: true } : {}),
   };

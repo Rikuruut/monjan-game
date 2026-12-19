@@ -122,6 +122,14 @@ def fake_gdi(monkeypatch):
     return drawn, asked
 
 
+def test_guard_before_spooling(fake_gdi):
+    def stop():
+        raise RuntimeError("送信停止")
+    with pytest.raises(RuntimeError, match="送信停止"):
+        real_print_pdf(Path("front.pdf"), before_send=stop)
+    assert "StartDocW" not in _FakeDC.instances[0].win.gdi.calls
+
+
 def test_print_pdf_sends_only_printable_part_one_to_one(fake_gdi):
     drawn, asked = fake_gdi
     res = real_print_pdf(Path("back.pdf"), side="back", copies=3, offset_mm=(0, 0))

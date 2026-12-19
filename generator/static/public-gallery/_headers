@@ -1,6 +1,7 @@
 /*
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
+  Access-Control-Allow-Origin: *
 /cards.json
   Cache-Control: no-cache
 /cards/*

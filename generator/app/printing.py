@@ -13,7 +13,7 @@
 - 送り先は .env の PRINT_MODE:
     off(既定)… 何もしない
     pdf    … PDF を作って 記録だけ(プリンターなしで 流れを確かめる)
-    printer… ダイアログなしに 実寸で プリンターへ送る
+    printer… 起動ごとにF2で実機印刷を開始した後だけ、実寸でプリンターへ送る
   送り方は PRINT_ENGINE:
     gdi(既定。2026年12月9日)… winprint.py が PDF を絵にして、紙の左上の角を基準に 自分で置いて刷る。
         表用・うら用の 用紙の設定(DEVMODE)を 覚えておける(開発者メニューの「印刷」)。
@@ -48,7 +48,7 @@ from typing import Any
 from PIL import Image
 
 from . import config
-from . import pc_link
+from . import pc_link, operations, print_session
 from . import print_calibration
 from .card import card_design_mtime, make_card_pdf
 from .env import env_str
@@ -91,11 +91,16 @@ ACTIVE = (QUEUED, WAITING, MAKING, SENDING)
 DONE = (SENT, SAVED)
 INTERRUPTED_ERROR = "サーバーが止まって 刷れませんでした(刷りなおしてください)"
 
+# スタッフ操作(2026年12月17日。design/staff-menu.md の 5.・6.3):受付の 種類と、再印刷を 受け付ける 確定した状態
+STAFF_FIRST = "first"       # 記録なしの 作品を 初めて 1枚
+STAFF_REPRINT = "reprint"   # 確定した記録(送った・PDF だけ・失敗)が ある 作品を もう 1枚
+STAFF_ACTIONS = (STAFF_FIRST, STAFF_REPRINT)
+STAFF_REPRINTABLE = (SENT, SAVED, FAILED)
+
 
 def print_mode() -> str:
-    """.env の PRINT_MODE(off / pdf / printer)。知らない値は off。"""
-    mode = env_str("PRINT_MODE", lower=True)
-    return mode if mode in PRINT_MODES else "off"
+    """実際に利用できるモード。実機はF2で開始するまで停止。"""
+    return print_session.session.mode()[0]
 
 
 def print_engine() -> str:
@@ -160,21 +165,26 @@ def sumatra_command(sumatra: Path, pdf: Path, printer: str, settings: str, copie
     return [str(sumatra), *target, "-print-settings", settings, "-silent", str(pdf)]
 
 
-def send_to_printer(pdf: Path, copies: int = 1, side: str = "front", raw: bool = False) -> dict[str, Any] | None:
+def send_to_printer(pdf: Path, copies: int = 1, side: str = "front", raw: bool = False,
+                    *, generation: int | None = None) -> dict[str, Any] | None:
     """PDF をプリンターへ送る(copies 枚。side は 表 front / うら back)。できなかったら RuntimeError。
 
     raw:補正なし(ものさし。PRINT_OFFSET_* も 足さない)。gdi は 置いた所・補正を 返す(sumatra は None)。
     """
+    target = printer_name()
+    guard = {}
+    if generation is not None:
+        target = print_session.session.check(generation)
+        guard["before_send"] = lambda: print_session.session.check(generation)
     if print_engine() == "gdi":
-        if raw:
-            return winprint.print_pdf(pdf, side=side, copies=copies, offset_mm=(0.0, 0.0), printer=printer_name(), calibrate=False)
-        return winprint.print_pdf(pdf, side=side, copies=copies, offset_mm=offset_mm(), printer=printer_name(), calibrate=True)
+        return winprint.print_pdf(pdf, side=side, copies=copies, offset_mm=(0.0, 0.0) if raw else offset_mm(),
+                                  printer=target, calibrate=not raw, **guard)
     if raw or pdf.suffix.lower() != ".pdf":
         raise RuntimeError("ものさしは PRINT_ENGINE=gdi のときだけ 刷れます")
     sumatra = sumatra_path()
     if not sumatra.is_file():
         raise RuntimeError(f"SumatraPDF が見つかりません({sumatra})")
-    command = sumatra_command(sumatra, pdf, printer_name(), print_settings(), copies)
+    command = sumatra_command(sumatra, pdf, target, print_settings(), copies)
     try:
         done = subprocess.run(
             command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -230,12 +240,70 @@ def read_print_state(out_name: str) -> dict[str, Any] | None:
         return None
 
 
-def _write_print_state(out_name: str, state: dict[str, Any]) -> None:
+# read_print_state_checked の 結果(スタッフ操作。ファイルなし と 読めない を 分ける)
+STATE_NONE = "none"           # 記録なし(まだ 1回も 受け付けていない)
+STATE_OK = "ok"
+STATE_UNREADABLE = "unreadable"   # ある けれど 読めない・壊れている(初回と みなさない)
+
+
+# print.json に 書く 状態の すべて(知らない 値の 記録は 読めないもの として 扱う)
+KNOWN_STATUSES = (*ACTIVE, *DONE, FAILED)
+
+
+def count_of(state: dict[str, Any] | None) -> int:
+    """記録の 回数(何回目か)。数で ない・ない ときは 0(壊れた 記録で 止まらないように)。"""
+    value = (state or {}).get("count")
+    if isinstance(value, bool):
+        return 0
+    try:
+        return max(int(value or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def valid_print_state(out_name: str, data: Any) -> bool:
+    """スタッフ操作が 信じてよい 記録か(2026年12月18日。design/staff-menu-review.md の 中5)。
+
+    状態が 知っている値・回数が 1以上の 整数・作品の フォルダ名が この作品 の 3つが そろうものだけ。
+    回数が ない・別の 作品の 記録を 写した・手で 書きかえた ものは 「状態不明」に して 送らない。
+    あとから 足した 項目(via・placed・sent_pdf_mtime_ns・number_missing)の ない 前の形の 記録は 読める。
+    """
+    if not isinstance(data, dict) or data.get("status") not in KNOWN_STATUSES:
+        return False
+    count = data.get("count")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        return False
+    return data.get("output_dir") == out_name
+
+
+def read_print_state_checked(out_name: str) -> tuple[str, dict[str, Any] | None]:
+    """print.json を 読む(スタッフ操作。design/staff-menu.md の 6.3)。
+
+    read_print_state は ファイルなし と 読取エラーの 両方で None を返すので、壊れた記録を「初回」と 取りちがえる。
+    ここでは (STATE_NONE, None) / (STATE_OK, 中身) / (STATE_UNREADABLE, None) を 返す。
+    中身が 読めても 形が おかしい(valid_print_state)ものは STATE_UNREADABLE。
+    """
+    path = config.OUTPUTS_DIR / out_name / PRINT_STATE_NAME
+    try:
+        if not path.exists():
+            return STATE_NONE, None
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return STATE_UNREADABLE, None
+    if not valid_print_state(out_name, data):
+        return STATE_UNREADABLE, None
+    return STATE_OK, data
+
+
+def _write_print_state(out_name: str, state: dict[str, Any]) -> bool:
     path = config.OUTPUTS_DIR / out_name / PRINT_STATE_NAME
     try:
         path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        operations.print_event(state)
+        return True
     except OSError as e:
         logger.warning("印刷の記録を残せませんでした(%s): %s", out_name, e)
+        return False
 
 
 def _now() -> str:
@@ -274,9 +342,9 @@ class PrintQueue:
 
     def submit(self, out_name: str, no: int | None, name: str, force: bool = False) -> dict[str, Any]:
         """刷る列に積む。戻り値は 積んだ(または 積まなかった)ことの知らせ。"""
-        mode = print_mode()
+        mode, generation = print_session.session.mode()
         if mode == "off":
-            return {"ok": True, "queued": False, "mode": mode, "reason": "PRINT_MODE=off なので 刷りません"}
+            return {"ok": True, "queued": False, "mode": mode, "reason": "印刷は停止中です"}
         with self._lock:
             if not force:
                 if any(j["output_dir"] == out_name and j["status"] in ACTIVE for j in self._jobs):
@@ -288,8 +356,9 @@ class PrintQueue:
             job = {
                 "output_dir": out_name, "no": no, "name": name, "mode": mode,
                 "status": QUEUED, "error": "", "queued_at": _now(), "finished_at": "",
-                "count": int(previous.get("count") or 0) + 1,   # 何回目か(刷り直しで増える)
+                "count": count_of(previous) + 1,   # 何回目か(刷り直しで増える)
             }
+            job["generation"] = generation
             self._jobs.appendleft(job)
             _write_print_state(out_name, job)
         # 番号まちを 待つ 期限は 積んだ 時から 数える(前の子の カードで 待った分を 次の子で また 待たない)
@@ -300,11 +369,97 @@ class PrintQueue:
             self._ensure_thread()
         return {"ok": True, "queued": True, "mode": mode, "job": dict(job)}
 
+    def staff_view(self, out_name: str) -> dict[str, Any]:
+        """スタッフ画面に出す その作品の 印刷の状態(design/staff-menu.md の 5.)。
+
+        この サーバーの列で 処理中なら その状態、なければ print.json。記録なしは status None・count 0、
+        読めない記録は readable False(「状態不明」。送らせない)。
+        """
+        with self._lock:
+            return self._staff_view_locked(out_name)
+
+    def _staff_view_locked(self, out_name: str) -> dict[str, Any]:
+        active = next((j for j in self._jobs if j.get("output_dir") == out_name and j.get("status") in ACTIVE), None)
+        kind, state = read_print_state_checked(out_name)
+        source = active or state
+        view: dict[str, Any] = {
+            "readable": kind != STATE_UNREADABLE,
+            "status": (source or {}).get("status") if kind != STATE_UNREADABLE or active else None,
+            "count": count_of(source),
+            "error": str((source or {}).get("error") or ""),
+            "queued_at": str((source or {}).get("queued_at") or ""),
+            "finished_at": str((source or {}).get("finished_at") or ""),
+            "number_missing": bool((source or {}).get("number_missing")),
+            "active": active is not None,
+        }
+        if active is not None:
+            view["readable"] = True   # 列の中の 仕事は 読めている(記録の ファイルが 壊れていても 処理中と 分かる)
+        return view
+
+    def submit_staff(
+        self, out_name: str, no: int | None, name: str, action: str, expected_count: int,
+        setup_problem: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """スタッフ操作・「カード作成のみ」の 表 1枚を 列に積む(design/staff-menu.md の 6.3)。公開の印は 付けない。
+
+        通常の submit(force=True)は 処理中の 重なりも 飛ばすので、ここでは 同じ ロックの中で
+        処理中の有無・記録の状態・確認画面で 見た 回数(expected_count)を 照らし合わせてから 積む:
+          - first:記録なし(ファイルが ない)・列にも ない・expected_count = 0 のときだけ
+          - reprint:確定した記録(送った・PDF だけ・失敗)が あり、その 回数 = expected_count のときだけ
+        合わなければ 積まずに code "conflict" と いまの状態を 返す(画面は 最新を 出し直す)。
+        受付の記録(print.json)を 書けないときも 積まない。実機(PRINT_MODE=printer)以外も 積まない。
+        setup_problem:出力先・用紙の 設定を 確かめた 結果(staff.print_problem。プリンターへの 問い合わせを 含むので
+        呼ぶ側が ロックの 外で 確かめて 渡す)。問題が あれば 積まずに その code(setup / setup_changed)を 返す(高2)。
+        """
+        mode, generation = print_session.session.mode()
+        if action not in STAFF_ACTIONS:
+            return {"ok": False, "queued": False, "code": "bad_action", "error": "action は first か reprint です"}
+        if mode != "printer":
+            return {"ok": False, "queued": False, "code": "mode", "mode": mode,
+                    "error": "このPCは 印刷しない設定です" if mode == "off" else "このPCは PDF だけを作る設定です(紙は出ません)"}
+        with self._lock:
+            view = self._staff_view_locked(out_name)
+            kind, state = read_print_state_checked(out_name)
+            if view["active"]:
+                return {"ok": False, "queued": False, "code": "conflict", "mode": mode, "current": view,
+                        "error": "いま 印刷を 処理しています(追加では 送りません)"}
+            if kind == STATE_UNREADABLE:
+                return {"ok": False, "queued": False, "code": "unreadable", "mode": mode, "current": view,
+                        "error": "印刷の記録を 読めません(送りません)"}
+            if action == STAFF_FIRST:
+                fits = kind == STATE_NONE and expected_count == 0
+            else:
+                fits = (kind == STATE_OK and state is not None and state.get("status") in STAFF_REPRINTABLE
+                        and count_of(state) == expected_count)
+            if not fits:
+                return {"ok": False, "queued": False, "code": "conflict", "mode": mode, "current": view,
+                        "error": "状態が 変わっています。最新の状態を 確かめてください"}
+            if setup_problem:
+                return {"ok": False, "queued": False, "code": setup_problem.get("code") or "setup", "mode": mode,
+                        "current": view, "error": setup_problem.get("error") or "印刷の設定を 確認できません(送りません)"}
+            job = {
+                "output_dir": out_name, "no": no, "name": name, "mode": mode,
+                "status": QUEUED, "error": "", "queued_at": _now(), "finished_at": "",
+                "count": count_of(state) + 1,
+                "via": "staff",   # スタッフ画面・カード作成のみ(公開の印は 付けない)
+            }
+            job["generation"] = generation
+            if not _write_print_state(out_name, job):
+                return {"ok": False, "queued": False, "code": "write", "mode": mode, "current": view,
+                        "error": "印刷の記録を 保存できないので 送りません"}
+            self._jobs.appendleft(job)
+        job_deadline[id(job)] = time.monotonic() + pc_link.PRINT_WAIT_SECONDS
+        self._queue.put(job)
+        logger.info("スタッフ操作で カードを 刷る列に積みました: %s(No.%s・%s 回目)", out_name, no, job["count"])
+        if self._autostart:
+            self._ensure_thread()
+        return {"ok": True, "queued": True, "mode": mode, "job": dict(job)}
+
     def submit_back(self, copies: int) -> dict[str, Any]:
         """カードの うらを copies 枚 刷る列に積む(前の日に まとめて刷る。開発者メニューの「印刷」)。"""
-        mode = print_mode()
+        mode, generation = print_session.session.mode()
         if mode == "off":
-            return {"ok": True, "queued": False, "mode": mode, "reason": "PRINT_MODE=off なので 刷りません"}
+            return {"ok": True, "queued": False, "mode": mode, "reason": "印刷は停止中です"}
         if not 1 <= copies <= MAX_BACK_COPIES:
             return {"ok": False, "queued": False, "mode": mode, "error": f"枚数は 1〜{MAX_BACK_COPIES} にしてください"}
         job = {
@@ -312,6 +467,7 @@ class PrintQueue:
             "status": QUEUED, "error": "", "queued_at": _now(), "finished_at": "", "count": 1,
         }
         with self._lock:
+            job["generation"] = generation
             self._jobs.appendleft(job)
         self._queue.put(job)
         logger.info("カードの うらを %d 枚 刷る列に積みました(%s)", copies, mode)
@@ -321,17 +477,18 @@ class PrintQueue:
 
     def submit_calibration(self, side: str) -> dict[str, Any]:
         """ものさし(大きさと位置の補正を 測る紙)を 補正なしで 1枚 刷る列に積む。"""
-        mode = print_mode()
+        mode, generation = print_session.session.mode()
         if side not in print_calibration.SIDES:
             return {"ok": False, "queued": False, "mode": mode, "error": "面は front か back です"}
         if mode == "off":
-            return {"ok": True, "queued": False, "mode": mode, "reason": "PRINT_MODE=off なので 刷りません"}
+            return {"ok": True, "queued": False, "mode": mode, "reason": "印刷は停止中です"}
         job = {
             "kind": "calib", "side": side, "output_dir": "", "no": None, "copies": 1, "mode": mode,
             "name": "ものさし " + print_calibration.SIDE_LABELS[side],
             "status": QUEUED, "error": "", "queued_at": _now(), "finished_at": "", "count": 1,
         }
         with self._lock:
+            job["generation"] = generation
             self._jobs.appendleft(job)
         self._queue.put(job)
         logger.info("ものさし(%s)を 刷る列に積みました(%s)", side, mode)
@@ -451,15 +608,21 @@ class PrintQueue:
             else:
                 pdf = self._make_back_pdf() if back else self._make_pdf(out_name)
             if job["mode"] == "printer":
+                generation = job["generation"]
+                if self._send is send_to_printer:
+                    send = lambda path, **kwargs: send_to_printer(path, generation=generation, **kwargs)
+                else:
+                    print_session.session.check(generation)
+                    send = self._send
                 self._set(job, status=SENDING)
                 sent_pdf_mtime_ns = None
                 if calib:
-                    placed = self._send(pdf, side=job["side"], raw=True)
+                    placed = send(pdf, side=job["side"], raw=True)
                 elif back:
-                    placed = self._send(pdf, copies=job["copies"], side="back")
+                    placed = send(pdf, copies=job["copies"], side="back")
                 else:
                     sent_pdf_mtime_ns = pdf.stat().st_mtime_ns
-                    placed = self._send(pdf, side="front")
+                    placed = send(pdf, side="front")
                 extra = {}
                 if isinstance(placed, dict):   # gdi:どこに 置いたか・補正(あとで 確かめられるように)
                     extra["placed"] = {"box": list(placed.get("box") or []), "calibrated": bool(placed.get("calibrated")),
@@ -507,6 +670,7 @@ def printer_info() -> dict[str, Any]:
     target = gdi["printer"] if gdi and gdi.get("ok") else printer_name()
     return {
         "mode": print_mode(),
+        "locked": print_session.configured() == "printer" and print_mode() == "off",
         "engine": engine,
         "gdi": gdi,
         "calibration": print_calibration.info(target),   # 大きさと位置の補正(面ごと)

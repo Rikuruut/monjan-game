@@ -221,3 +221,11 @@ export async function loadGameData(fetcher: Fetcher = fetch, options: LoadOption
   options.onProgress?.(1);
   return { player, cpu, practiceCpu };
 }
+
+/**
+ * 自分の モンスター 1体だけ(スタッフ操作の「カード作成のみ」の カードゲット。2026年12月17日)。
+ * 対戦相手・パック・ボスの 準備には 頼らない(それらが 読めなくても カードを 見せられるように)
+ */
+export async function loadPlayer(fetcher: Fetcher, photoId: string): Promise<Monster> {
+  return parseMonster(await fetchJson(fetcher, battleMonsterUrl(photoId)));
+}

@@ -794,7 +794,6 @@ function createFusionScreen({ state, stage, params, progress, sound, renderContr
   }
 
   function start() {
-    progress.startTips();
     startEggCall();
     progress.start(useMashGuide());
   }

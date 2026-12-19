@@ -73,7 +73,11 @@ function connectPhone() {
       // 待機中に戻る予定があれば取り消す(撮影の画面が、あとから待機中に戻されないように)
       cancelBackToWait();
       resetPicker();
+      capture.forget();
       showView("view-ready", { curtain: true });
+    } else if (msg.type === "photo_rejected") {
+      // 送った 写真を 大画面が 受け取らなかった(前の子の 体験の とちゅう。2026年12月18日)。写真を 残して 確認の 画面へ
+      if (capture.onRejected(msg.photo_id)) cancelBackToWait();
     } else if (msg.type === "revealed") {
       // PC の大画面で、モンスターが登場し 名前が決まった(スマホには 絵・カードを 出さない。2026年12月16日)
       if (currentView === "view-look") setLookLead("うまれたよ!");
@@ -141,7 +145,12 @@ function showNote(title, reason) {
   backToWaitLater();
 }
 
+// 撮っている とちゅう(動物・系統えらび・写真の確認)の 画面。ほかの子の 生成の 進み具合では 切りかえない
+// (大画面が 受け取れなかった 写真を 確認の 画面で 持っている あいだに、前の子の 進み具合で 消さないため)
+const SHOOTING_VIEWS = ["view-ready", "view-mood", "view-confirm"];
+
 function showProgress(msg) {
+  if (SHOOTING_VIEWS.includes(currentView)) return;
   const stage = msg.stage;
   if (stage === "naming") {
     showLook("がったい スタート!");

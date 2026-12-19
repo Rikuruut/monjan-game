@@ -712,10 +712,8 @@ body {
   box-shadow: 0 6px 0 var(--forest-deep);
   display: none;
 }
-.board-left  { left: 190px; }
 .board-right { left: 1310px; }
 .board h3 { margin: 0 0 6px; font-family: var(--font-title); font-weight: 400; font-size: 26px; color: var(--sun); }
-.tip { margin: 0; font-weight: 800; font-size: 25px; line-height: 1.45; word-break: keep-all; }
 .board-right h3 { display: inline; margin-right: 12px; }
 
 /* ------------------------------------------------------------------ */
@@ -1315,7 +1313,7 @@ body {
 [data-scene="s3"] .center-mark,
 [data-scene="s3"] .stream,
 [data-scene="s3"] .tag { display: none; }
-/* 「あそびかた」「なまえ」の立て札は、がったい中も出さない(.board はずっと display: none のまま) */
+/* 「なまえ」の立て札は、がったい中も出さない(.board はずっと display: none のまま) */
 [data-scene="s3"] .status-plate { display: flex; }
 /* 玉が うずへ 吸いこまれて消える(2026年11月30日。依頼者と決めた。その前は がったい中ずっと うずのまわりを楕円で回っていた。
    控えは archive/20261130_before_magic_circle/):

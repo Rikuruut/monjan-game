@@ -518,11 +518,8 @@
     </div>
 
     <!-- がったい中:中央の下に進み具合。
-         「あそびかた」と「なまえ」の立て札は、core.js が使う ID なので置いておくが、このテーマでは出さない(うずを広く見せるため。style.css) -->
-    <aside class="board board-left">
-      <h3>あそびかた</h3>
-      <p id="tip" class="tip"></p>
-    </aside>
+         「なまえ」の立て札は このテーマでは出さない(うずを広く見せるため。style.css)。
+         「あそびかた」の立て札(ヒント #tip)は 出していなかったので 2026年12月18日に 外した -->
     <aside class="board board-right">
       <h3>なまえ</h3>
     </aside>
@@ -681,6 +678,7 @@
 <script src="/static/common/choices.js"></script>
 <script src="/static/common/card-output.js"></script>
 <script src="/static/common/result.js"></script>
+<script src="/static/common/operations.js"></script>
 <script src="/static/common/core.js"></script>
 <!-- 開発者メニューの 共通パネル(バトル・一覧と 同じもの。2026年12月14日。design/dev-menu.md)。dev.js の前に この順で -->
 <link rel="stylesheet" href="/static/common/dev-menu/menu.css">
@@ -689,6 +687,10 @@
 <script src="/static/common/dev-menu/services.js"></script>
 <script src="/static/common/dev-menu/shell.js"></script>
 <script src="/static/common/dev.js"></script>
+<!-- スタッフ操作(F2。2026年12月17日。design/staff-menu.md)。共通の パネル → このページの つなぎ。boot.js の前に -->
+<link rel="stylesheet" href="/static/common/staff-menu/staff.css">
+<script src="/static/common/staff-menu/staff.js"></script>
+<script src="/static/common/staff-host.js"></script>
 <script src="/static/common/boot.js"></script>
 </body>
 </html>

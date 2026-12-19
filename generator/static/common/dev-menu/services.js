@@ -218,6 +218,7 @@
   /** いまの 印刷のモードで できること:{ ok, label, reason, real } */
   function printAbility() {
     if (!printData) return { ok: false, reason: printError || "印刷の設定を 取得中です" };
+    if (printData.locked) return { ok: false, reason: "印刷停止中です。タイトルで F2 → 実機印刷 から開始してください" };
     if (printData.mode === "off") return { ok: false, reason: "PRINT_MODE=off のため 印刷できません(.env を変えて サーバーを 起動し直す)" };
     if (printData.mode === "pdf") return { ok: true, real: false };
     return { ok: true, real: true };

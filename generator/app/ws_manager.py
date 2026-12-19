@@ -29,6 +29,12 @@ class WSManager:
             ROLE_PC: set(),
             ROLE_PHONE: set(),
         }
+        # PC が いま 新しい 写真を 受け取れるか(接続ごと。2026年12月18日。design/staff-menu-review.md の 高1)。
+        # PC の 大画面が 撮影待ちの あいだだけ True を 知らせて くる。知らせて こない PC(古い ページ)は 受け取れる と みなす
+        self._photo_gate: dict[WebSocket, bool] = {}
+        # 最後の PC が「受け取れない」のまま 離れた(前の子が バトルの ページへ 移った など)。
+        # バトルの ページは WebSocket に つながないので、次に PC が つながるまで 断る(届いた 写真を だれも 受け取らずに 消えないように)
+        self._left_closed = False
 
     # ------------------------------------------------------------------
     # 接続の出入り
@@ -37,6 +43,8 @@ class WSManager:
         """接続を受け付けて登録する。"""
         await ws.accept()
         self._connections[role].add(ws)
+        if role == ROLE_PC:
+            self._left_closed = False   # 新しい PC の 知らせで 決める(知らせる まで 受け取れる と みなす)
         logger.info("WebSocket接続: role=%s (現在 pc=%d, phone=%d)",
                     role, self.count(ROLE_PC), self.count(ROLE_PHONE))
 
@@ -50,12 +58,20 @@ class WSManager:
 
     async def disconnect(self, role: str, ws: WebSocket) -> None:
         """接続を登録から外す。"""
-        self._connections[role].discard(ws)
+        self._forget(role, ws)
         logger.info("WebSocket切断: role=%s (現在 pc=%d, phone=%d)",
                     role, self.count(ROLE_PC), self.count(ROLE_PHONE))
 
         if role == ROLE_PHONE:
             await self.notify_phone_status()
+
+    def _forget(self, role: str, ws: WebSocket) -> None:
+        """接続を 外す。最後の PC が「受け取れない」と 知らせた まま 離れたら 覚えておく"""
+        was_open = self._photo_gate.pop(ws, True)
+        was_pc = ws in self._connections[ROLE_PC]
+        self._connections[role].discard(ws)
+        if role == ROLE_PC and was_pc and not self._connections[ROLE_PC]:
+            self._left_closed = not was_open
 
     def count(self, role: str) -> int:
         """その役割の接続数を返す。"""
@@ -64,6 +80,25 @@ class WSManager:
     def phone_connected(self) -> bool:
         """スマホがつながっているか。"""
         return self.count(ROLE_PHONE) > 0
+
+    # ------------------------------------------------------------------
+    # 写真を 受け取れるか(PC が 知らせる。高1)
+    # ------------------------------------------------------------------
+    def set_photo_gate(self, ws: WebSocket, is_open: bool) -> None:
+        """その PC が いま 新しい 写真を 受け取れるか(PC の core.js が 変わるたびに 送る)。"""
+        if ws in self._connections[ROLE_PC]:
+            self._photo_gate[ws] = is_open
+
+    def photo_gate_closed(self) -> bool:
+        """PC が つながっていて、どの PC も 写真を 受け取れない(前の子の 体験の とちゅう)とき True。
+
+        PC が 1台も つながっていないときは これまでどおり 受け付ける(False)。ただし 最後の PC が
+        受け取れない まま 離れた(前の子が バトル中)ときは、次に PC が つながるまで 断る(True)。
+        """
+        pcs = self._connections[ROLE_PC]
+        if not pcs:
+            return self._left_closed
+        return not any(self._photo_gate.get(ws, True) for ws in pcs)
 
     # ------------------------------------------------------------------
     # 送信
@@ -85,7 +120,7 @@ class WSManager:
             if await self.send_to(ws, message):
                 sent += 1
             else:
-                self._connections[role].discard(ws)
+                self._forget(role, ws)
         return sent
 
     # ------------------------------------------------------------------
@@ -143,6 +178,13 @@ class WSManager:
     async def notify_name_chosen(self, photo_id: str, name: str) -> None:
         """名前が決まったことをPCに知らせる(カードの名前を書きかえるため。PC が自分で選んだときも届く)。"""
         await self.broadcast(ROLE_PC, {"type": "name_chosen", "photo_id": photo_id, "name": name})
+
+    async def notify_photo_rejected(self, photo_id: str) -> None:
+        """届いた 写真を PC が 受け取らなかった(前の子の 体験の とちゅう)ことを スマホに 知らせる。
+
+        送った スマホは 写真を 残したまま 確認の 画面へ もどり、「おわったら もういちど おくってね」を 出す(phone/photo-capture.js)。
+        """
+        await self.broadcast(ROLE_PHONE, {"type": "photo_rejected", "photo_id": photo_id})
 
     async def notify_upload_done(self, photo_id: str) -> None:
         """受け取り完了をスマホに知らせる。"""

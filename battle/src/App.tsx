@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { bootOnce, prepareGenerator, prepareIntro, prepareBattleAudio } from './boot/bootLoader';
 import { LoadingStatus } from './components/LoadingStatus';
 import { battleRequest } from './data/battleRequest';
@@ -10,7 +10,7 @@ import type { Monster } from './types';
 import { loadBattleConfig, type BattleConfig } from './game/config';
 import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type ForcedResult } from './card/cardDev';
 import { SoundControls } from './components/SoundControls';
-import { loadBoss, loadGameData, type GameData } from './data/loadGameData';
+import { loadBoss, loadGameData, loadPlayer, type GameData } from './data/loadGameData';
 import { DevMenu, type DevJump } from './DevMenu';
 import { readAutoplay, readBossPick, readSkipTutorial, writeAutoplay, writeBossPick, writeSkipTutorial, type Autoplay } from './devTools';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
@@ -32,7 +32,16 @@ import {
 import { preloadBattleImages, prepareFighter } from './preload';
 import { CardResultScreen } from './screens/CardResultScreen';
 import { HowToScreen } from './screens/HowToScreen';
-import { IntroScreen } from './screens/IntroScreen';
+import { INTRO_LINES, IntroScreen } from './screens/IntroScreen';
+import { StaffMenu, type StaffContext } from './StaffMenu';
+import {
+  canSaveStaffHandoff,
+  introLinesFor,
+  saveStaffHandoff,
+  STAFF_MAKE_URL,
+  staffBattleUrl,
+  type Experience,
+} from './staffMode';
 import { SplashScreen } from './screens/SplashScreen';
 import { ThanksScreen } from './screens/ThanksScreen';
 import { TitleScreen } from './screens/TitleScreen';
@@ -47,6 +56,9 @@ import { AUTOPLAY_HOWTO_MS, AUTOPLAY_INTRO_MS, AUTOPLAY_SLOW, AUTOPLAY_TITLE_MS,
 // あそびかた は 1体目から パック選びで はじめるときだけ(2026年11月30日。screens/HowToScreen.tsx)
 // 起動のスプラッシュ(splash)は タイトルの前に 1回だけ(2026年11月30日。screens/SplashScreen.tsx・boot/)
 // 導入(intro)は 展示で スタートのあと 撮影の画面へ移る前に(2026年12月12日。screens/IntroScreen.tsx)
+// スタッフ操作(F2。2026年12月17日。design/staff-menu.md。StaffMenu.tsx・staffMode.ts):今回の 体験(experience)で
+//   cardOnly = 導入の 3枚目を はぶいて /?staff=make へ・撮影側で 受付が できたら /battle/?staff=card(カードゲットだけ。対戦の データを 読まない)
+//   battleOnly = /battle/?staff=replay(引き継いだ 作品で すぐ バトル → リザルト → タイトル。あそびかた・1体目の 指南・カードゲットは 出さない)
 export type AppScreen = 'splash' | 'title' | 'intro' | 'howto' | 'battle' | 'result' | 'card';
 
 // 同じキオスク(タブ)のあいだ スプラッシュを1回だけにする印(sessionStorage)。
@@ -104,6 +116,17 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // 起動したときの URL を 最初の1回だけ読む。タイトルへ もどると URL の ?photo= を消すので、描画のたびに読み直すと
   // そのあと 開発者メニューから始めたバトルで「撮影のモンスターではない」ことになり、刷るカードが出なかった(2026年11月16日)
   const [launch] = useState<Launch>(() => launchProp ?? readLaunch());
+  // スタッフ操作の カードゲットだけ(/battle/?staff=card)。対戦相手・パックの 準備に 頼らず 自分の 1体だけ 読む
+  const staffCard = launch.staff === 'card';
+  // 今回の 体験(スタッフ操作)。この ページの メモリだけ。タイトルへ もどると full
+  const [experience, setExperience] = useState<Experience>(() => launch.staff === 'card' ? 'cardOnly' : launch.staff === 'replay' ? 'battleOnly' : 'full');
+  const [staffPlayer, setStaffPlayer] = useState<Monster | null>(null);
+  // 見本で すぐ戦っている(?play=demo など)。タイトルへ もどるまで スタッフ画面を 開かない
+  const [sampleRun, setSampleRun] = useState(launch.sample === true);
+  // リザルト・カードゲットの 演出が 終わって 次へ 進める(スタッフ操作の F2 を ここから 受ける)
+  const [settled, setSettled] = useState(false);
+  // ページを 移っている(スタッフ操作の F2 を 開かない)
+  const leavingRef = useRef(false);
   const [data, setData] = useState<GameData | null>(null);
   const [guideReady, setGuideReady] = useState(() => currentGuideArt() !== null);
   const [error, setError] = useState('');
@@ -112,6 +135,9 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   const retry = () => { setError(''); setAttempt((n) => n + 1); };
   // 撮影・合体の画面の「たたかう!」から来たときは、タイトルを飛ばして あそびかた(1体目から パック選びのとき)→ バトルから
   const [screen, setScreen] = useState<AppScreen>(() => {
+    if (launch.staff === 'card') return 'card';
+    // バトルのみ(再戦)は 遊んだことの ある子 向けなので、あそびかた を 出さず すぐ バトル(2026年12月18日。依頼者と決めた)
+    if (launch.staff === 'replay') return 'battle';
     if (!launch.skipTitle) return (splashProp ?? (launchProp === undefined && !readBooted())) ? 'splash' : 'title';
     return withHowTo(launch.cardRound ?? 1, !launch.cardSkipPack) ? 'howto' : 'battle';
   });
@@ -123,7 +149,8 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     attribute: null,
     godPack: null,
     encounter: false,
-    skipTutorial: readSkipTutorial(),
+    // バトルのみ(再戦)は 1体目の 指南(と スキルの その時の説明)も 出さない
+    skipTutorial: readSkipTutorial() || launch.staff === 'replay',
     boss: null,
   });
   const [outcome, setOutcome] = useState<CardBattleOutcome | null>(null);
@@ -138,8 +165,10 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   const [devOpen, setDevOpen] = useState(false);
   // 展示のタイトルと導入は対戦相手を使わない。開発者メニューの見本も必要になってから読む。
   const exhibit = launch.toGenerator && (screen === 'splash' || screen === 'title' || screen === 'intro');
-  const needData = !exhibit || devOpen;
-  const playable = exhibit || !!data;
+  // カードゲットだけ(スタッフ操作)は 対戦の データを 読まない(開発者メニューを 開いたら 読む)
+  const needData = (!exhibit && !(staffCard && screen === 'card')) || devOpen;
+  const playable = exhibit || !!data || (staffCard && !!staffPlayer);
+  const cardMonster = data?.player ?? staffPlayer;
   const [forced, setForced] = useState<ForcedResult>('normal');
   const [autoplay, setAutoplayState] = useState<Autoplay>(() => readAutoplay());
   const setAutoplay = (next: Autoplay) => {
@@ -188,6 +217,31 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       }).finally(() => window.clearTimeout(timer));
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [launch, attempt, needData, data]);
+
+  // スタッフ操作の カードゲットだけ:自分の 1体を 読む(作品の フォルダ名。サーバーを 再起動しても 読める)
+  useEffect(() => {
+    if (!staffCard || !launch.photoId || staffPlayer) return;
+    setError('');
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setError('じかんが かかっています。');
+    }, 8000);
+    loadPlayer(battleRequest(controller.signal), launch.photoId)
+      .then((monster) => { if (!controller.signal.aborted) setStaffPlayer(monster); })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'カードを 読み込めませんでした。');
+      }).finally(() => window.clearTimeout(timer));
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [staffCard, launch.photoId, attempt, staffPlayer]);
+
+  // スタッフの 目印は あったが 引き継ぎが 合わなかった(再読み込み・期限切れ など):URL を 消して 通常の タイトル
+  useEffect(() => {
+    if (launch.staffRejected) window.history.replaceState(null, '', BASE_URL);
+  }, [launch.staffRejected]);
+
+  // 画面が 変わったら「演出が 終わった」を 取り消す
+  useEffect(() => { setSettled(false); }, [screen]);
 
   useEffect(() => {
     if (screen === 'title') prepareIntro(launch.toGenerator);
@@ -252,7 +306,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       attribute: options.attribute ?? null,
       godPack: options.godPack ?? null,
       encounter: options.encounter ?? false,
-      skipTutorial: options.skipTutorial ?? skipTutorial,
+      skipTutorial: options.skipTutorial ?? (skipTutorial || experience === 'battleOnly'),
       boss: pickedBoss ?? current.boss,
     }));
     setOutcome(null);
@@ -262,7 +316,8 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   };
 
   // タイトルの「スタート!」。展示では 導入(マスコットの説明)→ 撮影・合体の画面へ進む(バトルには「たたかう!」で戻ってくる)
-  const pressStart = () => {
+  const pressStart = (mode: Experience = 'full') => {
+    if (launch.toGenerator && !autoplay.on && !sampleRun) window.monjanOps?.start(mode);
     if (launch.toGenerator) {
       prepareGenerator();
       playSound('start');
@@ -276,6 +331,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
 
   // タイトルの →「みんなの カード」(展示だけ。サーバーのページなので 単体の開発では出さない)
   const openGallery = () => {
+    leavingRef.current = true;
     playSound('select');
     saveTitleBgmHandoff();
     navigateTo(GALLERY_URL);
@@ -290,8 +346,20 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   };
   // 導入の 最後の ●:展示は 撮影・合体の画面へ。単体の開発(開発者メニューから見たとき)は これまでの はじめ
   const finishIntro = () => {
-    if (launch.toGenerator) navigateTo(GENERATOR_URL);
-    else beginPlay();
+    if (!launch.toGenerator) {
+      beginPlay();
+      return;
+    }
+    if (experience === 'cardOnly') {
+      // カード作成のみ:撮影ページへ 引き継ぎ(30秒)と 目印つきで、履歴に 残さず 移る
+      if (saveStaffHandoff('gen', 'make')) {
+        leavingRef.current = true;
+        navigateTo(STAFF_MAKE_URL, { replace: true });
+      } else returnToTitle();   // 置けなかった(このブラウザ):タイトルで スタッフが やり直す
+      return;
+    }
+    leavingRef.current = true;
+    navigateTo(GENERATOR_URL);
   };
   // あそびかた の 最後の ●:パック選びから
   const finishHowTo = () => startBattle({ round: 1, packIntro: true });
@@ -309,9 +377,13 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   };
 
   const returnToTitle = () => {
-    // URL の ?photo= を消す(読みこみ直したときに、前の子のモンスターでバトルが始まらないように)
+    window.monjanOps?.end(screen === 'card' || (screen === 'result' && experience === 'battleOnly') ? 'done' : 'abort');
+    // URL の ?photo= を消す(読みこみ直したときに、前の子のモンスターでバトルが始まらないように)。?staff= も
     if (window.location.search) window.history.replaceState(null, '', BASE_URL);
     setOutcome(null);
+    // スタッフ操作で 選んだ 体験は 今回だけ(次の人は ふつうの フル体験)
+    setExperience('full');
+    setSampleRun(false);
     setScreen('title');
   };
 
@@ -325,6 +397,77 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     setScreen('card');
   };
 
+  // ---- 展示スタッフの 操作(F2。StaffMenu.tsx → generator/static/common/staff-menu/staff.js) ----
+  const [staffOpen, setStaffOpen] = useState(false);
+  const realCardId = launch.photoId && launch.photoId !== DEMO_PHOTO_ID ? launch.photoId : null;
+  useEffect(() => {
+    if (!launch.toGenerator || autoplay.on || sampleRun) window.monjanOps?.end('test');
+    else if (screen === 'title') window.monjanOps?.end('abort');
+    else if (screen === 'intro') window.monjanOps?.stage('intro', '');
+    else if (screen !== 'splash' && screen !== 'battle') window.monjanOps?.stage(screen, realCardId ?? '');
+    else if (screen === 'battle' && error) window.monjanOps?.stage('error');
+  }, [screen, autoplay.on, sampleRun, realCardId, error, launch.toGenerator]);
+
+  const staffContext = (): StaffContext => {
+    // 単体版・見本・自動プレイ・開発者メニュー・ページ移動中は 開かない
+    if (!launch.toGenerator || sampleRun || autoplay.on || devOpen || leavingRef.current) return null;
+    if (error && !exhibit) return { kind: 'simple', label: '読み込みエラー' };
+    const prefix = experience === 'cardOnly' ? 'カード作成のみ ・ ' : experience === 'battleOnly' ? 'バトルのみ ・ ' : '';
+    if (screen === 'title') return playable ? { kind: 'title' } : null;
+    if (screen === 'intro') return playable && guideReady ? { kind: 'simple', label: prefix + '導入' } : null;
+    if (screen === 'howto') return data ? { kind: 'simple', label: prefix + 'あそびかた' } : null;
+    // 再戦の 結果(発表が 終わってから)・カードゲット(カードが 出てから)。表示中の 本人の ID だけ(見本は 開かない)
+    if (screen === 'result' && experience === 'battleOnly' && settled && realCardId) {
+      return { kind: 'card', id: realCardId, label: prefix + '再戦の結果' };
+    }
+    if (screen === 'card' && settled && realCardId && cardMonster) return { kind: 'card', id: realCardId, label: prefix + 'カードゲット' };
+    // 対戦中・ふつうの リザルトの 演出中・起動中・読みこみ中は 開かない
+    return null;
+  };
+  const staffNotTitle = 'タイトルで 選んでください';
+  const staffStorageError = 'このブラウザでは 引き継ぎを 保存できません';
+  // 音:ゲームと 同じ 値を すぐ 変える(パネルが 続けて 読むので、描き直しを 待たずに 覚えておく)
+  const soundNow = useRef({ enabled: sound.soundEnabled, bgm: sound.bgmVolume, sfx: sound.sfxVolume });
+  soundNow.current = { enabled: sound.soundEnabled, bgm: sound.bgmVolume, sfx: sound.sfxVolume };
+  const staffSound = {
+    get: () => soundNow.current,
+    toggle: () => {
+      sound.toggleSound();
+      soundNow.current = { ...soundNow.current, enabled: !soundNow.current.enabled };
+    },
+    setBgm: (value: number) => {
+      sound.changeBgmVolume(value);
+      soundNow.current = { ...soundNow.current, bgm: value };
+    },
+    setSfx: (value: number) => {
+      sound.changeSfxVolume(value);
+      soundNow.current = { ...soundNow.current, sfx: value };
+    },
+  };
+  const staffStartFull = () => {
+    if (screen !== 'title') return staffNotTitle;
+    pressStart();
+  };
+  // カード作成のみ:タイトルから すぐ 導入へ(3枚目を はぶく)→ 撮影ページへ
+  const staffStartMake = () => {
+    if (screen !== 'title') return staffNotTitle;
+    if (!canSaveStaffHandoff()) return staffStorageError;
+    setExperience('cardOnly');
+    pressStart('cardOnly');
+  };
+  // バトルのみ・この子で もう一度:作品の ID を 引き継いで 読み直す(体力・手札・ラウンド・勝敗は はじめから)
+  const staffStartReplay = (id: string) => {
+    if (!id) return 'カードを 選んでください';
+    if (!saveStaffHandoff('battle', 'replay', id)) return staffStorageError;
+    window.monjanOps?.end('done');
+    window.monjanOps?.start('battleOnly', id);
+    leavingRef.current = true;
+    navigateTo(staffBattleUrl(BASE_URL, 'replay'), { replace: true });
+  };
+  const staffToTitle = () => {
+    returnToTitle();
+  };
+
   // 読み込みエラー以外の操作は、表示中の画面が受け取る。
   usePadButtons((button) => {
     if (button === 'center' && !exhibit && error) retry();
@@ -332,6 +475,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
 
   // ---- 開発者メニューから(押したら パネルが 自分で閉じて、画面いっぱいで見せる) ----
   const jumpTo = (target: DevJump, round: number) => {
+    window.monjanOps?.end('test');
     if (target === 'title') returnToTitle();
     else if (target === 'splash') {
       setOutcome(null);
@@ -373,7 +517,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // あそびかた は 会場の ● を 少しずつ送って 3枚を めくる。バトルは カードバトルが 画面の状態を見て 自分で押す(card/autoplay.ts)。
   // スプラッシュのあいだ・メニューを開いているあいだは 止まる
   useEffect(() => {
-    if (!autoplay.on || !playable || devOpen || screen === 'splash' || screen === 'battle') return;
+    if (!autoplay.on || !playable || devOpen || staffOpen || screen === 'splash' || screen === 'battle') return;
     if (screen === 'intro') {
       const timer = window.setInterval(() => sendAutoKey('center'), autoplay.slow ? AUTOPLAY_SLOW.introMs : AUTOPLAY_INTRO_MS);
       return () => window.clearInterval(timer);
@@ -393,7 +537,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
         ? Math.max(autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS, RESULT_MS + CEREMONY_LOCK_MS + 300)
         : (autoplay.slow ? AUTOPLAY_SLOW.waitMs : AUTOPLAY_WAIT_MS));
     return () => window.clearTimeout(timer);
-  }, [autoplay, playable, devOpen, screen]);
+  }, [autoplay, playable, devOpen, staffOpen, screen]);
 
   // 演出を見るときは、両方のモンスターのタイプを選んだものにする(攻撃の色・音)
   const fighters = useMemo(() => {
@@ -404,14 +548,30 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
     return { ...base, player: { ...base.player, attribute: run.attribute }, cpu: { ...base.cpu, attribute: run.attribute } };
   }, [data, run.attribute, run.demo, run.boss]);
 
+  // スタッフ操作の パネルへ つなぐ(読みこみの エラーでも「中断して タイトルへ」が 使えるように どの 返し方にも 入れる)
+  const staffMenu = (
+    <StaffMenu
+      context={staffContext}
+      startFull={staffStartFull}
+      startMake={staffStartMake}
+      startReplay={staffStartReplay}
+      abort={staffToTitle}
+      toTitle={staffToTitle}
+      sound={staffSound}
+      onOpenChange={setStaffOpen}
+    />
+  );
   if (error && !exhibit) {
     return (
-      <Stage>
-        <main className="screen error-screen" role="alert">
-          <div><span aria-hidden="true">⚠️</span><h1>よみこめませんでした</h1><p>{error}</p><p>スタッフに しらせてね。</p></div>
-          <button type="button" onClick={retry}>● もういちど</button>
-        </main>
-      </Stage>
+      <>
+        <Stage>
+          <main className="screen error-screen" role="alert">
+            <div><span aria-hidden="true">⚠️</span><h1>よみこめませんでした</h1><p>{error}</p><p>スタッフに しらせてね。</p></div>
+            <button type="button" onClick={retry}>● もういちど</button>
+          </main>
+        </Stage>
+        {staffMenu}
+      </>
     );
   }
   if (screen === 'splash') {
@@ -423,9 +583,11 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   }
   let content: ReactNode;
   if (screen === 'title' && playable) {
-    content = <TitleScreen onStart={pressStart} onGallery={launch.toGenerator ? openGallery : undefined} />;
+    content = <TitleScreen onStart={() => pressStart()} onGallery={launch.toGenerator ? openGallery : undefined} />;
   } else if (screen === 'intro' && playable && guideReady) {
-    content = <IntroScreen onDone={finishIntro} playSound={playSound} />;
+    content = <IntroScreen onDone={finishIntro} playSound={playSound} lines={introLinesFor(INTRO_LINES, experience)} />;
+  } else if (screen === 'card' && !data && staffPlayer) {
+    content = null; // カードゲットだけ(スタッフ操作)。下の ThanksScreen が 出す
   } else if (!data || !fighters || screen === 'intro') {
     return (
       <Stage>
@@ -437,7 +599,13 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   } else if (screen === 'howto') {
     content = <HowToScreen player={data.player} cpu={data.practiceCpu} onDone={finishHowTo} playSound={playSound} />;
   } else if (screen === 'result' && result) {
-    content = <CardResultScreen monster={data.player} outcome={result} onContinue={showCardGet} playSound={playSound} />;
+    // バトルのみ(再戦)は カードゲットを 出さず タイトルへ
+    content = (
+      <CardResultScreen monster={data.player} outcome={result} playSound={playSound}
+        onContinue={experience === 'battleOnly' ? returnToTitle : showCardGet}
+        continueLabel={experience === 'battleOnly' ? 'タイトルへ もどる' : undefined}
+        onSettled={() => setSettled(true)} />
+    );
   } else if (screen === 'card') {
     content = null; // 結果画面から同じ iframe を保持する
   } else {
@@ -470,9 +638,11 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
       {/* 開発者メニューは舞台の外(窓の右はしに出す) */}
       <Stage>
         {content}
-        {data && (screen === 'result' || screen === 'card') && (
-          <ThanksScreen active={screen === 'card'} monster={data.player} cardUrl={cardPreviewUrl(launch, data.player)}
-            homeLinkUrl={publicLinkUrl(launch)} onTitle={returnToTitle} />
+        {/* リザルトの あいだから 先に 準備する(再戦は カードゲットを 先読みも 表示も しない) */}
+        {cardMonster && (screen === 'card' || (screen === 'result' && experience !== 'battleOnly')) && (
+          <ThanksScreen active={screen === 'card'} monster={cardMonster} cardUrl={cardPreviewUrl(launch, cardMonster)}
+            homeLinkUrl={experience === 'cardOnly' ? null : publicLinkUrl(launch)} showStaff={experience === 'cardOnly'}
+            onTitle={returnToTitle} onSettled={() => setSettled(true)} />
         )}
         <SoundControls
           enabled={sound.soundEnabled}
@@ -483,6 +653,7 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
           onSfxVolumeChange={sound.changeSfxVolume}
         />
       </Stage>
+      {staffMenu}
       <DevMenu
         data={data}
         screen={screen}

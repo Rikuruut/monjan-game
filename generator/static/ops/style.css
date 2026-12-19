@@ -1,0 +1,78 @@
+:root{font:16px/1.55 "Yu Gothic UI",Meiryo,sans-serif;color:#183445;background:#f0f5f5;--teal:#007765;--line:#dce7e7}
+*{box-sizing:border-box}
+[hidden],:empty:is(#warnings,#error,#msg){display:none!important}
+body,h1,h2,p{margin:0}
+.wrap{width:min(1160px,94%);margin:auto}
+header{background:#123344;color:white;border-bottom:4px solid #f9bf4d}
+header img{width:92px;height:62px;object-fit:contain}
+header b{font-size:18px}
+.bar,nav,.filters,.job,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar h2,#network{margin-right:auto}
+#network{margin-left:auto;margin-right:0;font-size:14px}
+header button{background:#28495b;color:white;border-color:#52717f}
+button,a,input{font:inherit;border-radius:10px;padding:9px 14px;border:1px solid #cbdada;color:inherit;min-width:0;background:white;min-height:44px}
+button,a{cursor:pointer;text-decoration:none;font-weight:700}
+button:hover,a:hover{box-shadow:0 0 0 2px #65c4aa}
+button:disabled{opacity:.48;cursor:wait}
+.primary,a,.selected{background:var(--teal);border-color:var(--teal);color:white}
+nav{margin:22px 0}
+nav button{background:transparent;border-color:transparent}
+.panel,#metrics>div{padding:22px;border:1px solid var(--line);background:white;border-radius:18px;box-shadow:0 3px 8px #10383908}
+.panel{margin-bottom:18px}
+#login,#pairing{max-width:460px;margin:7vh auto 20px;padding:30px}
+#login input,#login button{display:block;width:100%;text-align:center}
+#login input{font-size:26px;letter-spacing:.25em;margin:20px 0 12px}
+#issued{font-size:22px}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+#metrics>div{padding:15px 20px}
+#metrics b{font-size:28px;display:block;font-variant-numeric:tabular-nums}
+small,p,#metrics{color:#526c77}
+#metrics b{color:#17384a}
+.layout{display:grid;grid-template-columns:1fr 2fr;gap:18px;align-items:start}
+h2{font-size:20px}
+h1{font-size:24px;margin:8px 0}
+p{margin:12px 0}
+#current{text-align:center;border-top:5px solid #139680}
+#current img{width:100%;height:180px;object-fit:contain}
+#current strong{display:block;font-size:44px;font-variant-numeric:tabular-nums}
+#current h2{text-align:left}
+#search{width:145px}
+.filters{margin:16px 0}
+.filters button{font-size:14px;padding:6px 14px;min-height:36px;border-radius:24px}
+.job,.row,details{padding:14px 0;border-top:1px solid var(--line)}
+.job img{width:64px;height:64px;object-fit:contain}
+.job>div,.row>span{flex:1;min-width:118px;overflow-wrap:anywhere}
+.job b,.job small{display:block}
+.job small{font-size:14px}
+.job .primary{font-size:15px}
+#warnings,#error,#msg,.alert{background:#fff1d8;color:#80420e;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-weight:bold}
+#msg{margin-top:14px}
+#current .alert{display:block}
+summary{cursor:pointer}
+#settings{margin-top:18px}
+#history h2{margin:20px 0 8px;font-size:17px}
+.hours{display:flex;gap:8px;flex-wrap:wrap}
+.hours span{border-radius:8px;background:#e7f5f0;padding:8px 12px}
+@media(max-width:780px){
+.layout{display:flex;flex-direction:column;gap:0}
+.layout article{width:100%}
+#metrics{grid-template-columns:1fr 1fr;gap:8px;order:3}
+#metrics>div{padding:10px 14px}
+#metrics b{font-size:22px}
+.panel{padding:14px}
+#live{display:flex;flex-direction:column}
+#current img{width:30%;height:110px;float:left}
+#current strong{font-size:32px}
+#current{display:flow-root}
+header .bar{gap:5px;padding:5px 0}
+header img{width:66px;height:42px}
+header b{font-size:15px}
+#network{order:4;width:100%;text-align:right}
+header button{margin-left:auto;font-size:13px}
+nav{gap:3px;margin:12px 0}
+nav button{flex:1;padding:6px 2px;font-size:14px}
+.job img{width:42px;height:48px}
+.job button{padding:8px;font-size:14px}
+#search{width:115px}
+h2{font-size:17px}
+}

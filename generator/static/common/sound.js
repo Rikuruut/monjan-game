@@ -3,6 +3,9 @@
 //   window.sfx.play("press") のように鳴らす。音の名前とファイルは下の SOUNDS。
 //   音のファイルは static/sounds/ にある(今は仮の音。素材が決まったら、同じ名前のファイルを置きかえる)。
 //   ?sound=0 を付けると鳴らさない。Howler が読めないときも、何もしないだけで画面は動く。
+//   消音・BGM と 効果音の 大きさは バトルの 音の操作・F2 の ゲーム設定と 同じ 値を 同じタブの あいだ 使う
+//   (sessionStorage の monjan-sound-v1。battle/src/audio/soundSettings.ts。2026年12月18日。ページを 移っても もどらない)。
+//   この ページの 音量は バトルの 既定(BGM 55%・効果音 90%)を 1倍として かける
 //
 // ※ ブラウザは、画面を一度も押していないうちは音を鳴らさない(自動再生の制限)。
 //   展示ではボタン(キー)を押してから音が出る流れなので、ふつうは困らない。
@@ -97,6 +100,32 @@
   }
 
   const muted = new URLSearchParams(location.search).get("sound") === "0";
+
+  // 同じタブの 音の設定(battle/src/audio/soundSettings.ts と 同じ キー・形)。最初の 音より 前に 読む
+  const SOUND_SETTINGS_KEY = "monjan-sound-v1";
+  const DEFAULT_LEVELS = { bgm: 0.55, sfx: 0.9 };
+  function readLevel(value, fallback) {
+    return typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+  }
+  function readSoundSettings() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(SOUND_SETTINGS_KEY) || "null");
+      if (value && typeof value === "object") {
+        return {
+          enabled: value.enabled !== false,
+          bgm: readLevel(value.bgm, DEFAULT_LEVELS.bgm),
+          sfx: readLevel(value.sfx, DEFAULT_LEVELS.sfx),
+        };
+      }
+    } catch (e) { /* 読めなければ 既定 */ }
+    return { enabled: true, ...DEFAULT_LEVELS };
+  }
+  const soundSettings = readSoundSettings();
+  const userMuted = !soundSettings.enabled;                     // バトル・F2 で 消音にした
+  const bgmScale = soundSettings.bgm / DEFAULT_LEVELS.bgm;      // くり返す音(BGM・がったい中の曲・雨風)に かける
+  const sfxScale = soundSettings.sfx / DEFAULT_LEVELS.sfx;      // 効果音に かける
+  const bgmVol = (v) => Math.min(1, v * bgmScale);
+  const sfxVol = (v) => Math.min(1, v * sfxScale);
   const howls = {};
   const usingLab = {};   // 名前 → lab の音で鳴らしているか(maxMs で切るのは lab だけ)
 
@@ -122,10 +151,12 @@
       usingLab[name] = loaded.lab;
     }
     // html5:ファイルを全部読んで変換し終わるのを待たず、読みながら鳴らす(ページを移ってから鳴るまでが遅かった)
-    bgm = new Howl({ src: [BGM.src], volume: BGM.volume, loop: true, html5: true, autoplay: true });
+    bgm = new Howl({ src: [BGM.src], volume: bgmVol(BGM.volume), loop: true, html5: true, autoplay: true });
     // 自動再生を止められたら、最初の操作のあとに鳴らす(Howler の README の書き方)
     bgm.once("playerror", () => bgm.once("unlock", () => bgm.play()));
   }
+  // 消音(バトル・F2 で 切った):Howler の 全体を 消す(合成の 連打音 chargeHit も Howler の 出口を 通るので 消える)
+  if (window.Howler && userMuted) Howler.mute(true);
 
   // 誕生の音:選んでいる案で fanfare を差しかえる(呼び出す側は play("fanfare") のまま)
   let birthNumber = readBirthNumber();
@@ -152,7 +183,7 @@
     if (!bgm || !src) return;
     fusionHowl = new Howl({ src: [src], volume: 0, loop: true, html5: true });
     fusionHowl.play();
-    fusionHowl.fade(0, FUSION_BGM_VOLUMES[fusionNumber] ?? FUSION_BGM_VOLUMES[DEFAULT_FUSION_BGM], FADE_MS);
+    fusionHowl.fade(0, bgmVol(FUSION_BGM_VOLUMES[fusionNumber] ?? FUSION_BGM_VOLUMES[DEFAULT_FUSION_BGM]), FADE_MS);
   }
 
   function stopFusionBgm() {
@@ -166,7 +197,7 @@
 
   // がったい中の BGM が流れているあいだだけ、いつもの BGM を小さくする(「なし」のときは下げない)
   function duckBgm() {
-    fadeTo(bgm, fusionHowl ? BGM_DUCK_VOLUME : BGM.volume);
+    fadeTo(bgm, bgmVol(fusionHowl ? BGM_DUCK_VOLUME : BGM.volume));
   }
 
   // 嵐の環境音。最初に使うときに作る(嵐のないテーマでは 読みこまない)
@@ -174,7 +205,7 @@
   let stormVolume = 0;
   function setStorm(level) {
     if (!bgm) return;
-    const target = Math.max(0, Math.min(1, level)) * stormMaxVolume;
+    const target = bgmVol(Math.max(0, Math.min(1, level)) * stormMaxVolume);
     if (target === stormVolume) return;
     if (target > 0 && !stormHowl) {
       // 読めなかったら 仮の音に差しかえ、そのときの大きさで流しなおす
@@ -222,7 +253,7 @@
   const chargeVoices = new Set();
   function chargeHit(ratio, releaseMs) {
     const ctx = window.Howler?.ctx;
-    if (muted || ctx?.state !== "running" || !Howler.masterGain) return;
+    if (muted || userMuted || sfxScale <= 0 || ctx?.state !== "running" || !Howler.masterGain) return;
     const now = ctx.currentTime;
     function tone(hz, end, length, level, delay = 0) {
       if (chargeVoices.size >= 24) return;
@@ -232,7 +263,7 @@
       osc.frequency.setValueAtTime(hz, t);
       osc.frequency.exponentialRampToValueAtTime(end, t + length);
       env.gain.setValueAtTime(0, t);
-      env.gain.linearRampToValueAtTime(level, t + .006);
+      env.gain.linearRampToValueAtTime(level * sfxScale, t + .006);
       env.gain.exponentialRampToValueAtTime(.0001, t + length);
       osc.connect(env).connect(Howler.masterGain);
       chargeVoices.add(osc);
@@ -277,8 +308,9 @@
       if (h?.state() !== "loaded") return false;
       stopClearSound();
       clearSound = h;
-      if (releaseMs) clearTimer = setTimeout(() => h.play(), releaseMs);
-      else h.play();
+      const playScaled = () => { const id = h.play(); if (sfxScale !== 1) h.volume(sfxVol(h.volume()), id); };
+      if (releaseMs) clearTimer = setTimeout(playScaled, releaseMs);
+      else playScaled();
       return true;
     },
     stopCharge() {
@@ -293,10 +325,10 @@
       if (!h) return;
       const id = h.play();
       if (rate !== 1) h.rate(rate, id);
-      // 演出側の強弱を、音源ごとに補正済みの基準音量へ反映する。
-      if (volume !== undefined) {
+      // 演出側の強弱を、音源ごとに補正済みの基準音量へ反映する(効果音の 大きさの 設定も ここで かける)。
+      if (volume !== undefined || sfxScale !== 1) {
         const base = h.volume();
-        h.volume(Math.min(1, base * volume), id);
+        h.volume(sfxVol(base * (volume ?? 1)), id);
       }
       if (offset > 0) h.seek(offset, id);
       // 前奏を絞るときも、この再生だけを操作する(試聴や次の誕生には影響させない)。
@@ -327,6 +359,9 @@
       else stopFusionBgm();
       duckBgm();
     },
+    // 同じタブの 音の設定(バトル・F2 で 消音にしたか・効果音の 大きさ)。themes/fusion/effects.js の 合成の音が 合わせる
+    userMuted() { return userMuted; },
+    synthLevel() { return userMuted ? 0 : sfxScale; },
     birthSes: Object.entries(BIRTH_SES).map(([number, conf]) => ({ number: Number(number), label: conf.label, src: conf.src })),
     getBirthSe() { return birthNumber; },
     // いまの誕生の音の 前奏の長さ(ミリ秒。メインの音が鳴るまで。前奏のない音は 0)。?sound=0 でも同じ値を返す

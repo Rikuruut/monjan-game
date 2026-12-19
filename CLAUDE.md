@@ -24,7 +24,8 @@
 ## 起動とビルド
 この PC の `python` は Microsoft Store の仮のコマンドなので、`generator/.venv` の Python を使う(最初の1回は `py -m venv .venv` → `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`)。
 ```powershell
-cd generator; .\.venv\Scripts\python.exe -m app.main     # 展示。キオスクで /battle/ が開く(直下の start.bat でも同じ)
+.\start.bat                                              # 展示。キオスクと運営画面を有効にして起動
+cd generator; .\.venv\Scripts\python.exe -m app.main     # Python直接起動は運営機能が既定でオフ
 cd generator; .\.venv\Scripts\python.exe -m pytest       # API は呼ばない
 cd battle; npm.cmd install                # 最初の1回(版は package.json で固定してある)
 cd battle; npm.cmd test                   # vitest(場所は大文字の C:\ から。小文字の c:\ だと vitest が二重に読まれ、全部「reading 'config'」で落ちる)
@@ -86,6 +87,7 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
   - カードの うら(2026年12月7日。依頼者が選んだ):**金の ふち(カードで 3mm)+ 深緑のパネル + 四すみの金の葉 + 三すくみのマーク**。ゲーム画面の裏向きのカード(`battle/src/styles/cardbattle.css` の `.cb-card--back`。山札・3まい ひく の絵も。相手のカードは パネルだけ ピンク)と 印刷(`generator/static/card/card.css` の `.card--back`)で 同じ。ふちの帯は 塗り足しまで 敷くので、印刷で 表と うらが 少し ずれても 白は出ない。片方を変えたら もう片方も
   - カードの PNG(2026年12月2日):`GET /api/card-image/<id>` がカードの表を PNG にして返す(`outputs/<フォルダ>/card.png`)。公開版が使う。スマホの「カードを ほぞん」は 2026年12月16日に カードの画面ごと 外した(下の「撮影アプリと みんなのカードの つなぎ」)。くわしくは `generator/CLAUDE.md` の 1. と 5.
   - みんなのカード(2026年12月3日):`/gallery` で 作ったモンスターのカードの一覧を 会場の PC・同じ Wi-Fi のスマホから見る(費用0円。クラウドには上げない。`generator/CLAUDE.md` の 1.)。**文化祭(2026年12月11日)用に、「たたかう!」を押したカードの表だけを Cloudflare Pages へ 自動で上げる公開版を足した**(`generator/app/publish.py`・`.env` の `PUBLISH_MODE`。くわしくは `generator/CLAUDE.md` の 1. の「公開版」)。
+    **ほかの PC の ずかんも 並べる**(2026年12月19日。依頼者と決めた):友人の PC は 自分の Cloudflare に べつの ずかんを 上げていたので、それぞれ 自分の サイトに 上げたまま、`monjan-publish` の ページが 友人の ずかんの 一覧も 読んで いっしょに 並べる(別の場所で 作っても 集まる・No. は かぶってよい・鍵の 共有なし。`.env` の `PUBLISH_ALSO`・`PUBLISH_TAG`。`generator/CLAUDE.md` の 1. の「ほかの PC の ずかんも 並べる」)。
     入口は タイトルの → ボタン「みんなの カード」(展示だけ。`integration.ts` の `GALLERY_URL` = `/gallery?from=title`)だけ(スマホの撮影アプリからの入口は 2026年12月11日に外した。下の「撮影アプリと みんなのカードの つなぎ」)。一覧の「◀ タイトルへ」(先頭のカードで ← → 決定)か 90秒 押されないと タイトルへ もどる
   - カードゲットの画面は、撮影のモンスター(`?photo=`・テストプレイの見本)なら実際に刷ったカードを iframe で見せる(`/card?id=<id>&embed=1`。`integration.ts` の `cardPreviewUrl`。スタッフが No. を見て渡せる)。
     バトルの見本・看板のモンスター(開発者メニューの「カードゲット」・`?play=sample`)も、2026年12月13日から 同じ刷るカードの見た目(依頼者:カードの UI が モンスターカードに なっていない):中身を `/card?embed=1&data=<JSON>` で渡し、`card.js` は サーバーに聞かずに それで描く(No. は ----。形は `cardDataOf` = `card.py` の `to_card`)。単体の開発用(サーバーなし)だけ 画面の中のカード
@@ -238,6 +240,22 @@ cd battle; npm.cmd run dev                # バトルだけを単体で開発(�
 ## エージェントのスキル
 `.claude/skills/` に GSAP の公式スキル(`gsap-*`)と `game-feel` を入れてある(出どころとライセンスは `.claude/skills/README.md`)。**バトルの演出・手ざわり(攻撃・回復・揺れ・ヒットストップ・ポンと出る動き など)を作るときは `game-feel` を、GSAP を書くときは `gsap-*` を読んでから作る**(`game-feel` の例は Godot / Unity 向けなので、考え方だけを CSS・GSAP に当てはめる)。当てはめた部品は `battle/src/fx/`(上の「演出の作り直し」)。新しい演出の強さは `fx/feedback.ts` の段から選ぶ。
 **ゲームの要素・仕様を考えるときは `/brainstorm <テーマ>`(案を3方向で出して選ぶ → 仕様の下書き `design/<テーマ>.md`)→ `/design-review <パス>`(下書きを見て判定)→ 実装の計画**(2026年12月8日。Claude Code Game Studios の2つを この作品用に作り直した)
+
+## スタッフ操作画面(F2)
+2026年12月17日。設計書は `design/staff-menu.md`。会場の スタッフが キーボード・マウスで使う(F2 で 開閉。子供の 3つのボタンでは 開かない・D の 開発者メニューとは 同時に 開かない)。開いているあいだは うしろの ゲームへ キー・クリックを 渡さず、閉じたあとも 押しっぱなしの キーは 離すまで 渡さない。
+- **開ける所**:タイトル(今回の 体験を えらぶ)・プレイ中(導入・撮影待ち・撮影確認・合体中・誕生と名前えらび・保存エラー・あそびかた。「プレイを続ける」「中断してタイトルへ」。合体中は「生成は 止まりません」)・カードゲットと 再戦の リザルト(演出が 終わってから。いまの カード)・カード作成のみの 印刷受付エラー。**開かない所**:起動中・ページの 移動中・見本(`?demo=`・`?play=demo` など)・自動プレイ・単体版・スマホ・一覧・印刷ページ・公開版・ふつうの 対戦中・リザルトの 発表中
+- **3つの 体験**(選んだのは 今回だけ。タイトルへ もどると フル体験):
+  - フル体験 = これまでと 同じ
+  - カード作成のみ = 導入は バトルの 1枚を はぶいた 3枚 → 撮影(`/?staff=make`。バトルの 素材の 先読みを しない)→ 保存が できたら 中央だけ「カードを もらう！」→ 表 1枚の 受付を 待って(排紙は 待たない)バトルを 経ずに カードゲット(`/battle/?staff=card`。「スタッフに この カードを みせてね！」・QR なし・公開の 印なし)。受付に 失敗したら「スタッフを よんでね」で 止まり、F2 で 対象を 固定して 確かめ「カードを表示」。印刷が 実機(`PRINT_MODE=printer`)で 設定を 確かめられないときは 始めない(理由を 出す)
+  - バトルのみ = この PC で 作った カードを No.(全角も)か 名前(ひらがな・カタカナ・一部)で 検索 → 絵・名前・素材・日付を 確かめて 再戦(`/battle/?staff=replay`。新規生成・採番・印刷・公開 なし。1件でも 自動では 始めない。番号待ちの No.---- も 名前で 探せる。撮り直し・CPU用・見本は 出さない)。再戦の 子は 遊んだことが あるので、あそびかた と 1体目の 指南(スキルの その時の説明も)を 出さず すぐ エンカウント → パック選び(2026年12月18日。依頼者と決めた。`App.tsx` の `launch.staff === 'replay'`・`experience === 'battleOnly'` で `skipTutorial`。開発者メニューの「チュートリアルを 飛ばす」の 印・札は 使わない)。リザルトの 中央は「タイトルへ もどる」(カードゲットを 経ない)。カードゲットの F2 の「この子でもう一度」も 同じ
+- **印刷状況・再印刷**:直近の 表の 印刷(2秒ごと。要確認は 原因を 短く・パスを 出さない)と 作品ごとの 確認画面(初期の 選択は「戻る」)。スタッフの 初回は 記録なしだけ・再印刷は 確定した 状態(送信済み・PDF のみ・失敗)だけで、画面で 見た 回数と サーバーの 回数が ちがえば 409 で 最新を 出し直す(同じ回数への 二重投入なし)。応答が なければ 自動で 送り直さず 状態を 取り直す。順番待ち・番号待ち・作成中は 追加で 送れない。
+  **実機(`PRINT_MODE=printer`)では 出力先・用紙の 設定を 確かめられた ときだけ 送れる**(2026年12月18日。`design/staff-menu-review.md` の 高2):確認画面は 設定の 読みこみ中・取得の 失敗・設定の 問題(フチなし など)では 送るボタンを 押せず、理由と「状態を再確認」を 出す。送るときは 画面に 出した 出力先を 添え、サーバーも 受付の 前に 設定を 調べ(`staff.print_problem`。プリンターへの 問い合わせは 列の ロックの 外)、問題(`setup`)・確認した時から 出力先が 変わった(`setup_changed`)ときは 409 で 積まない(最新の 設定を 返して 出し直す)。カード作成のみの「カードを もらう！」も 同じ。番号を 待ち切れずに No.---- で 刷った 記録(`number_missing`)は 一覧と 確認画面に「番号なし(No.----)で 印刷した 可能性」と いまの 番号を 並べる(中4。自動では 刷り直さない)。`print.json` の 形が おかしい(回数が 数でない・ない・0、別の 作品、知らない 状態)ときは 印刷だけ「状態不明」で 止め、一覧・件数・ふつうの 印刷は 落とさない(`printing.valid_print_state`・`count_of`。中5)
+- **ゲーム設定**:消音・BGM・効果音(画面の 音の 操作と 同じ 値を すぐ 変える)と 印刷の 設定(見るだけ)。**音の 設定は 同じ タブの あいだ ページを またいで 残る**(2026年12月18日。中3):`sessionStorage` の `monjan-sound-v1`(`{enabled, bgm, sfx}`。既定 オン・0.55・0.9。体験の 選択とは 別)。バトルは `battle/src/audio/soundSettings.ts`・`useGameSound` が はじめに 読んで 音を 出す前に 当て、変えるたびに 書く。撮影の ページは `sound.js` が 読んで、消音なら Howler ごと 止め、音量は 既定との 比(BGM は bgm / 0.55・効果音は sfx / 0.9)で かける(合成音は `effects.js` の `out`)。`?sound=0` は これまでどおり
+- **作り**:共通の パネル `generator/static/common/staff-menu/`(`staff.js`・`staff.css`。class は `msf-`・`window.monjanStaff`)。撮影は `static/common/staff-host.js`、バトルは `battle/src/StaffMenu.tsx`・`staffMode.ts`(Vite で 取りこむので **パネルを 変えたら バトルも ビルド**)。
+  ページの 受け渡しは `sessionStorage` の `monjan-staff-handoff-v1`(30秒・読んだら 消す)+ URL の 印で、履歴に 残さず 移る(`location.replace`)。再読み込み・期限切れ・印だけ・戻るで 来たときは 通常の タイトル(URL も `/battle/` に)。
+  サーバーは `generator/app/staff.py`・`app/routes/staff.py`(`/api/staff/setup`・`cards`・`jobs`・`print/{id}`。**この PC から(loopback)だけ**・POST は 同じ origin の JSON だけ)、受付は `printing.PrintQueue.submit_staff`(ロックの 中で 状態と 回数を 照らす・job に `via: staff`・公開の 印を 付けない)。テストは `generator/tests/test_staff.py`・`battle/src/staffMode.test.ts`・`StaffFlow.test.tsx`
+- **写真の 受付**(2026年12月18日。`design/staff-menu-review.md` の 高1。通常プレイにも 効く):撮影の ページは 撮影待ち(s1)で 生成・誕生の やり直し・保存の とちゅう・F2・ページの 移動中 でない ときだけ「受け取れる」と WebSocket で 知らせる(`core.js` の `photoGateOpen`・`syncPhotoGate`。変わるたびと 1秒ごと)。サーバーは どの PC も 受け取れない(最後の PC が 受け取れない まま 離れた = 前の子が バトルの ページに いる ときも。バトルの ページは WebSocket に つながない)ときは `/api/upload` を 409(`code: busy`)で 断り、保存も PC への 知らせも しない(`ws_manager.photo_gate_closed`)。PC が 1台も つながって いない 起動直後・テストは これまでどおり 受け付ける。知らせと 写真が すれちがって PC が 受け取らなかったときは PC が `photo_rejected` を 返し、サーバーが 送った スマホへ 伝える。スマホは 写真を 残したまま 確認の 画面へ もどり「まえの ひとが まだ あそんでいるよ / おわったら もういちど 「おくる!」を おしてね」(撮り直さずに 送り直せる)。s2 の「とりなおす」は s1 へ もどってから 合図するので 受け付ける。テストは `generator/tests/test_photo_gate.py`
+- 確かめたこと(2026年12月17日。headless Edge・からうち・偽の 作品 71件と 偽の 印刷の 列。実印刷・有料 API・外部公開は していない):設計書の 受け入れ 01〜11(3つの 画面の 大きさ・IME・長押し・Esc・D との 切りかえ・通信断・同時クリック・古い 回数・送信失敗・サーバー再起動の あとの 再戦・番号待ち・見本と 自動プレイ・LAN からの 呼び出し)。**会場の PC・実機の プリンターでは まだ**。2026年12月18日に レビュー(`design/staff-menu-review.md`)の 5件を 直し、同じ道具で 確かめた(スマホ 2台目の 代わりに headless Edge の スマホ表示へ ファイルを 入れて 送る・写真の 受付 24件・印刷の 設定 / 番号なし / 壊れた 記録 / 音 18件)
 
 ## 開発者メニュー
 D キーで開く(会場の3つのボタンでは開かない。**右下の ⚙ は 2026年12月17日に どのページからも 外した**(依頼者が決めた。共通パネルの `shell.js` が 作らない))。**2026年12月14日に 共通パネルへ 作り直した**(依頼者の設計書 `design/dev-menu.md`。前のファイルは `generator/archive/20261214_before_dev_menu/`):撮影(`/`)・バトル(`/battle/`)・会場PCの一覧(`/gallery?from=title`・`?from=dev`・`?dev=1`)の どこで開いても、右から 同じパネル(幅 760px)が出て、同じ 13カテゴリーが 同じ順に並ぶ。

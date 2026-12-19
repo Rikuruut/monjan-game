@@ -25,10 +25,13 @@ from . import config  # 先に読み込む(.env の読み込みとログの設�
 from . import data_usage, pc_link, pipeline
 from .kiosk import kiosk_enabled, open_kiosk_in_background
 from .net_utils import port_in_use
-from .printing import print_queue
+from .printing import print_queue, read_print_state_checked
+from . import operations, print_session
 from .publish import publisher
 from .routes import gallery, generate, link, monsters, name_test, pages, publish
 from .routes import pc_link as pc_link_routes
+from .routes import staff as staff_routes
+from .routes import operations as ops_routes
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +59,10 @@ async def lifespan(app: FastAPI):
     print("", flush=True)
     print("  ※ PCとスマホを同じWi-Fiにつないでください")
     # PC 2台の つなぎ(app/pc_link.py。.env の PC_LINK が off なら 何も出さない)。役を 大きく 出す(書き忘れに 気づくため)
+    print_session.session.stop()
+    if print_session.configured() == "printer":
+        print("  実機印刷は停止中です。会場でタイトルの F2 →「実機印刷」から開始してください。", flush=True)
+    ops_routes.startup()
     for line in pc_link.startup_lines():
         print(line)
     print("=" * 56)
@@ -63,6 +70,7 @@ async def lifespan(app: FastAPI):
     # 前のサーバーで 刷り終わらなかった カードを「失敗」に直す(開発者メニューの「印刷」から 刷りなおせる)
     try:
         print_queue.recover_interrupted()
+        operations.reconcile(read_print_state_checked)
     except Exception as e:   # 印刷の記録が読めなくても 展示は止めない
         logger.warning("印刷の記録を 確かめられませんでした: %s", e)
     # 公開版の みんなのカード(app/publish.py。.env の PUBLISH_MODE が off なら 何もしない)。止まっていたあいだの分も 追いつく
@@ -76,6 +84,7 @@ async def lifespan(app: FastAPI):
         try:
             yield
         finally:
+            print_session.session.stop()
             tasks.cancel_scope.cancel()
 
 
@@ -129,7 +138,7 @@ if (config.BATTLE_DIR / "index.html").is_file():
 else:
     logger.warning("static/battle/ がありません。battle/ で npm.cmd run build してください")
 
-for module in (pages, link, generate, monsters, name_test, gallery, publish, pc_link_routes):
+for module in (pages, link, generate, monsters, name_test, gallery, publish, pc_link_routes, staff_routes, ops_routes):
     app.include_router(module.router)
 
 

@@ -8,11 +8,11 @@ describe('撮影・合体の画面とのつなぎ', () => {
 
   it('テストプレイ(?play=demo)は見本のゴリラ × はさみを、選んだ名前ですぐバトルから始める', () => {
     expect(readLaunch('?play=demo&name=%E3%82%B4%E3%83%AA%E3%82%B7%E3%82%B6%E3%83%BC', true))
-      .toEqual({ photoId: 'demo', playerName: 'ゴリシザー', skipTitle: true, toGenerator: true });
+      .toEqual({ photoId: 'demo', playerName: 'ゴリシザー', skipTitle: true, toGenerator: true, sample: true });
   });
 
   it('?play=sample はバトルの見本のモンスターですぐバトルから始める', () => {
-    expect(readLaunch('?play=sample', true)).toEqual({ photoId: null, playerName: null, skipTitle: true, toGenerator: true });
+    expect(readLaunch('?play=sample', true)).toEqual({ photoId: null, playerName: null, skipTitle: true, toGenerator: true, sample: true });
   });
 
   it('何もなければタイトルから。ビルドしたものだけスタートで撮影の画面へ行く', () => {
@@ -22,7 +22,10 @@ describe('撮影・合体の画面とのつなぎ', () => {
   });
 
   it('?card=1 は 見本で タイトルを飛ばす。?round= で相手、?pack=0 で パック選びを飛ばす', () => {
-    expect(readLaunch('?card=1', true)).toMatchObject({ photoId: null, skipTitle: true });
+    expect(readLaunch('?card=1', true)).toMatchObject({ photoId: null, skipTitle: true, sample: true });
+    // 撮影の モンスター・ふつうの タイトルは 見本ではない(スタッフ画面を 開ける)
+    expect(readLaunch('?photo=abc', true).sample).toBeUndefined();
+    expect(readLaunch('', true).sample).toBeUndefined();
     expect(readLaunch('?photo=abc&round=3', true)).toMatchObject({ cardRound: 3 });
     expect(readLaunch('?photo=abc&pack=0', true)).toMatchObject({ cardSkipPack: true });
   });

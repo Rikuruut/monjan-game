@@ -3,6 +3,7 @@
 
 # 生成結果
 outputs/
+operations/
 uploads/
 
 # カードの印刷に使う SumatraPDF(ポータブル版。会場の PC にだけ置く。app/printing.py)

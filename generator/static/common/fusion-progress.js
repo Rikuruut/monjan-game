@@ -1,19 +1,11 @@
-// 合体中の進み具合・説明・ヒント。生成が終わったら進捗のタイマーだけを先に止める。
+// 合体中の進み具合・説明。生成が終わったら進捗のタイマーだけを先に止める。
+// ※ 立て札「あそびかた」に 6秒ごとに出していた ヒント(TIPS・startTips)は、テーマが 立て札を出さず 画面に出ていなかったので
+//   2026年12月18日に 外した(依頼者と決めた。前の 中身は Git の 履歴)
 function createFusionProgress({ state, stage, sound, fusionBgm }) {
   const MASH_GUIDE_MS = 5000;
   let guideUntil = 0;
   const SOON_RATIO = 0.7;
   let drawTimer = null;
-  let tipTimer = null;
-
-  // ※ あそびかたの説明は仮の文。対戦システム(友人の担当)のルールが決まったら差しかえる
-  const TIPS = [
-    "モンスターは 3つの ボタンで たたかうよ",
-    "せいしつは 6しゅるい 🔥💧⚡🪨🗡️☁️",
-    "いろんな ものを とると ちがう モンスターに なるよ",
-    "うまれたら なまえを えらぶよ",
-    "うまれた モンスターは カードに なるよ",
-  ];
 
   // 進み具合(0〜1)を画面に渡す。見せ方はテーマの CSS が決める(--progress と data-level)。
   // 同じ値のときは書かない(#stage に書くと、舞台全体のスタイルを計算し直すため。目安の時間を過ぎると 0.95 のまま続く)
@@ -96,23 +88,12 @@ function createFusionProgress({ state, stage, sound, fusionBgm }) {
     }, 400);
   }
 
-  function startTips() {
-    let i = 0;
-    el("tip").textContent = TIPS[0];
-    clearInterval(tipTimer);
-    tipTimer = setInterval(() => {
-      i = (i + 1) % TIPS.length;
-      el("tip").textContent = TIPS[i];
-    }, 6000);
-  }
-
   function stopDrawing() {
     clearInterval(drawTimer);
   }
 
   function stop() {
     stopDrawing();
-    clearInterval(tipTimer);
   }
 
   function reset() {
@@ -120,5 +101,5 @@ function createFusionProgress({ state, stage, sound, fusionBgm }) {
     setSteps("");
   }
 
-  return { start, startDrawing, startTips, setProgress, setSteps, showProgressAt, stopDrawing, stop, reset };
+  return { start, startDrawing, setProgress, setSteps, showProgressAt, stopDrawing, stop, reset };
 }

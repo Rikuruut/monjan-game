@@ -32,10 +32,16 @@ for (const type of ['contextmenu', 'dragstart', 'selectstart']) {
   document.addEventListener(type, (ev) => {
     // selectstart は 文字(テキストノード)が対象になることがあるので、そのときは 親の要素で見る
     const target = ev.target instanceof Text ? ev.target.parentElement : ev.target;
-    if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true'], .mdm")) return;
+    if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true'], .mdm, .msf-root")) return;
     ev.preventDefault();
   });
 }
+
+// スタッフ操作の 特別な ページ(/battle/?staff=…)が ブラウザの 履歴から 復元されたら、くり返さず 通常の タイトルへ
+// (design/staff-menu.md の 6.1。読み直しなら integration.ts の readLaunch が 引き継ぎなしとして タイトルにする)
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && new URLSearchParams(window.location.search).has('staff')) window.location.replace(import.meta.env.BASE_URL);
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -540,6 +540,8 @@
   }
   function onKey(ev) {
     if (!host || !dom) return;
+    // スタッフ操作(F2。common/staff-menu/staff.js)が 開いているあいだは 何もしない(同時に 開かない。キーは あちらが 止める)
+    if (window.monjanStaff && window.monjanStaff.isOpen && window.monjanStaff.isOpen()) return;
     const dKey = (ev.key === "d" || ev.key === "D") && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
     if (dKey && !isTyping(ev.target)) {
       // D:開く・閉じる(押しっぱなしの くり返しは 無視。ゲームへは 渡さない)

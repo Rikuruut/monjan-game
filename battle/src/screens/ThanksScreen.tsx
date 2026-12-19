@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { getAttributeTheme } from '../attributes';
 import { Hearts, MonsterCard, Swords, statCount } from '../components/MonsterCard';
 import { Backdrop } from '../components/Scenery';
@@ -24,6 +25,10 @@ function TitleReturnControls({ onTitle }: { onTitle: () => void }) {
 // (2026年12月13日。⑫ カードゲット演出の部分改善。それまでは「この カードを ゲット！」と 英字の札)
 // homeLinkUrl:「おうちで みる」QR の もと(integration.ts の publicLinkUrl)。読めたら ことばの下に QR を出す
 // (2026年12月11日。来場者が 自分の スマホで 読むと、公開版の みんなのカードで その子の カードが 開く。読めなければ 何も出さない)
+// showStaff:スタッフ操作の「カード作成のみ」(2026年12月17日。design/staff-menu.md の 3.B)。受け渡しの行を
+// 「スタッフに この カードを みせてね！」に(QR は 出さない = App が homeLinkUrl を 渡さない)
+// onSettled:カードが 出て 着地の 演出が 終わった(スタッフ操作の F2 を ここから 受ける)
+export const THANKS_SETTLE_MS = 1200;
 export function ThanksScreen({
   active = true,
   monster,
@@ -31,6 +36,8 @@ export function ThanksScreen({
   homeLinkUrl = null,
   onTitle,
   lead = 'きみの カードを',
+  showStaff = false,
+  onSettled,
 }: {
   active?: boolean;
   monster: Monster;
@@ -38,10 +45,19 @@ export function ThanksScreen({
   homeLinkUrl?: string | null;
   onTitle: () => void;
   lead?: string;
+  showStaff?: boolean;
+  onSettled?: () => void;
 }) {
   const theme = getAttributeTheme(monster.attribute);
   const { frameRef, printed, waiting, homeQr } = useCardPreview(active, cardUrl, homeLinkUrl);
   const rootRef = useThanksEntrance(active, waiting);
+  const settledRef = useRef(onSettled);
+  settledRef.current = onSettled;
+  useEffect(() => {
+    if (!active || waiting) return;
+    const timer = window.setTimeout(() => settledRef.current?.(), THANKS_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [active, waiting]);
 
   return (
     <main ref={rootRef} className="screen thanks-screen" inert={!active}
@@ -78,7 +94,7 @@ export function ThanksScreen({
           <p className="thanks-message">
             {!homeQr && <>あそんでくれて ありがとう！<br /></>}
             モンスターを たいせつにしてね！<br />
-            <strong>スタッフから カードを うけとってね！</strong>
+            <strong>{showStaff ? 'スタッフに この カードを みせてね！' : 'スタッフから カードを うけとってね！'}</strong>
           </p>
           {homeQr && (
             <div className="thanks-home">

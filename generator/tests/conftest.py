@@ -36,6 +36,9 @@ def safe_env(monkeypatch, tmp_path):
     monkeypatch.setenv("PRINT_MODE", "off")
     # カードを 本当に 公開しない(公開を試すテストは その中で変える。上げる処理は 差しかえる)
     monkeypatch.setenv("PUBLISH_MODE", "off")
+    # ほかの PC の ずかんと まとめる .env でも、テストは 印なし・並べる ずかん なしで(試すテストは その中で変える)
+    monkeypatch.setenv("PUBLISH_TAG", "")
+    monkeypatch.setenv("PUBLISH_ALSO", "")
     # 2台の PC を つなぐ .env でも、テストは 1台で 数え、1台目へ 頼まない・届けない(試すテストは その中で変える)
     monkeypatch.setenv("PC_LINK", "off")
     monkeypatch.setenv("MAIN_PC_URL", "")
@@ -64,3 +67,16 @@ def safe_env(monkeypatch, tmp_path):
     for store in (session.name_choices, session.chosen_names, session.photo_outputs):
         store.clear()
     yield
+
+
+@pytest.fixture
+def confirmed_printer(monkeypatch, safe_env):
+    """既存の印刷テストは会場でF2の開始を済ませた状態を模擬する。"""
+    from app import print_session
+    gate = print_session.PrintSession()
+    monkeypatch.setattr(print_session, "session", gate)
+    monkeypatch.setattr(print_session, "destination", lambda: "テスト機")
+    monkeypatch.setattr(winprint, "spool_state", lambda name: (0, 0, 0))
+    with monkeypatch.context() as mp:
+        mp.setenv("PRINT_MODE", "printer")
+        gate.start("テスト機", 0)

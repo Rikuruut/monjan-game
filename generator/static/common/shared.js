@@ -47,12 +47,14 @@ function nameChoicesOf(msg) {
 }
 
 // サーバーの WebSocket につなぐ(role は pc / phone)。切れたら少し待って入り直す
+// onOpen(ws):つながるたびに 呼ぶ(PC が いまの 状態を サーバーへ 送るため。core.js の 写真を 受け取れるか)
 const WS_RETRY_MS = 2000;
-function connectWebSocket(role, onMessage, onClose) {
+function connectWebSocket(role, onMessage, onClose, onOpen) {
   const ws = new WebSocket("ws://" + location.host + "/ws?role=" + role);
   ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
+  if (onOpen) ws.onopen = () => onOpen(ws);
   ws.onclose = () => {
     if (onClose) onClose();
-    setTimeout(() => connectWebSocket(role, onMessage, onClose), WS_RETRY_MS);
+    setTimeout(() => connectWebSocket(role, onMessage, onClose, onOpen), WS_RETRY_MS);
   };
 }

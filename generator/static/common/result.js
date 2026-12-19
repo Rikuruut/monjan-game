@@ -1,22 +1,33 @@
 // すがた・名前の保存と、誕生後の「もう一回」「たたかう!」。
 // 保存中や移動中は新しい写真や重複した操作を受け付けない。
+// カード作成のみ(スタッフ操作。2026年12月17日。design/staff-menu.md の 3.B):保存が できたら 中央だけ「カードを もらう！」。
+// 押した時だけ 1回、対象を 固定して 表 1枚の 受付を 待ち(排紙は 待たない)、受付けたら バトルの カードゲットへ。
+// 受付に 失敗・応答が 分からないときは「スタッフを よんでね」で 止まる(絵・名前・番号は 出したまま。F2 で 確かめる)
 function createResultScreen({ state, getRun, isFusionActive, birthScreen, cardOutput, renderControls, retryButtons, restart }) {
   const SAVE_TIMEOUT_MS = 6000;
   let battleLeaving = false;
   let saveStatus = "";
   let choiceSaves = [];
+  let makeStatus = "";     // カード作成のみ:"" / requesting(受付を 待っている)/ error(受付に 失敗・不明)
+  let makeTarget = "";     // 受付の 対象(フォルダ名。分からなければ photo_id)
 
   function headline() {
     if (saveStatus === "error") return "カードを ほぞんできなかったよ";
     if (saveStatus === "saving") return "カードを じゅんびしているよ…";
+    if (makeStatus === "requesting") return "カードを じゅんびしているよ…";
+    if (makeStatus === "error") return "スタッフを よんでね";
     return "";
   }
 
   function buttons() {
     if (saveStatus === "error") return retryButtons(finishChoices);
+    if (makeStatus === "error") return { left: null, center: null, right: null };
     const waitingForName = !state.chosenName && state.nameChoices.length > 1;
-    if (isFusionActive() || saveStatus || battleLeaving || waitingForName) {
+    if (isFusionActive() || saveStatus || battleLeaving || waitingForName || makeStatus) {
       return { left: null, center: { label: "まってね", disabled: true }, right: null };
+    }
+    if (state.experience === "cardOnly") {
+      return { left: null, center: { label: "カードを もらう！", action: requestCard }, right: null };
     }
     return {
       left: { label: "もう一回", action: restart },
@@ -55,6 +66,7 @@ function createResultScreen({ state, getRun, isFusionActive, birthScreen, cardOu
     if (run !== getRun()) return;
     choiceSaves = choiceSaves.filter((_, i) => !saved[i]);
     saveStatus = choiceSaves.length ? "error" : "";
+    window.monjanOps?.stage(saveStatus ? "error" : "s4", state.photoId);
     renderControls();
     if (!saveStatus) void reportRevealed(state.photoId);
   }
@@ -74,6 +86,8 @@ function createResultScreen({ state, getRun, isFusionActive, birthScreen, cardOu
   function resetSaves() {
     choiceSaves = [];
     saveStatus = "";
+    makeStatus = "";
+    makeTarget = "";
   }
 
   function cancel() {
@@ -81,8 +95,39 @@ function createResultScreen({ state, getRun, isFusionActive, birthScreen, cardOu
     battleLeaving = false;
   }
 
+  // カード作成のみの「カードを もらう！」:1回だけ 受付を 頼む(連打は 無効。見本・自動プレイでは 送らない)
+  async function requestCard() {
+    if (state.experience !== "cardOnly" || makeStatus || battleLeaving || isFusionActive() || saveStatus || birthScreen.retry) return;
+    const id = cardOutput.cardId();
+    if (id === "demo") return;
+    const run = getRun();
+    makeStatus = "requesting";
+    makeTarget = id;
+    renderControls();
+    window.monjanOps?.requestPrint(id);
+    const answer = await cardOutput.requestMakePrint(id);
+    if (run !== getRun() || makeStatus !== "requesting") return;   // 中断された
+    if (answer.card && answer.card.output_dir) makeTarget = answer.card.output_dir;
+    if (answer.ok) {
+      battleLeaving = true;
+      makeStatus = "";
+      renderControls();
+      const failed = typeof staffGen === "undefined" ? "つなぎが ありません" : staffGen.showCard(makeTarget);
+      if (failed) {   // 引き継ぎを 置けない(このブラウザ):スタッフを よぶ
+        battleLeaving = false;
+        makeStatus = "error";
+        renderControls();
+      }
+      return;
+    }
+    makeStatus = "error";
+    window.monjanOps?.stage("error", id);
+    renderControls();
+  }
+
   // 導入で渡された固定素材を、生成待ちの間だけ2本ずつ読む。読めなければ対戦側で取得する。
   async function warmBattle(run) {
+    if (state.experience === "cardOnly") return;   // カード作成のみは 対戦しないので 先読みしない
     let paths;
     try { paths = JSON.parse(sessionStorage.getItem("monjan-battle-assets")); } catch { return; }
     if (!Array.isArray(paths)) return;
@@ -116,7 +161,13 @@ function createResultScreen({ state, getRun, isFusionActive, birthScreen, cardOu
   }
 
   return {
-    get busy() { return !!saveStatus || battleLeaving; },
-    headline, buttons, saveChoice, finishChoices, resetSaves, cancel, warmBattle, goBattle,
+    get busy() { return !!saveStatus || battleLeaving || !!makeStatus; },
+    get saving() { return saveStatus === "saving"; },
+    get saveFailed() { return saveStatus === "error"; },
+    get leaving() { return battleLeaving; },
+    get makeRequesting() { return makeStatus === "requesting"; },
+    get makeError() { return makeStatus === "error"; },
+    get makeTarget() { return makeTarget; },
+    headline, buttons, saveChoice, finishChoices, resetSaves, cancel, warmBattle, goBattle, requestCard,
   };
 }

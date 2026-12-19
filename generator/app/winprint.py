@@ -35,7 +35,7 @@ import xml.etree.ElementTree as ET
 from ctypes import wintypes
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from PIL import Image
 
@@ -348,6 +348,39 @@ def resolve_printer(name: str = "") -> str:
     return name or default_printer()
 
 
+class _PrinterInfo2(ctypes.Structure):
+    # Winspool.h の PRINTER_INFO_2。先頭の文字列と構造体はすべてポインター。
+    _fields_ = [("pointers", ctypes.c_void_p * 13), ("attributes", wintypes.DWORD),
+                ("priority_and_times", wintypes.DWORD * 4), ("status", wintypes.DWORD),
+                ("jobs", wintypes.DWORD), ("average_ppm", wintypes.DWORD)]
+
+
+def spool_state(name: str) -> tuple[int, int, int]:
+    with _Printer(name) as printer:
+        get = printer.win.ws.GetPrinterW
+        size = wintypes.DWORD()
+        get(printer.handle, 2, None, 0, ctypes.byref(size))
+        if size.value >= ctypes.sizeof(_PrinterInfo2):
+            data = ctypes.create_string_buffer(size.value)
+            if get(printer.handle, 2, data, size.value, ctypes.byref(size)):
+                info = _PrinterInfo2.from_buffer(data)
+                return info.attributes, info.status, info.jobs
+    raise RuntimeError("Windowsの印刷状態を確認できません。")
+
+
+def check_ready(name: str, *, require_empty: bool = False):
+    attributes, status, jobs = spool_state(name)
+    if require_empty and jobs:
+        raise RuntimeError(f"Windowsに印刷待ちが{jobs}件あります。先に印刷キューを確認してください。")
+    if attributes & 0x400 or status & 0x80:  # WORK_OFFLINE / OFFLINE
+        raise RuntimeError("プリンターがオフラインです。")
+    if status & (0x8 | 0x10 | 0x20 | 0x40 | 0x800):
+        raise RuntimeError("紙切れ・紙詰まりなど、用紙の状態を確認してください。")
+    # 一時停止・エラー・削除中・利用不可・トナー切れ・要介入・メモリ不足・カバー開放
+    if status & (0x1 | 0x2 | 0x4 | 0x1000 | 0x40000 | 0x100000 | 0x200000 | 0x400000):
+        raise RuntimeError("プリンターが停止中かエラーです。Windowsの印刷状態を確認してください。")
+
+
 class _Printer:
     def __init__(self, name: str) -> None:
         self.win = _Win.get()
@@ -624,7 +657,7 @@ def settings_problems(printer: str, devmode: bytes, geo: dict[str, Any]) -> list
 
 def print_pdf(pdf: Path, side: str = "front", copies: int = 1,
               offset_mm: tuple[float, float] = (0.0, 0.0), printer: str = "",
-              calibrate: bool = True) -> dict[str, Any]:
+              calibrate: bool = True, before_send: Callable[[], None] | None = None) -> dict[str, Any]:
     """PDF の1ページ目(か ものさしの PNG)を 紙の左上の角を基準に 実寸で copies 枚 刷る。できなかったら RuntimeError。
 
     calibrate:面ごとに 測った 大きさと位置の補正を 使う(ものさしを 刷るときは False = 補正なし)。
@@ -653,6 +686,8 @@ def print_pdf(pdf: Path, side: str = "front", copies: int = 1,
         dest, src = part
         piece = image.crop((src[0], src[1], src[0] + src[2], src[1] + src[3]))
         doc = _DocInfo(cbSize=ctypes.sizeof(_DocInfo), lpszDocName=f"monjan {pdf.name}")
+        if before_send:
+            before_send()
         if dc.win.gdi.StartDocW(dc.hdc, ctypes.byref(doc)) <= 0:
             raise RuntimeError("印刷を 始められませんでした(StartDoc)")
         try:
@@ -665,7 +700,8 @@ def print_pdf(pdf: Path, side: str = "front", copies: int = 1,
         except Exception:
             dc.win.gdi.AbortDoc(dc.hdc)
             raise
-        dc.win.gdi.EndDoc(dc.hdc)
+        if dc.win.gdi.EndDoc(dc.hdc) <= 0:
+            raise RuntimeError("送信の完了を確認できません。Windowsの印刷待ちを確認してください。")
     scale = list(correction.scale) if correction else [1.0, 1.0]
     logger.info("GDI で刷りました:%s(%s・%s の設定・%d枚・置き場所 %s → 送った所 %s・補正 %s・ふち %s)",
                 pdf.name, SIDE_LABELS[side], source, copies, box, dest,
@@ -695,6 +731,11 @@ def remember_devmode(side: str, printer: str = "") -> dict[str, Any]:
 
 _cache: dict[str, Any] = {}
 _cache_lock = threading.Lock()
+
+
+def forget_setup_cache() -> None:
+    """ためておいた プリンターの情報を 捨てる(スタッフ画面の「再確認」。次の setup_info で 問い合わせ直す)。"""
+    _invalidate()
 
 
 def _invalidate() -> None:

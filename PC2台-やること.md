@@ -69,3 +69,35 @@ PUBLISH_PROJECT=<1台目と同じ>
 ### 5. 注意
 - **2日目の朝も `outputs/` を片づけない**(とくに 1台目。番号の記録 `outputs/card-numbers.json` が入っています)。
 - 合いことばはメモ用紙などで渡し、Git には入れない(`.env` は Git に入りません)。
+
+---
+
+## ずかんを 1つに まとめる(別の場所で 作るとき。2026年12月19日)
+
+上の「番号係」は、2台が 同じ Wi‑Fi で 同時に 動いているときの しくみです。家など **別の場所で 作った カード** も 1つの ずかん(`https://monjan-publish.pages.dev/`)に 並べるには、次の 設定を します。
+
+- それぞれの PC は、これまでどおり **自分の Cloudflare の ずかんに 上げます**(鍵を 渡し合う 必要は ありません)
+- `monjan-publish` の ページが 友人の ずかんの 一覧も 読んで、いっしょに 並べます。No. は かぶっても かまいません(No. で さがすと 両方 出ます)
+- 友人の ずかんに もう 載っている カードも、そのまま 並びます
+
+### 友人の PC
+1. `card-battle` の枝で `git pull` する(この しくみが 入った 版)
+2. `generator/.env` に 足す:
+   ```
+   PUBLISH_TAG=b
+   PUBLISH_URL=https://monjan-publish.pages.dev/
+   PUBLISH_ALSO=https://monjan-publish.pages.dev/
+   ```
+   - `PUBLISH_TAG`:友人の カードの 印(英小文字・数字 1〜8文字。個人名は 入れない)
+   - `PUBLISH_URL`:「おうちで みる」の QR が 開く ずかん(まとめ先)
+   - `PUBLISH_ALSO`:友人の ずかんにも こちらの カードを 並べる(なくても よい)
+   - `PUBLISH_PROJECT` と Cloudflare の 鍵は 今のまま(自分の ずかんに 上げる)
+3. サーバーを 起動し直す(1回 上げ直す。友人の ずかんの ページが 新しくなり、印 `b` も 一覧に 入る)
+
+### こちら(monjan-publish の PC)
+- `generator/.env` に `PUBLISH_ALSO=https://<友人の ずかんの 名前>.pages.dev/` を 足して 起動し直す
+
+### 知っておくこと
+- 友人の ずかんの サイトは 消さないで ください(消すと まとめ先からも 消えます)
+- 友人の カードを 隠すのは、友人の PC の `outputs/public-hidden.txt`(No. か 日付-No.)。まとめ先でだけ 隠すときは こちらの `public-hidden.txt` に `20261219-0005-b` のような 名前(まとめ先で カードを 開いたときの URL の `#c=` の あと)
+- 会場の `/gallery` は、その PC で 作った カードだけです

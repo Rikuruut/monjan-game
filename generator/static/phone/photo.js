@@ -41,8 +41,11 @@ export async function uploadPhoto({ blob, animal, mood }) {
   body.append("mood", mood || "");   // 空ならサーバーが動物のおすすめを使う
 
   const res = await fetch("/api/upload", { method: "POST", body });
-  if (res.ok) return;
+  const data = await res.json().catch(() => null);
+  if (res.ok) return data || {};   // { photo_id, … }(PC が あとから 受け取らなかったと 知らせたときに 見分ける)
 
-  const error = await res.json().catch(() => null);
-  throw new Error(error?.detail || ("サーバーエラー (" + res.status + ")"));
+  const error = new Error(data?.detail || ("サーバーエラー (" + res.status + ")"));
+  // 大画面が 前の子の 体験の とちゅう(2026年12月18日。サーバーの /api/upload が 409 code "busy")。写真は 残して 待ってもらう
+  error.busy = res.status === 409 && data?.code === "busy";
+  throw error;
 }

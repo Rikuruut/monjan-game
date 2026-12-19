@@ -2,6 +2,7 @@
 // 30秒ごとに 読み直し、新しいカードが来たら 知らせる。#c=<日付-No.> で そのカードを開いた状態から(QR から直接)。
 // 大きく見せるとき・名前で しぼったときは 履歴を1つ積むので、スマホの「もどる」で 一覧へ もどる(ページから 出ない)。
 // ページの 拡大・縮小は させず、カードを 大きく見せているときだけ 自分で 拡大する(2本指・2回 たたく)。
+// cards.json の sources に ほかの PC の ずかんが あれば、その カードも いっしょに 並べる(2026年12月19日。load)。
 "use strict";
 
 const POLL_MS = 30_000;
@@ -33,8 +34,14 @@ function normalizeName(text) {
     .toLowerCase();
 }
 
+// No. で しぼる ことば(ほかの PC の ずかんと まぜると No. が かぶる。2026年12月19日)。
+// 名前の ことばは 入力を そろえた ものなので、この 印(制御文字)では 始まらない
+const NO_QUERY = "\u0001no";
+
 function matchesQuery(c) {
-  return !query || normalizeName(c.name).includes(query);
+  if (!query) return true;
+  if (query.startsWith(NO_QUERY)) return c.no === Number(query.slice(NO_QUERY.length));
+  return normalizeName(c.name).includes(query);
 }
 
 function matches(c) {
@@ -59,11 +66,109 @@ function cardFileName(c) {
   return `monjan-card-${String(c.no).padStart(4, "0")}.${ext}`;
 }
 
+// ---- ほかの PC の ずかんも いっしょに 並べる(2026年12月19日) ----
+// cards.json の sources(ほかの ずかんの URL)の cards.json も 読み、カードの 名前(id)に その ずかんの 印(tag)を 付けて まぜる。
+// 読むのは 1段だけ(ほかの ずかんの sources は 読まない)。読めなかった ずかんは 前に 読めた 分を 出す
+// (モバイル回線の とぎれで カードが 消えたり「あたらしい カード」に なったり しないように)
+const SOURCE_TIMEOUT_MS = 8000;
+const MAX_SOURCES = 4;
+const TAG_RE = /^[a-z0-9]{1,8}$/;
+const TIME_RE = /^\d{8}_\d{6}$/;
+let ownTag = "";                 // この ずかんの 印(QR の #c= に 付いていたら 外して 探す)
+const sourceData = new Map();    // ほかの ずかんの URL → 前に 読めた cards.json
+
+async function fetchCardsJson(base, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = timeoutMs ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+  try {
+    const res = await fetch(new URL("cards.json?t=" + Date.now(), base).href,
+      { cache: "no-store", credentials: "omit", signal: ctrl.signal });
+    if (!res.ok) throw new Error(res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 並べる 順の もと(作った 時刻。古い cards.json は 日付だけ)
+function timeKey(c) {
+  return TIME_RE.test(c.t || "") ? c.t : String(c.id || "").slice(0, 8) + "_000000";
+}
+
+// ほかの ずかんの 絵は その ずかんの 中の パスだけ(よその サイトを 指していたら 使わない)
+function onSource(base, path) {
+  if (typeof path !== "string" || !path) return "";
+  try {
+    const url = new URL(path, base);
+    return url.origin === new URL(base).origin ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+// ずかんの 印。書いていない ずかんは URL の いちばん前の 名前から(例 monjan-publish.pages.dev → monjanpu)
+function sourceTag(data, base, used) {
+  let tag = TAG_RE.test(data.tag || "") ? data.tag : "";
+  if (!tag) tag = new URL(base).hostname.split(".")[0].toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "x";
+  for (let n = 2; used.has(tag); n++) tag = tag.slice(0, 7) + n;
+  used.add(tag);
+  return tag;
+}
+
+async function loadSource(base) {
+  try {
+    const data = await fetchCardsJson(base, SOURCE_TIMEOUT_MS);
+    if (data && typeof data === "object") sourceData.set(base, data);
+  } catch {
+    // 読めなければ 前に 読めた 分(はじめから 読めなければ なし)
+  }
+  return sourceData.get(base) || null;
+}
+
+// ほかの ずかんの カードを この ずかんで 使う 形に(名前に 印・絵は その ずかんの URL)
+function sourceCardsOf(data, base, tag) {
+  const list = [];
+  for (const c of Array.isArray(data.cards) ? data.cards : []) {
+    if (!c || typeof c.id !== "string" || !/^[\w-]+$/.test(c.id)) continue;
+    const card = onSource(base, c.card);
+    const thumb = onSource(base, c.thumb);
+    if (!card || !thumb) continue;
+    list.push({ ...c, t: timeKey(c), id: `${c.id}-${tag}`, card, thumb, save: onSource(base, c.save) || card });
+  }
+  return list;
+}
+
 async function load() {
   const res = await fetch("cards.json?t=" + Date.now(), { cache: "no-store" });
   if (!res.ok) throw new Error(res.status);
   const data = await res.json();
-  return Array.isArray(data.cards) ? data.cards : [];
+  const own = Array.isArray(data.cards) ? data.cards : [];
+  ownTag = TAG_RE.test(data.tag || "") ? data.tag : "";
+  const sources = (Array.isArray(data.sources) ? data.sources : [])
+    .filter((u) => typeof u === "string" && /^https?:\/\//.test(u)).slice(0, MAX_SOURCES);
+  if (!sources.length) return own;
+  const hide = new Set(Array.isArray(data.hide) ? data.hide : []);
+  const loaded = await Promise.all(sources.map(loadSource));
+  // 印は sources の 順に 決める(読み終わった 順で 決めると、印が かぶったときに 読み直すたびに 入れかわる)
+  const used = new Set(ownTag ? [ownTag] : []);
+  const others = [];
+  sources.forEach((base, i) => {
+    if (loaded[i]) others.push(...sourceCardsOf(loaded[i], base, sourceTag(loaded[i], base, used)));
+  });
+  // 同じ カード(会場で つないだ 2台目の カードが 両方の ずかんに ある)は 1まいだけ。この ずかんの ものを 残す
+  const seen = new Set();
+  const merged = [];
+  for (const c of [...own, ...others.filter((x) => !hide.has(x.id))]) {
+    const key = TIME_RE.test(c.t || "") ? `${c.t}|${c.no}|${c.name}` : "";
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    merged.push(c);
+  }
+  // 新しい順(同じ 時刻なら この ずかんの ものが 先。sort は 順が 変わらない)
+  return merged.sort((a, b) => {
+    const ka = timeKey(a), kb = timeKey(b);
+    return ka < kb ? 1 : ka > kb ? -1 : 0;
+  });
 }
 
 function renderCount() {
@@ -479,7 +584,13 @@ window.addEventListener("popstate", () => {
 
 function hashId() {
   const m = /^#c=([\w-]+)$/.exec(location.hash);
-  return m ? m[1] : null;
+  if (!m) return null;
+  // この ずかんの 印が 付いた 名前(まとめ先の ずかんへの QR <日付-No.>-<印>)は 印を 外して 探す。
+  // ほかの ずかんの カードと 同じ 名前なら そちらが 先(印つきの 名前は ほかの ずかんの カードの 名前でもある)
+  const id = m[1];
+  const suffix = ownTag ? "-" + ownTag : "";
+  if (suffix && id.endsWith(suffix) && ![...cards, ...waiting].some((c) => c.id === id)) return id.slice(0, -suffix.length);
+  return id;
 }
 
 // しぼりこみを 外して ぜんぶの カードに もどす(No. で さがす・QR から 来たとき)
@@ -594,15 +705,21 @@ $("p-search").addEventListener("submit", (e) => {
   const digits = raw.normalize("NFKC");
   if (/^(no\.?)?\s*[0-9]+$/i.test(digits)) {
     const no = Number(digits.replace(/[^0-9]/g, ""));
-    const found = cards.find((c) => c.no === no);
-    if (!found) {
+    const found = cards.filter((c) => c.no === no);
+    if (!found.length) {
       msg.textContent = `${noText(no)} は まだ ないよ。あそんでから 1ぷんくらいで のるので、すこし まってから もういちど さがしてね`;
       return;
     }
     msg.textContent = "";
     input.blur();
-    clearNarrowing();
-    openViewer(visible().findIndex((c) => c.id === found.id));
+    if (found.length === 1) {
+      clearNarrowing();
+      openViewer(visible().findIndex((c) => c.id === found[0].id));
+      return;
+    }
+    // 同じ No. が 何まいか ある(PC ごとに 数えるので かぶる)ときは その カードだけに しぼる
+    filter = "";
+    narrowTo(NO_QUERY + no, noText(no));
     return;
   }
   // 名前で さがす(ひらがな・カタカナ・一部だけ でも)
@@ -620,13 +737,17 @@ $("p-search").addEventListener("submit", (e) => {
     openViewer(visible().findIndex((c) => c.id === found[0].id));
     return;
   }
-  // しぼった 一覧は 履歴に 積む(もどる で ぜんぶの 一覧へ)。しぼっている 最中に さがしなおしたときは 置きかえる
+  narrowTo(q, raw);
+});
+
+// しぼった 一覧は 履歴に 積む(もどる で ぜんぶの 一覧へ)。しぼっている 最中に さがしなおしたときは 置きかえる
+function narrowTo(q, shown) {
   const inSearch = !!(history.state && history.state.search);
-  setQuery(q, raw);
+  setQuery(q, shown);
   if (inSearch) history.replaceState(historyState(), "", location.pathname + location.search);
   else history.pushState(historyState(), "", location.pathname + location.search);
   $("p-result").scrollIntoView({ block: "start", behavior: reduceMotion.matches ? "auto" : "smooth" });
-});
+}
 
 // ---- 下へ スクロールしたら「▲ うえへ」(いちばん 上へ もどるだけ) ----
 const TOP_BUTTON_Y = 700;

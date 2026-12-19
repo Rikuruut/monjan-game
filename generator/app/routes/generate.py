@@ -19,6 +19,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# 大画面が 写真を 受け取れないときに スマホへ 出す 言葉(子供が 読む)
+PHOTO_BUSY_MESSAGE = "まえの ひとが まだ あそんでいるよ。おわったら もういちど おくってね"
+
 
 @router.post("/api/upload")
 async def api_upload(
@@ -29,7 +32,13 @@ async def api_upload(
     """スマホから写真と、スマホで選ばれた動物・系統(かっこいい など。app/moods.py)を受け取る。
 
     動物の名前と系統は`photo_id`に紐づけて覚えておき、生成のときに使う(app/uploads.py)。
+
+    大画面が 前の子の 体験の とちゅう(がったい・誕生・名前えらび・保存・印刷の 受付・スタッフ操作)なら 受け取らない
+    (2026年12月18日。design/staff-menu-review.md の 高1)。保存も PC への 知らせも しないで 409 を 返し、スマホは 写真を
+    残したまま「おわったら もういちど おくってね」を 出す。撮影待ちに なってから 送り直せば 受け取る。
     """
+    if ws_manager.photo_gate_closed():
+        return JSONResponse(status_code=409, content={"ok": False, "code": "busy", "detail": PHOTO_BUSY_MESSAGE})
     data = await photo.read()
     if not data:
         raise HTTPException(status_code=400, detail="写真が空です")

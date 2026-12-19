@@ -79,9 +79,49 @@ function createCardOutput({ state, toast, demoName, isAutoplay }) {
   // サーバーが印刷の列に積む。バトルへの移動後も送信を続け、返事は待たない。
   function startCardPrint(id) {
     if (id === "demo" || isAutoplay()) return;
+    window.monjanOps?.requestPrint(id);
     fetch("/api/card-print/" + encodeURIComponent(id), { method: "POST", keepalive: true })
       .catch((e) => console.warn("カードを 刷る列に積めませんでした:", e));
   }
 
-  return { cardId, shownDemoName, cardUrl, showCardPreview, closeCardPreview, printCard, startCardPrint };
+  // カード作成のみ(スタッフ操作。design/staff-menu.md の 3.B):表 1枚の 受付を 待つ(排紙は 待たない)。
+  // 通常の startCardPrint(「たたかう!」・公開の印つき・待たない)とは 別。公開の印は 付けない。
+  // 応答が ない・断られたときは 同じ作品の 状態を 取り直し、処理中・送信済みなら その受付を 使う(自動では 送り直さない)。
+  // 返す値:{ ok, card }(card は 見出し {output_dir, no, name, print} か null)
+  const MAKE_TIMEOUT_MS = 12000;
+  const MAKE_ACCEPTED = ["queued", "waiting_no", "making", "sending", "sent"];
+  async function staffFetch(url, options, ms) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      return await fetch(url, Object.assign({ cache: "no-store", signal: ctl.signal }, options));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async function makeState(id) {
+    try {
+      const res = await staffFetch("/api/staff/print/" + encodeURIComponent(id), {}, 6000);
+      return res.ok ? await res.json() : null;
+    } catch (e) { return null; }
+  }
+  async function requestMakePrint(id) {
+    if (id === "demo" || isAutoplay()) return { ok: false, card: null };
+    let body = null;
+    try {
+      const res = await staffFetch("/api/staff/print/" + encodeURIComponent(id), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "first", expectedCount: 0 }),
+      }, MAKE_TIMEOUT_MS);
+      body = await res.json().catch(() => null);
+      if (res.ok && body && body.queued) return { ok: true, card: Object.assign({}, body.card, { print: body.print }) };
+    } catch (e) {
+      console.warn("カードの 受付の 応答が ありません:", e);
+    }
+    const view = await makeState(id);
+    if (view && view.print && MAKE_ACCEPTED.indexOf(view.print.status) >= 0) return { ok: true, card: view };
+    return { ok: false, card: view || (body && body.card) || null };
+  }
+
+  return { cardId, shownDemoName, cardUrl, showCardPreview, closeCardPreview, printCard, startCardPrint, requestMakePrint };
 }

@@ -72,7 +72,9 @@ def test_build_site_writes_cards_without_private_data(monkeypatch):
     data = json.loads((root / "cards.json").read_text(encoding="utf-8"))
     card = data["cards"][0]
     assert card["id"] == "20261211-0001" and card["no"] == 1 and card["name"] == "のせる" and card["element"] == "風"
-    assert set(card) == {"id", "no", "day", "name", "element", "card", "thumb", "save"}
+    assert set(card) == {"id", "no", "day", "name", "element", "card", "thumb", "save", "t"}
+    assert card["t"] == "20261211_090000"     # 作った 時刻(ほかの PC の ずかんと まぜて 並べる)
+    assert data["tag"] == "" and data["sources"] == [] and data["hide"] == []
     with Image.open(root / "cards" / "20261211-0001.webp") as im:
         assert im.width == publish.CARD_WIDTH
     with Image.open(root / "thumbs" / "20261211-0001.webp") as im:
@@ -557,3 +559,79 @@ def _png_bytes():
     buf = _io.BytesIO()
     Image.new("RGBA", (200, 280), (10, 120, 60, 255)).save(buf, format="PNG")
     return buf.getvalue()
+
+
+# ---- ほかの PC の ずかんも いっしょに 並べる(2026年12月19日。.env の PUBLISH_TAG・PUBLISH_ALSO。ページが まぜる) ----
+
+def _site_data():
+    return json.loads((site_dir() / "cards.json").read_text(encoding="utf-8"))
+
+
+def test_sources_and_tag_in_cards_json(monkeypatch):
+    monkeypatch.setenv("PUBLISH_MODE", "local")
+    monkeypatch.setenv("PUBLISH_PROJECT", "friend-zukan")
+    monkeypatch.setenv("PUBLISH_URL", "https://monjan-publish.pages.dev/")
+    monkeypatch.setenv("PUBLISH_TAG", "B")      # 大文字でも 小文字に そろえる
+    # https だけ・同じものは 1つ・自分の サイト(上げ先 と PUBLISH_URL)は 並べない
+    monkeypatch.setenv("PUBLISH_ALSO", "https://monjan-cards.pages.dev, http://192.168.0.10:8000/ "
+                                       "https://monjan-cards.pages.dev/,https://friend-zukan.pages.dev/ https://monjan-publish.pages.dev")
+    assert publish.publish_sources() == ["https://monjan-cards.pages.dev/"]
+    assert publish.publish_tag() == "b"
+    assert any("http://192.168.0.10:8000/" in p for p in publish.link_problems())
+    _make("20261211_090000", monster_name="のせる")
+    _make("20261211_100000", monster_name="かくす")
+    # 自分の カードは 印つきの 名前でも 隠せる・ほかの ずかんの カードは <日付-No.>-<印> で 隠す
+    (config.OUTPUTS_DIR / publish.HIDDEN_NAME).write_text("20261211-0002-b\n20261211-0007-x  # ほかの ずかん\n", encoding="utf-8")
+    status = Publisher(render=_fake_render).sync()
+    assert status["count"] == 1 and status["tag"] == "b" and status["also"] == ["https://monjan-cards.pages.dev/"]
+    data = _site_data()
+    assert [c["name"] for c in data["cards"]] == ["のせる"]
+    assert data["tag"] == "b" and data["sources"] == ["https://monjan-cards.pages.dev/"]
+    assert data["hide"] == ["20261211-0007-x"]
+
+
+def test_changing_sources_redeploys(monkeypatch):
+    monkeypatch.setenv("PUBLISH_MODE", "cloudflare")
+    deployed = []
+    p = Publisher(render=_fake_render, deploy=lambda folder: deployed.append(folder) or "ok")
+    _make("20261211_090000")
+    p.sync(force=True)
+    p.sync(force=True)
+    assert len(deployed) == 1
+    monkeypatch.setenv("PUBLISH_ALSO", "https://friend-zukan.pages.dev/")
+    p.sync(force=True)                      # カードが 同じでも 並べる ずかんが 変われば 上げ直す
+    assert len(deployed) == 2 and _site_data()["sources"] == ["https://friend-zukan.pages.dev/"]
+    (config.OUTPUTS_DIR / publish.HIDDEN_NAME).write_text("20261211-0003-x\n", encoding="utf-8")
+    p.sync(force=True)                      # ほかの ずかんの カードを 隠したときも
+    assert len(deployed) == 3 and _site_data()["hide"] == ["20261211-0003-x"]
+
+
+def test_public_link_with_tag_points_to_shared_zukan(client, monkeypatch):
+    # 友人の PC:自分の サイト(friend-zukan)に 上げ、QR は まとめ先(monjan-publish)の <日付-No.>-<印> を 開く
+    monkeypatch.setenv("PUBLISH_MODE", "cloudflare")
+    monkeypatch.setenv("PUBLISH_PROJECT", "friend-zukan")
+    monkeypatch.setenv("PUBLISH_URL", "https://monjan-publish.pages.dev/")
+    monkeypatch.setenv("PUBLISH_TAG", "b")
+    _make("20261211_090000")
+    _make("20261211_100000")
+    body = client.get("/api/public-link/20261211_100000").json()
+    assert body["slug"] == "20261211-0002"
+    assert body["url"] == "https://monjan-publish.pages.dev/#c=20261211-0002-b"
+    assert publish.link_problems() == []
+    # 会場で 2台目に つないでいる あいだは 1台目が 印なしで 上げるので、QR にも 印を 付けない
+    _as_sub(monkeypatch)
+    assert client.get("/api/public-link/20261211_100000").json()["url"] == "https://monjan-publish.pages.dev/#c=20261211-0002"
+    monkeypatch.setenv("PC_LINK", "off")
+    # 印が ないと まとめ先の 同じ 日付-No. の カードが 開いてしまうので 知らせる
+    monkeypatch.setenv("PUBLISH_TAG", "")
+    assert any("PUBLISH_TAG" in p for p in publish.link_problems())
+    monkeypatch.setenv("PUBLISH_TAG", "too-long-tag")
+    assert any("PUBLISH_TAG=too-long-tag" in p for p in publish.link_problems())
+    assert publish.publish_tag() == ""
+
+
+def test_headers_allow_other_zukan_to_read():
+    # ほかの PC の ずかんの ページが cards.json と ほぞん用の絵を 読めるように(中身は 公開して よいものだけ)
+    text = (publish.SITE_SOURCE / "_headers").read_text(encoding="utf-8")
+    first_rule = text.split("\n/", 1)[0]
+    assert first_rule.startswith("/*") and "Access-Control-Allow-Origin: *" in first_rule

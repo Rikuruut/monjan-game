@@ -25,6 +25,7 @@ import {
   stopBattleBgm,
   type BattleBgmSong,
 } from '../audio/battleBgm';
+import { readSoundSettings, saveSoundSettings, type SoundSettings } from '../audio/soundSettings';
 
 /**
  * どの BGM を流すか:battle = battle-bgm.mp3(バトルの画面)/ boss = boss-bgm.mp3(ボス戦。battleBgm.ts)/
@@ -36,15 +37,36 @@ function isBattleSong(track: BgmTrack): track is BattleBgmSong {
   return track === 'battle' || track === 'boss';
 }
 
+/** 音の設定を 効果音・BGM(画面の曲・戦闘の曲)の 部品へ 入れる(最初の 音より 前に) */
+function applySoundSettings(settings: SoundSettings) {
+  setSfxMuted(!settings.enabled);
+  setSfxVolume(settings.sfx);
+  setGameBgmMuted(!settings.enabled);
+  setGameBgmVolume(settings.bgm);
+  setBattleBgmMuted(!settings.enabled);
+  setBattleBgmVolume(settings.bgm);
+}
+
 /**
  * 効果音と BGM(音のオン・オフ、音量、最初の操作で音を出せるようにする、画面を閉じたら止める)。
  * `ready` はゲームのデータが読めたか(読めたら BGM を流し始める)。`track` は いまの画面で流す BGM
+ * 音の設定は 同じタブの あいだ 残す(audio/soundSettings.ts。ページを 移っても・作り直しても 消音・音量が 続く。2026年12月18日)
  */
 export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [bgmVolume, setBgmVolume] = useState(0.55);
-  const [sfxVolume, setSfxVolumeState] = useState(0.9);
-  const enabledRef = useRef(true);
+  // はじめに 残っている 設定を 読んで、最初の 音より 前に 部品へ 入れる
+  const [initial] = useState(() => {
+    const settings = readSoundSettings();
+    applySoundSettings(settings);
+    return settings;
+  });
+  const [soundEnabled, setSoundEnabled] = useState(initial.enabled);
+  const [bgmVolume, setBgmVolume] = useState(initial.bgm);
+  const [sfxVolume, setSfxVolumeState] = useState(initial.sfx);
+  const enabledRef = useRef(initial.enabled);
+  const levelsRef = useRef({ bgm: initial.bgm, sfx: initial.sfx });
+  const remember = useCallback(() => {
+    saveSoundSettings({ enabled: enabledRef.current, ...levelsRef.current });
+  }, []);
   const trackRef = useRef(track);
   trackRef.current = track;
   // 準備ができる前(起動のスプラッシュのあいだ など)は、ボタンを押しても BGM を始めない(できたら 下の effect が始める)
@@ -130,24 +152,29 @@ export function useGameSound(ready: boolean, track: BgmTrack = 'title') {
     setSfxMuted(!nextEnabled);
     setGameBgmMuted(!nextEnabled);
     setBattleBgmMuted(!nextEnabled);
+    remember();
     if (nextEnabled) {
       playGameSound('toggle');
       startCurrentBgm();
     } else if (!isBattleSong(trackRef.current)) {
       pauseGameBgm();
     }
-  }, [startCurrentBgm]);
+  }, [startCurrentBgm, remember]);
 
   const changeSfxVolume = useCallback((value: number) => {
     setSfxVolumeState(value);
     setSfxVolume(value);
-  }, []);
+    levelsRef.current = { ...levelsRef.current, sfx: value };
+    remember();
+  }, [remember]);
 
   const changeBgmVolume = useCallback((value: number) => {
     setBgmVolume(value);
     setGameBgmVolume(value);
     setBattleBgmVolume(value);
-  }, []);
+    levelsRef.current = { ...levelsRef.current, bgm: value };
+    remember();
+  }, [remember]);
 
   /** 開発用:戦闘 BGM の つなぎ目(ループの終わりの4秒前から)を聴く。バトルの画面でなければ 移ったあとに鳴らす */
   const previewBgmSeam = useCallback(() => {

@@ -99,10 +99,13 @@ IMAGE_MODEL=gpt-image-2.5-sunburst
 ```powershell
 cd generator
 .\.venv\Scripts\python.exe -m pytest      # テスト(API は呼ばない)
-.\.venv\Scripts\python.exe -m app.main    # 起動(リポジトリ直下の start.bat をダブルクリックでも同じ)
+cd ..
+.\start.bat                              # ゲームと運営画面を起動
 ```
 
-起動すると:
+起動すると、次の画面が開きます。
+
+- ターミナルに**運営画面のURLと8桁の接続コード**が出ます。[当日運営の使い方](当日運営-使い方.md)を参照してください。
 
 - ターミナルに**スマホ用の URL**(`http://192.168.x.x:8000/phone`)が出る。開発者メニュー(D キー)には QR コードも出る
 - PC ではタイトル画面(`/battle/`)が**キオスクモード**(全画面)で開く

@@ -18,6 +18,8 @@ from app.printing import (
 from app.routes import monsters
 from tests.helpers import make_output
 
+pytestmark = pytest.mark.usefixtures("confirmed_printer")
+
 FOLDER = "20261203_100000"
 
 

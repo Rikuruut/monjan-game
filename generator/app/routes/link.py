@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import io
+import json
 import logging
 
 import qrcode
@@ -11,9 +12,10 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from .. import config
+from .. import config, operations
 from ..animals import ANIMAL_ICONS, ANIMALS, CATEGORIES, DEFAULT_ANIMAL_ICON
 from ..moods import default_mood, moods_for_api
+from ..uploads import PHOTO_ID_PATTERN
 from ..ws_manager import ROLE_PC, ROLE_PHONE, ws_manager
 
 logger = logging.getLogger(__name__)
@@ -34,14 +36,37 @@ async def websocket_endpoint(ws: WebSocket, role: str = "pc") -> None:
     await ws_manager.connect(role, ws)
     try:
         while True:
-            # 受信は使っていないが、接続を保つために待ち受ける
-            await ws.receive_text()
+            # 接続を保つために待ち受ける。PC からは 写真を 受け取れるかの 知らせが 届く(スマホからの 受信は 使っていない)
+            text = await ws.receive_text()
+            if role == ROLE_PC:
+                await _on_pc_message(ws, text)
     except WebSocketDisconnect:
         pass
     except Exception:
         logger.debug("WebSocketでエラー(切断として扱う)", exc_info=True)
     finally:
         await ws_manager.disconnect(role, ws)
+
+
+async def _on_pc_message(ws: WebSocket, text: str) -> None:
+    """PC(core.js)からの 知らせ(2026年12月18日。design/staff-menu-review.md の 高1)。
+
+    photo_gate      {"open": bool} いま 新しい 写真を 受け取れるか(撮影待ちの あいだだけ true)。/api/upload が 見る
+    photo_rejected  {"photo_id"}   届いた 写真を 受け取らなかった(知らせと 写真が すれちがった)。送った スマホへ 伝える
+    """
+    try:
+        msg = json.loads(text)
+    except ValueError:
+        return
+    if not isinstance(msg, dict):
+        return
+    if msg.get("type") == "photo_gate":
+        ws_manager.set_photo_gate(ws, msg.get("open") is True)
+    elif msg.get("type") == "photo_rejected":
+        photo_id = msg.get("photo_id")
+        # ほかの PC(開発用の 2つめの タブ など)が 受け取れるなら、その写真は そちらが 使うので スマホを もどさない
+        if isinstance(photo_id, str) and PHOTO_ID_PATTERN.fullmatch(photo_id) and ws_manager.photo_gate_closed():
+            await ws_manager.notify_photo_rejected(photo_id)
 
 
 # スマホの動物の絵(static/phone/animals/<key>.webp)。置いてあるものだけ image に入れる(ないときはスマホが絵文字の仮の絵を出す)
@@ -88,6 +113,7 @@ async def api_info() -> dict:
     """PC画面に出す情報(スマホ用URL、設定値、接続状態)を返す。"""
     return {
         "phone_url": config.phone_url(),
+        "operations": operations.enabled(),
         "phone_connected": ws_manager.phone_connected(),
         **config.current_settings(),
     }

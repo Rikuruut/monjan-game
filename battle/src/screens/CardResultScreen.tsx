@@ -3,7 +3,7 @@ import { useCeremonyPlayback } from '../card/useCeremonyPlayback';
 import { useCeremonyTimeline } from '../card/useCeremonyTimeline';
 import type { GameSound, GameSoundOptions } from '../audio/gameAudio';
 import type { CardBattleOutcome } from '../card/CardBattle';
-import { RESULT_MS } from '../card/ceremony';
+import { CEREMONY_LOCK_MS, RESULT_MS } from '../card/ceremony';
 import {
   ceremonyColor,
   Crown,
@@ -48,16 +48,22 @@ const ROW_STEP_MS = 140;
  * 発表の途中で ● を押すと 完成の形へ飛び、そのあと CEREMONY_LOCK_MS たってからの ● で カードゲットへ
  * (押しっぱなし・連打で カードゲットまで 飛ばさないように)。試作に いた モンモンは 字が多くなるので 出さない
  */
+// continueLabel:最後の ボタンの 字(スタッフ操作の「バトルのみ」は「タイトルへ もどる」。design/staff-menu.md の 3.C)
+// onSettled:発表が 終わって 次へ 進める(スタッフ操作の F2 を ここから 受ける)
 export function CardResultScreen({
   monster,
   outcome,
   onContinue,
   playSound,
+  continueLabel = 'つぎへ',
+  onSettled,
 }: {
   monster: Monster;
   outcome: CardBattleOutcome;
   onContinue: () => void;
   playSound?: PlaySound;
+  continueLabel?: string;
+  onSettled?: () => void;
 }) {
   const win = outcome.result === 'win';
   const titles = judgeTitles({ ...outcome.achievements, cleared: win, finisherUsed: outcome.finisherUsed, turns: outcome.turns });
@@ -72,6 +78,13 @@ export function CardResultScreen({
 
   const rootRef = useRef<HTMLElement>(null);
   const { done, start, press } = useCeremonyPlayback({ playSound, onContinue });
+  const settledRef = useRef(onSettled);
+  settledRef.current = onSettled;
+  useEffect(() => {
+    if (!done) return;
+    const timer = window.setTimeout(() => settledRef.current?.(), CEREMONY_LOCK_MS);
+    return () => window.clearTimeout(timer);
+  }, [done]);
 
   // 発表の 音と 完成の 予約(進み方は タイマー。見た目の GSAP は 待たない)
   useEffect(() => {
@@ -242,7 +255,7 @@ export function CardResultScreen({
         )}
         <canvas className="cr-canvas rs-canvas--front" aria-hidden="true" />
       </div>
-      <Deck knobs={{ center: { label: 'つぎへ', onClick: press, call: done } }} />
+      <Deck knobs={{ center: { label: continueLabel, onClick: press, call: done } }} />
     </main>
   );
 }

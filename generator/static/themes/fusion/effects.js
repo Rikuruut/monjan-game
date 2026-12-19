@@ -1839,14 +1839,25 @@
   }
 
   // ----- 合成の音(素材なし。?sound=0 では鳴らさない)-----
+  // バトル・F2 で 消音に したときも 鳴らさない。大きさは 効果音の 設定に 合わせる(sound.js の synthLevel。2026年12月18日)
   let audioCtx = null;
+  let synthOut = null;
   function ac() {
-    if (MUTED) return null;
+    if (MUTED || (window.sfx && window.sfx.userMuted && window.sfx.userMuted())) return null;
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
     } catch (e) { return null; }
     return audioCtx;
+  }
+  // 合成の音の 出口(効果音の 大きさを かける)
+  function out(a) {
+    if (!synthOut) {
+      synthOut = a.createGain();
+      synthOut.connect(a.destination);
+    }
+    synthOut.gain.value = window.sfx && window.sfx.synthLevel ? window.sfx.synthLevel() : 1;
+    return synthOut;
   }
   // 鼓動:どくん(低い2拍)
   function heartbeat() {
@@ -1862,7 +1873,7 @@
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(i ? 0.5 : 0.8, t + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-      o.connect(g).connect(a.destination);
+      o.connect(g).connect(out(a));
       o.start(t);
       o.stop(t + 0.26);
     });
@@ -1883,7 +1894,7 @@
       g.gain.setValueAtTime(0.0001, t + dt);
       g.gain.exponentialRampToValueAtTime(peak * s, t + dt + 0.003);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.075);
-      o.connect(g).connect(a.destination);
+      o.connect(g).connect(out(a));
       o.start(t + dt);
       o.stop(t + dt + 0.09);
     });
@@ -1899,7 +1910,7 @@
     hp.frequency.value = 2400;
     const g = a.createGain();
     g.gain.value = 0.45 * s;
-    src.connect(hp).connect(g).connect(a.destination);
+    src.connect(hp).connect(g).connect(out(a));
     src.start(t);
   }
   // 着地:ぽん(短く上がる音 + 小さな「とん」)
@@ -1915,7 +1926,7 @@
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-    o.connect(g).connect(a.destination);
+    o.connect(g).connect(out(a));
     o.start(t);
     o.stop(t + 0.24);
     const b = a.createOscillator();
@@ -1926,7 +1937,7 @@
     bg.gain.setValueAtTime(0.0001, t);
     bg.gain.exponentialRampToValueAtTime(0.5, t + 0.008);
     bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
-    b.connect(bg).connect(a.destination);
+    b.connect(bg).connect(out(a));
     b.start(t);
     b.stop(t + 0.16);
   }

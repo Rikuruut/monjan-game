@@ -113,13 +113,15 @@
   }
 
   // ページを移る:閉じてから 次のページへ(次のページは 覆われた状態から開く)
+  // opts.replace:履歴に 残さずに 移る(スタッフ操作。印刷を 頼んだ あとの 画面へ ブラウザの「戻る」で 帰らないように)
   let leaving = false;
-  function leave(url) {
+  function leave(url, opts) {
     if (leaving) return;
     leaving = true;
     close(() => {
       try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* 残せなくても 移る(次のページは 覆わずに始まる) */ }
-      location.href = url;
+      if (opts && opts.replace) location.replace(url);
+      else location.href = url;
     });
   }
 

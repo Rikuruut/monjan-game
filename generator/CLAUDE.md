@@ -55,6 +55,7 @@
       - うらを刷る:開発者メニューの「印刷」の「カードの うら」(枚数 1〜20・`POST /api/card-back-print?copies=`。表と 同じ列に積み、gdi は 1つの印刷に N ページ・sumatra は `-print-settings` に `,Nx`(部数))。PDF は `outputs/card-back-hagaki.pdf`(`GET /api/card-back-pdf` が 毎回 作り直して返す)
       - 刷らずに 表の PDF を見る:`GET /api/card-sheet-pdf/<フォルダ>?make=true`(「印刷」の「表の PDF を見る」= いちばん新しいモンスター)
     - 同じモンスターは1回だけ(`outputs/<フォルダ>/print.json` が 送った・PDF だけ のとき。失敗したものは 次に頼まれたら もう一度)。
+    - **スタッフ操作(F2)からの 印刷**(2026年12月17日。`../CLAUDE.md` の「スタッフ操作画面」):カード作成のみの「カードを もらう！」と スタッフの 1枚印刷・再印刷は `POST /api/staff/print/{id}`(`app/routes/staff.py`)→ `print_queue.submit_staff`。同じ 列・同じ 作業スレッドで 刷るが、公開の 印(publish.json)は 付けない。`print.json` を 読めない・形が おかしい(回数が 数でない など。`valid_print_state`)ときは 積まない(状態不明)。実機(`PRINT_MODE=printer`)では 受付の 前に 出力先・用紙の 設定を 調べ(`staff.print_problem`。列の ロックの 外で プリンターに 聞き、結果を `submit_staff(setup_problem=…)` に 渡す)、確かめられない・問題が ある(`setup`)・画面で 見た 出力先(`expectedDestination`)と ちがう(`setup_changed`)ときは 409 で 積まない(2026年12月18日。`../design/staff-menu-review.md` の 高2)。再戦の 確かめは 印刷の 記録を 読まない `GET /api/staff/card/{id}`。ふつうの「たたかう!」の 道(`/api/card-print`)は 変えていない(回数の 読み方だけ `count_of` で 壊れた 記録でも 落ちない)
       列は メモリの中なので、**サーバーを起動したときに 刷り終わらなかったもの(待っている・作っている・送っている)を「失敗:サーバーが止まって…」に直し**、開発者メニューの「印刷」に出す(`recover_interrupted`。`main.py` の lifespan)。勝手に刷り直さないのは、子供が もう帰ったあとかもしれないため(スタッフが 刷りなおす)。`result.json` に書かないのは、書くと スマホの PNG が撮り直しになるため
     - `.env`:`PRINT_MODE`(off 既定 / pdf = PDF だけ / printer)・`PRINT_ENGINE`(gdi 既定 / sumatra)・`PRINTER_NAME`(空 = 既定のプリンター)・`SUMATRA_PATH`(空 = `tools/SumatraPDF/SumatraPDF.exe`。Git に入れない)・`PRINT_SETTINGS`(sumatra だけ。既定 noscale = 実寸)・`PRINT_OFFSET_X_MM` / `_Y_MM`(gdi は 0 から。ものさしの 補正の あとに 足す。ふつうは 0)
     - 開発者メニューの「印刷」タブ:設定・直近30件の状態(2秒ごと)・刷りなおす・PDF を見る(`/api/card-sheet-pdf/<フォルダ>`)・ためし刷り(いちばん新しいモンスター)・表の PDF を見る・カードの うら(刷る・PDF を見る)・用紙設定・**大きさと位置の補正**(ものさしを 刷る・見る・面ごとに A〜D を 入れて 保存 / 削除。`static/common/dev-menu/services.js` の `svc-print`)
@@ -97,6 +98,15 @@
       1台目は `outputs/public-inbox/<日付-No.>.card` と `.json` に 残し(`save_inbox_card`。絵として 開けるか・大きさ 12MB まで・名前の 形を 確かめる)、自分の カードと 作った時刻の 新しい順に まぜて(`merge_entries`。同じ 日付-No. は 自分のを 残して 警告)サイトを 作って 上げる。
       合いことばは 番号係と 同じ `PC_LINK_KEY`(`hub_key`。ちがえば 403・受けるのは `PC_LINK=main` で PUBLISH_MODE が off でない PC だけ。ちがえば 409)。番号まちの カードは 番号が 付いてから 届ける。届いた カードを 隠すのは 1台目の `public-hidden.txt` に No. か 日付-No.。2台目の「おうちで みる」の QR も 同じ URL(`#c=<日付-No.>`)なので そのまま 開く。
       2台目の `/api/publish-status` に `hub`・`relayed`・`relay_pending`・`last_relay`、1台目に `inbox`(開発者メニューの「公開」には まだ 出していない)。テストは `tests/test_publish.py` の 終わり。仮のサーバーで 実際の 通信も 確かめた(本物の 2台・Cloudflare では まだ)
+    - **ほかの PC の ずかんも 並べる**(2026年12月19日。依頼者と決めた:友人の PC は 自分の Cloudflare に べつの ずかんを 上げていた。別の場所で 作っても 1つの ずかん(`monjan-publish`)で 見る・No. は かぶってよい・友人の 古い カードも 並べる):
+      上の「PC 2台を 1つの サイトに」は 同じ Wi-Fi で 同時に 動いているときだけ。こちらは **それぞれの PC が 自分の `PUBLISH_PROJECT` に 上げたまま、ページが ほかの ずかんの `cards.json` も 読んで 並べる**(上げ直さないので 鍵の 共有・上書きで 消える 心配が ない。依頼者が 選んだ。もう1つの案「上げる前に 公開中の カードを 読んで 足して 1つの サイトに 上げ直す」は とらなかった)。
+      - `.env`:`PUBLISH_ALSO`(並べる ずかんの URL。https だけ・4つまで・自分の サイトは 除く)・`PUBLISH_TAG`(この PC の 印。英小文字・数字 1〜8文字)。`cards.json` に `tag`・`sources`・`hide`(`public-hidden.txt` の <日付-No.>-<印> の 行)と カードごとの 作った時刻 `t` を 書く(`build_site`。変われば 上げ直す)
+      - ページ(`static/public-gallery/app.js` の `load`):`sources` の `cards.json` を 1段だけ 読み(8秒で あきらめ、読めなければ 前に 読めた 分)、カードの id を `<日付-No.>-<印>`(印が ない ずかんは URL の 頭の 名前から。例 monjanpu)・絵は その ずかんの URL に して `t` の 新しい順に まぜる。よその サイトを 指す 絵・`hide` の カード・作った時刻と No. と 名前が 同じ カードの 2まいめ(会場で 2台目から 届いた カード)は 出さない。No. で さがして 何まいか あれば その カードに しぼる(`NO_QUERY`)。`#c=` に 自分の 印が 付いていたら 外して 探す
+      - 読まれる 側の サイトは `Access-Control-Allow-Origin: *` が 要る。Cloudflare Pages(pages.dev)は もともと 付けている(2026年12月19日に `monjan-publish` の `cards.json` で 確かめた)が、念のため `_headers` にも 書いた。中身は もともと 公開している ものだけ。
+        **友人の PC も この版で 1回 上げ直す**(`cards.json` に 印 `tag` と 作った時刻 `t` が 入る。古い 版の ずかんも 読めるが、印は URL の 頭の 名前・並びは 日付だけに なり、友人の QR の `#c=…-<印>` と 合わない)
+      - 「おうちで みる」の QR は 印を 付ける(`public_card_link`。`PUBLISH_URL` を まとめ先に した PC の QR が まとめ先で 開く)。`PUBLISH_URL` が 自分の サイトでなく 印が ない・印や URL の 書き方が ちがうときは `link_problems`(起動の ログ・`/api/publish-status`)
+      - 隠すのは 作った PC の `public-hidden.txt`(No.・フォルダ名・<日付-No.>・<日付-No.>-<自分の印>)か、並べる 側の `public-hidden.txt` の <日付-No.>-<印>(その ずかんでだけ 隠れる)。友人の サイトを 消すと まとめ先からも 消える。全部 取り下げるときは 両方の PC で `tools.unpublish_all`
+      - 会場の `/gallery` は これまでどおり その PC の カードだけ。テストは `tests/test_publish.py` の 終わり。偽の ずかん2つ(手元の 2つの ポート・CORS あり)を headless Edge で 開いて、まざる順・隠す・よその絵・同じ カード・QR(`#c=…-b`)・ほぞん用の絵・No. の しぼりこみ・相手が 読めないとき を 確かめた(本物の 2つの Cloudflare では まだ)
     - **おうちで みる**(2026年12月11日。依頼者と決めた):その子の カードを 公開版で 開く URL(`<公開の URL>#c=<日付-No.>`)を `GET /api/public-link/<id>`(`{slug, url, qr}`)、その モンじゃん風 QR(SVG)を `GET /api/public-link-qr/<id>` が返す(`publish.public_card_link`。id は photo_id・フォルダ名。見本・印のないもの・隠したもの・`PUBLISH_MODE=off` は 404。`local` は 会場の Wi-Fi から `/public-preview/`)。
       - バトルの カードゲット:`ThanksScreen` の `homeLinkUrl`(`integration.ts` の `publicLinkUrl`)が 読めたら ことばの下に QR と「おうちでも みられるよ!」(QR のときは 右の列を 上へ 寄せる。`.thanks-card__side--home`)
       - スマホの カードの画面の 同じ リンクは、スマホを 撮る専用に したので 同じ日に 外した
@@ -182,7 +192,7 @@ outputs/  YYYYMMDD_HHMMSS/ に monster.webp（または monster.png）・result.
    押した音は press ではなく `zap`(たまるほど高く)
    2026年11月9日まではスマホで選んでいた(スマホ → PC → スマホ と行き来するのが分かりにくかった。元は `archive/20261109_before_pc_naming/`)
 
-- WebSocket は `/ws?role=pc|phone`。メッセージ:`capture_request` / `photo_received` / `phone_status` / `upload_done` /
+- WebSocket は `/ws?role=pc|phone`。メッセージ:`capture_request` / `photo_received` / `phone_status` / `upload_done` / `photo_gate`(PC → サーバー。`open` = いま 新しい 写真を 受け取れるか。撮影待ちの あいだだけ true。2026年12月18日)/ `photo_rejected`(PC が 届いた 写真を 受け取らなかった → サーバーが 受付を 閉じていれば スマホへ。`photo_id`)/
   `progress`(`stage`:naming・drawing・names・partial・done・candidate・retake・error。drawing に `expected_seconds` と タイプ `element`(simple も。2026年12月7日)(detailed では `name_choices` も)、
   names に `name_choices` と タイプ `element`(simple。絵を作っているあいだに届く。detailed では drawing に入る。2026年11月27日に element を足した)、partial に途中の絵の `image_url`・`index`・`total`、done に `image_url` と 候補の数 `candidates`、candidate に `index`・`ok`・`image_url`(done のあとに 届く))/ `name_chosen` / `revealed`(PC の誕生の演出が終わった。スマホはここで絵と決まった名前 `name` を見せる。PC が `POST /api/revealed` で知らせる)
 - バトルとの受け渡し(`/api/battle-monster/{id}`・`/api/recent-monsters`・`/api/output-image/{フォルダ名}`)は `../CLAUDE.md`
@@ -400,7 +410,8 @@ outputs/  YYYYMMDD_HHMMSS/ に monster.webp（または monster.png）・result.
   - ページ全体は動かさない(`html`・`body` が `overflow: hidden`・`overscroll-behavior: none`、高さは `100dvh`。下へ引っぱると 上に白い余白が出ていた)。ダブルタップ・2本指のズームも止めてある(viewport・`touch-action: manipulation`・`gesturestart`)
 - **系統えらび**(`view-mood`。2026年12月12日):見出し「どんな モンスターに する?」・えらんだ動物の札・大きなタイル3枚(縦。絵文字 + 言葉 + 1行。`/api/animals` の `moods`)。おすすめ(`animals[].mood`)に「おすすめ」の札で、はじめは それを選んでおく(金のふち + ✓)。
   下に固定の「これにする!」(`<label for="camera">`。動物えらびの「これにする!」は カメラではなく ここへ来る `#btn-pick-go`)と「もどる」。動物を変えて もどると おすすめから・同じ動物なら 選んだものを残す・撮影の合図で おすすめに もどす(`phone.js` の `openMood`・`selectMood`)。確認の画面の札に 系統の言葉(`#confirm-mood`)、PC の s2 の札も「かわいい ウサギ」(`photo_received` の `mood_label`)
-- 待機中「PCの ボタンを まってね」→ 撮影待ち → **確認**「この しゃしんで いい?」(写真と「○○ と がったい!」。「おくる!」で送る・「とりなおす」で もう一度カメラ。2026年12月1日。依頼者が選んだ)→ 送信中「おくっているよ…」→ **「おおきい がめんを みてね!」**(下の段落)
+- 待機中「PCの ボタンを まってね」→ 撮影待ち → **確認**「この しゃしんで いい?」(写真と「○○ と がったい!」。「おくる!」で送る・「とりなおす」で もう一度カメラ。2026年12月1日。依頼者が選んだ)→ 送信中「おくっているよ…」→ **「おおきい がめんを みてね!」**(下の段落)。
+  大画面が 前の子の 体験の とちゅうで 受け取れないとき(`/api/upload` が 409 `busy`・PC の `photo_rejected`)は、写真を 残したまま 確認に もどり 桃の札「まえの ひとが まだ あそんでいるよ / おわったら もういちど / 「おくる!」を おしてね」(`#confirm-busy`。撮り直さずに「おくる!」で 送り直せる。断りが 送信の 返事より 先に 届いても 照らす。`phone/photo-capture.js`。2026年12月18日。`../CLAUDE.md` の「スタッフ操作画面」の 写真の 受付)。撮影中の 画面(動物えらび・系統・確認)は 進み具合の 知らせで 上書きしない
 - **送ったあとは「おおきい がめんを みてね!」だけ**(2026年12月16日。依頼者と決めた。前のファイルは `archive/20261216_before_phone_look_at_pc/`):
   文化祭(2026年12月11日)で 子供が スマホの たまご・できあがりのカードを 見ていて、大きい画面の がったい・誕生を 見ていなかったので、
   「おくる!」のあとは `view-look` の1枚だけ:上の札(`#look-lead`)→ 上へ流れる矢印 → 金に光る 大きな画面の絵(タイトルロゴ入り)→ 見出し「おおきい がめんを みてね!」→「ここからは おおきい がめんで あそぶよ」→ 桃の札「📱 スマホは スタッフに かえしてね」(会場の スマホを 貸すので。同じ日に 依頼者と決めた)。

@@ -8,7 +8,7 @@
 // テーマの切りかえ:/?theme=fusion のように付ける(何も付けないときは .env の PC_THEME)。
 //
 // 場面は4つ。#stage の data-scene で切りかえる。
-//   s1 しゃしんを とろう      … 中ボタンでスマホに撮影の合図。写真が届いたら s2 へ
+//   s1 しゃしんを とろう      … 中ボタンでスマホに撮影の合図。写真が届いたら s2 へ(写真を 受け取るのは s1 の あいだだけ。photoGateOpen)
 //   s2 しゃしん × どうぶつ = ? … 中ボタン「がったい!」で生成を始めて s3 へ。左ボタンで撮り直し
 //   s3 がったい中            … サーバーからの progress に合わせて、進み具合を画面に渡す。3つのボタンは ずっと連打。
 //                              名前の候補は 裏で受け取るだけ。結果が届いたら 誕生して s4 へ
@@ -23,7 +23,7 @@
 //   .lamps li[data-step="s1〜s4"](段階の印。done / now の class が付く)、
 //   #photo(写真)、#animal-icon、#animal-name、
 //   #btn-left / #btn-center / #btn-right(中に .knob-label。押せないときは disabled、出さないときは class="empty")、
-//   #toast(class="show" が付く)、#tip、#name-help、#name-list、#st-naming / #st-drawing / #st-soon、
+//   #toast(class="show" が付く)、#name-help、#name-list、#st-naming / #st-drawing / #st-soon、
 //   #card-name、#card-element、#card-recipe、#card-desc、#card-img
 //   (なくてもよい)#stage.naming:誕生のあとの なまええらびのあいだ付く。data-name-step は wait(連打の勢いを待つ。押せない)/
 //     pick(←→ で えらぶ)/ armed(● を1回押した。もう1回で けってい)。#name-list の li には cursor・armed が付く。
@@ -70,6 +70,9 @@ const state = {
   chosenName: "",
   power: 0,            // がったい中に 連打でためた パワー(0〜POWER_MAX。手を止めると 少しずつ減る)
   powerPeak: 0,        // この回で いちばん たまった値(区切りの ひとことを 1回だけ出すため)
+  // 今回の体験(スタッフ操作。2026年12月17日。design/staff-menu.md):full(ふつう)/ cardOnly(カード作成のみ)。
+  // このページの あいだだけ(撮り直し・生成エラーの やり直し では 変えない)。決めるのは staff-host.js の boot
+  experience: "full",
 };
 
 // ----------------------------------------------------------------------
@@ -87,7 +90,9 @@ fitStage();
 // ----------------------------------------------------------------------
 const SCENES = ["s1", "s2", "s3", "s4"];
 let activeFusion = null;
-let fusionRun = 0;          // 何回目の「がったい!」か(取り消したあとに、待っていた誕生が動かないように見分ける)
+let fusionRun = 0;
+let pcSocket = null;        // サーバーの WebSocket(connectPc。つながっていなければ null)
+let sentPhotoGate = null;   // サーバーへ 最後に 送った「写真を 受け取れるか」(送れていなければ null)          // 何回目の「がったい!」か(取り消したあとに、待っていた誕生が動かないように見分ける)
 
 function headlineFor(scene) {
   if (scene === "s3" && birthScreen.retry) return "えが よめなかったよ";
@@ -160,6 +165,8 @@ let currentButtons = buttonsFor("s1");
 
 function renderScene(scene) {
   state.scene = scene;
+  if (readAutoplay().on || state.photoId === "demo") window.monjanOps?.end("test");
+  else window.monjanOps?.stage(scene, state.photoId || "");
   stage.dataset.scene = scene;
   if (scene !== "s3") fusionScreen.leave();
   // 手動・本番とも、お手本を出す回は卵の登場まで合体曲を待つ。見本の直接表示はすぐ鳴らす。
@@ -212,6 +219,7 @@ function renderControls() {
     if (padLabel) btn.setAttribute("aria-label", padLabel);
     else btn.removeAttribute("aria-label");
   });
+  syncPhotoGate();   // 場面・状態が 変わったら サーバーへ(写真を 受け取れるか)
 }
 
 // 場面転換の時間(テーマの CSS 変数)。テーマの CSS は途中で変わらないので、最初に使うときに1回だけ読む
@@ -265,6 +273,8 @@ function flashButton(pos, { quiet = false } = {}) {
 }
 
 function press(pos) {
+  // スタッフ操作で 中断して タイトルへ 移っているあいだは 何も しない(staff-host.js)
+  if (typeof staffGen !== "undefined" && staffGen.leaving) return;
   const now = Date.now();
   if (choiceScreen.blockPress(pos, now)) return;
   if (fusionScreen.handlePress(pos, now)) return;
@@ -285,7 +295,7 @@ function press(pos) {
   document.addEventListener(type, (ev) => {
     // selectstart は 文字(テキストノード)が対象になることがあるので、そのときは 親の要素で見る
     const t = ev.target && ev.target.nodeType === Node.TEXT_NODE ? ev.target.parentElement : ev.target;
-    if (t && t.closest && t.closest("input, textarea, select, [contenteditable='true'], .mdm")) return;
+    if (t && t.closest && t.closest("input, textarea, select, [contenteditable='true'], .mdm, .msf-root")) return;
     ev.preventDefault();
   });
 });
@@ -303,7 +313,7 @@ document.addEventListener("keydown", (ev) => {
   }
   // 開発者メニュー(共通パネル common/dev-menu/shell.js)は D キーと、開いているあいだの キーを 先に受けて ここへ渡さない。
   // 念のため、パネルの中から来たキーは ボタンの操作にしない
-  if (ev.target.closest && ev.target.closest(".mdm, .mdm-preview")) return;
+  if (ev.target.closest && ev.target.closest(".mdm, .mdm-preview, .msf-root")) return;
 
   if (ev.key === "ArrowLeft") press("left");
   else if (ev.key === "ArrowRight") press("right");
@@ -329,12 +339,46 @@ function toast(text, seconds = 2.5) {
 // dev.js が関数を入れる。true を返したら 本番の処理はしない
 let manualPlayHooks = null;   // { capture: () => boolean, fusion: () => boolean }
 
+// 新しい 写真を 受け取ってよいか(2026年12月18日。design/staff-menu-review.md の 高1):撮影待ち(s1)の あいだだけ。
+// 写真の確認(s2)・がったい・誕生・すがた / 名前えらび・保存・印刷の 受付・撮り直しの 知らせ・F2 の 表示中・ページの 移動中は
+// いまの子の 写真を 固定する。届いた 写真は 使わず、サーバーが スマホに「おわったら もういちど おくってね」を 出させる。
+// 撮り直しは 大画面の「とりなおす」(s1 へ もどる)の あとで 受け取る。変わったら サーバーへ 知らせる(syncPhotoGate)
+function photoGateOpen() {
+  if (state.scene !== "s1") return false;
+  if (state.generating || activeFusion || birthScreen.retry || resultScreen.busy) return false;
+  if (manualPlayHooks) return false;   // 手動テストプレイ(見本で 流している)
+  if (typeof staffGen !== "undefined" && staffGen.leaving) return false;
+  if (window.monjanStaff && window.monjanStaff.isOpen && window.monjanStaff.isOpen()) return false;
+  return true;
+}
+
 function onPhotoReceived(msg) {
-  if (state.generating || activeFusion || birthScreen.retry || resultScreen.busy) return;
+  if (!photoGateOpen()) {
+    rejectPhoto(msg);
+    return;
+  }
   clearTimeout(endTimer);         // 撮り直し・失敗のあとに s1 へ戻る予定があれば取り消す(届いた写真を消さないように)
   captureScreen.receivePhoto(msg);
   setScene("s2");
 }
+
+// サーバーとの つなぎ(connectPc)。写真を 受け取れるかは 変わるたびに 送る(サーバーの /api/upload が 見て、受け取れないときは 保存しない)
+function sendPc(message) {
+  if (!pcSocket || pcSocket.readyState !== WebSocket.OPEN) return false;
+  try { pcSocket.send(JSON.stringify(message)); return true; } catch (e) { return false; }
+}
+function syncPhotoGate(force = false) {
+  const open = photoGateOpen();
+  if (!force && open === sentPhotoGate) return;
+  sentPhotoGate = sendPc({ type: "photo_gate", open }) ? open : null;
+}
+// 知らせと 写真が すれちがった(受け取れる と 送った すぐあとに 閉じた など):受け取らなかったことを 送った スマホへ
+function rejectPhoto(msg) {
+  syncPhotoGate(true);
+  if (msg && msg.photo_id) sendPc({ type: "photo_rejected", photo_id: msg.photo_id });
+}
+// 場面・状態は renderControls のたびに 見るが、F2 の 開閉や タイマーで 変わる分も 取りこぼさないよう 1秒ごとにも 見る
+setInterval(() => syncPhotoGate(), 1000);
 
 // ----------------------------------------------------------------------
 // s2 → s3 → s4:がったい と たんじょう
@@ -403,6 +447,7 @@ let endTimer = null;
 function endWithMessage(headline, detail) {
   cancelRunning();
   renderScene("s3");
+  window.monjanOps?.stage("retry", "");
   // 名前の候補を消す(撮り直し・失敗のあとに なまええらびが出ないように)
   state.nameChoices = [];
   renderControls();
@@ -493,12 +538,24 @@ function resetMachine() {
 // ----------------------------------------------------------------------
 function connectPc() {
   connectWebSocket("pc", (msg) => {
+    // 中断して 移っているあいだに 遅れて届いた 知らせは 使わない(写真は 受け取らなかったと スマホへ 返す)
+    if (typeof staffGen !== "undefined" && staffGen.leaving) {
+      if (msg.type === "photo_received") rejectPhoto(msg);
+      return;
+    }
     if (msg.type === "phone_status") setPhoneStatus(msg.connected);
     else if (msg.type === "photo_received") onPhotoReceived(msg);
     else if (msg.type === "progress" && msg.stage === "candidate") choiceScreen.onCandidate(msg);   // 誕生のあとにも届く
     else if (msg.type === "progress") onProgress(msg);
     else if (msg.type === "name_chosen") choiceScreen.onNameChosen(msg);
-  }, () => setPhoneStatus(false));
+  }, () => {
+    pcSocket = null;
+    sentPhotoGate = null;
+    setPhoneStatus(false);
+  }, (ws) => {
+    pcSocket = ws;
+    syncPhotoGate(true);   // つないだら すぐ いまの 状態を 知らせる
+  });
 }
 
 // スマホの接続の表示(開発者メニューの「スマホ接続」。共通パネル dev-menu/services.js が 同じ ID で 画面に足す)

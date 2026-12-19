@@ -13,24 +13,27 @@ export { INTRO_LINES } from './introContent';
 export { GUIDE_IMAGE_PATHS, GUIDE_NAME, plainText } from '../components/GuideMascot';
 
 // タイトルから撮影へ進む前の4枚。セリフと画像は introContent.ts、見た目は styles/intro.css。
+// lines:出す台詞(スタッフ操作の「カード作成のみ」は バトルを 案内する 1枚を はぶく。staffMode.ts の introLinesFor)
 export function IntroScreen({
   onDone,
   playSound,
+  lines = INTRO_LINES,
 }: {
   /** 最後の ● で(展示は 撮影の画面へ) */
   onDone: () => void;
   playSound: (sound: GameSound) => void;
+  lines?: readonly (typeof INTRO_LINES)[number][];
 }) {
   const [page, setPage] = useState(0);
   const pageRef = useRef(0);
   const doneRef = useRef(false);
   const rootRef = useRef<HTMLElement>(null);
 
-  const line = INTRO_LINES[page];
+  const line = lines[page];
   // 文字を 1文字ずつ出す(ページが変わったら 頭から)
   const typer = useTypewriter(line.text);
   const { shown, typing } = typer;
-  const last = page >= INTRO_LINES.length - 1;
+  const last = page >= lines.length - 1;
 
   const move = (delta: 1 | -1) => {
     if (doneRef.current) return;
@@ -41,7 +44,7 @@ export function IntroScreen({
     }
     const nextPage = pageRef.current + delta;
     if (nextPage < 0) return;
-    if (nextPage >= INTRO_LINES.length) {
+    if (nextPage >= lines.length) {
       doneRef.current = true;
       playSound('start');
       onDone();
@@ -79,7 +82,7 @@ export function IntroScreen({
         {!typing && <span className="intro__next" aria-hidden="true">▼</span>}
       </section>
       <ol className="intro__dots" aria-hidden="true">
-        {INTRO_LINES.map((_, index) => (
+        {lines.map((_, index) => (
           <li key={index} className={index === page ? 'is-on' : undefined} />
         ))}
       </ol>

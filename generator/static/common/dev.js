@@ -321,7 +321,6 @@ function showDemo(scene, { progress = 0.55, eggType = demoEggType ?? params.get(
   fusionScreen.clearPartial();
   renderScene(scene);
   if (scene === "s3") {
-    fusionProgress.startTips();
     fusionProgress.showProgressAt(progress);
     choiceScreen.setNameChoices([demoName(), ...DEMO_OTHER_NAMES]);
     // そのタイプの卵(開発者メニューの「たまごのタイプ」か &element=火。なければ 無地の卵)

@@ -806,6 +806,20 @@ body.phone .view.confirm {
 .confirm-pair-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; text-align: left; }
 .confirm-animal-name { font-size: 1.15em; white-space: nowrap; }
 .confirm-pair-sub { font-size: 0.8em; white-space: nowrap; }
+/* 大画面が 前の子の 体験の とちゅう(2026年12月18日):写真は 残して「おわったら もういちど おくる!」 */
+.confirm-busy {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: var(--petal);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: clamp(15px, 4.4vw, 19px);
+  line-height: 1.35;
+  text-align: center;
+}
 .confirm-buttons {
   flex: none;
   width: 100%;

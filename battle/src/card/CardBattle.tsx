@@ -709,6 +709,7 @@ export function CardBattle({
   const roundCount = state.config.rounds.length;
   // 最後のラウンド(ボス。1ラウンドだけのときは ボスと呼ばない)
   const boss = roundCount > 1 && isLastRound(state);
+  useEffect(() => { window.monjanOps?.stage(boss ? 'boss' : 'battle'); }, [boss]);
   // 戦闘の曲(2026年12月14日。依頼者が入れた ボス戦の曲):1体目までは battle、ボス戦は boss。
   // ボスの登場は 警告(警報が鳴る flash の段)のあいだ 曲を止めて、着地(cpu の段)から ボスの曲。飛ばしたら すぐ
   const bgmSong: BattleBgmSong | 'silent' = !boss
