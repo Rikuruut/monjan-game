@@ -20,6 +20,19 @@
   pointer-events: none;
 }
 
+.title-version {
+  position: absolute;
+  z-index: 2;
+  bottom: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffffffd9;
+  font: 600 24px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 5px #0d2219;
+  pointer-events: none;
+}
+
 .title-copy {
   position: absolute;
   z-index: 2;

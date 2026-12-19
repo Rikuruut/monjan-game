@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { version } from '../../package.json';
 import { PadMark } from '../components/PadMark';
 import { Backdrop, Logo } from '../components/Scenery';
 import { landFromAbove, popIn } from '../fx/entrance';
@@ -51,6 +52,7 @@ export function TitleScreen({ onStart, onGallery }: TitleScreenProps) {
         </div>
         <p className="title-hint">みどりの ボタンを おしてね</p>
       </section>
+      <small className="title-version">v{version}</small>
       {onGallery ? (
         <div className="title-gallery-wrap">
           <button type="button" className="title-gallery" onClick={onGallery}>
