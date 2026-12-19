@@ -64,7 +64,6 @@
 | React・react-dom・canvas-confetti・@gsap/react | MIT・ISC | ビルド済み JS(`generator/static/battle/assets/`)に 著作権表示が 残っていない | 要対応(軽い):一覧の ファイルを 1つ 添える |
 | Python(FastAPI・Pillow・openai・qrcode・pypdfium2 など) | MIT・BSD・Apache 系 | 配っていない(会場の PC に 入れるだけ) | 問題なし |
 | SumatraPDF(予備の印刷) | GPLv3 | Git に 入れていない・実行するだけ | 問題なし |
-| `research/3d-hf/` の three.js・MindAR | MIT | LICENSE を 同梱 | 問題なし |
 | `.claude/skills/` | MIT・Apache-2.0 | LICENSE・NOTICE を 同梱 | 問題なし |
 
 ### 著作権のほか
