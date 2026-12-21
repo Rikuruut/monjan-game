@@ -1,0 +1,111 @@
+/* 展示用の 印刷ページ(print-cards.tsx)。はがき(100×148mm)・余白なし。配置は すべて mm(刷ったときの 大きさが そのまま 決まる)。
+   位置は 印刷の モンスターカードの 表(generator/static/card/card.css の .sheet-hagaki)と 同じ:
+   カード 63×88mm を (18.5mm, 38mm)、塗り足し 3mm(69×94mm を (15.5mm, 35mm))。
+   カードは ゲームの 手札の 大きさ(168px 幅。cardbattle.css の .cb-card)を zoom で 63mm に 拡大する(字・ふち・絵の 割合は ゲームと 同じ。
+   高さだけ トレカの 縦横比(63:88)に 合わせて 少し のびる)。 */
+@page {
+  size: 100mm 148mm;
+  margin: 0;
+}
+
+:root {
+  --pc-zoom: 1.417323;   /* 63mm(238.11px)÷ 168px */
+}
+
+html, body, #root { width: auto; height: auto; }
+html, body {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+body {
+  overflow: visible;
+  background: #4a4f57;
+}
+
+.pc-sheet {
+  position: relative;
+  width: 100mm;
+  height: 148mm;
+  overflow: hidden;
+  background: #fff;
+  break-after: page;
+}
+.pc-sheet:last-child { break-after: auto; }
+
+/* 塗り足しこみ 69×94mm。地の色は カードの 外の枠(--card-frame)。
+   入れ物にも カードの 色の class を 付けてあるので、光の 飾り(::before・::after)は 消す */
+.pc-cell {
+  position: absolute;
+  left: 15.5mm;
+  top: 35mm;
+  width: 69mm;
+  height: 94mm;
+  background: var(--card-frame);
+}
+.pc-cell::before,
+.pc-cell::after { content: none !important; }
+
+/* 仕上がり 63×88mm */
+.pc-trim {
+  position: absolute;
+  left: 3mm;
+  top: 3mm;
+  width: 63mm;
+  height: 88mm;
+}
+.pc-trim .cb-card {
+  zoom: var(--pc-zoom);
+  width: calc(63mm / var(--pc-zoom));    /* = 168px(ゲームの 手札と 同じ) */
+  height: calc(88mm / var(--pc-zoom));
+  /* 下の 影(0 8px 0)は 紙では いらない。内側の 色の ふちだけ */
+  box-shadow: inset 0 0 0 5px var(--card-color);
+}
+/* 「3まい ひく」は 名前(30px)が 内側の ふちに とどく(ゲームの 手札も 同じ)。紙では 詰まって 見えるので 少しだけ 小さく */
+.pc-trim .cb-card--draw3 .cb-card__name { font-size: 26px; }
+/* 光の 飾り(★3 の 光・ひっさつ の 金の光)は 画面の 動きなので 刷らない */
+.pc-trim .cb-card::before,
+.pc-trim .cb-card::after { content: none !important; }
+
+/* トンボ(card.css の .sheet-hagaki .sheet-crop と 同じ) */
+.pc-crop {
+  position: absolute;
+  inset: 0;
+  width: 100mm;
+  height: 148mm;
+  overflow: visible;
+  fill: none;
+  stroke: #000;
+  stroke-width: 0.15;
+}
+
+/* 上の 余白の 名前(card.css の .sheet-hagaki .sheet-no と 同じ 位置・大きさ。切ると 捨てる) */
+.pc-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 23mm;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0 1.5mm;
+  background: #fff;
+  font-family: var(--font-body);
+  font-size: 2.6mm;
+  font-weight: 700;
+  line-height: normal;
+  color: #666;
+  white-space: pre;
+}
+
+@media screen {
+  .pc-sheets {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8mm;
+    padding: 10mm;
+  }
+  .pc-sheet { box-shadow: 0 2mm 6mm #0008; }
+}
+@media print {
+  body { background: #fff; }
+}
