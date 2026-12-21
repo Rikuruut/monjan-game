@@ -7,11 +7,13 @@ API(OpenAI)は 使わない。
 """
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
+from app import config
 from app.ws_manager import ws_manager
 from tests.helpers import jpeg_bytes
 
@@ -44,6 +46,35 @@ def test_no_pc_connected_accepts_as_before():
     assert not ws_manager.photo_gate_closed()
     res = post_photo(client)
     assert res.status_code == 200 and res.json()["ok"]
+
+
+def test_exhibition_waits_for_receipt_and_can_resend(monkeypatch):
+    monkeypatch.setenv("MONJAN_OPS", "0")
+    with TestClient(main.app) as client, ThreadPoolExecutor(1) as pool:
+        def send():
+            return client.post("/api/upload", files={"photo": ("photo.jpg", jpeg_bytes(), "image/jpeg")},
+                               data={"require_pc": "true"})
+
+        assert send().json()["code"] == "offline"
+        assert not list(config.UPLOADS_DIR.glob("*.jpg"))
+        with client.websocket_connect("/ws?role=pc") as pc:
+            pc.receive_json()
+            pc.send_json({"type": "photo_gate", "open": True})
+            assert wait_until(lambda: ws_manager.receiver() is not None)
+            task = pool.submit(send)
+            received = pc.receive_json()
+            assert not task.done()
+            pc.send_json({"type": "photo_rejected", "photo_id": received["photo_id"]})
+            assert task.result(timeout=3).json()["code"] == "busy"
+            assert not list(config.UPLOADS_DIR.glob("*.jpg"))
+            task = pool.submit(send)
+            received = pc.receive_json()
+            pc.send_json({"type": "photo_received_ack", "photo_id": received["photo_id"]})
+            assert task.result(timeout=3).json()["photo_id"] == received["photo_id"]
+            task = pool.submit(send)
+            pc.receive_json()
+        assert task.result(timeout=3).json()["code"] == "offline"
+        assert not ws_manager._receipts
 
 
 def test_closed_gate_rejects_without_saving_and_reopens():

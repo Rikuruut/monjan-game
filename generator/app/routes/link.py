@@ -62,10 +62,13 @@ async def _on_pc_message(ws: WebSocket, text: str) -> None:
         return
     if msg.get("type") == "photo_gate":
         ws_manager.set_photo_gate(ws, msg.get("open") is True)
-    elif msg.get("type") == "photo_rejected":
+    elif msg.get("type") in ("photo_received_ack", "photo_rejected"):
         photo_id = msg.get("photo_id")
+        if not isinstance(photo_id, str) or not PHOTO_ID_PATTERN.fullmatch(photo_id):
+            return
+        ws_manager.receipt(ws, photo_id, msg["type"] == "photo_received_ack")
         # ほかの PC(開発用の 2つめの タブ など)が 受け取れるなら、その写真は そちらが 使うので スマホを もどさない
-        if isinstance(photo_id, str) and PHOTO_ID_PATTERN.fullmatch(photo_id) and ws_manager.photo_gate_closed():
+        if msg["type"] == "photo_rejected" and ws_manager.photo_gate_closed():
             await ws_manager.notify_photo_rejected(photo_id)
 
 

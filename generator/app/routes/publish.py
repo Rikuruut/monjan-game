@@ -131,6 +131,8 @@ async def public_preview_root() -> RedirectResponse:
 
 @router.get("/public-preview/{path:path}")
 async def public_preview(path: str) -> FileResponse:
+    if publish_mode() != "local":
+        raise HTTPException(404)
     root = site_dir().resolve()
     target = (root / (path or "index.html")).resolve()
     if root not in target.parents and target != root:

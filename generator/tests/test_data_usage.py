@@ -18,7 +18,7 @@ from tests.helpers import jpeg_bytes, make_output, upload
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("IMAGE_CANDIDATES", "2")
-    with TestClient(app) as c:
+    with TestClient(app, client=("127.0.0.1", 1234)) as c:
         yield c
 
 

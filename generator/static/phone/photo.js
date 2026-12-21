@@ -37,12 +37,20 @@ export async function toJpeg(file) {
 export async function uploadPhoto({ blob, animal, mood }) {
   const body = new FormData();
   body.append("photo", blob, "photo.jpg");
+  body.append("require_pc", "true");
   body.append("animal", animal);
   body.append("mood", mood || "");   // 空ならサーバーが動物のおすすめを使う
 
-  const res = await fetch("/api/upload", { method: "POST", body });
-  const data = await res.json().catch(() => null);
-  if (res.ok) return data || {};   // { photo_id, … }(PC が あとから 受け取らなかったと 知らせたときに 見分ける)
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  let res, data;
+  try {
+    res = await fetch("/api/upload", { method: "POST", body, signal: controller.signal });
+    data = await res.json().catch(() => null);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.ok && data?.ok && data.photo_id) return data;
 
   const error = new Error(data?.detail || ("サーバーエラー (" + res.status + ")"));
   // 大画面が 前の子の 体験の とちゅう(2026年12月18日。サーバーの /api/upload が 409 code "busy")。写真は 残して 待ってもらう

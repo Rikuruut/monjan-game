@@ -6,6 +6,7 @@ PC用とスマホ用の接続をそれぞれ保持し、片方からもう片方
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -32,6 +33,7 @@ class WSManager:
         # PC が いま 新しい 写真を 受け取れるか(接続ごと。2026年12月18日。design/staff-menu-review.md の 高1)。
         # PC の 大画面が 撮影待ちの あいだだけ True を 知らせて くる。知らせて こない PC(古い ページ)は 受け取れる と みなす
         self._photo_gate: dict[WebSocket, bool] = {}
+        self._receipts: dict[str, tuple[WebSocket, asyncio.Future]] = {}
         # 最後の PC が「受け取れない」のまま 離れた(前の子が バトルの ページへ 移った など)。
         # バトルの ページは WebSocket に つながないので、次に PC が つながるまで 断る(届いた 写真を だれも 受け取らずに 消えないように)
         self._left_closed = False
@@ -66,7 +68,10 @@ class WSManager:
             await self.notify_phone_status()
 
     def _forget(self, role: str, ws: WebSocket) -> None:
-        """接続を 外す。最後の PC が「受け取れない」と 知らせた まま 離れたら 覚えておく"""
+        """接続を外し、待機中のスマホにも切断を伝える。"""
+        for recipient, receipt in self._receipts.values():
+            if recipient is ws and not receipt.done():
+                receipt.set_result("offline")
         was_open = self._photo_gate.pop(ws, True)
         was_pc = ws in self._connections[ROLE_PC]
         self._connections[role].discard(ws)
@@ -142,16 +147,44 @@ class WSManager:
             "type": "capture_request",
         })
 
-    async def notify_photo_received(self, photo_id: str, photo_url: str, animal: str, mood: str = "") -> None:
+    def receiver(self) -> WebSocket | None:
+        return next((ws for ws, ready in self._photo_gate.items() if ready), None)
+
+    def receipt(self, ws: WebSocket, photo_id: str, accepted: bool) -> None:
+        pending = self._receipts.get(photo_id)
+        if pending and pending[0] is ws and not pending[1].done():
+            pending[1].set_result("ok" if accepted else "busy")
+
+    async def notify_photo_received(self, photo_id: str, photo_url: str, animal: str, mood: str = "",
+                                    *, require_pc=False) -> str:
         """写真が届いたことを、スマホで選ばれた動物・系統と一緒にPCに知らせる(mood_label は PC に出す言葉)。"""
-        await self.broadcast(ROLE_PC, {
+        message = {
             "type": "photo_received",
             "photo_id": photo_id,
             "photo_url": photo_url,
             "animal": animal,
             "mood": mood,
             "mood_label": mood_label(mood) if mood else "",
-        })
+        }
+        if not require_pc:
+            await self.broadcast(ROLE_PC, message)
+            return "ok"
+        # 展示用は撮影待ちの1画面に送り、その画面の受け取りを待つ。
+        ws = self.receiver()
+        if ws is None:
+            return "busy" if self.photo_gate_closed() else "offline"
+        receipt = asyncio.get_running_loop().create_future()
+        self._receipts[photo_id] = (ws, receipt)
+        try:
+            async with asyncio.timeout(5):
+                if not await self.send_to(ws, message):
+                    self._forget(ROLE_PC, ws)
+                    return "offline"
+                return await receipt
+        except TimeoutError:
+            return "offline"
+        finally:
+            self._receipts.pop(photo_id, None)
 
     async def notify_progress(self, stage: str, **extra: Any) -> None:
         """生成の進み具合をPCに知らせる(ローディングの表示に使う)。

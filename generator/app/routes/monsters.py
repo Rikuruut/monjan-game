@@ -31,7 +31,8 @@ from ..session import find_monster
 from ..storage import OUTPUT_NAME_PATTERN, RESULT_NAME, iter_finished_outputs, monster_path
 
 from .. import operations
-from .staff import local_only
+from .staff import local_only, _is_loopback
+from .gallery import require_venue
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,16 @@ def restrict_print(request: Request):
         local_only(request)
 
 
-router = APIRouter()
+def check_saved_card(request: Request):
+    """保存済み作品への会場からの直接アクセスも一覧と同じ判定にする。"""
+    if request.client and _is_loopback(request.client.host):
+        return
+    for key in request.path_params.values():
+        if OUTPUT_NAME_PATTERN.fullmatch(key):
+            require_venue(key)
+
+
+router = APIRouter(dependencies=[Depends(check_saved_card)])
 
 RECENT_MONSTERS_LIMIT = 30
 
@@ -100,13 +110,16 @@ def _boss_card_data(key: str) -> dict:
 
 
 @router.get("/api/card-data/{monster_id}")
-async def api_card_data(monster_id: str, name: str | None = None) -> JSONResponse:
+async def api_card_data(monster_id: str, request: Request, name: str | None = None) -> JSONResponse:
     """カードに載せる情報。demo は見本のゴリラ × はさみ(?name= で名前)・boss-<key> は 看板モンスター。"""
     if monster_id == DEMO_ID:
         return JSONResponse(to_card(demo_battle_monster(name), no=0))
     if monster_id.startswith(BOSS_CARD_PREFIX):
         return JSONResponse(await run_in_threadpool(_boss_card_data, monster_id[len(BOSS_CARD_PREFIX):]))
-    return JSONResponse(await run_in_threadpool(_card_data, monster_id))
+    card = await run_in_threadpool(_card_data, monster_id)
+    if not OUTPUT_NAME_PATTERN.fullmatch(monster_id) and request.client and not _is_loopback(request.client.host):
+        card["image"] = f"/api/monster-image/{monster_id}"
+    return JSONResponse(card)
 
 
 @router.post("/api/card-pdf/{monster_id}")
@@ -137,7 +150,7 @@ async def api_card_print(monster_id: str, force: bool = False) -> JSONResponse:
     if monster_id == DEMO_ID:
         return JSONResponse({"ok": False, "error": "見本のモンスターは 刷りません"}, status_code=400)
     card = await run_in_threadpool(_card_data, monster_id)
-    # 公開版の みんなのカード(2026年12月10日。app/publish.py):印刷の設定に よらず「載せてよい」の印を付け、すぐ見に行かせる
+    # 旧版の出力履歴を残す。印だけでWeb掲載を許可しない。
     if await run_in_threadpool(mark_for_publish, card["output_dir"]):
         publisher.wake()
     res = await run_in_threadpool(print_queue.submit, card["output_dir"], card.get("no"), card.get("name") or "", force)
@@ -326,7 +339,7 @@ async def api_storage_usage() -> JSONResponse:
     return JSONResponse(await run_in_threadpool(storage_usage), headers={"Cache-Control": "no-store"})
 
 
-@router.get("/api/recent-monsters")
+@router.get("/api/recent-monsters", dependencies=[Depends(local_only)])
 async def api_recent_monsters() -> dict:
     """outputs/ にある、絵までできたモンスター(新しい順に最大30件)。"""
     return {"monsters": await run_in_threadpool(_recent_monsters)}

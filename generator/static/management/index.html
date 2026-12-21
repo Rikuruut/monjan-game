@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データ管理｜モンじゃん！</title>
+<link rel="stylesheet" href="/static/management/style.css">
+<script defer src="/static/management/app.js"></script>
+</head>
+<body>
+<header>
+  <h1>モンじゃん！ <span>データ管理</span></h1>
+  <span id="sync">同期オフ</span>
+  <small id="updated" role="status">記録を読み込んでいます…</small>
+  <button id="refresh">最新に更新</button>
+</header>
+<main>
+  <section class="web-controls" aria-label="Web図鑑の公開設定">
+    <div id="channels"></div>
+    <button id="webAuto" role="switch" aria-checked="false" disabled>Web自動公開　OFF</button>
+    <button id="webNow" class="primary" disabled>今すぐ図鑑に反映</button>
+    <p id="webMessage" role="status" aria-live="polite"></p>
+  </section>
+  <div class="filters">
+    <label>開始日 <input type="date" id="start"></label>
+    <label>終了日 <input type="date" id="end"></label>
+    <button id="today">今日</button><button id="all">全期間</button>
+    <select id="device" aria-label="作成したPC" hidden><option value="">両方のPC</option><option value="A">PC A</option><option value="B">PC B</option></select>
+    <input id="find" type="search" placeholder="名前・番号・動物などを検索" aria-label="一覧を検索" hidden>
+    <button class="primary" id="csv" disabled>CSV出力</button>
+  </div>
+  <p id="notice" role="alert" hidden></p>
+  <nav aria-label="表示内容">
+    <button data-tab="summary" aria-pressed="true">統計</button>
+    <button data-tab="monsters">モンスター</button>
+    <button data-tab="plays">プレイ履歴</button>
+    <button data-tab="prints">印刷履歴</button>
+    <button data-tab="costs">API料金</button>
+  </nav>
+  <section id="content" aria-label="集計と履歴"></section>
+  <footer><span id="note"></span><button id="prev" hidden>前へ</button><span id="count"></span><button id="next" hidden>次へ</button></footer>
+</main>
+</body></html>

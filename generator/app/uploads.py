@@ -92,11 +92,18 @@ def load_photo(photo_id: str) -> tuple[str, bytes, str]:
     return animal, path.read_bytes(), normalize_mood(meta.get("mood"), animal)
 
 
+def claim_upload(photo_id: str) -> None:
+    """描画前に受付票を移す。保存失敗や再起動の後も同じIDでは描き直さない。"""
+    meta = _meta_path(check_photo_id(photo_id))
+    meta.rename(meta.with_suffix(".used"))
+
+
 def remove_upload(photo_id: str) -> None:
     """生成が終わった写真を uploads/ から消す。"""
     try:
         photo_path(photo_id).unlink(missing_ok=True)
         # 写真が使用中のときは、次の巡回で再試行できるよう印を残す。
         _meta_path(photo_id).unlink(missing_ok=True)
+        _meta_path(photo_id).with_suffix(".used").unlink(missing_ok=True)
     except OSError as e:
         logger.warning("届いた写真を消せませんでした(処理は続けます): %s", e)

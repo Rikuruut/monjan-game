@@ -3,7 +3,6 @@
     name_choices :選べる名前の候補(判定が終わったときに決まる)
     chosen_names :子供がスマホで選んだ名前
     photo_outputs:保存先のフォルダ(名前を選んだときに result.json を書きかえるためと、絵を返すため)
-    candidate_counts:絵の候補(「ほかの すがた」)を いくつ作っているか(1枚目は数えない)
 """
 
 from __future__ import annotations
@@ -28,7 +27,8 @@ logger = logging.getLogger(__name__)
 name_choices: dict[str, list[str]] = {}
 chosen_names: dict[str, str] = {}
 photo_outputs: dict[str, str] = {}
-candidate_counts: dict[str, int] = {}
+# 古い作品の再戦・再印刷は保存先のフォルダ名を使う。写真IDの対応は直近だけ残す。
+RECENT_PHOTOS = 128
 
 # result.json を 読んで書きかえる処理は 1つずつ(名前えらび・絵の候補の保存・すがたえらびが 別のスレッドで重なっても 消し合わないように)
 _result_lock = threading.Lock()
@@ -60,6 +60,11 @@ def remember_name_choices(photo_id: str, monster: dict) -> list[str]:
     choices = [c for c in choices if c]
     name_choices[photo_id] = choices
     chosen_names.pop(photo_id, None)
+    while len(name_choices) > RECENT_PHOTOS:
+        oldest = next(iter(name_choices))
+        del name_choices[oldest]
+        chosen_names.pop(oldest, None)
+        photo_outputs.pop(oldest, None)
     return choices
 
 

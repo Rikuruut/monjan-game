@@ -7,14 +7,20 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import app.main as main
-from app import config
+from app import config, sharing, gallery
 from app.gallery import THUMB_NAME, THUMB_WIDTH
 from tests.helpers import make_output
 
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    return TestClient(main.app, client=("127.0.0.1",1234))
+
+
+def approve_venue():
+    for e in gallery.gallery_entries(config.OUTPUTS_DIR):
+        row = sharing.catalog_row(e)
+        sharing.decide(row, "exhibit", sharing.version(row))
 
 
 def _edit_result(name, **changes):
@@ -56,6 +62,7 @@ def test_gallery_lists_children_monsters_newest_first_with_numbers(client):
     _edit_result("20261203_130000", card={"no": 7})               # 残っている No. を そのまま使う
     make_output("20261203_140000", image=False)                  # 絵のないものは出さない
 
+    approve_venue()
     data = client.get("/api/gallery").json()
     assert data["total"] == 4
     got = [(m["name"], m["no"], m["day"]) for m in data["monsters"]]
@@ -71,7 +78,8 @@ def test_gallery_lists_children_monsters_newest_first_with_numbers(client):
 
 def test_gallery_pages(client):
     for i in range(70):
-        make_output(f"20261203_{i:06d}", monster_name=f"モン{i}")
+        make_output(f"20261203_{i//60:04d}{i%60:02d}", monster_name=f"モン{i}")
+    approve_venue()
     first = client.get("/api/gallery").json()
     assert first["total"] == 70 and len(first["monsters"]) == 60
     rest = client.get("/api/gallery?offset=60&limit=60").json()["monsters"]
@@ -82,6 +90,7 @@ def test_gallery_pages(client):
 def test_gallery_thumb_is_small_webp_and_cached(client):
     make_output("20261203_090000")
     Image.new("RGB", (1024, 768), (40, 160, 90)).save(config.OUTPUTS_DIR / "20261203_090000" / "monster.png")
+    approve_venue()
     res = client.get("/api/gallery-thumb/20261203_090000")
     assert res.status_code == 200 and res.headers["content-type"] == "image/webp"
     thumb = config.OUTPUTS_DIR / "20261203_090000" / THUMB_NAME

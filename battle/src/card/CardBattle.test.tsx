@@ -587,6 +587,7 @@ describe('カードバトル:スキル', () => {
     const cards = () => handItems().filter((item) => item.querySelector('.cb-card'));
     renderBattle({ setup: withHands(hand, [janken('x', 'rock', 1), janken('y', 'paper', 2)]) });
     press('ArrowLeft');
+    expect(cards()[0].querySelectorAll('.cb-reset-icon__card')).toHaveLength(2);
     expect(info()).toContain('いれかえ');
     expect(info()).toContain('5まい ひきなおす');
     expect(info()).toContain('ひっさつわざ も すてるよ');

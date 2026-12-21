@@ -122,7 +122,7 @@ def card_summary(out_name: str, result: dict[str, Any]) -> dict[str, Any]:
         "output_dir": out_name, "no": no, "pending": no is None, "name": monster.get("monster_name") or "",
         "animal": result.get("animal") or "", "object": monster.get("object_name") or "",
         "element": monster.get("element") or "", "day": day, "time": _time_label(out_name),
-        "thumb": f"/api/gallery-thumb/{out_name}",
+        "thumb": f"/api/manage/thumb/{out_name}",
     }
 
 

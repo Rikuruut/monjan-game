@@ -15,12 +15,11 @@ export function SealArt() {
   return <SkillArt src={sealArt} />;
 }
 
-// reset の 🔄 は まだ仮
 const SKILL_META: Record<SkillName, { icon: React.ReactNode; label: string }> = {
   heal: { icon: <SkillArt src={healArt} />, label: '回復' },
   seal: { icon: <SealArt />, label: 'ふうじて' },
   draw3: { icon: <DrawStackIcon />, label: '3まい ひく' },
-  reset: { icon: '🔄', label: 'いれかえ' },
+  reset: { icon: <ResetIcon />, label: 'いれかえ' },
 };
 
 /**
@@ -57,6 +56,15 @@ function DrawStackIcon() {
       <span className="cb-draw-icon__card" />
       <span className="cb-draw-icon__card" />
       <span className="cb-draw-icon__plus">+{DEFAULT_BATTLE_CONFIG.drawSkillCount}</span>
+    </span>
+  );
+}
+
+function ResetIcon() {
+  return (
+    <span className="cb-reset-icon">
+      <span className="cb-reset-icon__card" />
+      <span className="cb-reset-icon__card" />
     </span>
   );
 }

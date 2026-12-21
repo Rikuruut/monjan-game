@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app import config, pc_link, printing
+from app import config, pc_link, printing, storage
 from app.gallery import gallery_entries
 from app.printing import PrintQueue, SHEET_PDF_NAME
 from tests.helpers import make_output, upload
@@ -42,7 +42,9 @@ def rid(n):
 
 
 def card_of(name):
-    return json.loads((config.OUTPUTS_DIR / name / "result.json").read_text(encoding="utf-8"))["card"]
+    result = storage.read_result(config.OUTPUTS_DIR / name)
+    assert result is not None
+    return result["card"]
 
 
 def set_card(name, card):

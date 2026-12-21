@@ -300,25 +300,37 @@ function press(pos) {
   });
 });
 
+const PAD_KEYS = { ArrowLeft: "left", ArrowRight: "right", Enter: "center", " ": "center" };
+// 会場のボタンは 押しっぱなしで「押す → はなす」を 自分で くり返す(repeat が 付かない)。押した瞬間の 1回に まとめる(common/pad-repeat.js)
+const padRepeat = window.monjanPadRepeat ? window.monjanPadRepeat.create() : null;
+
 document.addEventListener("keydown", (ev) => {
   // 開発者メニューの入力欄に文字を打っているときは、ボタンの操作にしない
   const tag = (ev.target.tagName || "").toLowerCase();
   if (tag === "input" || tag === "select" || tag === "textarea") return;
+  // 開発者メニュー(共通パネル common/dev-menu/shell.js)は D キーと、開いているあいだの キーを 先に受けて ここへ渡さない。
+  // 念のため、パネルの中から来たキーは ボタンの操作にしない
+  const inPanel = !!(ev.target.closest && ev.target.closest(".mdm, .mdm-preview, .msf-root"));
+  const pos = PAD_KEYS[ev.key] || null;
+  // フォーカスの残った画面のボタンが Enter・Space で 一緒に押されないよう、くり返しでも 先に止める(バトルの integration.ts と同じ)
+  if (pos === "center" && !inPanel) ev.preventDefault();
   if (ev.repeat) return;
+  const run = () => onPadKey(ev, pos, inPanel);
+  // テストプレイ・テストが 送る キー(isTrusted でない)は そのまま
+  if (pos && padRepeat && ev.isTrusted) padRepeat.feed(ev.key, ev.timeStamp, run);
+  else run();
+});
+
+function onPadKey(ev, pos, inPanel) {
   // カードを重ねて見せているあいだは、どのキーでも閉じるだけにする(うしろの画面は動かさない)
   if (el("card-preview")) {
     ev.preventDefault();
     cardOutput.closeCardPreview();
     return;
   }
-  // 開発者メニュー(共通パネル common/dev-menu/shell.js)は D キーと、開いているあいだの キーを 先に受けて ここへ渡さない。
-  // 念のため、パネルの中から来たキーは ボタンの操作にしない
-  if (ev.target.closest && ev.target.closest(".mdm, .mdm-preview, .msf-root")) return;
-
-  if (ev.key === "ArrowLeft") press("left");
-  else if (ev.key === "ArrowRight") press("right");
-  else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); press("center"); }
-});
+  if (inPanel || !pos) return;
+  press(pos);
+}
 
 // ----------------------------------------------------------------------
 // 短いお知らせ
@@ -343,8 +355,9 @@ let manualPlayHooks = null;   // { capture: () => boolean, fusion: () => boolean
 // 写真の確認(s2)・がったい・誕生・すがた / 名前えらび・保存・印刷の 受付・撮り直しの 知らせ・F2 の 表示中・ページの 移動中は
 // いまの子の 写真を 固定する。届いた 写真は 使わず、サーバーが スマホに「おわったら もういちど おくってね」を 出させる。
 // 撮り直しは 大画面の「とりなおす」(s1 へ もどる)の あとで 受け取る。変わったら サーバーへ 知らせる(syncPhotoGate)
+let switchingToPhoto = false;
 function photoGateOpen() {
-  if (state.scene !== "s1") return false;
+  if (state.scene !== "s1" || switchingToPhoto) return false;
   if (state.generating || activeFusion || birthScreen.retry || resultScreen.busy) return false;
   if (manualPlayHooks) return false;   // 手動テストプレイ(見本で 流している)
   if (typeof staffGen !== "undefined" && staffGen.leaving) return false;
@@ -359,7 +372,14 @@ function onPhotoReceived(msg) {
   }
   clearTimeout(endTimer);         // 撮り直し・失敗のあとに s1 へ戻る予定があれば取り消す(届いた写真を消さないように)
   captureScreen.receivePhoto(msg);
-  setScene("s2");
+  // シャッターが閉じるまで場面は s1 のまま。ここで次の写真の受付を止める。
+  switchingToPhoto = true;
+  syncPhotoGate();
+  setScene("s2").finally(() => {
+    switchingToPhoto = false;
+    syncPhotoGate();
+  });
+  sendPc({ type: "photo_received_ack", photo_id: msg.photo_id });
 }
 
 // サーバーとの つなぎ(connectPc)。写真を 受け取れるかは 変わるたびに 送る(サーバーの /api/upload が 見て、受け取れないときは 保存しない)
@@ -399,7 +419,10 @@ async function startFusion() {
     job.received = true;
     job.waitingNames = false;
     showDevResult(data);
-    if (!data.ok) {
+    if (data.code === "save_failed") {
+      showDevError(data.error);
+      endWithMessage("ほぞん できなかったよ", "スタッフを よんでね");
+    } else if (!data.ok) {
       failFusion((data.step ? "【" + data.step + "】で失敗\n" : "") + (data.error || "生成に失敗しました"));
     } else if (data.needs_retake) {
       endWithMessage("もういちど とってね", data.retake_reason || "");

@@ -27,11 +27,11 @@ def clean_expired() -> None:
     cutoff = time.time() - TEMP_SECONDS
     for path in config.UPLOADS_DIR.iterdir():
         try:
-            if path.suffix not in (".json", ".candidates") or path.is_symlink() or path.stat().st_mtime > cutoff:
+            if path.suffix not in (".json", ".used", ".candidates") or path.is_symlink() or path.stat().st_mtime > cutoff:
                 continue
             if path.suffix == ".candidates" and OUTPUT_NAME_PATTERN.fullmatch(path.stem):
                 session.finish_candidates(path.stem)
-            elif path.suffix == ".json" and PHOTO_ID_PATTERN.fullmatch(path.stem):
+            elif path.suffix in (".json", ".used") and PHOTO_ID_PATTERN.fullmatch(path.stem):
                 meta = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(meta, dict) and meta.get("temporary") is True:
                     remove_upload(path.stem)

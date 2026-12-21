@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
 from . import config  # 先に読み込む(.env の読み込みとログの設定)
+from . import cloud_sync
 from . import data_usage, pc_link, pipeline
 from .kiosk import kiosk_enabled, open_kiosk_in_background
 from .net_utils import port_in_use
@@ -32,6 +33,7 @@ from .routes import gallery, generate, link, monsters, name_test, pages, publish
 from .routes import pc_link as pc_link_routes
 from .routes import staff as staff_routes
 from .routes import operations as ops_routes
+from .routes import management as management_routes
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +83,7 @@ async def lifespan(app: FastAPI):
         print(f"  公開の みんなのカード: {publisher.status()['url']}", flush=True)
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(_clean_temporary_files)
+        tasks.start_soon(cloud_sync.background)
         try:
             yield
         finally:
@@ -138,7 +141,7 @@ if (config.BATTLE_DIR / "index.html").is_file():
 else:
     logger.warning("static/battle/ がありません。battle/ で npm.cmd run build してください")
 
-for module in (pages, link, generate, monsters, name_test, gallery, publish, pc_link_routes, staff_routes, ops_routes):
+for module in (pages, link, generate, monsters, name_test, gallery, publish, pc_link_routes, staff_routes, ops_routes, management_routes):
     app.include_router(module.router)
 
 

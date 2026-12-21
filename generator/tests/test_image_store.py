@@ -52,6 +52,10 @@ def test_webp_monster_phone_png_and_public_site(monkeypatch):
         path.write_bytes(data)
 
     monkeypatch.setattr(monsters, "make_card_png", capture)
+    from app import sharing, gallery
+    for entry in gallery.gallery_entries(config.OUTPUTS_DIR):
+        row = sharing.catalog_row(entry)
+        sharing.decide(row, "public" if entry["id"]==name else "exhibit", sharing.version(row))
     client = TestClient(app)
     assert client.get("/api/gallery").json()["total"] == 2
     assert client.get("/api/storage-usage").json()["monsters"] == 2

@@ -1,4 +1,6 @@
 import type { PadButton } from '../integration';
+import type { AutoProfile } from '../devTools';
+import { CEREMONY_LOCK_MS } from './ceremony';
 import {
   AUTOPLAY_KEY_MS,
   AUTOPLAY_PACK_READY_MS,
@@ -38,6 +40,10 @@ export interface AutoSnapshot {
   slow?: boolean;
   /** 決着の演出(round-end)が 完成したか。完成する前は 押さない(押すと 演出を飛ばしてしまう) */
   ceremonyDone?: boolean;
+  /** プレイヤーの型(通しの テストの plan。ないときは これまでの 自動プレイ) */
+  profile?: AutoProfile;
+  /** 指南の 読む時間を ● / ▶ で 飛ばせる(useCardBattle.ts の lessonSkippable) */
+  lessonSkippable?: boolean;
 }
 
 /** 自動プレイが 覚えておくこと(1試合のあいだ) */
@@ -51,15 +57,216 @@ export interface AutoMemo {
   packDir: 'left' | 'right';
   /** 連打勝負の 1回の間かく(連打勝負ごとに決める) */
   mashMs: number | null;
+  // ---- プレイヤーの型(profile)の ときだけ 使う ----
+  /** 場面(view・ターン・パックの段・指南の待ち)が 変わったら 変わる。場面ごとに 1回だけ の 寄り道を 決める */
+  sceneKey: string | null;
+  /** この場面の 寄り道(飛ばす・関係ない ボタン)を もう 決めた */
+  extraDone: boolean;
+  /** このターンで 手が止まるまでに 押す 回数(-1 = 止まらない・0 = もう 押さない) */
+  idleAfter: number;
+  /** この目当てへの 寄り道の 回数 */
+  wanders: number;
+  /** このターンの 取り消しの 回数 */
+  cancels: number;
+  /** 指南の この手順で ←→ を 押してしまった */
+  lockedDone: boolean;
+  /** 押さなかった ことの 記録(何もしない ターン など)。useCardBattle.ts が 取り出して 記録する */
+  events: string[];
 }
 
 export interface AutoKey {
   button: PadButton;
   delayMs: number;
+  /** 型の ふるまいの 理由(寄り道・取り消し・飛ばす など。記録に使う) */
+  why?: string;
 }
 
 export function newAutoMemo(): AutoMemo {
-  return { turnKey: null, handKey: null, target: null, idle: false, packMoves: null, packDir: 'right', mashMs: null };
+  return {
+    turnKey: null, handKey: null, target: null, idle: false, packMoves: null, packDir: 'right', mashMs: null,
+    sceneKey: null, extraDone: false, idleAfter: -1, wanders: 0, cancels: 0, lockedDone: false, events: [],
+  };
+}
+
+// ---- プレイヤーの型(2026年12月21日。20回の 通しで、読むのが速い子・ふつうの子・苦手な子の 遊び方を 通す) ----
+type Range = readonly [number, number];
+
+export interface ProfilePace {
+  /** カーソルを 動かす・決定の 1回目 までの 間かく */
+  keyMs: Range;
+  /** 浮いてから 出すまで */
+  confirmMs: Range;
+  /** その時の説明を 読む時間 */
+  readMs: Range;
+  /** パックの「● で バトル スタート!」 */
+  packReadyMs: Range;
+  /** 決着の演出が 完成してから ● まで(CEREMONY_LOCK_MS より 前だと 受けない → 押し直す) */
+  roundEndMs: Range;
+  /** 必殺技の「● で はなて!」 */
+  finisherMs: Range;
+  /** 手が止まって 時間切れに なる ターンの 割合 */
+  idleRate: number;
+  /** 目当てへ 寄せる前に 反対へ 寄り道する 割合(目当てごとに 2回まで) */
+  wanderRate: number;
+  /** 浮かせたあと ←→ で 取り消して 選び直す 割合(ターンごとに 2回まで) */
+  cancelRate: number;
+  /** 連打勝負の 1回の 間かく */
+  mashMs: Range;
+  /** エンカウント・決着の演出・指南の 読む時間を ● で 飛ばす 割合 */
+  skipRate: number;
+  skipMs: Range;
+  /** 演出の あいだに 関係ない ボタンを 押してしまう 割合(場面ごとに 1回まで) */
+  strayRate: number;
+  /** 指南・その時の説明で ←→ を 押してしまう 割合(効かない。手順ごとに 1回まで) */
+  lockedPressRate: number;
+  /** パック選びで ←→ を 押す 回数の 上限 */
+  packMovesMax: number;
+}
+
+export const AUTO_PROFILES: Record<AutoProfile, ProfilePace> = {
+  // 読むのが 速い子:すぐ押す・演出を 飛ばす・連打が 速い・迷わない
+  fast: {
+    keyMs: [220, 380], confirmMs: [300, 550], readMs: [600, 1100], packReadyMs: [300, 700], roundEndMs: [250, 800], finisherMs: [200, 450],
+    idleRate: 0, wanderRate: 0, cancelRate: 0, mashMs: [70, 120], skipRate: 0.85, skipMs: [500, 1500], strayRate: 0, lockedPressRate: 0, packMovesMax: 1,
+  },
+  // ふつうの子
+  normal: {
+    keyMs: [550, 900], confirmMs: [800, 1400], readMs: [2000, 3500], packReadyMs: [1200, 2500], roundEndMs: [1200, 2500], finisherMs: [600, 1500],
+    idleRate: 0.07, wanderRate: 0.12, cancelRate: 0.06, mashMs: [110, 200], skipRate: 0.2, skipMs: [1500, 3500], strayRate: 0.05, lockedPressRate: 0.1, packMovesMax: 2,
+  },
+  // 苦手な子:ゆっくり・寄り道・取り消し・手が止まる・演出中にも 押す・連打が 遅い
+  struggle: {
+    keyMs: [1100, 2300], confirmMs: [1600, 3400], readMs: [4500, 8500], packReadyMs: [2500, 6000], roundEndMs: [2500, 6000], finisherMs: [1500, 3500],
+    idleRate: 0.25, wanderRate: 0.35, cancelRate: 0.25, mashMs: [170, 330], skipRate: 0.05, skipMs: [2000, 5000], strayRate: 0.2, lockedPressRate: 0.45, packMovesMax: 3,
+  },
+};
+
+const between = ([lo, hi]: Range, random: () => number) => Math.round(lo + random() * (hi - lo));
+const sideOf = (random: () => number): 'left' | 'right' => (random() < 0.5 ? 'left' : 'right');
+const anyButton = (random: () => number): PadButton => (['left', 'center', 'right'] as const)[Math.min(2, Math.floor(random() * 3))];
+
+// 演出の あいだ(押しても 進まない・飛ぶものは 飛ぶ)
+const SHOW_VIEWS: ReadonlySet<CardBattleView> = new Set<CardBattleView>([
+  'cpu-turn', 'notice', 'place', 'janken', 'reveal', 'rendan-result', 'finisher', 'attack', 'damage', 'draw',
+]);
+
+/** プレイヤーの型ごとの 次の手(profile が あるときの nextAutoKey) */
+function profileKey(snap: AutoSnapshot & { profile: AutoProfile }, memo: AutoMemo, random: () => number): AutoKey | null {
+  const p = AUTO_PROFILES[snap.profile];
+  if (snap.view !== 'pack' || snap.packStep !== 'choose') memo.packMoves = null;
+  if (snap.view !== 'rendan') memo.mashMs = null;
+  const sceneKey = `${snap.view}|${snap.turnKey}|${snap.packStep}|${snap.lessonSkippable ? 1 : 0}|${snap.ceremonyDone ? 1 : 0}`;
+  if (memo.sceneKey !== sceneKey) {
+    memo.sceneKey = sceneKey;
+    memo.extraDone = false;
+  }
+  // 場面ごとに 1回だけ:飛ばす(速い子)か 関係ない ボタン(苦手な子)
+  const extra = (canSkip: boolean, strayMs: Range): AutoKey | null => {
+    if (memo.extraDone) return null;
+    memo.extraDone = true;
+    if (canSkip && random() < p.skipRate) return { button: 'center', delayMs: between(p.skipMs, random), why: 'skip' };
+    if (random() < p.strayRate) return { button: anyButton(random), delayMs: between(strayMs, random), why: 'stray' };
+    return null;
+  };
+
+  switch (snap.view) {
+    case 'pack': {
+      if (snap.packStep === 'ready') return { button: 'center', delayMs: between(p.packReadyMs, random) };
+      if (snap.packStep !== 'choose') return extra(false, [300, 2000]);
+      if (memo.packMoves === null) {
+        memo.packMoves = Math.floor(random() * (p.packMovesMax + 1));
+        memo.packDir = snap.packCursor >= snap.packChoices - 1 ? 'left' : snap.packCursor <= 0 ? 'right' : sideOf(random);
+      }
+      const atEdge = memo.packDir === 'left' ? snap.packCursor <= 0 : snap.packCursor >= snap.packChoices - 1;
+      if (memo.packMoves > 0 && !atEdge) {
+        memo.packMoves -= 1;
+        return { button: memo.packDir, delayMs: between(p.keyMs, random) };
+      }
+      return { button: 'center', delayMs: between(p.keyMs, random) };
+    }
+    case 'encounter':
+      // エンカウントは どのボタンでも 飛ぶ。速い子は 飛ばし、苦手な子は ときどき うっかり 押す
+      return extra(true, [800, 4000]);
+    case 'tutorial-tip':
+      // ←→ は 効かない(押しまちがいで 飛ばさない)。苦手な子は まず ←→ を押してしまう
+      if (!memo.extraDone) {
+        memo.extraDone = true;
+        if (random() < p.lockedPressRate) return { button: sideOf(random), delayMs: between(p.keyMs, random), why: 'locked' };
+      }
+      return { button: 'center', delayMs: between(p.readMs, random) };
+    case 'finisher-ready':
+      return { button: 'center', delayMs: between(p.finisherMs, random) };
+    case 'round-end':
+      // 完成する前の ● は 完成の形へ 飛ぶだけ(速い子は 飛ばす)。完成したら 少し待って ●(早すぎると 受けない → 押し直す)
+      if (snap.ceremonyDone === false) return extra(true, [500, 2500]);
+      return { button: 'center', delayMs: Math.max(between(p.roundEndMs, random), snap.profile === 'fast' ? 0 : CEREMONY_LOCK_MS + 100) };
+    case 'rendan':
+      if (memo.mashMs === null) memo.mashMs = between(p.mashMs, random);
+      return { button: 'center', delayMs: memo.mashMs };
+    case 'player':
+      return profileHandKey(snap, memo, random, p);
+    default:
+      // 演出の あいだ:指南の 読む時間は 速い子が ● で 飛ばす。苦手な子は ときどき 関係ない ボタン
+      if (SHOW_VIEWS.has(snap.view)) return extra(!!snap.lessonSkippable, [300, 1500]);
+      return null;
+  }
+}
+
+/** 手札えらび(プレイヤーの型ごと) */
+function profileHandKey(snap: AutoSnapshot, memo: AutoMemo, random: () => number, p: ProfilePace): AutoKey | null {
+  if (snap.turnKey !== memo.turnKey) {
+    memo.turnKey = snap.turnKey;
+    memo.handKey = null;
+    memo.target = null;
+    memo.cancels = 0;
+    memo.lockedDone = false;
+    // 手が止まる ターン:0 = はじめから 押さない・1〜2 = 少し 動かしてから(浮いたまま 時間切れ も通る)
+    const idle = snap.guideIndex < 0 && snap.timeLimit && random() < p.idleRate;
+    memo.idleAfter = idle ? Math.floor(random() * 3) : -1;
+    if (idle) memo.events.push(`idle:${memo.idleAfter}`);
+  }
+  if (memo.idleAfter === 0) return null;
+  const take = (key: AutoKey): AutoKey => {
+    if (memo.idleAfter > 0) memo.idleAfter -= 1;
+    return key;
+  };
+  const key = () => between(p.keyMs, random);
+  const step = (target: number): AutoKey => {
+    if (snap.cursor < target) return { button: 'right', delayMs: key() };
+    if (snap.cursor > target) return { button: 'left', delayMs: key() };
+    return { button: 'center', delayMs: snap.armed ? between(p.confirmMs, random) : key() };
+  };
+
+  // 指南:光っている カードに 固定(←→ は 効かない)。苦手な子は まず ←→ を 押してしまう
+  if (snap.guideIndex >= 0) {
+    if (!memo.lockedDone) {
+      memo.lockedDone = true;
+      if (random() < p.lockedPressRate) return take({ button: sideOf(random), delayMs: key(), why: 'locked' });
+    }
+    return take(step(snap.guideIndex));
+  }
+
+  if (snap.handKey !== memo.handKey || memo.target === null || !snap.usable[memo.target]) {
+    memo.handKey = snap.handKey;
+    memo.target = pickTarget(snap.usable, random);
+    memo.wanders = 0;
+  }
+  if (memo.target === null) return null;
+  const last = snap.usable.length - 1;
+  // 浮かせてから 迷って 取り消す(←→ は 取り消しだけ。カーソルは 動かない)→ 目当てを 選び直す
+  if (snap.armed && memo.cancels < 2 && random() < p.cancelRate) {
+    memo.cancels += 1;
+    memo.target = null;
+    return take({ button: sideOf(random), delayMs: between(p.confirmMs, random), why: 'cancel' });
+  }
+  // 目当てへ 寄せる前に 反対へ 寄り道
+  if (!snap.armed && memo.wanders < 2 && random() < p.wanderRate) {
+    memo.wanders += 1;
+    const away: 'left' | 'right' = snap.cursor > memo.target ? 'right' : snap.cursor < memo.target ? 'left' : sideOf(random);
+    const can = away === 'left' ? snap.cursor > 0 : snap.cursor < last;
+    if (can) return take({ button: away, delayMs: key(), why: 'wander' });
+  }
+  return take(step(memo.target));
 }
 
 // 何もしないで 時間切れにする ターンの割合(時間切れの道も 通す)
@@ -92,6 +299,8 @@ function toward(cursor: number, target: number, armed: boolean, ms: ReturnType<t
 
 /** 次に押すボタン(null は 押さずに待つ:演出のあいだ・エンカウント・何もしないターン) */
 export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => number): AutoKey | null {
+  // 通しの テストの プレイヤーの型(plan)が あるときは その押し方
+  if (snap.profile) return profileKey({ ...snap, profile: snap.profile }, memo, random);
   if (snap.view !== 'pack' || snap.packStep !== 'choose') memo.packMoves = null;
   if (snap.view !== 'rendan') memo.mashMs = null;
   const ms = pace(snap.slow);
@@ -146,7 +355,28 @@ export function nextAutoKey(snap: AutoSnapshot, memo: AutoMemo, random: () => nu
   }
 }
 
-const KEY_OF: Record<PadButton, string> = { left: 'ArrowLeft', center: 'Enter', right: 'ArrowRight' };
+// バトルの外の 画面(App.tsx の AppScreen のうち 自動プレイが 押す 画面)
+type AutoScreen = 'title' | 'intro' | 'howto' | 'result' | 'card';
+const SCREEN_MS: Record<AutoProfile, Record<AutoScreen, Range>> = {
+  fast: { title: [600, 1200], intro: [450, 900], howto: [600, 1100], result: [400, 900], card: [800, 1500] },
+  normal: { title: [1500, 3000], intro: [2000, 3500], howto: [2500, 4500], result: [1500, 3000], card: [2500, 4500] },
+  struggle: { title: [3000, 6000], intro: [4500, 8000], howto: [5000, 9000], result: [3000, 6000], card: [4000, 8000] },
+};
+// 導入・あそびかたで ◀ で もどってしまう 割合
+const BACK_RATE: Record<AutoProfile, number> = { fast: 0, normal: 0.03, struggle: 0.12 };
+
+/**
+ * バトルの外の 画面で 次に押すボタン(プレイヤーの型ごと)。押しても 画面が 変わらなければ(字の とちゅう・受けない 間・
+ * 発表の とちゅうで 完成の形へ 飛んだだけ)App.tsx が また 呼ぶ
+ */
+export function screenAutoKey(profile: AutoProfile, screen: string, random: () => number): AutoKey {
+  const name: AutoScreen = (['title', 'intro', 'howto', 'result', 'card'] as const).find((s) => s === screen) ?? 'result';
+  const delayMs = between(SCREEN_MS[profile][name], random);
+  if ((name === 'intro' || name === 'howto') && random() < BACK_RATE[profile]) return { button: 'left', delayMs, why: 'back' };
+  return { button: 'center', delayMs };
+}
+
+const KEY_OF: Record<PadButton, string> ={ left: 'ArrowLeft', center: 'Enter', right: 'ArrowRight' };
 
 /** 会場のボタンを押したのと同じキーを送る(usePadButtons が受け取る) */
 export function sendAutoKey(button: PadButton) {

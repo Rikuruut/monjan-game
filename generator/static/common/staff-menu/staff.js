@@ -374,6 +374,8 @@
     foot.append(button("実機印刷", "", () => show("printSwitch")));
     if (host.sound) foot.append(button("ゲーム設定", "", () => show("settings")));
     foot.append(button("運営端末の接続", "", () => show("connection")));
+    foot.append(button("展示前チェック", "", () => show("preflight")));
+    foot.append(button("データ管理", "msf-primary", () => show("management")));
     const counts = h("span", "msf-counts", "件数を確認しています…");
     foot.append(counts);
     body.append(foot);
@@ -700,9 +702,70 @@
     return backBtn;
   };
 
+  VIEWS.management = function (body) {
+    const frame = h("iframe", "msf-management");
+    frame.title = "データ管理";
+    frame.src = "/manage/";
+    const bar = h("div", "msf-actions");
+    const home = button("スタッフ操作に戻る", "msf-inline", back);
+    bar.append(home, h("span", "msf-note", "ゲームPC専用　・　元の作品や記録は変更しません"));
+    body.append(bar, frame);
+    return home;
+  };
+
+  // 項目ごとに結果を表示し、遅い問い合わせでほかの結果を待たせない。
+  VIEWS.preflight = function (body) {
+    const checks = [
+      ["network", "インターネット"], ["image", "画像生成API"], ["printer", "プリンター"],
+      ["operations", "運営システム"], ["storage", "ストレージ"], ["game", "ゲームデータ"],
+    ];
+    const labels = { ok: "正常", warn: "要確認", error: "異常" };
+    const summary = h("strong", "msf-counts");
+    summary.setAttribute("role", "status");
+    const head = h("div", "msf-actions");
+    head.append(h("h2", "msf-h2", "展示前チェック"), summary);
+    const list = h("div", "msf-checks");
+    const foot = h("div", "msf-foot");
+    const retry = button("再チェック", "msf-primary", () => show("preflight", {}, true));
+    retry.disabled = true;
+    const home = button("戻る", "", back);
+    foot.append(home, retry, h("span", "msf-note", "画像の生成・印刷・印刷の開始は行いません。"));
+    body.append(head, list, foot);
+    let done = 0, errors = 0, warnings = 0;
+    summary.textContent = "確認中　0 / 6";
+    checks.forEach(async ([key, title]) => {
+      const row = h("div", "msf-check");
+      const state = h("strong", "msf-check-state", "確認中");
+      const detail = h("span");
+      row.append(h("strong", "", title), state, detail);
+      list.append(row);
+      const res = await api("/api/staff/preflight/" + key, { method: "POST", body: {}, timeout: 10000 });
+      if (stale(res)) return;
+      const valid = res.ok && res.body && Object.hasOwn(labels, res.body.status);
+      const status = valid ? res.body.status : "error";
+      state.textContent = labels[status];
+      state.dataset.status = status;
+      detail.textContent = valid ? res.body.detail : "応答を確認できません。ゲームPCで再チェックしてください。";
+      if (status === "error") errors++;
+      if (status === "warn") warnings++;
+      done++;
+      if (done === checks.length) {
+        summary.textContent = errors || warnings
+          ? "異常 " + errors + " 件　要確認 " + warnings + " 件"
+          : "全項目 正常";
+        summary.classList.toggle("msf-counts--alert", errors > 0);
+        retry.disabled = false;
+      } else {
+        summary.textContent = "確認中　" + done + " / " + checks.length;
+      }
+    });
+    return home;
+  };
+
   // 印刷開始はゲームPCで起動ごとに確認する。確認画面を開くだけでは送信しない。
   VIEWS.printSwitch = function (body) {
     const state = h("h2", "msf-h2", "実機印刷を確認しています…");
+    const printers = h("div", "msf-actions");
     const target = h("p", "msf-note");
     const note = h("p", "msf-alert");
     const message = h("p", "msf-note");
@@ -712,10 +775,29 @@
     const again = button("再確認", "", () => load());
     const change = button("開始", "msf-primary", submit);
     foot.append(cancel, again, change);
-    body.append(state, target, note, message, foot);
+    body.append(state, printers, target, note, message, foot);
     let current;
-    async function load() {
+    function lock() {
       again.disabled = change.disabled = true;
+      for (const item of printers.children) item.disabled = true;
+    }
+    async function selectPrinter(destination) {
+      lock();
+      message.textContent = "印刷先を保存しています…";
+      const res = await api("/api/staff/printer", { method: "POST",
+        body: { destination, generation: current.generation } });
+      if (stale(res)) return;
+      if (!res.ok) {
+        again.disabled = false;
+        message.textContent = res.body && res.body.error || "「再確認」で印刷先を確認してください。";
+        return;
+      }
+      loadSetup(false);
+      await load();
+    }
+    async function load() {
+      lock();
+      printers.replaceChildren();
       message.textContent = "";
       const res = await api("/api/staff/print-switch");
       if (stale(res)) return;
@@ -729,17 +811,25 @@
       }
       const active = current.enabled;
       const usable = current.configured === "printer";
+      for (const [name, label] of Object.entries(current.choices || {})) {
+        const selected = name === current.destination;
+        const item = button((selected ? "✓ " : "") + label + "　" + name,
+          selected ? "msf-primary" : "", () => { if (!selected) selectPrinter(name); });
+        item.setAttribute("aria-pressed", String(selected));
+        item.disabled = active;
+        printers.append(item);
+      }
       state.textContent = active ? "実機印刷中" : "実機印刷は停止中です";
       target.textContent = usable ? "出力先　" + (current.destination || "確認できません") : "設定　PRINT_MODE=" + current.configured;
       note.textContent = !usable ? "機器に送るには .env を PRINT_MODE=printer にしてから再起動してください。"
-        : active ? "停止すると、新しい印刷と未送信の依頼を止めます。Windowsやプリンターに送った分は取り消せません。"
-        : "会場でプリンターの接続、電源、用紙を確認してください。開始後の依頼だけを送ります。停止中に作ったカードは自動で印刷されません。";
+        : active ? "印刷先を変えるには、先に印刷を停止してください。Windowsやプリンターに送った分は取り消せません。"
+        : "印刷先を選び、接続・電源・用紙を確認してください。開始後は「たたかう！」と個別印刷の両方でこの印刷先を使います。";
       message.textContent = current.reason || (usable && !active ? "再起動や日付の変更で、実機印刷は停止します。" : "");
       change.textContent = active ? "印刷を停止する" : "接続と用紙を確認して印刷を開始";
       change.disabled = !usable || (!active && !current.destination);
     }
     async function submit() {
-      change.disabled = again.disabled = true;
+      lock();
       const enabled = !current.enabled;
       message.textContent = enabled ? "Windowsの印刷待ちを確認しています…" : "停止しています…";
       const res = await api("/api/staff/print-switch", { method: "POST", timeout: 15000,
@@ -747,6 +837,9 @@
       if (stale(res)) return;
       if (!res.ok) {
         again.disabled = false;
+        if (enabled && res.status === 409) {
+          for (const item of printers.children) item.disabled = false;
+        }
         message.textContent = res.body && res.body.error || "結果を確認できません。「再確認」で状態を確認してください。";
         return;
       }

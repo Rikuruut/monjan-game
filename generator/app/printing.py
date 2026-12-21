@@ -110,8 +110,8 @@ def print_engine() -> str:
 
 
 def printer_name() -> str:
-    """.env の PRINTER_NAME(空なら 既定のプリンター)。"""
-    return env_str("PRINTER_NAME")
+    """F2で選んだ機器。未選択なら PRINTER_NAME または Windows の既定。"""
+    return print_session.printer_name()
 
 
 def print_settings() -> str:

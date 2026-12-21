@@ -31,7 +31,7 @@ from .recognizer import (Plan, apply_element, carrier_parts, choose_plan, combin
                          object_parts, quick_check, recognize, variant_plan)
 from .validator import uses_photo
 from .storage import append_usage_log, save_result
-from .uploads import load_photo, remove_upload
+from .uploads import claim_upload, load_photo, remove_upload
 from .ws_manager import ROLE_PC, ws_manager
 
 logger = logging.getLogger(__name__)
@@ -114,6 +114,9 @@ class _Run:
     settings: dict[str, Any] = field(default_factory=dict)
     timings: dict[str, float] = field(default_factory=dict)
     usages: dict[str, dict[str, Any] | None] = field(default_factory=dict)
+    candidates: list[_Candidate] = field(default_factory=list)
+    candidate_output: str | None = None
+    claimed: bool = False
 
     def __post_init__(self) -> None:
         self.settings = {"animal": self.animal, "mood": self.mood, **config.current_settings()}
@@ -161,9 +164,15 @@ async def generate(photo_id: str) -> JSONResponse:
             # スマホがローディングのまま止まらないよう、かならず error を知らせる
             logger.exception("生成の途中で思わぬエラーが起きました")
             await ws_manager.notify_progress("error")
+            if run.claimed or isinstance(e, OSError):
+                return _failed("サーバー", "処理を完了できません。保存先と空き容量を確認してください。", code="save_failed")
             return _failed("サーバー", f"{type(e).__name__}: {e}")
         finally:
             birth_images.pop(photo_id, None)
+            # 追加候補は本体の保存成否を問わず、使用量を一度だけ回収する。
+            _watch_candidates(run, run.candidates, run.candidate_output)
+            if run.claimed:
+                await run_in_threadpool(remove_upload, photo_id)
 
 
 async def _generate_detailed(run: _Run) -> JSONResponse:
@@ -195,6 +204,8 @@ async def _generate_detailed(run: _Run) -> JSONResponse:
         # タイプ(PC の がったい中の卵が そのタイプの卵に変わる。2026年11月27日)
         element=monster.get("element", ""),
     )
+    await run_in_threadpool(claim_upload, run.photo_id)
+    run.claimed = True
     try:
         generation = await _draw(run, monster["object_name"], monster["element"],
                                  monster.get("design_plan"), monster.get("has_person", False))
@@ -285,6 +296,8 @@ async def _generate_split(run: _Run) -> JSONResponse:
             })
         return picture
 
+    await run_in_threadpool(claim_upload, run.photo_id)
+    run.claimed = True
     draw_task = asyncio.create_task(draw_first())
     # 絵の候補(「ほかの すがた」)も 同時に描きはじめる。1枚目を待たせないよう、途中の絵なし・あとから届く
     candidates = _start_candidates(run, plan, parts, object_name, element, has_person, draw_options)
@@ -321,7 +334,6 @@ async def _generate_split(run: _Run) -> JSONResponse:
         generation = await draw_task
     except Exception as e:
         # 1枚目が描けなかった:候補は 選ぶ画面に出ないので 保存しない(料金の記録だけ 残す)
-        _watch_candidates(run, candidates, None)
         return await _draw_failed(run, monster, notes, e)
     return await _save_success(run, monster, notes, generation, candidates)
 
@@ -340,8 +352,7 @@ def _start_candidates(
     名前・説明文・タイプ・キャラとロゴの守りは 1枚目と同じものを使う。1枚 約3円(途中の絵なし)。
     """
     count = image_candidates()
-    session.candidate_counts[run.photo_id] = count
-    candidates: list[_Candidate] = []
+    candidates = run.candidates
     used_poses = {plan.staging.get("pose", "")}
     for index in range(1, count + 1):
         variant = variant_plan(plan, run.animal, used_poses)   # 系統は plan と同じ
@@ -517,13 +528,12 @@ async def _save_success(
     }
     photo = run.photo_bytes if env_flag("KEEP_SOURCE_PHOTOS") else None
     out_dir = await run_in_threadpool(save_result, config.OUTPUTS_DIR, photo, generation.image_bytes, result)
-    await run_in_threadpool(remove_upload, run.photo_id)
     monster_url = monster_image_url(run.photo_id)
     candidate_count = len(candidates or [])
     if candidate_count:
         # 1枚目に戻せるよう控えを保存する。ほかの候補は裏で届いた順に保存する。
         await run_in_threadpool(session.save_candidate, out_dir.name, 0, generation.image_bytes)
-        _watch_candidates(run, candidates, out_dir.name)
+        run.candidate_output = out_dir.name
     session.photo_outputs[run.photo_id] = out_dir.name
     if card.get("pending"):
         pc_link.filler.wake()   # 保存したので 番号まちを 埋めに 行かせる

@@ -1,12 +1,10 @@
 """サーバーの流れ(写真を送る → 生成 → 名前を選ぶ)のテスト。からうちモードなので料金0円。"""
 
-import json
-
 import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app import config, pipeline, session
+from app import config, pipeline, session, storage
 from app.ws_manager import ws_manager
 from tests.helpers import upload
 
@@ -42,7 +40,8 @@ def test_generate_in_dry_run_saves_result(client):
     assert not (out_dir / "photo.jpg").exists()
     for name in ("monster.webp", "result.json"):
         assert (out_dir / name).exists(), name
-    result = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+    # 候補の保存(裏のスレッド)が result.json を差しかえる瞬間と重なっても読めるよう、アプリと同じ読み方にする
+    result = storage.read_result(out_dir)
     assert result["animal"] == "ライオン"
 
 
@@ -134,7 +133,7 @@ def test_choose_name_updates_result(client):
 
     res = client.post("/api/choose-name", data={"photo_id": photo_id, "name": other})
     assert res.status_code == 200 and res.json()["name"] == other
-    result = json.loads((config.OUTPUTS_DIR / data["output_dir"] / "result.json").read_text(encoding="utf-8"))
+    result = storage.read_result(config.OUTPUTS_DIR / data["output_dir"])
     assert result["monster"]["monster_name"] == other
     assert result["monster"]["name_chosen_by_child"] is True
 

@@ -1,4 +1,4 @@
-"""展示スタッフの操作画面(F2。2026年12月17日。design/staff-menu.md の 6.3)の API。API(OpenAI)は 呼ばない。
+"""展示スタッフの操作画面(F2)。展示前チェックのみ OpenAI のモデル情報を照会する。
 
 どれも 会場 PC の キオスク(localhost)からだけ 使える(ループバックで ない つなぎは 403)。
 書きこみ(POST)は 同じ オリジンからの JSON だけ(ほかの サイトの フォームや 画像から 送らせない)。
@@ -24,7 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .. import config, printing, staff, print_session
+from .. import config, printing, staff, print_session, preflight
 
 router = APIRouter(prefix="/api/staff")
 
@@ -64,10 +64,37 @@ def same_origin_json(request: Request) -> None:
             raise HTTPException(status_code=403, detail="ほかの ページからは 送れません")
 
 
-class PrintSwitch(BaseModel):
-    enabled: bool
+@router.post("/preflight/{item}", dependencies=[Depends(local_only), Depends(same_origin_json)])
+def check_before_opening(item: str):
+    check = preflight.CHECKS.get(item)
+    if not check:
+        raise HTTPException(404)
+    try:
+        status, detail = check()
+    except Exception:
+        # API の例外本文には認証情報が含まれる場合がある。
+        status, detail = "error", "確認できませんでした。接続と設定を確認して再チェックしてください。"
+    return JSONResponse({"status": status, "detail": detail}, headers={"Cache-Control": "no-store"})
+
+
+class PrinterSelection(BaseModel):
     generation: int
     destination: str
+
+
+@router.post("/printer", dependencies=[Depends(local_only), Depends(same_origin_json)])
+def select_printer(body: PrinterSelection):
+    try:
+        print_session.session.select(body.destination, body.generation)
+    except OSError:
+        return JSONResponse({"error": "印刷先を保存できませんでした。"}, status_code=500)
+    except RuntimeError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=409)
+    return {"ok": True}
+
+
+class PrintSwitch(PrinterSelection):
+    enabled: bool
 
 
 @router.post("/print-switch", dependencies=[Depends(local_only), Depends(same_origin_json)])
@@ -88,6 +115,7 @@ def print_switch() -> dict:
     configured = print_session.configured()
     target = active or (printing.resolved_printer() if configured == "printer" else "")
     return {"generation": version, "enabled": bool(active), "destination": target,
+            "choices": print_session.choices() if configured == "printer" else {},
             "configured": configured, "reason": staff.short_error(reason)}
 
 

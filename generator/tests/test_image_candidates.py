@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app import config, generator, openai_client, recognizer, session
+from app import config, generator, openai_client, recognizer, session, pipeline
 from app.image_store import same_pixels
 from app.storage import monster_path
 from app.recognizer import choose_plan, variant_plan
@@ -45,6 +45,53 @@ def wait_for(check, seconds=5.0):
 
 def result_of(data):
     return json.loads((config.OUTPUTS_DIR / data["output_dir"] / "result.json").read_text(encoding="utf-8"))
+
+
+def test_failed_save_consumes_id_and_records_candidate_costs(client, monkeypatch):
+    monkeypatch.setenv("IMAGE_CANDIDATES", "2")
+    calls = []
+    costs = []
+    original = pipeline._draw
+
+    async def draw(*args, **kwargs):
+        calls.append(1)
+        result = await original(*args, **kwargs)
+        if kwargs.get("record") is False:
+            result.usage = {"estimated_cost_usd": 0.01}
+        return result
+
+    def fail(*args):
+        raise OSError("保存失敗")
+
+    monkeypatch.setattr(pipeline, "_draw", draw)
+    monkeypatch.setattr(pipeline, "save_result", fail)
+    monkeypatch.setattr(pipeline, "log_cost", lambda cost, **kw: costs.append((kw["index"], cost)))
+    pid = upload(client)["photo_id"]
+    data = {"photo_id": pid}
+    assert client.post("/api/generate", data=data).json()["code"] == "save_failed"
+    assert client.post("/api/generate", data=data).status_code == 404
+    assert wait_for(lambda: len(costs) == 2)
+    assert sorted(costs) == [(1, 0.01), (2, 0.01)]
+    assert len(calls) == 3
+    assert not list(config.UPLOADS_DIR.glob(pid + ".*"))
+
+
+def test_parallel_costs_are_counted_once(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.storage import append_usage_log
+    with ThreadPoolExecutor(4) as pool:
+        totals = list(pool.map(lambda _: append_usage_log(tmp_path, {"cost_usd": 0.01}), range(20)))
+    assert sorted(totals) == [n / 100 for n in range(1, 21)]
+
+
+def test_recent_session_limit(monkeypatch):
+    monkeypatch.setattr(session, "RECENT_PHOTOS", 3)
+    for key in "abcdef":
+        session.remember_name_choices(key, {"monster_name": "テスト"})
+        session.chosen_names[key] = "テスト"
+        session.photo_outputs[key] = "保存先"
+    for store in (session.name_choices, session.chosen_names, session.photo_outputs):
+        assert list(store) == list("def")
 
 
 def test_image_candidates_setting(monkeypatch):

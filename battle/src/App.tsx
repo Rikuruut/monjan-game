@@ -12,7 +12,8 @@ import { demoSetup, sendCardDev, type CardDemoKind, type CardDevCommand, type Fo
 import { SoundControls } from './components/SoundControls';
 import { loadBoss, loadGameData, loadPlayer, type GameData } from './data/loadGameData';
 import { DevMenu, type DevJump } from './DevMenu';
-import { readAutoplay, readBossPick, readSkipTutorial, writeAutoplay, writeBossPick, writeSkipTutorial, type Autoplay } from './devTools';
+import { autoLog, autoplayPlanDone, readAutoplay, readBossPick, readSkipTutorial, writeAutoplay, writeBossPick, writeSkipTutorial, type Autoplay } from './devTools';
+import { judgeTitles } from './game/titles';
 import { useGameSound, type BgmTrack } from './hooks/useGameSound';
 import type { BattleBgmSong } from './audio/battleBgm';
 import { saveTitleBgmHandoff } from './audio/gameBgm';
@@ -47,7 +48,7 @@ import { ThanksScreen } from './screens/ThanksScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { currentGuideArt, prepareGuideArt } from './components/guideArt';
 import { Stage } from './stage';
-import { sendAutoKey } from './card/autoplay';
+import { screenAutoKey, sendAutoKey } from './card/autoplay';
 import { AUTOPLAY_HOWTO_MS, AUTOPLAY_INTRO_MS, AUTOPLAY_SLOW, AUTOPLAY_TITLE_MS, AUTOPLAY_WAIT_MS, SPLASH_MAX_MS } from './timings';
 
 // 画面の切りかえ:タイトル → あそびかた(スライド)→ カードバトル(card/)→ リザルト → カードゲット → タイトル。
@@ -388,6 +389,14 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   };
 
   const finishBattle = (ended: CardBattleOutcome) => {
+    // 通しの テストの 記録:試合の 結果と 称号(リザルトと 同じ 決め方。自動プレイ中だけ)
+    const win = ended.result === 'win';
+    autoLog('outcome', {
+      result: ended.result, turns: ended.turns, defeated: ended.defeated, rounds: ended.rounds,
+      playerHp: ended.playerHp, playerMaxHp: ended.playerMaxHp, cpu: ended.cpu.name, cpuId: ended.cpu.id,
+      finisherUsed: ended.finisherUsed, achievements: ended.achievements,
+      titles: judgeTitles({ ...ended.achievements, cleared: win, finisherUsed: ended.finisherUsed, turns: ended.turns }).map((t) => t.name),
+    });
     setOutcome(ended);
     setScreen('result');
   };
@@ -516,8 +525,42 @@ export function App({ launch: launchProp, splash: splashProp }: { launch?: Launc
   // 通しの自動プレイ:タイトル → 導入(展示)→ 撮影(撮影側のメニューが続ける)→ あそびかた → バトル → リザルト → カードゲット → タイトル。
   // あそびかた は 会場の ● を 少しずつ送って 3枚を めくる。バトルは カードバトルが 画面の状態を見て 自分で押す(card/autoplay.ts)。
   // スプラッシュのあいだ・メニューを開いているあいだは 止まる
+  // 通しの テストの 記録:画面が 変わるたび
+  useEffect(() => {
+    autoLog('screen', { screen });
+  }, [screen]);
+  // カードゲットで 周を 1つ 数えたか(プレイヤーの型の 道は 押し直すので 2回 数えない)
+  const loopCountedRef = useRef(false);
+  useEffect(() => {
+    if (screen !== 'card') loopCountedRef.current = false;
+  }, [screen]);
   useEffect(() => {
     if (!autoplay.on || !playable || devOpen || staffOpen || screen === 'splash' || screen === 'battle') return;
+    // 通しの テスト(plan。2026年12月21日):周を ぜんぶ 回しおえたら タイトルで 止める
+    if (screen === 'title' && autoplayPlanDone(autoplay)) {
+      autoLog('plan-done');
+      setAutoplay({ ...autoplay, on: false });
+      return;
+    }
+    // プレイヤーの型ごとに 押す。押しても 画面が 変わらなければ(字の とちゅう・受けない 間・発表を 飛ばしただけ)また 押す
+    if (autoplay.plan) {
+      const profile = autoplay.plan[Math.min(autoplay.loops, autoplay.plan.length - 1)].profile;
+      let timer = 0;
+      const next = () => {
+        const key = screenAutoKey(profile, screen, Math.random);
+        timer = window.setTimeout(() => {
+          if (screen === 'card' && !loopCountedRef.current) {
+            loopCountedRef.current = true;
+            setAutoplay({ ...autoplay, loops: autoplay.loops + 1 });
+          }
+          autoLog('key', { screen, button: key.button, why: key.why });
+          sendAutoKey(key.button);
+          next();
+        }, key.delayMs);
+      };
+      next();
+      return () => window.clearTimeout(timer);
+    }
     if (screen === 'intro') {
       const timer = window.setInterval(() => sendAutoKey('center'), autoplay.slow ? AUTOPLAY_SLOW.introMs : AUTOPLAY_INTRO_MS);
       return () => window.clearInterval(timer);

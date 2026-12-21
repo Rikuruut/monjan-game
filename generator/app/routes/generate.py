@@ -12,7 +12,7 @@ from .. import config, pipeline, session
 from ..battle import monster_image_url
 from ..openai_client import MAX_IMAGE_CANDIDATES
 from ..storage import candidate_name, monster_path
-from ..uploads import check_photo_id, photo_path, save_upload
+from ..uploads import check_photo_id, photo_path, save_upload, remove_upload
 from ..ws_manager import ws_manager
 
 logger = logging.getLogger(__name__)
@@ -23,11 +23,17 @@ router = APIRouter()
 PHOTO_BUSY_MESSAGE = "まえの ひとが まだ あそんでいるよ。おわったら もういちど おくってね"
 
 
+def _not_received(code):
+    detail = PHOTO_BUSY_MESSAGE if code == "busy" else "おおきな がめんを たしかめてね。しゃしんが でていなければ もういちど おくってね"
+    return JSONResponse(status_code=409, content={"ok": False, "code": code, "detail": detail})
+
+
 @router.post("/api/upload")
 async def api_upload(
     photo: UploadFile = File(...),
     animal: str = Form(""),
     mood: str = Form(""),
+    require_pc: bool = Form(False),
 ) -> JSONResponse:
     """スマホから写真と、スマホで選ばれた動物・系統(かっこいい など。app/moods.py)を受け取る。
 
@@ -38,7 +44,9 @@ async def api_upload(
     残したまま「おわったら もういちど おくってね」を 出す。撮影待ちに なってから 送り直せば 受け取る。
     """
     if ws_manager.photo_gate_closed():
-        return JSONResponse(status_code=409, content={"ok": False, "code": "busy", "detail": PHOTO_BUSY_MESSAGE})
+        return _not_received("busy")
+    if require_pc and ws_manager.receiver() is None:
+        return _not_received("offline")
     data = await photo.read()
     if not data:
         raise HTTPException(status_code=400, detail="写真が空です")
@@ -47,7 +55,12 @@ async def api_upload(
     photo_url = f"/api/photo/{photo_id}"
 
     # PCに「写真が届いた」と知らせる / スマホに受け取り完了を伝える
-    await ws_manager.notify_photo_received(photo_id, photo_url, animal_name, mood_key)
+    result = await ws_manager.notify_photo_received(photo_id, photo_url, animal_name, mood_key, require_pc=require_pc)
+    if result != "ok":
+        # 返事だけ消えた場合はPCが使用中かもしれないため、期限切れ時に整理する。
+        if result == "busy":
+            await run_in_threadpool(remove_upload, photo_id)
+        return _not_received(result)
     await ws_manager.notify_upload_done(photo_id)
 
     return JSONResponse({

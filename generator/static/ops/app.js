@@ -4,7 +4,7 @@ const esc = v => String(v ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").
 const clock = ms => new Date(ms).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour12:false});
 const duration = ms => ms == null ? "—" : Math.floor(ms/60000)+"分"+String(Math.floor(ms/1000)%60).padStart(2,"0")+"秒";
 const num = n => "No."+(Number.isInteger(n) ? String(n).padStart(4,"0") : "----");
-const thumb = target => '<img alt="" loading="lazy" src="/api/gallery-thumb/'+encodeURIComponent(target)+'">';
+const thumb = target => '<img alt="" loading="lazy" src="/api/ops/thumb/'+encodeURIComponent(target)+'">';
 const row = (k,v) => '<div class="row"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
 const statuses = {queued:"順番待ち",waiting_no:"番号待ち",making:"PDF作成中",sending:"送信中",sent:"排紙確認待ち",failed:"失敗・要確認",saved:"PDF保存のみ"};
 const printModes = {printer:"実機へ送信",pdf:"PDFのみ",off:"印刷オフ"};

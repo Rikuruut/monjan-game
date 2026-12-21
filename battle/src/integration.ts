@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { Monster } from './types';
 import { takeStaffHandoff } from './staffMode';
+// 会場のボタンの「押しっぱなし」を 押した瞬間の 1回に まとめる(撮影と 同じ ソース。window.monjanPadRepeat に のる)
+import '../../generator/static/common/pad-repeat.js';
 
 // 撮影・合体の画面(../generator/。FastAPI のサーバー)とつなぐための決まりごと。
 //
@@ -155,29 +157,67 @@ export function padButtonOf(key: string): PadButton | null {
   return null;
 }
 
+/** generator/static/common/pad-repeat.js の形 */
+export interface PadRepeatGuard {
+  /** run は 今・あとで・呼ばない の どれか */
+  feed(key: string, time: number, run: () => void): 'now' | 'later' | 'drop';
+  reset(): void;
+}
+export interface PadRepeatModule {
+  create(options?: {
+    schedule?: (fn: () => void, ms: number) => unknown;
+    cancel?: (id: unknown) => void;
+  }): PadRepeatGuard;
+  HOLD_DELAY: [number, number];
+  HOLD_RATE: [number, number];
+  WAIT_MS: number;
+}
+export function padRepeatModule(): PadRepeatModule | undefined {
+  return (window as Window & { monjanPadRepeat?: PadRepeatModule }).monjanPadRepeat;
+}
+
+// 3つのボタンの 受け口は ページに 1つ。各画面の usePadButtons は ここに 登録し、押されたら 登録の順に 呼ぶ。
+// 会場のボタンは 押しっぱなしで「押す → はなす」を 自分で くり返す(repeat が 付かない)ので、本物の キー(isTrusted)は
+// pad-repeat.js で 押した瞬間の 1回に まとめる。画面が 切りかわっても・画面が ない あいだ(スプラッシュ)も 押しっぱなしの 記録が
+// 途切れないように、受け口は 一度 つないだら 外さない(途切れると あとの くり返しを 新しい押下と まちがえる)
+const padHandlers = new Set<{ current: (button: PadButton) => void }>();
+let padGuard: PadRepeatGuard | null = null;
+let padListening = false;
+
+function onPadKeyDown(event: KeyboardEvent) {
+  const button = padButtonOf(event.key);
+  if (!button) return;
+  // フォーカスの残った画面のボタンが Enter・Space で一緒に押されないよう、ブラウザの動きを止める
+  event.preventDefault();
+  if (event.repeat) return;
+  const run = () => {
+    for (const ref of [...padHandlers]) ref.current(button);
+  };
+  // 通しの自動プレイ・テストが 送る キー(isTrusted でない)は そのまま
+  if (event.isTrusted && padGuard) padGuard.feed(event.key, event.timeStamp, run);
+  else run();
+}
+
+function onPadKeyUp(event: KeyboardEvent) {
+  // Space は離したときにボタンが押されるので、こちらも止める
+  if (padButtonOf(event.key)) event.preventDefault();
+}
+
 /** 3つのボタンが押されたら handler を呼ぶ。handler は毎回の描画のものを使う。 */
 export function usePadButtons(handler: (button: PadButton) => void) {
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const button = padButtonOf(event.key);
-      if (!button) return;
-      // フォーカスの残った画面のボタンが Enter・Space で一緒に押されないよう、ブラウザの動きを止める
-      event.preventDefault();
-      if (event.repeat) return;
-      handlerRef.current(button);
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      // Space は離したときにボタンが押されるので、こちらも止める
-      if (padButtonOf(event.key)) event.preventDefault();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    if (!padListening) {
+      padListening = true;
+      padGuard = padRepeatModule()?.create() ?? null;
+      window.addEventListener('keydown', onPadKeyDown);
+      window.addEventListener('keyup', onPadKeyUp);
+    }
+    padHandlers.add(handlerRef);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      padHandlers.delete(handlerRef);
     };
   }, []);
 }

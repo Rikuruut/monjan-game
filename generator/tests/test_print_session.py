@@ -7,6 +7,35 @@ from tests.helpers import make_output
 
 CARD = "20261219_150001"
 PATH = "/api/staff/print-switch"
+SELECT = "/api/staff/printer"
+
+
+def test_select_and_restart(venue, monkeypatch):
+    pc, q, sent = venue
+    current = pc.get(PATH).json()
+    home, school = current["choices"]
+    request = {**current, "destination": home}
+    assert pc.post(SELECT, json={**request, "destination": "unknown"}).status_code == 409
+    assert pc.post(SELECT, json=request, headers={"Origin": "http://elsewhere"}).status_code == 403
+    assert pc.post(SELECT, json=request).status_code == 200
+    assert pc.post(PATH, json={**request, "enabled": True}).status_code == 409
+    monkeypatch.setattr(print_session, "session", print_session.PrintSession())
+    assert printing.print_mode() == "off"
+    assert printing.printer_name() == pc.get(PATH).json()["destination"] == home
+    assert switch(pc, True).status_code == 200
+    assert pc.post("/api/card-print/"+CARD).json()["queued"]
+    def choose_school():
+        return pc.post(SELECT, json={**pc.get(PATH).json(), "destination": school})
+    assert choose_school().status_code == 409
+    assert switch(pc, False).status_code == 200
+    assert choose_school().status_code == 200
+    assert printing.printer_name() == school
+    assert switch(pc, True).status_code == 200
+    q.drain()
+    assert not sent
+    assert q.submit(CARD, 1, "確認", force=True)["queued"]
+    q.drain()
+    assert len(sent) == 1
 
 
 @pytest.fixture

@@ -38,7 +38,7 @@ def edit_result(name, **fields):
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    return TestClient(main.app, client=("127.0.0.1", 1234))
 
 
 def test_to_card_counts_stats():

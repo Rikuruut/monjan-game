@@ -15,6 +15,7 @@ import os
 import time
 import logging
 import re
+import threading
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -92,7 +93,16 @@ def _sum_usage_log(log_path: Path) -> tuple[float, bool]:
     return total, True
 
 
+_usage_lock = threading.Lock()
+
+
 def append_usage_log(base_dir: Path, entry: dict[str, Any]) -> float:
+    # 本体と追加候補が同時に完了しても、追記と累計の更新をひと続きにする。
+    with _usage_lock:
+        return _append_usage_log(base_dir, entry)
+
+
+def _append_usage_log(base_dir: Path, entry: dict[str, Any]) -> float:
     """APIを使った記録を1行足し、これまでの合計の料金(ドル)を返す。
 
     いくら使ったかをいつでも確認できるようにしておく。
@@ -181,13 +191,18 @@ def write_result(out_dir: Path, result: dict[str, Any]) -> None:
 def read_result(out_dir: Path) -> dict[str, Any] | None:
     """outputs/<フォルダ>/result.json を読む。ないか読めなければ None。"""
     path = out_dir / RESULT_NAME
-    if not path.is_file():
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception as e:
-        logger.warning("result.json を読めませんでした(%s): %s", out_dir.name, e)
-        return None
+    for attempt in range(5):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except Exception as e:
+            # Windows の差し替え中に開けなかった場合だけ短く待つ。
+            if isinstance(e, PermissionError) and attempt < 4:
+                time.sleep(0.025)
+                continue
+            logger.warning("result.json を読めませんでした(%s): %s", out_dir.name, e)
+            return None
 
 
 def iter_finished_outputs(

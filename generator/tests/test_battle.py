@@ -16,7 +16,7 @@ from tests.helpers import make_output, upload
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    return TestClient(main.app, client=("127.0.0.1", 1234))
 
 
 def test_battle_stats_are_in_range():

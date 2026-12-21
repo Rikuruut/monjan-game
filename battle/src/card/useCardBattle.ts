@@ -27,7 +27,7 @@ import { useEncounter } from './useEncounter';
 import { skillBlockedReason, useHandSelection } from './useHandSelection';
 import { usePackOpening, type GodPackLook } from './usePackOpening';
 import { useTurnFlow } from './useTurnFlow';
-import { readAutoplay } from '../devTools';
+import { autoLog, autoplayRun, readAutoplay } from '../devTools';
 import { isPinch, NO_ACHIEVEMENTS, type BattleAchievements } from '../game/titles';
 import { CEREMONY_BGM, CEREMONY_MS, CEREMONY_SOUNDS, ceremonyKind, type CeremonyBgm } from './ceremony';
 import { useCeremonyPlayback } from './useCeremonyPlayback';
@@ -249,7 +249,11 @@ export function useCardBattle({
   const hand = useHandSelection({
     state, view, schedule, random, playSound,
     timeLimitMs: demo ? 0 : config.handTimeLimitMs,
-    onTimeout: (card) => play(card),
+    onTimeout: (card) => {
+      // 通しの テストの 記録:手札えらびの 時間切れ(自動で 出した)
+      if (autoplay) autoLog('timeout', { card: card.kind === 'janken' ? `${card.hand}${card.star}` : card.kind });
+      play(card);
+    },
   });
   const { items, pairs, cursor, armed, guideIndex, tutorial, handTimer, handLimitMs, placeCursor } = hand;
   const {
@@ -498,8 +502,17 @@ export function useCardBattle({
   const autoMemoRef = useRef(newAutoMemo());
   const [autoRetry, setAutoRetry] = useState(0);
   const handKey = items.map((item) => item.card.id).join(',');
+  // 通しの テストの 記録:段階が 変わるたび(2026年12月21日。devTools.ts の autoLog。自動プレイ中だけ)
   useEffect(() => {
     if (!autoplay) return;
+    // 連打勝負の 結果(自分・相手の 回数・勝ち・MAX)
+    const extra = view === 'rendan-result' ? { mash: mash.read(), cpuMash, winner: rendanWinner, byMax: rendanByMax } : {};
+    autoLog('view', { view, round: state.round, turn: state.turn, playerHp: state.player.hp, cpuHp: state.cpu.hp, ...extra });
+  }, [autoplay, view]);
+  useEffect(() => {
+    if (!autoplay) return;
+    const run = autoplayRun();
+    const memo = autoMemoRef.current;
     const next = nextAutoKey({
       view,
       packStep,
@@ -514,15 +527,21 @@ export function useCardBattle({
       timeLimit: handLimitMs > 0,
       slow: readAutoplay().slow,
       ceremonyDone,
-    }, autoMemoRef.current, Math.random);
+      profile: run?.profile,
+      lessonSkippable,
+    }, memo, Math.random);
+    // 押さなかった ことの 記録(手が止まる ターン など)
+    for (const event of memo.events.splice(0)) autoLog('auto', { view, note: event });
     if (!next) return;
     // 連打中は親の再描画がない。勝負ごとに決めた間隔で、結果に移るまで押す。
     if (view === 'rendan') {
+      autoLog('mash', { intervalMs: next.delayMs });
       const interval = window.setInterval(() => sendAutoKey(next.button), next.delayMs);
       return () => window.clearInterval(interval);
     }
     let retry = 0;
     const timer = window.setTimeout(() => {
+      if (run) autoLog('key', { view, button: next.button, why: next.why, cursor, armed });
       sendAutoKey(next.button);
       retry = window.setTimeout(() => setAutoRetry((count) => count + 1), AUTOPLAY_RETRY_MS);
     }, next.delayMs);
@@ -530,7 +549,7 @@ export function useCardBattle({
       window.clearTimeout(timer);
       window.clearTimeout(retry);
     };
-  }, [autoplay, view, packStep, packCursor, cursor, armed, handKey, guideIndex, autoRetry, ceremonyDone]);
+  }, [autoplay, view, packStep, packCursor, cursor, armed, handKey, guideIndex, autoRetry, ceremonyDone, lessonSkippable]);
 
   /** 連打勝負の画面のゲージを押した(マウス) */
   const pressMash = () => {

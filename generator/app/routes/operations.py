@@ -173,6 +173,12 @@ def event(body: Event):
     return {"ok": True}
 
 
+@router.get("/api/ops/thumb/{out_name}", dependencies=auth)
+async def ops_thumb(out_name: str):
+    from .gallery import thumbnail
+    return await thumbnail(out_name)
+
+
 @router.get("/api/ops/live", dependencies=auth)
 def live():
     try:

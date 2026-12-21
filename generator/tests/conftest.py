@@ -24,7 +24,13 @@ def _no_printer(*args, **kwargs):
 
 @pytest.fixture(autouse=True)
 def safe_env(monkeypatch, tmp_path):
+    from app import print_session
+    monkeypatch.setattr(print_session, "PREFERENCE", tmp_path / "printer.txt")
+    monkeypatch.setattr(print_session, "session", print_session.PrintSession())
     monkeypatch.setenv("DRY_RUN", "true")
+    monkeypatch.setenv("MONJAN_SYNC", "off")
+    from app import operations
+    monkeypatch.setattr(operations, "DB", tmp_path / "operations" / "records.sqlite3")
     monkeypatch.setenv("TEXT_MODEL", "test-text-model")
     monkeypatch.setenv("IMAGE_MODEL", "test-image-model")
     # .env の値によらず、決まった設定で試す(詳しいプロンプトを試すテストは、その中で変える)

@@ -9,14 +9,14 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import app.main as main
-from app import config, publish
+from app import config, publish, sharing
 from app.publish import MARK_NAME, Publisher, build_site, mark_for_publish, public_entries, site_dir
 from tests.helpers import make_output
 
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    return TestClient(main.app, client=("127.0.0.1", 1234))
 
 
 def _fake_render(out_name):
@@ -27,10 +27,17 @@ def _fake_render(out_name):
     os.utime(d / "card.png", (later, later))
 
 
+def _approve(name):
+    entry = next(e for e in publish.gallery_entries(config.OUTPUTS_DIR) if e["id"] == name)
+    row = sharing.catalog_row(entry)
+    sharing.decide(row, "public", sharing.version(row))
+
+
 def _make(name, *, mark=True, monster_name="ゴリシザー"):
     make_output(name, monster_name=monster_name)
     if mark:
         mark_for_publish(name)
+        _approve(name)
 
 
 def test_only_marked_and_not_hidden(monkeypatch):
@@ -58,6 +65,7 @@ def test_card_print_marks_even_when_print_off(client):
     res = client.post("/api/card-print/20261211_090000")
     assert res.status_code == 200
     assert (config.OUTPUTS_DIR / "20261211_090000" / MARK_NAME).is_file()
+    assert not public_entries()
     assert client.post("/api/card-print/demo").status_code == 400   # 見本は 印も付けない
 
 
@@ -149,6 +157,11 @@ def test_hidden_card_is_removed_from_site(monkeypatch):
     assert p.sync()["count"] == 1
     assert sorted(x.name for x in (site_dir() / "cards").iterdir()) == ["20261211-0001.webp"]
     assert sorted(x.name for x in (site_dir() / "save").iterdir()) == ["20261211-0001.jpg"]
+    redirects = site_dir() / "_redirects"
+    assert "/thumbs/20261211-0002.webp / 302" in redirects.read_text()
+    (config.OUTPUTS_DIR / "public-hidden.txt").write_text("")
+    assert p.sync()["count"] == 2
+    assert "20261211-0002" not in redirects.read_text()
 
 
 def test_deploys_only_when_changed(monkeypatch):
@@ -414,6 +427,8 @@ def _relay_from_second_pc(monkeypatch, names):
         data = json.loads(result.read_text(encoding="utf-8"))
         data["card"] = {"no": no, "linked": True}
         result.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    for name, _ in names:
+        _approve(name)
     sent = []
     _as_sub(monkeypatch)
     monkeypatch.setattr(publish, "hub_list", lambda hub: {slug: meta["version"] for slug, meta, _ in sent})
@@ -537,6 +552,7 @@ def test_pending_card_waits_for_number(monkeypatch):
     assert sent == []
     data["card"] = {"no": 7, "linked": True, "request_id": "a" * 32}
     result.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _approve("20270116_101500")
     p.sync()
     assert sent == ["20270116-0007"]
 

@@ -373,10 +373,39 @@ function afterSeconds(seconds, fn) {
   testPlayTimers.push(setTimeout(fn, seconds * 1000));
 }
 
+// 通しの テスト(2026年12月21日):周ごとの プレイヤーの型(battle/src/devTools.ts の plan と 同じ形。外の 試験の道具が 入れる)。
+// k = 押す 間かくの 倍率・look = 「ほかの すがた」を 開く 割合・mash = 合体中の 連打の しかた・hit = 言われた色を 押す 割合
+const AUTO_GEN_PROFILES = {
+  fast: { k: 1, look: 0.25, mash: "full", hit: 0.95 },
+  normal: { k: 1.3, look: 0.5, mash: "mixed", hit: 0.9 },
+  struggle: { k: 2.2, look: 0.6, mash: "weak", hit: 0.7 },
+};
+
+// いまの周の 決めごと({ profile, photo })。plan が なければ null(これまでの 自動プレイ)
+function autoRun() {
+  return safely(() => {
+    const value = JSON.parse(sessionStorage.getItem(AUTOPLAY_KEY) || "null");
+    if (!value || value.on !== true || !Array.isArray(value.plan)) return null;
+    const run = value.plan[Number(value.loops) || 0];
+    if (!run || !AUTO_GEN_PROFILES[run.profile]) return null;
+    return { profile: run.profile, photo: typeof run.photo === "string" && run.photo ? run.photo : null };
+  }, null);
+}
+
+// 通しの テストの 記録(battle/src/devTools.ts の autoLog と 同じ 形。自動プレイ中だけ)
+function autoLog(ev, data) {
+  const a = readAutoplay();
+  if (!a.on) return;
+  safely(() => console.info("[monjan-auto]", JSON.stringify({ t: Date.now(), page: "gen", loop: a.loops, ev, ...(data || {}) })));
+}
+
 // onDone:誕生の演出が終わったら呼ぶ(通しの自動プレイで、そのあと「たたかう!」へ進むため)
 function playTestRun(onDone) {
   // s2(しゃしん × どうぶつ)から始める
   showDemo("s2");
+  const auto = autoRun();
+  const prof = auto ? AUTO_GEN_PROFILES[auto.profile] : null;
+  if (auto) autoLog("gen-start", { profile: auto.profile, photo: auto.photo });
   const photoId = "testplay";
   const names = [demoName(), ...DEMO_OTHER_NAMES];
   const img = params.get("img") || DEMO_IMG;
@@ -390,7 +419,7 @@ function playTestRun(onDone) {
     await beginFusion();
     if (run !== testPlayRun) return;   // 場面の切りかえ中に止められた
     // 合体中(s3)の連打:子供が ボタンを たたいたのと同じ道(press → tapPower)を通る
-    scheduleTestMash(draw);
+    scheduleTestMash(draw, prof);
     // すぐ要る判定(3秒)→ 画像生成を始める
     afterSeconds(3, () => onProgress({ stage: "drawing", expected_seconds: draw, photo_id: photoId }));
     // 名前・説明は、画像生成と同時に作られて先に届く
@@ -411,12 +440,14 @@ function playTestRun(onDone) {
         // 守りの時間(出るまで + 出てから)が明けてから押す。押さないと 誕生のあとで止まり、通しの自動プレイが進まない。
         // はじめの1回は 前に押してから NAME_QUIET_MS あける(連打の守り。そのあとは すぐ押せるが、見えるよう あいだを あける)
         // ゆっくり(通しの自動プレイの ✓)は 押す間かくを のばす
-        const k = readAutoplay().slow ? 2 : 1;
+        const k = prof ? prof.k : (readAutoplay().slow ? 2 : 1);
         const { NAME_OPEN_DELAY_MS, NAME_ENTRY_MS, LOOK_DONE_MS } = choiceScreen.timing;
         const askOpen = (NAME_OPEN_DELAY_MS + NAME_ENTRY_MS) / 1000 + 0.6 * k;
         afterSeconds(askOpen + 0.5, () => choiceScreen.setLook(2, sample.candidate_urls[2], "ready"));
         let nameOpen;
-        if (Math.random() < 0.5) {
+        const openLooks = Math.random() < (prof ? prof.look : 0.5);
+        if (auto) autoLog("look", { open: openLooks });
+        if (openLooks) {
           // ▶ で「ほかの すがたを みる」→ ● で すがたえらび → ▶ を 0〜2回(1枚目のまま・候補1・候補2)→ ● ●
           afterSeconds(askOpen, () => press("right"));
           afterSeconds(askOpen + 0.9 * k, () => press("center"));
@@ -434,9 +465,28 @@ function playTestRun(onDone) {
         afterSeconds(nameOpen, () => press("right"));
         afterSeconds(nameOpen + 1.0 * k, () => press("center"));
         afterSeconds(nameOpen + 2.0 * k, () => press("center"));
+        // 通しの テスト:決めた 押し方で 進まなかったら(連打の守りで はじかれた など)、子供と 同じく ● を 押し直す。
+        // 押し直した 回数を 記録する(多ければ 守りが きつすぎる 目安)
+        let settled = false;
+        if (auto) {
+          const watch = (tries) => {
+            if (settled || run !== testPlayRun || tries > 12) return;
+            const stage = el("stage");
+            const step = stage && (stage.classList.contains("asking") ? "ask" : stage.classList.contains("looking") ? "look"
+              : stage.classList.contains("naming") && !stage.classList.contains("named") ? "name" : null);
+            if (step) {
+              autoLog("retry-press", { step, nameStep: stage.dataset.nameStep || "" });
+              press("center");
+            }
+            afterSeconds(2.5 * k, () => watch(tries + 1));
+          };
+          afterSeconds(nameOpen + 4.0 * k, () => watch(1));
+        }
         const looked = await choiceScreen.runLooks(sample);
         if (run !== testPlayRun) return;
         await choiceScreen.runNaming(sample.monster, { afterLook: looked });
+        settled = true;
+        if (auto) autoLog("named", { name: state.chosenName || "" });
         if (run === testPlayRun && onDone) onDone();
       });
     });
@@ -531,16 +581,29 @@ async function runManualFusion() {
 // 誕生の 3秒前には 止める(なまええらびの「連打の守り」に かからないように)
 const TEST_MASH_START_S = 1;
 const TEST_MASH_STOP_BEFORE_S = 3;
-function scheduleTestMash(drawSeconds) {
+function scheduleTestMash(drawSeconds, prof) {
   const end = 3 + drawSeconds - TEST_MASH_STOP_BEFORE_S;
   const buttons = ["left", "center", "right"];
+  const hit = prof ? prof.hit : 0.9;
   // 色連打(fusion.js の EGG_MASH):色が 出ていれば 9割は その色(のこりは まちがい・首かしげの 道)。出ていなければ でたらめ
+  // (通しの テストの 型:速い子は 95%・苦手な子は 70%)
   const tapAt = (t) => afterSeconds(t, () => {
     if (state.scene !== "s3") return;
-    const asked = fusionScreen.mashTarget && Math.random() < 0.9 ? fusionScreen.mashTarget : null;
+    const asked = fusionScreen.mashTarget && Math.random() < hit ? fusionScreen.mashTarget : null;
     press(asked || buttons[Math.floor(Math.random() * buttons.length)]);
   });
-  if (Math.random() < 0.5) {
+  // 通しの テストの 型:速い子は いつも 満タンまで・苦手な子は ゆっくり 少しずつ(1秒に 3〜6回・長く 休む)
+  if (prof && prof.mash === "weak") {
+    let t = TEST_MASH_START_S + 1;
+    while (t < end) {
+      const burstEnd = Math.min(end, t + 1.5 + Math.random() * 2);
+      const rate = 3 + Math.random() * 3;
+      for (; t < burstEnd; t += 1 / rate) tapAt(t);
+      t += 2 + Math.random() * 3;
+    }
+    return;
+  }
+  if ((prof && prof.mash === "full") || (!prof && Math.random() < 0.5) || (prof && prof.mash === "mixed" && Math.random() < 0.5)) {
     // 満タンまで:1秒に 約12回(色連打は 5色の合計56回で MAX)
     for (let t = TEST_MASH_START_S; t < end; t += 1 / 12) tapAt(t);
     return;
@@ -688,6 +751,16 @@ function runAutoplayStep() {
     if (!readAutoplay().on) return;
     // 開発者メニューを 開いているあいだは ページを移らない(閉じたら 進む)
     if (devMenu.shell.isOpen()) { setTimeout(next, 500); return; }
+    // 通しの テスト(plan):この周の モンスター(outputs/ の フォルダ)で 戦う。見本の 名前・絵の代わり(刷らない・公開しない)
+    const auto = autoRun();
+    if (auto && auto.photo) {
+      const url = "/battle/?photo=" + encodeURIComponent(auto.photo);
+      autoLog("go-battle", { url });
+      if (window.monjanCurtain) window.monjanCurtain.leave(url);
+      else location.href = url;
+      return;
+    }
+    autoLog("go-battle", { url: "demo" });
     resultScreen.goBattle();
   }, AUTOPLAY_BATTLE_DELAY_MS));
 }

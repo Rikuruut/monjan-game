@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AUTOPLAY_KEY_MS, AUTOPLAY_READ_MS, AUTOPLAY_SLOW, SPECIAL_AUTO_PRESS_MS } from '../timings';
 import { CEREMONY_LOCK_MS } from './ceremony';
-import { AUTO_MASH_MAX_MS, AUTO_MASH_MIN_MS, newAutoMemo, nextAutoKey, type AutoSnapshot } from './autoplay';
+import { AUTO_MASH_MAX_MS, AUTO_MASH_MIN_MS, AUTO_PROFILES, newAutoMemo, nextAutoKey, screenAutoKey, type AutoSnapshot } from './autoplay';
 
 // 通しの自動プレイの カードバトルの手(画面の状態を見て 次に押すボタンを決める)
 
@@ -97,5 +97,65 @@ describe('nextAutoKey', () => {
     expect(first?.delayMs).toBeLessThanOrEqual(AUTO_MASH_MAX_MS);
     // 同じ連打勝負のあいだは 同じ速さ
     expect(nextAutoKey({ ...base, view: 'rendan' }, memo, fixed(0))?.delayMs).toBe(first?.delayMs);
+  });
+});
+
+// 通しの テストの プレイヤーの型(2026年12月21日。plan の profile)
+describe('nextAutoKey(プレイヤーの型)', () => {
+  it('速い子:エンカウントを ● で 飛ばす(場面ごとに 1回だけ 決める)', () => {
+    const memo = newAutoMemo();
+    const snap = { ...base, view: 'encounter' as const, profile: 'fast' as const };
+    const first = nextAutoKey(snap, memo, fixed(0));
+    expect(first?.button).toBe('center');
+    expect(first?.why).toBe('skip');
+    expect(nextAutoKey(snap, memo, fixed(0))).toBeNull();
+  });
+
+  it('速い子:指南の 読む時間は 飛ばせるように なってから ●', () => {
+    const memo = newAutoMemo();
+    const snap = { ...base, view: 'attack' as const, profile: 'fast' as const };
+    expect(nextAutoKey({ ...snap, lessonSkippable: false }, memo, fixed(0))).toBeNull();
+    expect(nextAutoKey({ ...snap, lessonSkippable: true }, memo, fixed(0))?.why).toBe('skip');
+  });
+
+  it('苦手な子:指南では まず 効かない ←→ を 押してしまい、そのあと 光っている カードへ', () => {
+    const memo = newAutoMemo();
+    const snap = { ...base, guideIndex: 2, cursor: 2, timeLimit: false, profile: 'struggle' as const };
+    const first = nextAutoKey(snap, memo, fixed(0));
+    expect(first?.why).toBe('locked');
+    expect(['left', 'right']).toContain(first?.button);
+    expect(nextAutoKey(snap, memo, fixed(0))?.button).toBe('center');
+  });
+
+  it('苦手な子:手が止まる ターンは はじめから 押さない(時間切れの道)・記録に 残す', () => {
+    const memo = newAutoMemo();
+    expect(nextAutoKey({ ...base, profile: 'struggle' }, memo, fixed(0))).toBeNull();
+    expect(memo.events).toEqual(['idle:0']);
+  });
+
+  it('苦手な子:浮かせたあと 取り消す(←→)と 目当てを 選び直す', () => {
+    const memo = newAutoMemo();
+    // random 0.99:手は 止まらない・寄り道なし
+    const snap = { ...base, profile: 'struggle' as const };
+    nextAutoKey(snap, memo, fixed(0.99));
+    const target = memo.target!;
+    const cancel = nextAutoKey({ ...snap, cursor: target, armed: true }, memo, () => 0.1);
+    expect(cancel?.why).toBe('cancel');
+    expect(memo.target).toBeNull();
+  });
+
+  it('連打の 間かくは 型の 範囲から', () => {
+    for (const profile of ['fast', 'normal', 'struggle'] as const) {
+      const key = nextAutoKey({ ...base, view: 'rendan', profile }, newAutoMemo(), fixed(0.5));
+      expect(key!.delayMs).toBeGreaterThanOrEqual(AUTO_PROFILES[profile].mashMs[0]);
+      expect(key!.delayMs).toBeLessThanOrEqual(AUTO_PROFILES[profile].mashMs[1]);
+    }
+  });
+
+  it('バトルの外の 画面:苦手な子は ときどき 導入で ◀・速い子は すぐ ●', () => {
+    expect(screenAutoKey('struggle', 'intro', fixed(0))).toMatchObject({ button: 'left', why: 'back' });
+    const fast = screenAutoKey('fast', 'title', fixed(0.99));
+    expect(fast.button).toBe('center');
+    expect(fast.delayMs).toBeLessThanOrEqual(1200);
   });
 });

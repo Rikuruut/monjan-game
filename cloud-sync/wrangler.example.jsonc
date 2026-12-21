@@ -1,0 +1,9 @@
+{
+  "name": "monjan-sync",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{"binding": "DB", "database_name": "monjan-sync", "database_id": "00000000-0000-0000-0000-000000000000"}],
+  "r2_buckets": [{"binding": "ART", "bucket_name": "monjan-sync-art"}]
+}

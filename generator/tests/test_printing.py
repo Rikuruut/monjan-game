@@ -25,7 +25,7 @@ FOLDER = "20261203_100000"
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    return TestClient(main.app, client=("127.0.0.1", 1234))
 
 
 @pytest.fixture

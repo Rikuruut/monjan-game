@@ -8,6 +8,7 @@ import { toJpeg, uploadPhoto } from "./photo.js";
 export function initPhotoCapture({ showView, showError, onSent }) {
   const preview = el("confirm-img");
   const busyNote = el("confirm-busy");
+  const waitingText = busyNote.cloneNode(true);
   let pendingPhoto = null;
   let sending = false;
   let lastSent = null;   // 最後に 送れた 写真(PC が あとから 受け取らなかったと 知らせたときに もどす)
@@ -19,7 +20,7 @@ export function initPhotoCapture({ showView, showError, onSent }) {
     preview.removeAttribute("src");
   }
 
-  function showConfirm(blob, animal, mood, { busy = false } = {}) {
+  function showConfirm(blob, animal, mood, { busy = false, offline = false } = {}) {
     clearPreview();
     const url = URL.createObjectURL(blob);
     preview.src = url;
@@ -27,7 +28,9 @@ export function initPhotoCapture({ showView, showError, onSent }) {
     const label = moodLabel(mood);
     el("confirm-mood").textContent = label;
     el("confirm-mood").classList.toggle("hidden", !label);
-    busyNote.classList.toggle("hidden", !busy);
+    if (offline) busyNote.textContent = "おおきな がめんを たしかめてね。しゃしんが でていなければ もういちど おくってね";
+    else busyNote.replaceChildren(...waitingText.cloneNode(true).childNodes);
+    busyNote.classList.toggle("hidden", !busy && !offline);
     showView("view-confirm", { curtain: true });
     pendingPhoto = { blob, animal, mood, url };
     sending = false;
@@ -69,7 +72,7 @@ export function initPhotoCapture({ showView, showError, onSent }) {
       onSent();
     } catch (e) {
       if (e.busy) showConfirm(photo.blob, photo.animal, photo.mood, { busy: true });
-      else showError(e.message);
+      else showConfirm(photo.blob, photo.animal, photo.mood, { offline: true });
     } finally {
       sending = false;
       earlyRejected.clear();

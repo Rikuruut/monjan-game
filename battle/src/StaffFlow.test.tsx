@@ -141,6 +141,38 @@ afterEach(() => {
 });
 
 describe('タイトルで F2', () => {
+  it('データ管理を開いて同じスタッフ画面に戻れる', async () => {
+    await renderTitle();
+    const dialog = await openStaff();
+    fireEvent.click(within(dialog).getByRole('button', {name:'データ管理'}));
+    expect(within(dialog).getByTitle('データ管理')).toHaveAttribute('src', '/manage/');
+    fireEvent.click(within(dialog).getByRole('button', {name:'スタッフ操作に戻る'}));
+    expect(within(dialog).queryByTitle('データ管理')).toBeNull();
+    expect(dialog).toHaveTextContent('今回の体験を選ぶ');
+  });
+  it('展示前チェックは選択時にだけ実行し、一部失敗しても再チェックできる', async () => {
+    const prefix = '/api/staff/preflight/';
+    for (const key of ['image', 'printer', 'operations', 'storage', 'game']) {
+      byPath[prefix + key] = { status: 'ok', detail: '確認済み' };
+    }
+    byPath[prefix + 'printer'] = { status: 'warn', detail: '印刷停止中' };
+    await renderTitle();
+    const dialog = await openStaff();
+    const click = (name: string) => fireEvent.click(within(dialog).getByRole('button', { name }));
+    expect(fetched().some(path => path.startsWith(prefix))).toBe(false);
+    click('展示前チェック');
+    await flush();
+    expect(fetched().filter(path => path.startsWith(prefix))).toHaveLength(6);
+    expect(dialog).toHaveTextContent('異常 1 件 要確認 1 件');
+    expect(dialog).toHaveTextContent('印刷停止中');
+    byPath[prefix + 'network'] = byPath[prefix + 'printer'] = { status: 'ok', detail: '確認済み' };
+    click('再チェック');
+    await flush();
+    expect(dialog).toHaveTextContent('全項目 正常');
+    expect(fetched()).not.toContain('/api/staff/print-switch');
+    click('戻る');
+    expect(dialog).toHaveTextContent('今回の体験を選ぶ');
+  });
   it('実機印刷は画面を開いただけでは始まらず、ゲームPCの確認で開始・停止する', async () => {
     const endpoint = '/api/staff/print-switch';
     const initial = { enabled: false, configured: 'printer', destination: 'Canon', generation: 1 };

@@ -15,6 +15,8 @@
     PUBLISH_PROJECT… Cloudflare Pages の プロジェクト名(英小文字・数字・-)
     PUBLISH_URL    … 公開の URL(QR に使う。空なら https://<PUBLISH_PROJECT>.pages.dev/)
     CLOUDFLARE_API_TOKEN・CLOUDFLARE_ACCOUNT_ID … wrangler が読む(コードに書かない)
+- 同期登録済みの場合、PC B が一般公開を許可したカードを shared_gallery 経由で送り、PC AだけがPagesを更新する。
+  以下のLAN転送と別図鑑の読み込みは、同期用プロファイル未登録の場合だけ使う。
 - PC 2台で 展示するとき(2026年12月16日。依頼者と決めた。app/pc_link.py):Pages は 上げるたびに サイトを 丸ごと 置きかえるので、
   上げるのは 1台目(PC_LINK=main)だけ。2台目(PC_LINK=sub)は 自分の カードの絵を 会場の Wi-Fi ごしに
   1台目(MAIN_PC_URL)の /api/publish-inbox へ 届ける(outputs/public-inbox/)。1台目は 自分の カードと 届いた カードを まぜて 1つの サイトにする。
@@ -56,6 +58,7 @@ from . import config
 from .card import CARD_PNG_NAME, card_png_is_fresh
 from .env import env_str
 from .gallery import gallery_entries
+from . import sharing, shared_gallery, cloud_sync
 from .image_store import image_path
 from .pc_link import KEY_HEADER as HUB_KEY_HEADER, link_key, link_role, main_pc_url
 from .storage import RESULT_NAME
@@ -117,6 +120,9 @@ WRANGLER = "wrangler@4"     # 版の大きい数を 固定する(npx が その�
 
 
 def publish_mode() -> str:
+    role = shared_gallery.role()
+    if role and (role != "A" or not cloud_sync.env_flag("MONJAN_SYNC")):
+        return "off"
     mode = env_str("PUBLISH_MODE", lower=True) or "off"
     return mode if mode in PUBLISH_MODES else "off"
 
@@ -126,6 +132,8 @@ def publish_project() -> str:
 
 
 def publish_url() -> str:
+    if shared_gallery.role() in ("A","B"):
+        return shared_gallery.SITE
     url = env_str("PUBLISH_URL")
     if url:
         return url if url.endswith("/") else url + "/"
@@ -140,6 +148,8 @@ def own_site_url() -> str:
 
 
 def publish_tag() -> str:
+    if shared_gallery.role():
+        return ""
     """この PC の 印(PUBLISH_TAG)。形が ちがえば 空。"""
     tag = env_str("PUBLISH_TAG", lower=True)
     return tag if TAG_PATTERN.match(tag) else ""
@@ -147,6 +157,8 @@ def publish_tag() -> str:
 
 def _parse_sources() -> tuple[list[str], list[str]]:
     """PUBLISH_ALSO を 読む(使える URL, 使えない 書き方)。"""
+    if shared_gallery.role():
+        return [], []
     own = {u.lower() for u in (publish_url(), own_site_url()) if u}
     sources: list[str] = []
     bad: list[str] = []
@@ -178,6 +190,8 @@ def hidden_external(hidden: set[str] | None = None) -> list[str]:
 
 def link_problems() -> list[str]:
     """ほかの PC の ずかんと まとめる 設定の まちがい(起動の ログ・/api/publish-status)。"""
+    if shared_gallery.role():
+        return []
     problems = []
     raw_tag = env_str("PUBLISH_TAG", lower=True)
     if raw_tag and not publish_tag():
@@ -195,7 +209,7 @@ def link_problems() -> list[str]:
 
 def publish_hub() -> str:
     """(2台目の PC だけ)カードを 届ける 1台目の PC の URL(pc_link の MAIN_PC_URL)。空なら 自分で 上げる。"""
-    return main_pc_url() if link_role() == "sub" else ""
+    return main_pc_url() if not shared_gallery.role() and link_role() == "sub" else ""
 
 
 def hub_key() -> str:
@@ -219,6 +233,14 @@ def public_card_link(out_name: str) -> dict[str, str] | None:
     この PC に 印(PUBLISH_TAG)が あれば # の 名前に 付ける(PUBLISH_URL の まとめ先の ずかんでは <日付-No.>-<印> で 並ぶ。
     自分の サイトで 開いても ページが 自分の 印を 外して 探す)。
     """
+    if shared_gallery.role()=="B" and cloud_sync.env_flag("MONJAN_SYNC"):
+        if sharing.decisions().get(out_name, ("",))[0]!="public":
+            return None
+        entry = next((e for e in public_entries() if e["id"]==out_name), None)
+        if not entry:
+            return None
+        slug = shared_gallery.slug(out_name,entry["no"])
+        return {"slug":slug,"url":shared_gallery.SITE+"#c="+slug}
     base = site_base_url()
     if not base:
         return None
@@ -246,7 +268,7 @@ def _now() -> str:
 # ---- 印 ----
 
 def mark_for_publish(out_name: str) -> bool:
-    """「たたかう!」を押したモンスターに 印を付ける(載せてよい合図)。付けたら True(前から あれば False)。"""
+    """旧版と互換の参加記録を残す。Web掲載の許可は sharing で確認する。"""
     out_dir = config.OUTPUTS_DIR / out_name
     path = out_dir / MARK_NAME
     if path.is_file() or not out_dir.is_dir():
@@ -279,20 +301,21 @@ def card_slug(entry: dict[str, Any]) -> str:
     return f"{entry['id'][:8]}-{int(entry['no']):04d}"
 
 
+def web_blocked(entry, hidden):
+    if not isinstance(entry["no"], int):
+        return True
+    slug = card_slug(entry)
+    tag = publish_tag()
+    return bool({entry["id"], str(entry["no"]), slug} & hidden or (tag and f"{slug}-{tag}" in hidden))
+
+
 def public_entries(outputs_dir: Path | None = None) -> list[dict[str, Any]]:
-    """載せるモンスター(新しい順)。印のあるもの・隠していないものだけ。"""
+    """このPCのWeb許可済み作品。旧除外リストは引き続き優先する。"""
     outputs_dir = outputs_dir or config.OUTPUTS_DIR
     hidden = read_hidden()
-    tag = publish_tag()
     entries = []
-    for e in gallery_entries(outputs_dir):
-        if not (outputs_dir / e["id"] / MARK_NAME).is_file():
-            continue
-        if not isinstance(e["no"], int):   # 番号まち(pc_link)は 番号が 付いてから 載せる
-            continue
-        # 隠すのは フォルダ名・No.・ページの # の 名前(<日付-No.>、印つきの <日付-No.>-<印> も)
-        slug = card_slug(e)
-        if e["id"] in hidden or str(e["no"]) in hidden or slug in hidden or (tag and f"{slug}-{tag}" in hidden):
+    for e in sharing.visible(gallery_entries(outputs_dir), sharing.WEB):
+        if web_blocked(e, hidden):
             continue
         entries.append(e)
     return entries
@@ -511,6 +534,11 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
 
     cards = []
     keep: set[str] = set()
+    try:
+        before = json.loads((dest/"cards.json").read_bytes())
+        versions = {c["id"]:c["card"] for c in before["cards"]}
+    except (OSError, ValueError, TypeError, KeyError):
+        versions = {}
     for e in entries:
         # 届いた カード(inbox_entries)は 絵の場所・名前・版を 持っている
         source = e.get("source") or image_path(config.OUTPUTS_DIR / e["id"] / CARD_PNG_NAME)
@@ -521,7 +549,8 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
         thumb = dest / "thumbs" / f"{slug}.webp"
         save = dest / "save" / f"{slug}.jpg"
         for out, width, quality in ((full, CARD_WIDTH, WEBP_QUALITY), (thumb, THUMB_WIDTH, THUMB_QUALITY), (save, SAVE_WIDTH, SAVE_QUALITY)):
-            if not out.is_file() or out.stat().st_mtime < source.stat().st_mtime:
+            changed = e.get("version") and versions.get(slug) != f"cards/{slug}.webp?v={e['version']}"
+            if changed or not out.is_file() or out.stat().st_mtime < source.stat().st_mtime:
                 (_save_jpeg if out.suffix == ".jpg" else _save_webp)(source, out, width, quality)
         # 絵が作り直されたら URL を変える(スマホに 前の絵が 残らないように)
         version = e.get("version") or int(source.stat().st_mtime)
@@ -545,6 +574,21 @@ def build_site(entries: list[dict[str, Any]], dest: Path | None = None) -> dict[
         for path in (dest / folder).glob(pattern) if (dest / folder).is_dir() else []:
             if path.stem not in keep:
                 path.unlink(missing_ok=True)
+
+    # 取り下げた画像は以前のクエリ付きURLからも開けないようにする。
+    redirects = dest / "_redirects"
+    lines = redirects.read_text(encoding="utf-8").splitlines() if redirects.exists() else []
+    paths = (("cards","webp"),("thumbs","webp"),("save","jpg"))
+    restored = {f"/{folder}/{key}.{ext} / 302" for key in keep for folder,ext in paths}
+    rules = [line for line in lines if line not in restored]
+    for key in sorted(versions.keys() - keep):
+        if re.fullmatch(r"[a-zA-Z0-9_-]+", key):
+            for folder,ext in paths:
+                rule = f"/{folder}/{key}.{ext} / 302"
+                if rule not in rules:
+                    rules.append(rule)
+    if rules != lines:
+        redirects.write_text("".join(line+"\n" for line in rules), encoding="utf-8")
 
     # ほかの PC の ずかんを いっしょに 並べる 決まり(2026年12月19日。ページが 読む)
     links = {"tag": publish_tag(), "sources": publish_sources(), "hide": hidden_external()}
@@ -655,7 +699,7 @@ class Publisher:
         self._deploy = deploy
         self._wake = threading.Event()
         self._lock = threading.Lock()
-        self._sync_lock = threading.Lock()
+        self._sync_lock = threading.RLock()
         self._thread: threading.Thread | None = None
         self._deployed_signature = ""
         self._last_deploy_at = 0.0
@@ -704,23 +748,38 @@ class Publisher:
             self._wake.wait(SCAN_SECONDS)
             self._wake.clear()
 
-    def sync(self, force: bool = False) -> dict[str, Any]:
+    def plan(self):
+        entries = public_entries()
+        hub = publish_hub()
+        if shared_gallery.role()=="A":
+            remote = cloud_sync.Remote(cloud_sync.profile())
+            inbox = shared_gallery.received(remote, read_hidden())
+        else:
+            inbox = [] if hub else inbox_entries()
+        return entries, inbox, hub
+
+    def sync(self, force: bool = False, *, manual_plan=None, progress=None) -> dict[str, Any]:
         """1回 見に行く:絵を作る → フォルダを作る → (cloudflare なら)変わっていれば 上げる。"""
-        mode = publish_mode()
-        if mode == "off":
-            return self.status()
         with self._sync_lock:
-            entries = public_entries()
+            manual = manual_plan is not None
+            mode = "cloudflare" if manual else publish_mode()
+            if mode == "off":
+                return self.status()
+            if shared_gallery.role()=="A" and mode=="cloudflare" and own_site_url()!=shared_gallery.SITE:
+                raise ValueError("共通図鑑のプロジェクトを確認してください")
+            entries, inbox, hub = manual_plan if manual else self.plan()
             pending = 0
             for e in entries:
                 out_dir = config.OUTPUTS_DIR / e["id"]
                 if card_png_is_fresh(image_path(out_dir / CARD_PNG_NAME), out_dir / RESULT_NAME):
                     continue
                 # 失敗した絵は 1分 あけて やり直す(Edge が 動かないときに 毎回 待たない)
-                if time.monotonic() - self._failed_renders.get(e["id"], -1e9) < 60:
+                if not manual and time.monotonic() - self._failed_renders.get(e["id"], -1e9) < 60:
                     pending += 1
                     continue
                 try:
+                    if progress:
+                        progress(f"カード画像を作成中　No.{e['no']:04d}")
                     self._render(e["id"])
                     if self._failed_renders.pop(e["id"], None) is not None:
                         logger.info("公開する カードの絵を 作れました(%s)", e["id"])
@@ -731,18 +790,25 @@ class Publisher:
                     self._failed_renders[e["id"]] = time.monotonic()
                     pending += 1
                     self._set(last_error=f"{_now()[11:]} 絵を作れませんでした({e['id']}): {err}")
-            hub = publish_hub()
-            # 2台目(hub あり)は 自分の カードだけで 手元の見本を作り、1台目へ 届ける(上げない)
-            inbox = [] if hub else inbox_entries()
-            built = build_site(merge_entries(entries, inbox))
+            if pending and mode=="cloudflare":
+                self._set(pending=pending)
+                return self.status()
+            combined = merge_entries(entries, inbox)
+            if progress:
+                progress(f"公開用ファイルを準備中　{len(combined)}体")
+            built = build_site(combined)
+            if mode=="cloudflare" and built["count"] != len(combined):
+                raise RuntimeError("公開する画像が不足しています")
             self._set(count=built["count"], pending=pending, last_build=_now(), inbox=len(inbox))
             if hub:
                 self._relay(hub, entries)
                 return self.status()
-            if mode != "cloudflare" or built["signature"] == self._deployed_signature:
+            if mode != "cloudflare" or (not manual and built["signature"] == self._deployed_signature):
                 return self.status()
             if not force and time.monotonic() - self._last_deploy_at < DEPLOY_GAP_SECONDS:
                 return self.status()   # 次の見回り(SCAN_SECONDS あと)で もう一度
+            if progress:
+                progress("Cloudflareに送信中")
             self._set(deploying=True)
             self._last_deploy_at = time.monotonic()
             try:

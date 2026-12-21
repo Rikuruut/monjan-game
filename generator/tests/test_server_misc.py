@@ -15,7 +15,7 @@ from tests.helpers import make_output, upload
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    return TestClient(main.app, client=("127.0.0.1", 1234))
 
 
 # ----------------------------------------------------------------------
@@ -99,7 +99,7 @@ def test_pc_screen_scripts_are_ready_before_core(client):
     core = page.index('<script src="/static/common/core.js">')
     for name in (
         "capture.js", "fusion-progress.js", "fusion.js", "birth.js", "look-candidates.js", "choices.js",
-        "card-output.js", "result.js",
+        "card-output.js", "result.js", "pad-repeat.js",
     ):
         path = f"/static/common/{name}"
         assert page.index(f'<script src="{path}">') < core
@@ -233,5 +233,7 @@ def test_choose_name_while_drawing(client, monkeypatch):
     data = client.post("/api/generate", data={"photo_id": upload(client)["photo_id"]}).json()
     assert data["monster"]["monster_name"] == chosen["name"]
     assert data["monster"]["name_chosen_by_child"] is True
-    result = json.loads((config.OUTPUTS_DIR / data["output_dir"] / "result.json").read_text(encoding="utf-8"))
+    # 追加候補が同時に更新するため、本番と同じ読み取り処理で確かめる。
+    result = storage.read_result(config.OUTPUTS_DIR / data["output_dir"])
+    assert result is not None
     assert result["monster"]["monster_name"] == chosen["name"]

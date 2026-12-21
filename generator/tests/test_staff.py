@@ -298,7 +298,7 @@ def test_counts_use_latest_job_per_work(local, fake_queue, printer_ready):
 # ---- 01:通常の「たたかう!」は これまでどおり(公開の印・1回だけ) ----
 def test_normal_play_print_unchanged(fake_queue, printer_ready):
     make_card("20261217_100000", no=5)
-    client = TestClient(main.app)
+    client = TestClient(main.app, client=LOCAL)
     res = client.post("/api/card-print/20261217_100000").json()
     assert res["queued"]
     assert (config.OUTPUTS_DIR / "20261217_100000" / MARK_NAME).exists()   # 公開の 印は これまでどおり
@@ -318,7 +318,7 @@ def test_photo_id_and_folder_resolve_to_same_work(local):
     assert local.get(f"/api/staff/print/{photo_id}").status_code == 404
     folder = local.get("/api/staff/print/20261217_100000").json()
     assert folder["name"] == "ドラゴンボトル" and folder["animal"] == "ゴリラ" and folder["object"] == "はさみ"
-    battle = TestClient(main.app).get("/api/battle-monster/20261217_100000").json()
+    battle = TestClient(main.app, client=LOCAL).get("/api/battle-monster/20261217_100000").json()
     assert battle["name"] == "ドラゴンボトル" and battle["attack"] == 3000 and battle["hp"] == 5000
 
 
@@ -488,5 +488,5 @@ def test_broken_records_do_not_break_lists_or_normal_print(local, fake_queue, pr
     assert jobs.status_code == 200 and jobs.json()["jobs"][0]["count"] == 0
     assert local.get("/api/staff/setup").json()["counts"] is not None
     _write_record("20261217_110000", status="failed", count="x")
-    res = TestClient(main.app).post("/api/card-print/20261217_110000").json()
+    res = TestClient(main.app, client=LOCAL).post("/api/card-print/20261217_110000").json()
     assert res["queued"] and res["job"]["count"] == 1

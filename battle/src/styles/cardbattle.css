@@ -242,17 +242,18 @@
 .cb-card--skill   { --card-color: #a77be8; --card-frame: #4b2a7a; --card-bg-a: #f7f1ff; --card-bg-b: #e0d0ff; }
 .cb-card--heal { --card-color: #91df65; --card-frame: #136344; --card-bg-a: #fffde3; --card-bg-b: #baffcb; }
 .cb-card--seal { --card-color: #c29aff; --card-frame: #492483; --card-bg-a: #fff7ed; --card-bg-b: #d2c0ff; }
-.cb-card:is(.cb-card--heal, .cb-card--seal) .cb-card__badge {
+.cb-card--reset { --card-color: #48dadd; --card-frame: #10486a; --card-bg-a: #fffde5; --card-bg-b: #a0f4f7; }
+.cb-card:is(.cb-card--heal, .cb-card--seal, .cb-card--reset) .cb-card__badge {
   background: var(--card-frame);
   color: #fffbe6;
 }
-.cb-card:is(.cb-card--heal, .cb-card--seal) .cb-card__name { color: var(--card-frame); }
+.cb-card:is(.cb-card--heal, .cb-card--seal, .cb-card--reset) .cb-card__name { color: var(--card-frame); }
 .cb-skill-art { display: block; width: 1.78em; height: auto; filter: drop-shadow(0 .035em 0 #fff); }
 .cb-card--small .cb-skill-art { width: 1.42em; }
 .cb-card--tiny .cb-skill-art { width: 1.48em; }
-.cb-card--tiny.cb-card--seal .cb-card__name { font-size: 11px; }
-.cb-info .cb-card--tiny:is(.cb-card--heal, .cb-card--seal) .cb-card__badge { font-size: 9px; padding-inline: 4px; }
-.cb-info .cb-card--tiny.cb-card--seal .cb-card__name { font-size: 8px; }
+.cb-card--tiny:is(.cb-card--seal, .cb-card--reset) .cb-card__name { font-size: 11px; }
+.cb-info .cb-card--tiny:is(.cb-card--heal, .cb-card--seal, .cb-card--reset) .cb-card__badge { font-size: 9px; padding-inline: 4px; }
+.cb-info .cb-card--tiny:is(.cb-card--seal, .cb-card--reset) .cb-card__name { font-size: 8px; }
 .cb-card--finisher { --card-color: var(--gold); --card-frame: #8a5a00; --card-bg-a: #fff6cf; --card-bg-b: #ffd75e; }
 
 /* ★:ふち取り(text-stroke)は つぶれるので使わず、色と影で見せる */
@@ -364,6 +365,27 @@
    大きさは すべて em(.cb-card__icon--emoji の字の大きさ:手札 76px・場 52px・見本 30px など)で、どのカードでも同じ割合で縮む。
    裏面は .cb-card--back と同じ色とマーク(葉の模様は 小さすぎて見えないので 省く) */
 .cb-draw-icon { position: relative; display: block; width: 1.05em; height: 0.95em; }
+.cb-reset-icon {
+  position: relative;
+  display: block;
+  width: 1.78em;
+  aspect-ratio: 144 / 124;
+  background: url('../assets/skills/reset.svg') center / contain no-repeat;
+  filter: drop-shadow(0 .035em 0 white);
+}
+.cb-card--small .cb-reset-icon { width: 1.42em; }
+.cb-card--tiny .cb-reset-icon { width: 1.48em; }
+.cb-reset-icon__card {
+  position: absolute;
+  top: 25%;
+  width: 32%;
+  height: 50%;
+  border: .04em solid transparent;
+  border-radius: .09em;
+  outline: .035em solid #302341;
+}
+.cb-reset-icon__card:first-child { left: 11%; transform: rotate(-14deg); }
+.cb-reset-icon__card:last-child { right: 11%; transform: rotate(14deg); }
 .cb-draw-icon__card {
   position: absolute;
   top: 0.12em;
@@ -371,6 +393,8 @@
   height: 0.62em;
   border: 0.025em solid transparent;   /* 裏向きのカードと同じ 金の帯 */
   border-radius: 0.08em;
+}
+.cb-draw-icon__card, .cb-reset-icon__card {
   background:
     url('/assets/card-mark.png') center / 62% no-repeat padding-box,
     radial-gradient(ellipse at 50% 50%, #2f6b4c, var(--forest-deep) 80%) padding-box,

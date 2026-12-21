@@ -116,6 +116,20 @@ def test_limits(devices,monkeypatch):
     assert other.post("/api/ops/login",json={"code":code}).status_code==429
 
 
+def test_delayed_completion_does_not_replace_next_play(devices, monkeypatch):
+    pc, _ = devices
+    monkeypatch.setattr(api, "is_dry_run", lambda: False)
+    start = ops.now() - 30000
+    first = event(start)
+    second = event(start + 10000, ident="b")
+    done = event(start, 3, "done")
+    for payload in (first, second, done, done):
+        pc.post("/api/ops/event", json=payload, headers=HEADERS).raise_for_status()
+    view = ops.snapshot()
+    assert view["active"]["id"] == second["id"]
+    assert view["summary"] == {"average": 3000, "total": 1}
+
+
 def test_plays(devices, monkeypatch):
     pc, other = devices
     connect(pc, other)

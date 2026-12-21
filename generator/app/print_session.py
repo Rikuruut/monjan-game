@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 from datetime import date
 
-from . import winprint
+from . import config, winprint
 from .env import env_str
 
 
@@ -13,8 +13,22 @@ def configured() -> str:
     return mode if mode in ("printer", "pdf") else "off"
 
 
+PREFERENCE = config.BASE_DIR / "operations" / "printer.txt"
+
+
+def choices():
+    return {
+        env_str("HOME_PRINTER") or "EPSON7E2C67 (EP-808A Series)": "家用",
+        env_str("SCHOOL_PRINTER") or "Canon TS3700 series": "学校用",
+    }
+
+
+def printer_name() -> str:
+    return session.selected or env_str("PRINTER_NAME")
+
+
 def destination() -> str:
-    return winprint.resolve_printer(env_str("PRINTER_NAME"))
+    return winprint.resolve_printer(printer_name())
 
 
 class PrintSession:
@@ -24,6 +38,25 @@ class PrintSession:
         self._destination = ""
         self._day = None
         self._reason = ""
+        try:
+            saved = PREFERENCE.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            saved = ""
+        self.selected = saved if saved in choices() else ""
+
+    def select(self, name: str, generation: int):
+        with self._lock:
+            if self._generation != generation or self._destination:
+                raise RuntimeError("印刷状態が変わりました。停止中に選択してください。")
+            if configured() != "printer" or name not in choices():
+                raise RuntimeError("このプリンターは選択できません。")
+            PREFERENCE.parent.mkdir(parents=True, exist_ok=True)
+            temp = PREFERENCE.with_suffix(".tmp")
+            temp.write_text(name, encoding="utf-8")
+            temp.replace(PREFERENCE)
+            self.selected = name
+            self._generation += 1
+            self._reason = ""
 
     def stop(self, reason="", generation=None):
         with self._lock:
