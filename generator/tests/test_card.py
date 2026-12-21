@@ -22,7 +22,7 @@ from app.card import (
     png_command,
     to_card,
 )
-from app import config, session
+from app import config, session, storage
 from app.routes import monsters
 from tests.helpers import make_output, upload
 
@@ -240,7 +240,8 @@ def test_generate_saves_card_number(client):
         photo_id = upload(client, animal="ゴリラ")["photo_id"]
         data = client.post("/api/generate", data={"photo_id": photo_id}).json()
         assert data["ok"] is True, data
-        result = json.loads((config.OUTPUTS_DIR / data["output_dir"] / "result.json").read_text(encoding="utf-8"))
+        # 候補の保存(裏のスレッド)が result.json を差しかえる瞬間と重なっても読めるよう、アプリと同じ読み方にする
+        result = storage.read_result(config.OUTPUTS_DIR / data["output_dir"])
         assert data["output_dir"].startswith(datetime.now().strftime("%Y%m%d"))
         nos.append(result["card"]["no"])
         assert client.get("/api/card-data/" + photo_id).json()["no"] == result["card"]["no"]

@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app import config, moods, prompts
+from app import config, moods, prompts, storage
 from app.animals import ALL_ANIMALS
 from app.prompts import (AQUATIC_BODY_TYPES, BUG_POSES, MOOD_STYLES, body_type, build_describe_prompt,
                          build_image_prompt, mood_describe_paragraph, pose_candidates)
@@ -137,7 +137,8 @@ def test_generate_saves_mood(client, monkeypatch):
     photo_id = upload(client, "ライオン", "cute")["photo_id"]
     data = client.post("/api/generate", data={"photo_id": photo_id}).json()
     assert data["ok"], data
-    result = json.loads((config.OUTPUTS_DIR / data["output_dir"] / "result.json").read_text(encoding="utf-8"))
+    # 候補の保存(裏のスレッド)が result.json を差しかえる瞬間と重なっても読めるよう、アプリと同じ読み方にする
+    result = storage.read_result(config.OUTPUTS_DIR / data["output_dir"])
     assert result["settings"]["mood"] == "cute"
     assert result["monster"]["design_plan"]["mood"] == "cute"
     assert MOOD_STYLES["cute"]["simple"] in result["image_prompt"]

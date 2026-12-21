@@ -1,6 +1,5 @@
 """絵の候補(「ほかの すがた」。2026年12月7日)のテスト。からうちモードなので料金0円。"""
 
-import json
 import time
 
 import pytest
@@ -9,7 +8,7 @@ from fastapi.testclient import TestClient
 import app.main as main
 from app import config, generator, openai_client, recognizer, session, pipeline
 from app.image_store import same_pixels
-from app.storage import monster_path
+from app.storage import monster_path, read_result
 from app.recognizer import choose_plan, variant_plan
 from app.ws_manager import ws_manager
 from tests.helpers import upload
@@ -44,7 +43,8 @@ def wait_for(check, seconds=5.0):
 
 
 def result_of(data):
-    return json.loads((config.OUTPUTS_DIR / data["output_dir"] / "result.json").read_text(encoding="utf-8"))
+    # 候補の保存(裏のスレッド)が result.json を差しかえる瞬間と重なっても読めるよう、アプリと同じ読み方にする
+    return read_result(config.OUTPUTS_DIR / data["output_dir"]) or {}
 
 
 def test_failed_save_consumes_id_and_records_candidate_costs(client, monkeypatch):
