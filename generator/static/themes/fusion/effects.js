@@ -1417,9 +1417,9 @@
   //   2.2 pop  割れる(現行の殻・閃光・衝撃波・揺れ・葉と花びら・crack。ファンファーレの主音)。showCard() はここで1回
   //   2.4〜2.8 絵の先行公開:光の中から 大きな絵が出て 少し弾んで止まる
   //   2.8〜3.3 属性の一撃:絵の外周から 属性ごとの粒・形が1回広がる
-  //   3.3〜4.3 「たんじょう！」が 絵の下のふち(顔を避ける)に弾んで着地 + 着地音
-  //   4.3〜4.8 大きな絵が カードの絵枠へ縮んで収まる(同じコマで本物の絵に入れかえる)・枠と説明欄が出る
-  //   4.8〜5.3 カード完成:縁と後光が光り、虹の光沢が1回横切る → 標準の光に落ちつく。ここで Promise を解決
+  //   3.8〜5.1 「たんじょう！」が 絵の下のふち(顔を避ける)に弾んで着地 + 着地音
+  //   5.1〜5.6 大きな絵が カードの絵枠へ縮んで収まる(同じコマで本物の絵に入れかえる)・枠と説明欄が出る
+  //   5.6〜6.1 カード完成:縁と後光が光り、虹の光沢が1回横切る → 標準の光に落ちつく。ここで Promise を解決
   //   名前が決まった瞬間(#card-name に pop が付く)に「〇〇！！」(表示だけ。データには「！！」を付けない)
   // ----------------------------------------------------------------------
   const BIRTH_Q = new URLSearchParams(location.search);
@@ -1989,7 +1989,7 @@
     clear(limitRing)();
     stopBurst();
     restoreLoops();
-    stage.classList.remove("born-still", "born-focus", "born-pull");
+    stage.classList.remove("born-still", "born-focus", "born-pull", "born-max");
     gsap.killTweensOf([...bornParts, ...pillars, ...title.children, cardImg, headline, inflow]);
     gsap.set([hush, rays, ring, ...pillars, aura, art, title, nameShout, cardGlow, foil, boltSvg], { clearProps: "all" });
     gsap.set([cardImg, headline, inflow], { clearProps: "opacity,visibility,transform" });
@@ -2000,6 +2000,8 @@
 
   function birth(showCard, limitLevel = 0) {
     resetBornFx();
+    // 見本の誕生だけ &limit=5 で超覚醒を再生。本番は連打で到達したレベルを使う。
+    if (BIRTH_Q.get("demo") && BIRTH_Q.get("play") === "birth" && BIRTH_Q.get("limit") === "5") limitLevel = 5;
     birthSerial += 1;
     stopMotes();
     const eggOn = eggVisible();
@@ -2039,6 +2041,10 @@
     const holdSeconds = .6;
     tl.addLabel("still", g + gatherSeconds);
     tl.addLabel("pop", g + gatherSeconds + holdSeconds);
+    // 絵を見せる間を文字の前に0.5秒、文字の後に0.3秒追加。着地音とカードへの受け渡しも一緒に動かす。
+    tl.addLabel("caption", "pop+=1.6");
+    tl.addLabel("dock", "caption+=1.3");
+    tl.addLabel("completeCard", "dock+=0.5");
     gather.style.setProperty("--gather-time", gatherSeconds + "s");
     tl.add(() => {
       openGather();
@@ -2109,8 +2115,10 @@
       { scale: 2.1, rotation: RM ? 0 : 40, duration: 1.0, ease: "power2.out", immediateRender: false }, "pop");
     tl.to(gust, { opacity: 0, duration: 0.5, ease: "power1.in" }, "pop+=0.5");
     tl.to(point, { scale: 4, opacity: 0, duration: 0.4, ease: "power2.out" }, "pop");
-    // s4 にする(showCard は ここで1回だけ)。カードは 4.3秒まで隠しておき、本物の絵も 入れかえまで 消しておく
+    // s4 にする(showCard は ここで1回だけ)。カードは dock まで隠しておき、本物の絵も 入れかえまで 消しておく
     tl.add(() => {
+      // s4 に切り替えると連打の記録が消えるので、今回の誕生用に残す。
+      stage.classList.toggle("born-max", limitLevel === 5);
       showCard();
       gsap.set(card, { autoAlpha: 0 });
       if (hasArt) gsap.set(cardImg, { opacity: 0 });
@@ -2165,7 +2173,7 @@
       // 5. 属性の一撃(2.8〜3.3)
       typeBurst(tl, tl.labels.pop + 0.6, fxType, power);
 
-      // 6. 「たんじょう！」(3.3〜4.3):絵の下のふち(顔を避ける)に 1文字ずつ 弾んで着地
+      // 6. 「たんじょう！」(3.8〜5.1):絵の下のふち(顔を避ける)に 1文字ずつ 弾んで着地
       tl.add(() => {
         title.style.setProperty("--born-color", TYPE_LIGHT[fxType]);
         title.style.setProperty("--born-deep", TYPE_DEEP[fxType]);
@@ -2179,13 +2187,13 @@
         if (RM) gsap.fromTo(chars, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, stagger: 0.04 });
         else gsap.fromTo(chars, { y: -150, scale: 0.3, autoAlpha: 0, rotation: () => rnd(-25, 25) },
           { y: 0, scale: 1, autoAlpha: 1, rotation: 0, duration: 0.5, ease: "back.out(2.4)", stagger: 0.065 });
-      }, "pop+=1.1");
+      }, "caption");
       // 最後の文字が着いたところで 着地の音と 小さな はずみ
-      tl.add(landPop, "pop+=1.6");
-      if (!RM) tl.fromTo(title, { scaleY: 1 }, { keyframes: { scaleY: [1, 0.86, 1.06, 1], scaleX: [1, 1.08, 0.97, 1] }, duration: 0.3, ease: "power1.out", transformOrigin: "50% 100%" }, "pop+=1.6");
-      tl.to(title, { autoAlpha: 0, y: 30, duration: 0.3, ease: "power2.in" }, "pop+=2.0");
+      tl.add(landPop, "caption+=0.5");
+      if (!RM) tl.fromTo(title, { scaleY: 1 }, { keyframes: { scaleY: [1, 0.86, 1.06, 1], scaleX: [1, 1.08, 0.97, 1] }, duration: 0.3, ease: "power1.out", transformOrigin: "50% 100%" }, "caption+=0.5");
+      tl.to(title, { autoAlpha: 0, y: 30, duration: 0.3, ease: "power2.in" }, "dock-=0.1");
 
-      // 7. カードへ収まる(4.3〜4.8):#card-img の位置へ 縮める。カードは 隠れていても 形は決まっているので 測れる
+      // 7. カードへ収まる(5.1〜5.6):#card-img の位置へ 縮める。カードは 隠れていても 形は決まっているので 測れる
       const flip = { x: 0, y: 0, s: 1 };
       tl.add(() => {
         const sr = stage.getBoundingClientRect();
@@ -2196,24 +2204,24 @@
         flip.x = cx - ART.cx;
         flip.y = cy - ART.cy;
         flip.s = w / ART.w;
-      }, "pop+=2.08");
-      tl.to(art, { x: () => flip.x, y: () => flip.y, scale: () => flip.s, duration: 0.5, ease: "power3.inOut" }, "pop+=2.1");
-      tl.to(art, { "--born-frame": 0, duration: 0.4 }, "pop+=2.1");
-      tl.to(aura, { opacity: 0, duration: 0.3 }, "pop+=2.1");
-      tl.fromTo(card, { autoAlpha: 0, scale: 0.97 }, { autoAlpha: 1, scale: 1, duration: 0.45, ease: "power2.out" }, "pop+=2.15");
-      tl.from($$(".card-head, .card-foot"), { autoAlpha: 0, y: 24, duration: 0.35, ease: "power2.out", stagger: 0.08 }, "pop+=2.3");
-      tl.to(headline, { opacity: 1, duration: 0.4 }, "pop+=2.2");
+      }, "dock-=0.02");
+      tl.to(art, { x: () => flip.x, y: () => flip.y, scale: () => flip.s, duration: 0.5, ease: "power3.inOut" }, "dock");
+      tl.to(art, { "--born-frame": 0, duration: 0.4 }, "dock");
+      tl.to(aura, { opacity: 0, duration: 0.3 }, "dock");
+      tl.fromTo(card, { autoAlpha: 0, scale: 0.97 }, { autoAlpha: 1, scale: 1, duration: 0.45, ease: "power2.out" }, "dock+=0.05");
+      tl.from($$(".card-head, .card-foot"), { autoAlpha: 0, y: 24, duration: 0.35, ease: "power2.out", stagger: 0.08 }, "dock+=0.2");
+      tl.to(headline, { opacity: 1, duration: 0.4 }, "dock+=0.1");
       // 着いた同じコマで 本物の絵を見せ、大きな絵を消す(二重にも 空白にも ならない)
-      tl.set(cardImg, { opacity: 1 }, "pop+=2.6");
-      tl.set(art, { autoAlpha: 0 }, "pop+=2.6");
+      tl.set(cardImg, { opacity: 1 }, "completeCard");
+      tl.set(art, { autoAlpha: 0 }, "completeCard");
     } else {
       // 絵が まだ届いていない:大きく見せずに カードだけ出す(画面は止めない)
       tl.fromTo(card, { autoAlpha: 0, scale: 0.9 }, { autoAlpha: 1, scale: 1, duration: 0.6, ease: "back.out(1.4)" }, "pop+=0.4");
       tl.to(headline, { opacity: 1, duration: 0.4 }, "pop+=0.4");
     }
 
-    // 8. カード完成(4.8〜5.3):縁と後光が強く光り、虹の光沢が1回横切る → 標準の光へ
-    const done = tl.labels.pop + (hasArt ? 2.6 : 1.0);   // 秒(数で持つ。"pop+=…" の文字に 足すと 位置が こわれる)
+    // 8. カード完成(5.6〜6.1):縁と後光が強く光り、虹の光沢が1回横切る → 標準の光へ
+    const done = hasArt ? tl.labels.completeCard : tl.labels.pop + 1;
     tl.add(() => {
       cardGlow.style.setProperty("--born-color", TYPE_LIGHT[fxType]);
     }, done);

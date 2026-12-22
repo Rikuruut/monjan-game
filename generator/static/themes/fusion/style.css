@@ -2621,6 +2621,42 @@ html:not(.fx) [data-scene="s4"] .card { animation: card-born 0.8s cubic-bezier(.
   mix-blend-mode: screen;
 }
 
+/* 超覚醒の誕生。閃光の回数と属性ごとの粒はそのままに、絵の外側に金の光を重ねる。 */
+.born-max .fx-flash {
+  background: radial-gradient(circle at 50% 48%, white 0%, #fff7cc 40%, #ffc441cc 100%);
+}
+.born-max .born-art {
+  box-shadow: 0 0 0 calc(4px * var(--born-frame)) rgb(255 253 222 / var(--born-frame)),
+    0 0 0 calc(11px * var(--born-frame)) rgb(255 199 49 / var(--born-frame)),
+    0 0 0 calc(14px * var(--born-frame)) rgb(255 248 183 / var(--born-frame)),
+    0 0 65px 18px rgb(255 190 28 / calc(.95 * var(--born-frame))),
+    0 0 145px 46px rgb(255 221 85 / calc(.6 * var(--born-frame)));
+}
+/* 四隅の金細工も絵と一緒に縮み、カードに重なる前に消える。 */
+.born-max .born-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: var(--born-frame);
+  --corner: #fffce0 22px, #eca51c 23px 27px, #fff6a6 28px 32px, transparent 33px 40px, #ffed88 41px 44px, transparent 45px;
+  background: linear-gradient(135deg, var(--corner)), linear-gradient(225deg, var(--corner)),
+    linear-gradient(45deg, var(--corner)), linear-gradient(315deg, var(--corner));
+}
+.born-max .born-title span {
+  color: #542601;
+  -webkit-text-stroke-color: #ffdc56;
+  text-shadow: 0 8px 0 #7c3609, 0 0 24px #fff8ac;
+}
+.born-max .born-card-glow {
+  box-shadow: 0 0 0 4px #fff8c9, 0 0 0 9px #ffc52d, 0 0 42px 14px #ffd349,
+    0 0 130px 43px var(--born-color);
+}
+.born-max .born-foil {
+  background: linear-gradient(113deg, transparent 17%, #ffb73180 24%, #fff4ad 27%, transparent 30%,
+    #ff83caad 37%, #af8bffb0 41%, #67eaffbf 45%, white 48%, #75ffbcad 51%, #ffe868cc 56%,
+    #ff98549c 60%, transparent 67%, #fff6b3 71%, #ffc43773 74%, transparent 81%);
+}
+
 /* 合体直後のお手本。撮影前と同じ操作盤の上にモンモンを置く。 */
 .mash-guide {
   --gold: #f2c14e;
