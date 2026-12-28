@@ -125,7 +125,7 @@ def page():
     html = swap(html, 'content="width=device-width, initial-scale=1.0"', 'content="width=device-width, initial-scale=1, minimum-scale=1"')
     # スマホは 短い版へ(重い絵を 読みはじめる前に。反対の条件は phone.html)
     html = swap(html, '<meta charset="UTF-8">', '<meta charset="UTF-8">\n  <script>if (Math.min(screen.width, screen.height) < 600) location.replace("phone.html" + location.search);</script>')
-    html = swap(html, "</title>", '</title>\n  <link rel="icon" type="image/png" href="/static/phone/favicon-32.png">')
+    html = swap(html, "</title>", '</title>\n  <link rel="icon" type="image/png" sizes="32x32" href="assets/icon-32.png">\n  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">\n  <link rel="apple-touch-icon" href="assets/icon-180.png">')
     html = swap(html, "れんだの おてほん", "連打のお手本")
     html = swap(html, "ひかった ボタン</span>を れんだして", "光ったキー</span>を連打して")
     html = swap(html, "パワー</span>を おくろう！", "パワー</span>を送ろう！")
@@ -246,6 +246,18 @@ def webp(source):
     return out.getvalue()
 
 
+def icon(size):
+    """タブと ホーム画面のアイコン。元は 展示版の「モンじゃん！.exe」と同じ絵(tools/launcher/build.ps1)"""
+    art = Image.open(ROOT / "design/windows-icon/a3.png").convert("RGBA").resize((size, size), Image.LANCZOS)
+    if size == 180:   # iPhone の ホーム画面。すきとおった角は 黒くなるので、ふちの金で うめる
+        back = Image.new("RGBA", art.size, "#e8a417")
+        back.alpha_composite(art)
+        art = back.convert("RGB")
+    out = io.BytesIO()
+    art.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
 def main():
     done, written, pages = set(), set(), {}
 
@@ -303,6 +315,8 @@ def main():
     emit(".nojekyll", "")   # GitHub Pages に ファイルを そのまま配ってもらう
     for source in [p for p in (DEMO / "assets").rglob("*") if p.is_file()]:
         emit(source.relative_to(DEMO).as_posix(), source.read_bytes())
+    for size in (32, 180, 192):
+        emit(f"assets/icon-{size}.png", icon(size))
 
     # 名前を その場で組み立てて読む絵(卵の進化)。たまご3つの タイプの分だけ
     for key in ("fire", "water", "nature", "light", "thunder", "dark", "wind", "earth", "neutral"):

@@ -51,6 +51,7 @@ http://127.0.0.1:8123/monjan-demo/ を開く。止めるときは Ctrl + C。
 ## 素材の出どころ
 - モンスターの絵:展示版の AI(`generator/outputs/` の `20261208_231603`・`20261219_134543`・`20261222_133653`)
 - 紹介の窓のロウガライド:`battle/public/monsters/boss_wolf_bicycle.png`
+- タブとホーム画面のアイコン:`design/windows-icon/a3.png`(展示版の「モンじゃん！.exe」と同じ絵。`build.py` が 3つの大きさに縮める)
 - やかん・はさみ・自転車:自分たちで撮った写真(自転車は、メーカー名・車種名・登録シールを消してある)
 - くし:Nataliya Vaitkevich / Pexels( https://www.pexels.com/photo/black-comb-on-white-surface-8468152/ )
 - バトルの動画3本:体験版のバトルを Edge で動かして撮り、約29秒に切りつないだもの(音なし・960×540・1本 約3MB)。バトルの見た目や、文・たまごのモンスターを変えたら撮り直す
