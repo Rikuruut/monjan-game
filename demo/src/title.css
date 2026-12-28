@@ -1,0 +1,93 @@
+/* タイトル(パソコンの index.html と スマホの phone.html で 共通)。見た目は 展示版のタイトル(battle/src/styles/title.css)と同じ。
+   大きさは 1920×1080 の舞台の px に --t を かける(スマホは phone.css で 小さくする)。背景は それぞれの CSS で */
+.title-screen { --t: 1px; --gold: #f2c14e; cursor: pointer; }
+
+.title-logo { position: relative; width: calc(1260 * var(--t)); margin: 0; }
+.title-logo img { display: block; width: 100%; height: auto; filter: drop-shadow(0 calc(14 * var(--t)) 0 #0d221944); }
+.title-logo span {
+  position: absolute;
+  right: 4%;
+  bottom: 1%;
+  padding: calc(4 * var(--t)) calc(30 * var(--t)) calc(8 * var(--t));
+  border-radius: 999px;
+  background: var(--sun);
+  box-shadow: 0 0 0 calc(5 * var(--t)) var(--ink), 0 calc(8 * var(--t)) 0 calc(5 * var(--t)) var(--forest-deep);
+  color: var(--ink);
+  font: 800 calc(36 * var(--t))/1.4 var(--font-body);
+  rotate: -4deg;
+}
+
+/* ---- スタートの札:紺の地に 金の字・金のふち ---- */
+.title-start { position: relative; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.title-start__glow {
+  position: absolute;
+  inset: calc(-26 * var(--t)) calc(-40 * var(--t));
+  border-radius: 999px;
+  background: radial-gradient(closest-side, #ffe9a8d9, #ffe9a855 60%, transparent);
+  opacity: 0.7;
+}
+.title-start__body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(30 * var(--t));
+  min-width: calc(640 * var(--t));
+  height: calc(142 * var(--t));
+  padding: 0 calc(56 * var(--t));
+  border-radius: 999px;
+  background: linear-gradient(#3a5aa8, #24438c 45%, #142a5e);
+  box-shadow:
+    inset 0 calc(-8 * var(--t)) 0 #0a183a88,
+    inset 0 calc(6 * var(--t)) 0 #ffffff40,
+    0 0 0 calc(7 * var(--t)) var(--gold),
+    0 0 0 calc(11 * var(--t)) var(--forest-deep),
+    0 calc(14 * var(--t)) 0 calc(11 * var(--t)) #061510;
+}
+.title-start__label {
+  background: linear-gradient(#fff3c2 10%, var(--sun) 45%, var(--gold) 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 calc(4 * var(--t)) 0 #0a183a);
+  font: 400 calc(74 * var(--t))/1.2 var(--font-title);
+  letter-spacing: 0.04em;
+}
+.title-start .key-cap { margin: 0; font-size: calc(46 * var(--t)); }
+.title-screen:active .title-start__body { translate: 0 calc(8 * var(--t)); }
+.title-start:focus-visible { outline: none; }
+.title-start:focus-visible .title-start__body { outline: calc(5 * var(--t)) dashed #fff; outline-offset: calc(22 * var(--t)); }
+
+.title-hint {
+  margin: 0;
+  color: #fff;
+  font: 800 max(15px, calc(30 * var(--t)))/1.5 var(--font-body);
+  -webkit-text-stroke: calc(8 * var(--t)) var(--ink);
+  paint-order: stroke fill;
+}
+
+/* ロゴの絵と 字体が 読めてから 出す(title.js) */
+.title-screen:not(.is-ready) > * { opacity: 0; }
+
+/* ロゴが 上から落ちて はずみ、札と 案内が ポンと出る。そのあと ロゴは ゆれ、札は 脈打って呼びかける */
+@media (prefers-reduced-motion: no-preference) {
+  .is-ready .title-logo { animation: title-land 1.03s 0.1s both; }
+  .is-ready .title-logo img { animation: title-float 4s ease-in-out 1.2s infinite alternate; }
+  .is-ready .title-start { animation: title-pop 0.5s cubic-bezier(.34, 1.7, .5, 1) 0.7s both; }
+  .is-ready .title-start__body { animation: title-pulse 1.6s ease-in-out 1.2s infinite; }
+  .is-ready .title-start__glow { animation: title-glow 1.6s ease-in-out infinite; }
+  .is-ready .title-hint { animation: title-pop 0.5s cubic-bezier(.34, 1.7, .5, 1) 0.95s both; }
+}
+@keyframes title-land {
+  0% { opacity: 0; translate: 0 calc(-520 * var(--t)); rotate: -10deg; scale: 1; animation-timing-function: cubic-bezier(.55, .06, .68, .19); }
+  41% { opacity: 1; translate: 0 0; rotate: 0deg; scale: 1; }
+  47% { scale: 1.12 0.86; }
+  60% { scale: 0.95 1.06; }
+  74% { scale: 1.02 0.98; }
+  87% { scale: 0.995 1.005; }
+  100% { opacity: 1; translate: 0 0; rotate: 0deg; scale: 1; }
+}
+@keyframes title-pop { from { opacity: 0; translate: 0 30px; scale: 0.4; } }
+@keyframes title-float { to { translate: 0 calc(-14 * var(--t)); } }
+@keyframes title-pulse { 50% { scale: 1.05; } }
+@keyframes title-glow { from, to { opacity: 0.35; } 50% { opacity: 1; } }

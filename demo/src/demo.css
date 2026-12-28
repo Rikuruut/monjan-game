@@ -1,0 +1,207 @@
+/* 体験版だけの見た目。展示版の style.css のあとに読む。
+   3色のボタンを キーボードのキーに置きかえるので、展示版の細かい指定に勝てるよう #stage から書く */
+
+/* キーの絵と 消音ボタンは keys.css(バトルの画面と 共通) */
+.glyph-text { font-family: var(--font-body); font-weight: 800; fill: var(--ink); }
+.glyph-line { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- 上の段 ---- */
+#stage .signboard h1 small { padding: 2px 14px 4px; border-radius: 999px; background: var(--sun); color: var(--ink); }
+#stage .lamps { margin-right: 176px; }
+
+/* ---- タイトル(中身は title.css)。出ているあいだ、うしろの画面は 見せず・さわれなくする ---- */
+#stage > .title-screen {
+  position: absolute;
+  z-index: 50;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 40px;
+  background:
+    linear-gradient(transparent 61%, #0d22195c 82%, #0d2219a8),
+    url("/static/battle/backgrounds/fantasy-title-soft.webp") 50% 50% / cover;
+}
+#stage:has(> .title-screen) > :not(.title-screen, .mute) { visibility: hidden; }
+#stage .title-start { margin-top: 26px; }
+#stage .title-hint { margin-top: 40px; }
+.touch .title-start .key-cap { display: none; }
+
+/* ---- えらぶ画面 ---- */
+#stage[data-scene="s1"] .scene-art { display: none; }
+.egg-shelf {
+  position: absolute;
+  z-index: 4;
+  top: 262px;
+  left: 96px;
+  right: 96px;
+  display: none;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px;
+}
+#stage[data-scene="s1"] .egg-shelf { display: grid; }
+.egg-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 588px;
+  padding: 26px 16px 0;
+  border: 4px solid #6cc04a88;
+  border-radius: 28px;
+  background: #173a2ed9;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.18s cubic-bezier(.2, 1.5, .4, 1), border-color 0.12s, background-color 0.12s;
+}
+.egg-slot__egg { position: relative; width: 190px; height: 262px; filter: drop-shadow(0 12px 8px #0d2219aa); }
+.egg-slot__shell { width: 100%; height: 100%; clip-path: url(#shelf-egg); }
+.egg-slot__q {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 400 130px/1 var(--font-title);
+  color: #b8864b;
+  text-shadow: 0 4px 0 #fff8e6;
+}
+.egg-slot__pair { display: flex; align-items: center; gap: 14px; margin-top: 24px; height: 124px; }
+.egg-slot__pair img { width: 124px; height: 124px; border: 5px solid var(--cream); border-radius: 50%; object-fit: cover; background: var(--cream); }
+.egg-slot__pair i { font: 400 46px/1 var(--font-title); color: var(--sun); }
+.egg-slot__name { margin-top: 18px; font: 400 34px/1.2 var(--font-title); color: var(--white); white-space: nowrap; }
+.egg-slot__hint { display: none; margin-top: 14px; font-weight: 800; font-size: 26px; color: var(--sun); }
+.egg-slot[aria-selected="true"] {
+  transform: translateY(-12px) scale(1.03);
+  border-color: var(--sun);
+  background: #24583fee;
+  box-shadow: 0 0 0 5px var(--ink), 0 0 46px 6px #ffe9a877;
+}
+.egg-slot[aria-selected="true"] .egg-slot__hint { display: block; }
+.egg-slot[aria-selected="true"] .egg-slot__egg { animation: egg-wobble 1.5s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes egg-wobble { 0%, 52%, 100% { rotate: 0deg; } 62% { rotate: -5deg; } 74% { rotate: 5deg; } 86% { rotate: -3deg; } }
+
+/* 鍵つきの枠:たまごは かげだけ */
+.egg-slot--locked { border-style: dashed; border-color: #ffe9a8aa; }
+.egg-slot--locked .egg-slot__shell { filter: brightness(0) opacity(0.38); }
+.egg-slot--locked .egg-slot__q { font-size: 96px; text-shadow: none; }
+.egg-slot--locked .egg-slot__name { font: 800 24px/1.2 var(--font-body); }
+.egg-slot__lock { padding: 12px 20px; border-radius: 999px; background: var(--sun); color: var(--ink); font-weight: 800; font-size: 23px; white-space: nowrap; }
+
+/* ---- 展示版の紹介(舞台の外に出る窓なので、大きさは --scale で合わせる)---- */
+.full-version {
+  top: 50%;
+  left: 50%;
+  width: 1500px;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 44px 56px 40px;
+  border: 6px solid var(--sun);
+  border-radius: 32px;
+  background: var(--forest);
+  color: var(--white);
+  font-family: var(--font-body);
+  text-align: center;
+  translate: -50% -50%;
+  scale: var(--scale);
+}
+.full-version:modal { overscroll-behavior: contain; }
+.full-version::backdrop { background: #06150fcc; overflow: hidden; overscroll-behavior: contain; }
+.full-version h1 { margin: 0; font: 400 46px/1.3 var(--font-title); color: var(--sun); }
+.full-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 72px; margin: 36px 0 34px; padding: 0; list-style: none; }
+.full-steps li { position: relative; display: grid; gap: 10px; justify-items: center; }
+.full-steps li + li::before {
+  content: "";
+  position: absolute;
+  left: -52px;
+  top: 128px;
+  width: 32px;
+  height: 48px;
+  background: var(--sun);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.full-steps li > img, .full-mix { width: 100%; height: 304px; border-radius: 20px; object-fit: cover; }
+.full-mix { display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--forest-deep); }
+.full-mix img { width: 164px; height: 164px; border: 5px solid var(--cream); border-radius: 50%; object-fit: cover; }
+.full-mix i { font: 400 48px/1 var(--font-title); color: var(--sun); }
+.full-steps b { font: 400 38px/1.2 var(--font-title); }
+.full-steps li > span:last-child { font-weight: 800; font-size: 25px; white-space: nowrap; }
+.full-close { padding: 16px 40px 20px; border: 0; border-radius: 20px; background: var(--leaf); color: var(--ink); font: 400 32px/1.2 var(--font-title); cursor: pointer; }
+.full-close:focus-visible { outline: 5px solid var(--sun); outline-offset: 5px; }
+.touch .full-close .key-cap { display: none; }
+
+/* ---- あわせる・がったい ---- */
+#stage[data-scene="s2"] .center-mark {
+  color: var(--white);
+  text-shadow: -4px -4px 0 var(--ink), 4px -4px 0 var(--ink), -4px 4px 0 var(--ink), 4px 4px 0 var(--ink), 0 8px 0 var(--ink);
+}
+#stage .status-steps li { white-space: nowrap; }
+
+/* ---- 誕生のあと:もとの物と動物をカードの左右に ---- */
+#stage[data-scene="s4"] .lamps { visibility: hidden; }   /* 名のりの大きな字と 重なるので */
+#stage .born-name { font-size: 112px; }
+.born-from { position: absolute; z-index: 5; top: 330px; display: none; width: 300px; margin: 0; text-align: center; }
+.born-from--object { left: 200px; }
+.born-from--animal { right: 200px; }
+#stage[data-scene="s4"].born-done .born-from { display: block; animation: born-from-in 0.5s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes born-from-in { from { opacity: 0; scale: 0.7; } }
+.born-from img { width: 260px; height: 260px; border: 8px solid var(--cream); border-radius: 50%; object-fit: cover; background: var(--cream); box-shadow: 0 0 0 5px var(--ink); }
+.born-from figcaption { margin-top: 18px; font: 400 40px/1.2 var(--font-title); text-shadow: 0 0 10px var(--ink), 0 4px 0 var(--ink); }
+
+/* ---- 操作盤:[←] [ Enter ⏎ ] [→](どの場面も この並び)---- */
+#stage .deck { --key-w: 104px; }
+#stage .knob { top: 20px; width: 190px; gap: 0; }
+/* left は キーの まんなか */
+#stage .knob[data-pos="left"]   { left: 752px; width: 120px; }
+#stage .knob[data-pos="center"] { left: 960px; width: 280px; --key-w: 240px; }
+#stage .knob[data-pos="right"]  { left: 1168px; width: 120px; }
+#stage .knob :is(.knob-face, .knob-base, .knob-ring) { width: var(--key-w); height: 88px; border-radius: 20px; }
+#stage .knob .knob-face {
+  background: linear-gradient(var(--key-top), var(--key-face));
+  box-shadow: inset 0 3px 0 #fff, inset 0 -6px 0 rgb(120 90 40 / 0.18), 0 0 0 5px var(--ink);
+}
+#stage .knob .knob-base {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  background: var(--key-side);
+  box-shadow: 0 0 0 5px var(--ink), 0 10px 0 5px #04110b;
+}
+#stage .knob .knob-face::before { content: none; }
+#stage .knob .knob-face::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  background: none;
+  transform: none;
+  color: var(--ink);
+  font: 800 38px/1 var(--font-body);
+}
+#stage .knob[data-pos="left"] .knob-face::after   { content: "←"; }
+#stage .knob[data-pos="right"] .knob-face::after  { content: "→"; }
+#stage .knob[data-pos="center"] .knob-face::after { content: "Enter ⏎"; }
+.touch #stage .knob[data-pos="center"] .knob-face::after { content: "OK"; }
+#stage .knob .knob-mark { display: none; }
+#stage .knob .knob-label { margin-top: 22px; min-height: 1.2em; font-family: var(--font-body); font-weight: 800; font-size: 26px; color: var(--white); }
+#stage .knob:disabled .knob-face { background: linear-gradient(#cfcab8, #b3ad98); }
+#stage .knob:disabled .knob-face::after { color: #6c6a5c; }
+#stage .knob.empty { visibility: hidden; }
+/* えらぶ画面の ← → の下の言葉(もとの札は 空) */
+#stage[data-scene="s1"] .knob:not([data-pos="center"]) .knob-label::before { content: "選ぶ"; }
+/* いま押すキー:金の光だけ(ほかは弱まる)。となりのキーに かかる 左右の矢じりは 出さない */
+#stage .knob .knob-ring { --call-light: var(--key-light); left: 50%; translate: -50% 0; }
+#stage[data-scene="s3"] .knob.call-target .knob-ring { box-shadow: 0 4px 0 12px #fffdeb, 0 4px 34px 24px var(--key-light); }
+#stage[data-scene="s3"] .knob .knob-ring::after { border-radius: 20px; }
+#stage[data-scene="s3"] .knob.call-target::before,
+#stage[data-scene="s3"] .knob.call-target::after { content: none; }
+
+/* ---- 卵の吹き出しと、はじめのお手本の キー ---- */
+#stage .pad-mark { border-radius: 22%; background: linear-gradient(var(--key-top), var(--key-face)); }
+#stage .egg-call .pad-mark::before { content: none; }
+#stage .mash-example .pad-mark { border-color: var(--ink); }
+#stage .mash-example .pad-mark--center::after { border-radius: 28%; }

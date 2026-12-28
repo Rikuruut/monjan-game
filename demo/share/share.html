@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- リンクを貼ったときに出る 紹介の画像(1200×630)のもと。中身は見せない(design/portfolio-demo.md の 柱1)。撮り方は ../README.md -->
+<html lang="ja">
+<meta charset="UTF-8">
+<link rel="stylesheet" href="../dist/static/vendor/fonts/gacha.css">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { position: relative; width: 1200px; height: 630px; overflow: hidden; color: #fff; font-family: "Dela Gothic One"; background: #0d2219 url("../dist/static/themes/fusion/bg.webp") center 40% / cover; }
+  body::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(8 30 20 / 0.42), rgb(8 30 20 / 0.12) 45%, rgb(8 30 20 / 0.72)); }
+  body > * { position: absolute; }
+  .logo { left: 44px; top: 26px; width: 420px; filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.55)); }
+  .words { left: 496px; right: 40px; top: 58px; text-align: center; }
+  h1, p { -webkit-text-stroke: 12px #0d2219; paint-order: stroke fill; }
+  h1 { font-size: 78px; font-weight: 400; line-height: 1.2; color: #ffe28a; white-space: nowrap; }
+  p { font-size: 31px; line-height: 1.5; }
+  ul { display: flex; justify-content: center; gap: 44px; inset: auto 0 26px; padding: 0; list-style: none; }
+  li { display: grid; justify-items: center; width: 300px; }
+  .egg { position: relative; height: 252px; filter: drop-shadow(0 12px 16px rgb(0 0 0 / 0.5)); }
+  .egg img { display: block; height: 100%; aspect-ratio: 192 / 264; clip-path: url(#egg-shape); }
+  .egg b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 122px; font-weight: 400; color: #b98238; }
+  .pair { display: flex; align-items: center; gap: 12px; margin-top: -22px; font-size: 38px; color: #ffe28a; z-index: 1; -webkit-text-stroke: 8px #0d2219; paint-order: stroke fill; }
+  .pair img { width: 104px; height: 104px; border-radius: 50%; border: 5px solid #fff8dc; object-fit: cover; background: #fff8dc; box-shadow: 0 6px 14px rgb(0 0 0 / 0.45); }
+</style>
+<svg width="0" height="0"><defs><clipPath id="egg-shape" clipPathUnits="objectBoundingBox">
+    <path transform="scale(0.00520833 0.00378788) translate(-14 -8)" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+  </clipPath></defs></svg>
+<img class="logo" src="../dist/static/phone/logo.webp" alt="">
+<div class="words"><h1>何が生まれる？</h1><p>ブラウザで遊べる体験版</p></div>
+<ul></ul>
+<script src="../dist/eggs.js"></script>
+<script>
+  for (const egg of MONJAN_EGGS) document.querySelector("ul").insertAdjacentHTML("beforeend", `<li><div class="egg"><img src="../dist/static/themes/fusion/eggs/base.webp" alt=""><b>?</b></div>
+    <div class="pair"><img src="../dist/${egg.animalImage}" alt="">×<img src="../dist/${egg.objectImage}" alt=""></div></li>`);
+</script>
+</html>

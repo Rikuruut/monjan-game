@@ -1,0 +1,173 @@
+/* 体験版のバトルだけの見た目。展示版の CSS のあとに読む(3色のボタンを キーに・下の操作盤・2つからえらぶ札・おわりの画面) */
+
+/* ---- 押せるところ ---- */
+.cb-hand--choosing .cb-hand__cell, .cb-pack-stage--choose .cb-pack { cursor: pointer; }
+.stage { touch-action: manipulation; }
+
+/* ---- 操作盤:[←] [ Enter ⏎ ] [→](えらぶ画面の demo.css と 同じ位置・大きさ)---- */
+.deck-key {
+  position: absolute;
+  top: 20px;
+  display: grid;
+  justify-items: center;
+  width: 120px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--white);
+  cursor: pointer;
+  translate: -50% 0;
+  outline: none;
+}
+.deck-key[data-pos="left"]   { left: 752px; }
+.deck-key[data-pos="center"] { left: 960px; width: 280px; }
+.deck-key[data-pos="right"]  { left: 1168px; }
+.deck-key__face {
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 88px;
+  border-radius: 20px;
+  background: linear-gradient(var(--key-top), var(--key-face));
+  box-shadow: inset 0 3px 0 #fff, inset 0 -6px 0 rgb(120 90 40 / 0.18), 0 0 0 5px var(--ink), 0 10px 0 5px #04110b;
+  color: var(--ink);
+  font: 800 38px/1 var(--font-body);
+  transition: transform 0.08s;
+}
+.deck-key[data-pos="center"] .deck-key__face { width: 240px; }
+.deck-key:active .deck-key__face { transform: translateY(7px); }
+.deck-key__label { margin-top: 22px; font: 800 26px/1.2 var(--font-body); white-space: nowrap; }
+.deck-key:disabled { cursor: default; opacity: 0.45; }
+.deck-key:focus-visible .deck-key__face { outline: 4px solid var(--sun); outline-offset: 10px; }
+/* いま押すキー:うしろの光だけを ゆっくり 明るく(1.4秒に1回) */
+.deck-key--call::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 50%;
+  width: 240px;
+  height: 88px;
+  border-radius: 20px;
+  box-shadow: 0 4px 0 12px #fffdeb, 0 4px 34px 24px var(--key-light);
+  translate: -50% 0;
+  animation: deck-call 1.4s ease-in-out infinite;
+}
+@keyframes deck-call { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+/* ---- 連打勝負の 3色のボタン → キー ---- */
+.mash-duel__buttons .mash-duel__key--left,
+.mash-duel__buttons .mash-duel__key--center,
+.mash-duel__buttons .mash-duel__key--right {
+  border-radius: 18px;
+  background: linear-gradient(var(--key-top), var(--key-face));
+  color: transparent;
+  font-size: 0;
+  text-shadow: none;
+}
+.mash-duel__buttons i::after { color: var(--ink); font: 800 34px/1 var(--font-body); }
+.mash-duel__buttons .mash-duel__key--left::after { content: "←"; }
+.mash-duel__buttons .mash-duel__key--right::after { content: "→"; }
+.mash-duel__buttons .mash-duel__key--center { width: 150px; }
+.mash-duel__buttons .mash-duel__key--center::after { content: "Enter"; }
+.touch .mash-duel__buttons { display: none; }
+.touch .mash-duel__keys-text { font-size: 0; }
+.touch .mash-duel__keys-text::after { content: "画面を連打！"; font-size: 50px; }
+
+/* ---- 2つから えらぶ ---- */
+/* 1体目に かったあとは 2択だけ(展示版の「ボスへ すすむ」が 一瞬 見えて 入れかわるのを ふせぐ) */
+.cr-next--next, .choosing .cr-next, .choosing .deck { visibility: hidden; }
+.demo-choice {
+  position: absolute;
+  z-index: 50;
+  right: 0;
+  bottom: 10px;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  animation: demo-choice-in 0.35s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+@keyframes demo-choice-in { from { opacity: 0; transform: translateY(40px); } }
+.demo-choice__row { display: flex; gap: 40px; }
+.demo-choice__option {
+  min-width: 440px;
+  padding: 8px 40px 12px;
+  border: 5px solid var(--ink);
+  border-radius: 24px;
+  background: var(--panel);
+  box-shadow: 0 0 0 3px #ffffff55, 0 8px 0 3px #04110b;
+  color: var(--white);
+  font: 400 36px/1.25 var(--font-title);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.16s cubic-bezier(.2, 1.5, .4, 1);
+}
+.demo-choice__option[aria-current="true"] {
+  background: linear-gradient(#fff3c4, var(--key-light) 60%, #f0be4c);
+  box-shadow: 0 0 0 5px var(--sun), 0 9px 0 5px #04110b, 0 0 44px 12px #ffe9a877;
+  color: var(--ink);
+  transform: translateY(-4px) scale(1.04);
+}
+.demo-choice__keys {
+  margin: 0;
+  padding: 2px 24px 5px;
+  border-radius: 999px;
+  background: #0d2219dd;
+  color: var(--white);
+  font: 800 24px/1.4 var(--font-body);
+}
+
+/* ---- おわりの画面 ---- */
+.ending__heading {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  left: 0;
+  margin: 0;
+  color: var(--sun);
+  font: 400 76px/1.2 var(--font-title);
+  text-align: center;
+  text-shadow: -5px -5px 0 var(--ink), 5px -5px 0 var(--ink), -5px 5px 0 var(--ink), 5px 5px 0 var(--ink), 0 10px 0 var(--ink);
+}
+.ending__card { position: absolute; top: 208px; left: 150px; width: 660px; }
+.ending__board {
+  position: absolute;
+  top: 190px;
+  right: 130px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 24px;
+  width: 920px;
+  height: 640px;
+  padding: 0 40px;
+  border: 5px solid var(--sun);
+  border-radius: 32px;
+  background: #173a2ef2;
+  text-align: center;
+}
+.ending__mix { display: flex; align-items: center; gap: 26px; }
+.ending__mix img { width: 196px; height: 196px; border: 7px solid var(--cream); border-radius: 50%; object-fit: cover; background: var(--cream); }
+.ending__mix i { color: var(--sun); font: 400 76px/1 var(--font-title); }
+.ending__lead { margin: 0; font: 400 46px/1.5 var(--font-title); text-wrap: balance; }
+.ending__lead em { color: var(--sun); font-style: normal; }
+.ending__sub { margin: 0; font: 800 28px/1.5 var(--font-body); }
+.ending__notes { width: 100%; margin: 0; padding-top: 22px; border-top: 2px solid #ffffff33; color: #d5e4da; font: 700 21px/1.6 var(--font-body); }
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-key--call::before, .demo-choice { animation: none; }
+}
+
+/* ---- 小さい札の漢字 ----
+   展示版は ひらがなだったので 太い見出しの字体(Dela Gothic)でも読めたが、漢字だと 画がつぶれる(「攻撃」「必殺」など)。
+   小さい札だけ 説明の文と同じ 丸ゴシックの太字にする */
+.stage :is(
+  .cb-deck__label, .cb-field__who, .cb-power__label, .cb-topbar__round, .cb-encounter__plate small,
+  .cb-cpu-hand__title, .cb-clash__who, .cb-turn-chip, .cb-monmon__heading,
+  .cb-card__badge--word, .mash-duel__label, .mash-duel__same,
+  .howto__win, .howto__tag, .howto__badge, .howto__kind h3,
+  .rs-eyebrow, .rs-kicker, .rs-row > span:first-child, .cb-info__title
+) { font-family: var(--font-body); font-weight: 800; }
+.stage .cb-card:is(.cb-card--heal, .cb-card--seal, .cb-card--draw3, .cb-card--reset) .cb-card__name { font-family: var(--font-body); font-weight: 800; }

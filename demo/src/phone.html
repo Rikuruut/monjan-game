@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d2219">
+  <title>モンじゃん! 体験版</title>
+  <!--@share-->
+  <!-- 大きい画面で このページを開いたときは、最後まで遊べる版へ(index.html と 反対の条件) -->
+  <script>if (Math.min(screen.width, screen.height) >= 600) location.replace("./" + location.search);</script>
+  <link rel="icon" type="image/png" href="/static/phone/favicon-32.png">
+  <link rel="stylesheet" href="phone-fonts.css">
+  <link rel="stylesheet" href="phone.css">
+  <link rel="stylesheet" href="title.css">
+  <script src="/static/common/curtain.js"></script>
+  <!-- 音は あとから読む(画面を先に出す) -->
+  <script defer src="/static/vendor/howler/howler.core.min.js"></script>
+  <script defer src="/static/common/sound.js"></script>
+  <script defer src="/static/themes/fusion/evolution/particles.js"></script>
+  <script defer src="eggs.js"></script>
+  <script defer src="site.js"></script>
+  <script defer src="fonts.js"></script>
+  <script defer src="title.js"></script>
+  <script defer src="phone.js"></script>
+  <script defer src="mute.js"></script>
+</head>
+<body data-view="title">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="egg-shape" clipPathUnits="objectBoundingBox">
+    <path transform="scale(0.00520833 0.00378788) translate(-14 -8)" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/>
+  </clipPath></svg>
+
+  <button id="mute" class="mute" type="button" aria-pressed="false">音あり</button>
+
+  <!-- 0 タイトル。画面のどこを 押しても はじまる -->
+  <main id="view-title" class="view title-screen">
+    <h1 class="title-logo"><img src="/static/phone/logo.webp" srcset="/static/phone/logo.webp 720w, battle/assets/monjan-title-logo.webp 1774w" sizes="122vw" width="720" height="360" fetchpriority="high" alt="モンじゃん！ 生き物×モノで、キミだけのモンスター誕生！"><span>体験版</span></h1>
+    <button class="title-start" type="button">
+      <span class="title-start__glow"></span>
+      <span class="title-start__body"><span class="title-start__label">スタート！</span></span>
+    </button>
+    <p class="title-hint">音が出ます。<wbr>右上のボタンで消せます</p>
+  </main>
+
+  <!-- 1 えらぶ。たまごは phone.js が eggs.js から作る(名前・タイプ・絵は 誕生まで どこにも書かない) -->
+  <main id="view-pick" class="view pick" hidden>
+    <p class="brand"><img src="/static/phone/logo.webp" width="720" height="360" alt="モンじゃん!"><span>体験版</span></p>
+    <h1 class="title">何が生まれる？</h1>
+    <p class="lead">たまごをタップしてね</p>
+    <div id="egg-list" class="egg-list"></div>
+    <button id="open-full" class="slot slot--locked" type="button" aria-haspopup="dialog">
+      <span class="slot__lock" aria-hidden="true">🔒</span>
+      <span><b>きみの物 × 好きな動物</b><small>展示版で遊べます</small></span>
+    </button>
+  </main>
+
+  <!-- 2 がったい → 3 たんじょう。画面のどこを たたいてもよい。並びは うしろから 手前へ(大きさは 展示版の px と同じ数字。phone.css の --u)-->
+  <main id="view-fuse" class="view fuse" hidden>
+    <div class="sky" aria-hidden="true"><i class="wx wx-a"></i><i class="wx wx-b"></i><i class="tint"></i><i class="edge"></i><i class="lines"></i></div>
+    <i id="burst" class="burst" aria-hidden="true"></i>
+    <h1 id="fuse-title" class="title"></h1>
+    <div id="nest" class="nest">
+      <div id="vortex" class="vortex" aria-hidden="true"><i class="vortex__disc"></i><!--@vortex--><i class="vortex__core"></i></div>
+      <i id="pillar" class="pillar"></i>
+      <i id="glow" class="glow"></i>
+      <div class="evolution" aria-hidden="true"><img id="aura" class="aura" alt=""><canvas id="motes" width="400" height="440"></canvas></div>
+      <div id="dais" class="dais" aria-hidden="true">
+        <i class="dais__beam"></i>
+        <div class="dais__plain">
+          <img src="assets/phone/dais.webp" width="1200" height="400" fetchpriority="low" alt="">
+          <svg viewBox="386 406 1400 184">
+            <defs><path id="groove" d="M510 489 Q1086 551 1662 489" pathLength="100"/></defs>
+            <use href="#groove" class="meter meter--fill"/><use href="#groove" y="-20" class="meter meter--shine"/>
+            <use href="#groove" class="meter meter--gold"/><use href="#groove" y="-12" class="meter meter--gold meter--gold-shine"/>
+            <use href="#groove" class="meter meter--tip"/>
+            <use href="#groove" class="meter-ticks"/>
+          </svg>
+          <i class="gem gem--left"></i><i class="gem gem--right"></i>
+        </div>
+        <div id="dais-max" class="dais__max">
+          <img src="assets/phone/dais-max.webp" width="1200" height="400" fetchpriority="low" alt="">
+          <svg viewBox="386 500 1400 184">
+            <defs><path id="groove-max" d="M550 579 Q1086 637 1622 579" pathLength="100"/></defs>
+            <use href="#groove-max" class="meter meter--full"/><use href="#groove-max" y="-18" class="meter meter--shine"/>
+            <use href="#groove-max" class="meter-ticks meter-ticks--max"/>
+          </svg>
+        </div>
+      </div>
+      <i class="hush"></i>
+      <i class="halo"></i>
+      <div id="egg" class="egg">
+        <img class="egg__whole" alt="">
+        <span class="egg__half egg__half--left"><img alt=""></span>
+        <span class="egg__half egg__half--right"><img alt=""></span>
+        <svg class="egg__crack" viewBox="0 0 192 264" aria-hidden="true"><path class="egg__line" transform="translate(-14 -8)" d="M110 8 C170 8 206 110 206 172 C206 232 164 272 110 272 C56 272 14 232 14 172 C14 110 50 8 110 8 Z"/><path class="crack" pathLength="1" d="M98 -4 91 18 102 40 92 62 103 85 91 108 102 131 92 154 103 177 92 200 101 223 93 246 97 270"/><path class="crack" pathLength="1" d="M98 -4 91 18 102 40 92 62 103 85 91 108 102 131 92 154 103 177 92 200 101 223 93 246 97 270"/></svg>
+        <span class="egg__flash"></span>
+        <span id="rays" class="rays"></span>
+      </div>
+      <i id="wave" class="wave"></i>
+      <div id="rise" class="rise" aria-hidden="true"></div>
+      <img id="orb-animal" class="orb orb--animal" alt="">
+      <img id="orb-object" class="orb orb--object" alt="">
+      <img id="born-art" class="born-art" alt="">
+    </div>
+    <p id="fuse-word" class="word" role="status"></p>
+    <i id="flash" class="flash" aria-hidden="true"></i>
+    <button id="tap-area" class="tap-area" type="button" aria-label="たまごを連打する"></button>
+  </main>
+
+  <!-- 4 カード。中身は 展示版の 印刷カードと同じもの(build.py が generator/static/card/ から入れる)。見せ方は 展示版の カードゲットの画面 -->
+  <main id="view-card" class="view card-view" hidden>
+    <h1 class="card-title"><small>モンスターカードを</small><span id="card-get">ゲット！</span></h1>
+    <div id="card-stage" class="card-stage">
+      <i id="card-rays" class="card-rays" aria-hidden="true"></i>
+      <i id="card-wave" class="card-wave" aria-hidden="true"></i>
+      <!--@card-->
+    </div>
+    <button id="to-battle" class="go" type="button">バトルを見る</button>
+  </main>
+
+  <!-- 5 バトルの動画 → 6 つづきは パソコンで -->
+  <main id="view-end" class="view end" hidden>
+    <h1 id="end-title" class="title"></h1>
+    <video id="battle-video" width="960" height="540" controls muted playsinline preload="none"></video>
+    <p id="video-word" class="video-word"></p>
+    <button id="video-retry" class="sub" type="button" hidden>もう一度読み込む</button>
+    <section class="board">
+      <h2>続きはパソコンで<wbr>遊べます</h2>
+      <p>カードを選んで、<wbr>ボスまで戦えるよ</p>
+      <p class="link"><code id="demo-url"></code></p>
+      <p class="copy"><button id="copy" class="go go--small" type="button">リンクをコピー</button><span id="copied" class="copied" role="status"></span></p>
+    </section>
+    <button id="again" class="go" type="button">ほかのたまごも割る</button>
+    <section class="about">
+      <p><b>展示版では、撮った物と<wbr>47種類の動物で<wbr>作れます</b><br>スマホで撮った物を、<wbr>AI がその場で<wbr>世界に1枚の絵にします</p>
+      <p class="notes">体験版のモンスターは、<wbr>前もって AI で<wbr>作ったものです<br>くしの写真:Nataliya Vaitkevich / Pexels</p>
+      <a id="to-portfolio" class="sub">作品ページへ戻る</a>
+    </section>
+  </main>
+
+  <!-- 絵が 読めなかったとき -->
+  <main id="view-error" class="view error" hidden>
+    <h1 class="title">うまく<wbr>読み込めませんでした</h1>
+    <button id="reload" class="go" type="button">もう一度読み込む</button>
+  </main>
+
+  <!-- 鍵つきの枠:展示版の 遊びかた(中身は select.html と 同じ) -->
+  <dialog id="full-version" class="full" aria-labelledby="full-title" closedby="any">
+    <h2 id="full-title">展示版では、<br>きみが撮った物で<wbr>作れるよ</h2>
+    <ol>
+      <li><img src="assets/objects/bicycle.webp" width="768" height="576" loading="lazy" alt="スマホで撮った自転車の写真"><p><b>撮る</b>身の回りの物を<wbr>スマホで</p></li>
+      <li><span class="full__mix" role="img" aria-label="オオカミと自転車の合体"><img src="/static/phone/animals/wolf.webp" width="384" height="384" loading="lazy" alt=""><i>×</i><img src="assets/objects/bicycle.webp" width="768" height="576" loading="lazy" alt=""></span><p><b>合体</b>47種類の<wbr>動物と</p></li>
+      <li><img src="assets/monsters/rougaride.webp" width="1024" height="768" loading="lazy" alt="オオカミと自転車から生まれたロウガライド"><p><b>誕生</b>AI が世界に1枚の<wbr>絵を描く</p></li>
+    </ol>
+    <form method="dialog"><button class="go go--small" autofocus>たまごを選ぶ</button></form>
+  </dialog>
+</body>
+</html>

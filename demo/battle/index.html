@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- スマホで じかに開いたときは 短い版へ(入口の index.html と 同じ条件) -->
+    <script>if (Math.min(screen.width, screen.height) < 600) location.replace("../phone.html");</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1" />
+    <meta name="theme-color" content="#0d2219" />
+    <meta name="robots" content="noindex" />
+    <title>モンじゃん! 体験版</title>
+    <!-- 字体・カーテン・たまごの中身は、えらぶ画面と 同じファイル(1つ上の階層。demo/build.py が置く) -->
+    <link rel="icon" type="image/png" href="../static/phone/favicon-32.png" />
+    <link rel="stylesheet" href="../static/vendor/fonts/gacha.css" />
+    <style>
+      .load-error { position: fixed; z-index: 9999; inset: 0; display: none; place-content: center; justify-items: center; gap: 28px; background: #0d2219; color: #fff; font: 800 28px/1.6 sans-serif; text-align: center; }
+      .load-failed .load-error { display: grid; }
+      .load-error button { padding: 16px 44px; border: 0; border-radius: 18px; background: #ffe28a; color: #14291f; font: inherit; cursor: pointer; }
+    </style>
+    <script>
+      // プログラムや 見た目のファイルが 読めなかったとき(絵が読めないときは main.tsx から)
+      addEventListener("error", (event) => {
+        if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement) document.documentElement.classList.add("load-failed");
+      }, true);
+    </script>
+    <script src="../static/common/curtain.js"></script>
+    <script src="../eggs.js"></script>
+    <script src="../site.js"></script>
+    <script src="../fonts.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div class="load-error" role="alert">
+      <p>うまく読み込めませんでした</p>
+      <button type="button" data-own-keys id="retry">もう一度読み込む</button>
+    </div>
+    <script>
+      // 読み直し(F5)は えらぶ画面に もどるので、同じ たまごのまま 開き直す
+      document.getElementById("retry").addEventListener("click", () => {
+        const url = new URL(location.href);
+        url.searchParams.set("retry", Date.now());
+        location.replace(url);
+      });
+    </script>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

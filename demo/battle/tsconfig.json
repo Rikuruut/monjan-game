@@ -1,0 +1,16 @@
+{
+  "extends": "../../battle/tsconfig.app.json",
+  "compilerOptions": {
+    "types": [],
+    "typeRoots": ["../../battle/node_modules/@types"],
+    "allowArbitraryExtensions": true,
+    "paths": {
+      "@battle/*": ["../../battle/src/*"],
+      "react": ["../../battle/node_modules/@types/react"],
+      "react/*": ["../../battle/node_modules/@types/react/*"],
+      "react-dom": ["../../battle/node_modules/@types/react-dom"],
+      "react-dom/*": ["../../battle/node_modules/@types/react-dom/*"]
+    }
+  },
+  "include": [".", "../../battle/src/vite-env.d.ts", "../../battle/src/operations.d.ts"]
+}

@@ -1,0 +1,51 @@
+/* えらぶ画面(demo.css)と バトル(demo/battle/)で 同じにする見た目:キーの絵・消音ボタン・2つからえらぶ札の色 */
+
+:root {
+  --key-top: #fffdf3;
+  --key-face: #f6e9c6;
+  --key-side: #b9a274;
+  --key-light: #ffe28a;   /* いま押すキーの光(1色) */
+}
+
+/* ---- キーの絵(文の中)---- */
+.key-cap {
+  display: inline-block;
+  margin: 0 0.3em;
+  padding: 0.1em 0.55em 0.14em;
+  border-radius: 0.32em;
+  background: linear-gradient(var(--key-top), var(--key-face));
+  box-shadow: 0 0 0 0.09em var(--ink), 0 0.17em 0 0.09em var(--ink);
+  color: var(--ink);
+  font: 800 0.86em/1.25 var(--font-body);
+  letter-spacing: 0;
+  text-shadow: none;
+  vertical-align: 0.06em;
+  -webkit-text-stroke: 0;
+}
+
+/* ---- 右上の 消音ボタン ---- */
+.mute {
+  position: absolute;
+  z-index: 60;
+  top: 36px;
+  right: 28px;
+  min-width: 140px;
+  height: 56px;
+  border: 3px solid var(--leaf);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--white);
+  font: 800 22px/1 var(--font-body);
+  cursor: pointer;
+}
+.mute[aria-pressed="true"] { border-color: #7f9a8a; color: #b9cbc0; }
+.mute:focus-visible { outline: 4px solid var(--sun); outline-offset: 4px; }
+
+/* 「動きを減らす」の設定:展示版の CSS は すべての部品に 0.01ミリ秒の transition を付けるが、
+   GSAP が scale・translate を 読みちがえる(モンスターが 毎ターン 0.8倍に 縮む・結果の札が 右へ ずれる)。体験版では 0秒に する */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; }
+}
+
+/* 太字の中の <b> は ブラウザの決まりで もう1段 太い 900 になる。800 で止めて、字体を もう1組 読まずに すませる */
+:where(b, strong) { font-weight: 800; }
