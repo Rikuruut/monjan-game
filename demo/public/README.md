@@ -9,4 +9,8 @@
 - 体験版のモンスターは、前もって AI で作ったものです。遊んでいるあいだに AI は使いません。
 
 このリポジトリには、公開用に組み立てたファイルだけが入っています。
-使っている部品・字体・写真の出どころは [licenses.txt](licenses.txt) にまとめています。
+使っている部品・字体・音・写真の出どころは [licenses.txt](licenses.txt) にまとめています。
+
+- 音声素材：あみたろの声素材工房（https://amitaro.net/ ・[利用規約](https://amitaro.net/voice/voice_rule/)）
+- 効果音:効果音ラボ（https://soundeffect-lab.info/ ）
+- 合体中の曲:ElevenLabs（elevenlabs.io）

@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
+import type { GameSound } from '@battle/audio/gameAudio';
+import { useDemo } from './demoContext';
 import { usePadTrap, TOUCH } from './swap/integration';
 
 // 2つ(1つのこともある)から えらぶ。出ているあいだは うしろの画面に キーを渡さず、下の操作盤と 帯のボタンも かくす。
 // 対戦の連打の いきおいで 決まらないよう、出てから 少しのあいだは 受けない(展示版の CEREMONY_LOCK_MS と同じ考え)
 const LOCK_MS = 700;
 
-export interface ChoiceOption { label: string; onPick: () => void }
+export interface ChoiceOption {
+  label: string;
+  onPick: () => void;
+  /** 決めた音。onPick の先で 展示版の音が鳴るものは null */
+  sound?: GameSound | null;
+}
 
 export function Choice({ options }: { options: ChoiceOption[] }) {
+  const { playSound } = useDemo();
   const [cursor, setCursor] = useState(0);
   const openedAt = useRef(performance.now());
   const picked = useRef(false);
@@ -15,11 +23,18 @@ export function Choice({ options }: { options: ChoiceOption[] }) {
   const pick = (index: number) => {
     if (picked.current || performance.now() - openedAt.current < LOCK_MS) return;
     picked.current = true;
-    options[index].onPick();
+    const { sound = 'select', onPick } = options[index];
+    if (sound) playSound(sound);
+    onPick();
+  };
+  const moveTo = (index: number) => {
+    if (index === cursor || index < 0 || index >= options.length) return;
+    playSound('toggle');
+    setCursor(index);
   };
   usePadTrap((button) => {
     if (button === 'center') pick(cursor);
-    else setCursor(Math.min(options.length - 1, Math.max(0, cursor + (button === 'left' ? -1 : 1))));
+    else moveTo(cursor + (button === 'left' ? -1 : 1));
   });
   useEffect(() => {
     const root = document.documentElement;
@@ -33,7 +48,7 @@ export function Choice({ options }: { options: ChoiceOption[] }) {
         {options.map((option, index) => (
           <button key={option.label} type="button" className="demo-choice__option" aria-current={index === cursor}
             // 置いてあるだけの マウスの下に 出ても えらばない(動かしたときだけ)
-            onPointerMove={(event) => { if (event.movementX || event.movementY) setCursor(index); }} onClick={() => pick(index)}>
+            onPointerMove={(event) => { if (event.movementX || event.movementY) moveTo(index); }} onClick={() => pick(index)}>
             {option.label}
           </button>
         ))}

@@ -98,6 +98,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* ロゴの絵は 左右に すきまがあるので、画面より 少し広くして 字を 大きく見せる */
 .view .title-logo { flex: none; width: min(122vw, 104dvh); }
 .view .title-logo span { right: 11%; bottom: -6%; font-size: calc(32 * var(--t)); }
+.view .title-credits { bottom: calc(12px + env(safe-area-inset-bottom)); color: #ffffffcc; font-size: 11.5px; }
+@media (max-height: 480px) { .view .title-credits { bottom: calc(2px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); text-align: right; } }   /* 横向き:まんなかは 音の案内と 重なる */
 
 /* ---- 1 えらぶ ---- */
 .pick { gap: clamp(6px, 1.2dvh, 12px); justify-content: center; }

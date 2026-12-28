@@ -25,6 +25,7 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const play = (name, options) => { if (window.sfx) window.sfx.play(name, options); };
+  const fusionSong = (on) => { if (window.sfx) window.sfx.fusionBgm(on); };   // 合体中だけの曲
   // 飾りの動き。「動きを減らす」では 動かさない
   const move = (node, frames, options) => (calm ? null : node.animate(frames, { easing: "ease-out", ...options }));
 
@@ -51,7 +52,7 @@
 
   // ---- 0 タイトル。押すまで 音は鳴らない(ブラウザの決まり)ので、「スタート！」から 音が入る ----
   el("view-title").addEventListener("click", () => {
-    play("press");
+    play("start");
     monjanFonts("phone");
     swap(() => show("pick"));
   }, { once: true });
@@ -77,6 +78,7 @@
     egg = item;
     type = TYPES[egg.element];
     play("press");
+    monjanSong.fusion();
     const art = "/static/themes/fusion/";
     const pictures = Promise.all([
       art + "eggs/" + type.key + ".webp", art + "evolution/stardust.webp", art + "evolution/" + type.key + "-growth.webp",
@@ -203,13 +205,14 @@
     open = false;
     reachMax();
     await wait(MAX_MS);
-    try { await pictures; } catch (e) { setMotes(0); show("error"); return; }
+    try { await pictures; } catch (e) { setMotes(0); fusionSong(false); show("error"); return; }
     await birth();
   }
 
   // 光の柱から たまごが 回りながら おりてきて、着地で 台座が ひらく
   async function appear() {
     stage.classList.add("has-egg");
+    fusionSong(true);
     play("tick", { rate: 0.8 });
     blink(0.35, 520);
     move(el("pillar"), [{ opacity: 1, scale: "1 0" }, { opacity: 1, scale: "1 1", offset: 0.18 }, { opacity: 1, scale: "1 1", offset: 0.5 }, { opacity: 0, scale: "1 1" }], { duration: 1500 });
@@ -370,7 +373,9 @@
     stage.classList.add("is-born");
     setMotes(0);
     play("crack");
-    if (window.sfx) window.sfx.duck(false);
+    fusionSong(false);
+    // いつもの曲が もどり終わってから(すぐ呼ぶと、合体中の 小さい音量に 引きもどされる)
+    if (window.sfx) setTimeout(() => window.sfx.duck(false), 800);
     if (navigator.vibrate && !calm) navigator.vibrate(60);
     el("born-art").src = egg.image;
     blink(0.95, 780);
@@ -511,6 +516,7 @@
   el("demo-url").textContent = link;
   let copiedTimer = 0;
   el("copy").addEventListener("click", async () => {
+    play("press");
     let message = "コピーしたよ！";
     try { await navigator.clipboard.writeText(link); } catch (e) { message = "上のリンクを長押ししてコピーしてね"; }
     clearTimeout(copiedTimer);
@@ -520,6 +526,7 @@
   });
   el("again").addEventListener("click", () => {
     play("press");
+    monjanSong.title();
     video.pause();
     swap(() => show("pick"));
   });
@@ -529,7 +536,8 @@
 
   // ---- 展示版の紹介の窓 ----
   const full = el("full-version");
-  el("open-full").addEventListener("click", () => full.showModal());
+  el("open-full").addEventListener("click", () => { play("press"); full.showModal(); });
+  full.addEventListener("close", () => play("press"));
   // 窓の外を押したら閉じる(closedby="any")。まだ使えないブラウザでは 窓そのもの(= まわりの暗い所)を押したとき
   if (!("closedBy" in HTMLDialogElement.prototype)) {
     full.addEventListener("click", (ev) => { if (ev.target === full) full.close(); });

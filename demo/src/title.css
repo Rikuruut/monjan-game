@@ -66,6 +66,20 @@
   paint-order: stroke fill;
 }
 
+/* 素材のクレジット(展示版の タイトルと同じ「控えめ」)。声と 合体中の曲は 表記が必須なので 消さない。
+   字は 画面が小さくても 11.5px より 小さくしない(--scale は 舞台の 縮め方) */
+.title-credits {
+  position: absolute;
+  right: 0;
+  bottom: 26px;
+  left: 0;
+  margin: 0;
+  color: #ffffffb3;
+  font: 600 max(17px, calc(11.5px / var(--scale, 1)))/1.6 system-ui, sans-serif;
+  text-align: center;
+  text-shadow: 0 2px 5px var(--forest-deep);
+}
+
 /* ロゴの絵と 字体が 読めてから 出す(title.js) */
 .title-screen:not(.is-ready) > * { opacity: 0; }
 

@@ -16,6 +16,7 @@ http://127.0.0.1:8123/monjan-demo/ を開く。止めるときは Ctrl + C。
 - パソコンの Edge:F12 → Ctrl + Shift + M でスマホの表示にして、読み直す
 - 本物のスマホ:`--serve --lan` を付けて起動し、同じ Wi-Fi のスマホで、出てきた URL を開く。この開き方では https ではないので、「リンクをコピー」は長押しの案内になる(公開したあとはコピーできる)
 
+組み立てには、効果音のファイル(`generator/static/sfx/`)も要る。Git に入っていないので、音のある PC で組み立てる(ないと止まる)。
 組み立てには Node が要る(バトルのビルドに `battle/node_modules` を使う。なければ `cd battle; npm.cmd install`)。遊ぶ側には要らない。
 
 ## 中身
@@ -26,10 +27,11 @@ http://127.0.0.1:8123/monjan-demo/ を開く。止めるときは Ctrl + C。
 | `src/demo.js` | 展示版の部品とのつなぎ、時間(ファイルの先頭の `MIX_MS` など) |
 | `src/demo.css` | キーボードの見た目と、えらぶ画面 |
 | `kanji.json` | 展示版のひらがなの文 → 体験版の漢字の文の表。`static` は撮影側、`battle` はバトル側のファイルごと。組み立てるときに当てる |
-| `src/title.css`・`title.js` | タイトルの見た目と、出すきっかけ(パソコンとスマホの共通。大きさは `--t`)。見た目は展示版の `battle/src/styles/title.css` に合わせてある |
+| `src/title.css`・`title.js` | タイトルの見た目と、出すきっかけ・曲の切りかえ(タイトルの曲 ⇔ 合体の画面の曲。パソコンとスマホの共通。大きさは `--t`)。見た目は展示版の `battle/src/styles/title.css` に合わせてある |
 | `src/keys.css` | キーの絵と消音ボタン(えらぶ画面とバトルの共通) |
 | `src/phone.html`・`phone.css`・`phone.js` | スマホの版(1ページで、タイトル → えらぶ → 合体 → 誕生 → カード → 動画)。時間と連打の数は `phone.js` の先頭。合体の画面は展示版に合わせてある(台座のゲージ・天気・金の翼の台座・ヒビの光)。うずの線・天気の模様・オーラの動きは `build.py` が展示版から取り出して入れ、粒は展示版の `evolution/particles.js` を使う。カードは展示版の印刷カード(`generator/static/card/`)の HTML と CSS を `build.py` が取り出して入れる |
 | `src/fonts.js` | これから出る字の字体を先に読む(3つのページの共通)。プログラムの中の字は `build.py` が集めて入れる |
+| `src/sounds.js` | 録音の効果音とじゃんけんの声を、画面ごとのまとめ(`dist/assets/sound/` の `site`・`phone`・`battle`)から取り出す(3つのページの共通)。読めないときは仮の音・合成音で鳴る |
 | `src/mute.js` | 消音ボタン(えらぶ画面とスマホの版の共通) |
 | `src/site.js` | おわりの「作品ページへ戻る」の行き先。リンクの最後の印(`?from=a` など)ごとに、ここに登録する |
 | `share/` | リンクを貼ったときに出る紹介画像(`assets/share.jpg`・1200×630)のもと |
@@ -39,7 +41,7 @@ http://127.0.0.1:8123/monjan-demo/ を開く。止めるときは Ctrl + C。
 | `battle/swap/` | 展示版の部品の代わりに使うもの(操作盤・ボタンの印・勝ったあとの2択 など) |
 | `battle/build.mjs` | `battle/src/` を体験版用にビルドする(`build.py` が呼ぶ) |
 | `assets/` | たまご3つと、展示版の紹介の窓で使うモンスターの絵と物の写真。`assets/battle/` はスマホの版で見せるバトルの動画と表紙。`assets/phone/` はスマホの版の台座(展示版の `forest-dais.png`・`forest-dais-max.png` を 1200×400 の WebP に縮めたもの)と、カードのロゴ・攻撃の剣(展示版の `logo.png`・`monjan_attack_crossed_swords.png` を縮めたもの) |
-| `build.py` | `dist/` に組み立てる。公開してはいけない音が混ざると止まる |
+| `build.py` | `dist/` に組み立てる。録音の音は、展示版のプログラムに書いてある分から集めて1つのファイルにまとめる(使わない音・切る長さは `SITE_CUTS`・`PHONE_SKIP`・`BATTLE_SKIP`)。公開してはいけないものが混ざると止まる |
 | `dist/` | できあがり(Git に入れない) |
 
 - 合体と誕生の画面は、展示版(`generator/static/`)のファイルを写して使う。バトルは `battle/src/` をそのまま読み、`battle/swap/` にある部品だけ差しかえて `dist/battle/` に作る。どちらも展示版のファイルは変えない。
@@ -54,6 +56,10 @@ http://127.0.0.1:8123/monjan-demo/ を開く。止めるときは Ctrl + C。
 - タブとホーム画面のアイコン:`design/windows-icon/a3.png`(展示版の「モンじゃん！.exe」と同じ絵。`build.py` が 3つの大きさに縮める)
 - やかん・はさみ・自転車:自分たちで撮った写真(自転車は、メーカー名・車種名・登録シールを消してある)
 - くし:Nataliya Vaitkevich / Pexels( https://www.pexels.com/photo/black-comb-on-white-surface-8468152/ )
+- じゃんけんの声:あみたろの声素材工房( https://amitaro.net/ )。クレジットが必須なので、タイトルのいちばん下・バトルのおわりの画面・`licenses.txt`・公開するリポジトリの説明に書いてある。消さない
+- 効果音:効果音ラボ( https://soundeffect-lab.info/ )。アプリに組みこんで GitHub に置くのは可(できる範囲で音のファイルを隠す)。音だけを配るのは禁止なので、まとめて中身もずらしてある。パックを開ける音は Kenney(CC0)
+- 合体中の曲(`fusion1.mp3`):ElevenLabs( https://elevenlabs.io/ )の効果音作成(無料プラン)。クレジットが必須なので、タイトルのいちばん下・`licenses.txt`・公開するリポジトリの説明に書いてある。音だけのファイルとして出すのは禁止なので、効果音と同じ まとめに入れてある(`design/portfolio-demo.md` の 12)
+- ほかの曲と誕生の音:Suno
 - バトルの動画3本:体験版のバトルを Edge で動かして撮り、約29秒に切りつないだもの(音なし・960×540・1本 約3MB)。バトルの見た目や、文・たまごのモンスターを変えたら撮り直す
 
 ## 遊びの流れ

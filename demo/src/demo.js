@@ -106,6 +106,7 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
     ev.stopPropagation();
     if (ev.repeat) ev.preventDefault();
   });
+  dialog.addEventListener("close", () => sound("press"));
   // 窓の外を押したら閉じる(closedby="any")。まだ使えないブラウザでは 押した場所で見分ける
   if (!("closedBy" in HTMLDialogElement.prototype)) {
     dialog.addEventListener("click", (ev) => {
@@ -122,7 +123,7 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
   function start() {
     if (starting) return;
     starting = true;
-    sound("press");
+    sound("start");
     monjanCurtain.swap(() => {
       title.remove();
       title = null;
@@ -136,6 +137,7 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
   async function choose(picked) {
     egg = picked;
     born = false;
+    monjanSong.fusion();
     state.photoId = "demo";
     state.animal = egg.animal;
     state.mood = "cool";
@@ -188,6 +190,7 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
   function backToShelf() {
     born = false;
     stage.classList.remove("born-done");
+    monjanSong.title();
     restart();
   }
 
@@ -196,7 +199,6 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
   function fight() {
     if (leaving) return;
     leaving = true;
-    sound("press");
     const url = "battle/?egg=" + egg.id;
     if (window.monjanCurtain) window.monjanCurtain.leave(url);
     else location.href = url;
@@ -210,7 +212,7 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
     ? "何が生まれる？ たまごを選んでね"
     : egg.animal + " × " + egg.object + " = ?";
   captureScreen.buttonsFor = (scene) => title
-    ? { left: null, center: { label: "スタート！", action: start }, right: null }
+    ? { left: null, center: { label: "スタート！", quiet: true, action: start }, right: null }
     : scene === "s1"
     ? {
       left: { label: "", quiet: true, disabled: cursor === 0, action: () => moveTo(cursor - 1) },
@@ -242,10 +244,6 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
     document.querySelector(".mash-guide .intro__mark").textContent = "光ったボタン";
     el("knob-glyph-center").innerHTML = '<text class="glyph-text" x="50" y="65" text-anchor="middle" font-size="44">OK</text>';
   }
-
-  // ---- 音 ----
-  // がったい中の曲は 出どころが分からないので 入れていない(design/rights-audit.md)。いつもの曲を そのまま流す
-  if (window.sfx) window.sfx.setFusionBgm(0);
 
   // ---- はじめる ----
   captureScreen.loadAnimals();

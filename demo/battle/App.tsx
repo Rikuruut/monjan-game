@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { setBattleBgmMuted, type BattleBgmSong } from '@battle/audio/battleBgm';
-import { setSfxMuted } from '@battle/audio/gameAudio';
+import { setSfxMuted, warmGameAudio } from '@battle/audio/gameAudio';
 import { setGameBgmMuted } from '@battle/audio/gameBgm';
 import { CardBattleEntry, type CardBattleOutcome } from '@battle/card/CardBattle';
 import type { CeremonyBgm } from '@battle/card/ceremony';
@@ -50,6 +50,7 @@ export function App({ egg, onFailed }: { egg: Egg; onFailed: () => void }) {
       if (readPlayed()) startBattle(1, false);
       else setScene('howto');
       window.dispatchEvent(new Event('monjan-battle-ready'));   // 葉のカーテンを あける
+      void warmGameAudio();   // 録音の音と じゃんけんの声(画面は 待たせない。読めるまでは 合成音)
     }, () => { if (alive) onFailed(); });
     return () => { alive = false; };
   }, []);
@@ -94,10 +95,11 @@ export function App({ egg, onFailed }: { egg: Egg; onFailed: () => void }) {
     setScene('battle');
   };
   const finish = (kind: EndingKind) => {
+    playSound('card-get');   // 展示版の リザルト → カードゲットと 同じ音
     setEnding(kind);
     setScene('ending');
   };
-  const flow = useMemo(() => ({ onRoundEnd: savePlayed, onStop: () => finish('first') }), []);
+  const flow = useMemo(() => ({ onRoundEnd: savePlayed, onStop: () => finish('first'), playSound }), []);
 
   return (
     <DemoContext value={flow}>
@@ -122,7 +124,7 @@ export function App({ egg, onFailed }: { egg: Egg; onFailed: () => void }) {
               <Choice options={[
                 // まけた相手から もういちど(1体目に かっていれば ボスから)
                 { label: 'もう一度', onPick: () => startBattle(outcome.defeated > 0 || run.round > 1 ? 2 : 1, false) },
-                { label: '終わる', onPick: () => finish('lose') },
+                { label: '終わる', onPick: () => finish('lose'), sound: null },
               ]} />
             )}
           </>

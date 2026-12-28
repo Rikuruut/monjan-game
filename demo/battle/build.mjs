@@ -59,13 +59,35 @@ const useKanji = {
   },
 };
 
+// 録音の効果音と じゃんけんの声を、1つずつのファイルではなく まとめ(../src/sounds.js)から読む
+const SOUND_SWAPS = [
+  ["assetUrl('/audio/jankenpon_01.wav')", "'voice'"],
+  ['fetch(JANKEN_VOICE_PATH)', 'window.monjanSounds.fetch(JANKEN_VOICE_PATH)'],
+  ["const SAMPLE_BASE = '/static/sfx/';", ''],
+  ['fetch(SAMPLE_BASE + file, { signal: AbortSignal.timeout(4000) })', 'window.monjanSounds.fetch(file)'],
+  ['const files = [...new Set(Object.values(SAMPLES).map(spec => spec!.file))];', 'const files = await window.monjanSounds.names();'],
+];
+const useSoundPack = {
+  name: 'demo-sounds',
+  enforce: 'pre',
+  transform(code, id) {
+    if (slash(id.split('?')[0]) !== SRC + 'audio/gameAudio.ts') return null;
+    let text = code;
+    for (const [from, to] of SOUND_SWAPS) {
+      if (text.split(from).length !== 2) this.error(`展示版の音の読み方が変わったようです。build.mjs の SOUND_SWAPS を 直してください: ${from}`);
+      text = text.replace(from, () => to);
+    }
+    return { code: text, map: null };
+  },
+};
+
 await build({
   root: here,
   configFile: false,
   logLevel: 'error',   // ページの外から読むファイル(../static/ など)の 知らせは 出さない
   base: './',
   publicDir: join(battle, 'public'),
-  plugins: [swapParts, useKanji, react()],
+  plugins: [swapParts, useKanji, useSoundPack, react()],
   resolve: { alias: { react: join(modules, 'react'), 'react-dom': join(modules, 'react-dom') } },
   build: { outDir, emptyOutDir: true, copyPublicDir: false, chunkSizeWarningLimit: 2000 },
 });

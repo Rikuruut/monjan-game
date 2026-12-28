@@ -32,7 +32,7 @@ DIST = DEMO / "dist"
 SCRIPTS_OUT = ["common/operations", "common/pad-repeat", "common/dev-menu/catalog", "common/dev-menu/navigation",
                "common/dev-menu/services", "common/dev-menu/shell", "common/dev", "common/staff-menu/staff",
                "common/staff-host", "common/boot"]
-# 効果音ラボ(再配布禁止)と、出どころの分からない曲は 入れない
+# 使わない曲と 学校のロゴは 入れない。効果音ラボの音と じゃんけんの声は、そのままのファイルでは置かない(下の sound_pack で まとめる)
 NEVER = re.compile(r"static/(sfx/|sounds/fusion\d)|jankenpon|miyajyo")
 
 # バトルで使う絵と曲(battle/public/ の中)。攻撃は (タイプ, 攻撃の型):たまご3つ・サメラソル・ブロロオンの順。
@@ -135,6 +135,8 @@ def page():
     select = (DEMO / "src/select.html").read_text(encoding="utf-8")
     html = swap(html, '<footer class="deck">', re.sub(r"<!--.*?-->\s*", "", select, flags=re.S) + '<footer class="deck">')
     html = swap(html, "</head>", SHARE + '\n<link rel="stylesheet" href="keys.css">\n<link rel="stylesheet" href="title.css">\n<link rel="stylesheet" href="demo.css">\n</head>')
+    howler = '<script src="/static/common/sound.js"></script>'
+    html = swap(html, howler, f'<script src="sounds.js" data-pack="site"></script>\n{howler}')
     core = '<script src="/static/common/core.js"></script>'
     return swap(html, core, f'<script src="site.js"></script>\n<script src="eggs.js"></script>\n<script src="fonts.js"></script>\n<script src="title.js"></script>\n{core}\n<script src="demo.js"></script>\n<script src="mute.js"></script>')
 
@@ -157,12 +159,106 @@ def letters(text):
     return "".join(sorted(set(re.findall(r"[!-~、-ヿ一-鿿！-～★×＋…→←◀▶⚠]", inside)) - set("\"\\")))
 
 
+def mp3_head(data, seconds):
+    """MP3 の はじめの seconds 秒ぶんだけ(音は 作り直さず、区切りで切る)"""
+    rates = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+    at = 10 + sum(byte << 7 * (3 - i) for i, byte in enumerate(data[6:10])) if data[:3] == b"ID3" else 0
+    start, played, frames = at, 0.0, 0
+    while played < seconds and at + 4 <= len(data):
+        if data[at] != 0xFF or data[at + 1] & 0xFE != 0xFA:
+            sys.exit("効果音の MP3 が 思っていた形(MPEG1 Layer3)では ありません")
+        rate = (44100, 48000, 32000)[data[at + 2] >> 2 & 3]
+        at += 144000 * rates[data[at + 2] >> 4] // rate + (data[at + 2] >> 1 & 1)
+        played, frames = played + 1152 / rate, frames + 1
+    head = bytearray(data[start:at])
+    info = head.find(b"Info", 0, 200)
+    if info >= 0:   # 頭に書いてある 全体の長さも 合わせる
+        head[info + 8:info + 16] = (frames - 1).to_bytes(4, "big") + len(head).to_bytes(4, "big")
+    return bytes(head)
+
+
+# 合体の画面で使う長さ(秒)。突風は 2.5秒まで(少し速く鳴らす)・雨と風は 合体が いちばん長いときまで
+SITE_CUTS = {"wind2.mp3": 3.3, "thunderstorm1.mp3": 27, "decision10.mp3": 1.4}
+FUSION_SONG = "fusion1.mp3"   # 合体中の曲。ElevenLabs の 無料プランで作ったもの(音だけのファイルで 出すのは 禁止なので まとめに入れる)
+PHONE_SKIP = {"decision15.mp3", "limit_break.wav", "thunderstorm1.mp3"}   # スマホの版に その場面はない
+# 体験版に出てこない ボス(オオカミ・ハチ)と タイプ(光・雷・闇・土)の音
+BATTLE_SKIP = {"boss-howl.mp3", "boss-jet.mp3", "magic-attack-holy1.mp3", "magic-electron2.mp3", "magic-gravity1.mp3", "blow4.mp3"}
+
+
+def sound_lists():
+    """画面ごとの {音の名前: 使う長さ(秒)か None}。展示版のプログラムに書いてある音から 集める"""
+    site = re.findall(r'lab: "/static/sfx/([^"]+)"', (STATIC / "common/sound.js").read_text(encoding="utf-8")) + ["decision10.mp3", FUSION_SONG]   # 「スタート！」(展示版では バトルの側の音)と 合体中の曲
+    battle = {}
+    for name, rest in re.findall(r"\{ file: '([^']+)'([^}]*)\}", (ROOT / "battle/src/audio/gameAudio.ts").read_text(encoding="utf-8")):
+        value = {key: float(number) for key, number in re.findall(r"(\w+): ([\d.]+)", rest)}
+        battle.setdefault(name, []).append(value["maxSec"] + value.get("offsetSec", 0) + 0.2 if "maxSec" in value else None)
+    for known, found in ((SITE_CUTS.keys() | PHONE_SKIP, set(site)), (BATTLE_SKIP, set(battle))):
+        if not found or known - found:
+            sys.exit(f"展示版の音が変わったようです。build.py の一覧を 直してください: {sorted(known - found)}")
+    return {
+        "site": {name: SITE_CUTS.get(name) for name in site},
+        "phone": {name: SITE_CUTS.get(name) for name in site if name not in PHONE_SKIP},
+        "battle": {name: None if None in ends else max(ends) for name, ends in battle.items() if name not in BATTLE_SKIP},
+    }
+
+
+def sound_pack(names, voice=False):
+    """録音の音を 1つのファイルに まとめる(sounds.js が ほどく)。
+    効果音ラボは「できる範囲で 音のファイルを隠す」ことを求めているので、中身も 1バイトずつ ずらして MP3・WAV のままでは 取り出せなくする"""
+    parts = [("voice", (ROOT / "battle/public/audio/jankenpon_01.wav").read_bytes())] if voice else []
+    for name, seconds in names.items():
+        source = STATIC / ("sounds" if name == FUSION_SONG else "sfx") / name
+        if not source.is_file():
+            sys.exit(f"効果音がありません: {source.relative_to(ROOT).as_posix()}(Git に入っていないので、音のある PC で 組み立ててください)")
+        data = source.read_bytes()
+        parts.append((name, mp3_head(data, seconds) if seconds and source.suffix == ".mp3" else data))
+    index = json.dumps([[name, len(data)] for name, data in parts]).encode()
+    plain = len(index).to_bytes(4, "little") + index + b"".join(data for _, data in parts)
+    key = bytes((i * 31 + 165) & 255 for i in range(256))
+    return (int.from_bytes(plain, "little") ^ int.from_bytes((key * (len(plain) // 256 + 1))[:len(plain)], "little")).to_bytes(len(plain), "little")
+
+
 def patched(rel, text):
     text = kanji(rel, text)
     if rel == "common/sound.js":
-        text = re.sub(r',\s*lab: "/static/sfx/[^"]+"(, labVolume: [\d.]+)?', "", text)
+        # 録音の音は まとめ(sounds.js)から。読み終わるまで待ち、読めなければ 展示版と同じ しくみで 仮の音に かわる
+        text = re.sub(r'lab: "/static/sfx/([^"]+)"', r'lab: "\1"', text)
+        text = swap(text, "new Howl({ src: [conf.lab], ...options,", "new Howl({ ...window.monjanSounds.howl(conf.lab), ...options,")
+        text = swap(text, "for (const [name, conf] of Object.entries(SOUNDS)) {",
+                    """Object.entries(SOUNDS).forEach(async ([name, conf]) => {
+      // まとめが 届くまでに押しても 無音に ならないように(ボタンの音だけ。5KB)
+      if (name === "start" || name === "press" || name === "tick") howls[name] = new Howl({ src: [conf.src], volume: conf.volume });
+      if (conf.lab && !(await window.monjanSounds.needs(conf.lab))) return;""")
+        text = swap(text, "usingLab[name] = loaded.lab;\n    }", "usingLab[name] = loaded.lab;\n    });")
+        # タイトルの「スタート！」の音。展示版の gameAudio.ts の start と 同じ大きさ(0.143 × 全体の 3.78)・長さ(1.2秒。終わりの 0.25秒で 消える)
+        text = swap(text, "  const SOUNDS = {\n", """  const SOUNDS = {
+    start: { src: "/static/sounds/press.wav", volume: 0.357, lab: "decision10.mp3", labVolume: 0.541, maxMs: 1200, fadeMs: 250 },\n""")
+        text = swap(text, "      if (maxMs) {\n", "      if (maxMs) {\n        const fadeMs = SOUNDS[name].fadeMs ?? LAB_FADE_MS;\n")
+        text = swap(text, "h.fade(h.volume(id), 0, LAB_FADE_MS, id), Math.max(0, maxMs - LAB_FADE_MS))", "h.fade(h.volume(id), 0, fadeMs, id), Math.max(0, maxMs - fadeMs))")
+        # 合体の画面の曲は、たまごを選んでから(それまでは タイトルの曲。title.js が 切りかえる)
+        text = swap(text, "loop: true, html5: true, autoplay: true });", "loop: true, html5: true, preload: false });")
+        text = swap(text, "  window.sfx = {\n", """  // iPhone・iPad は 曲の音量を 変えられない。小さくする代わりに 止めないと、合体中に 2曲が 重なる
+  const volumeFixed = (() => { const probe = new Audio(); probe.volume = 0.5; return probe.volume !== 0.5; })();
+  let bgmOn = false;
+
+  window.sfx = {
+    loadBgm() { if (bgm && bgm.state() === "unloaded") bgm.load(); },
+    bgm(on) {
+      if (!bgm || on === bgmOn) return;
+      bgmOn = on;
+      if (!on) { bgm.stop(); return; }
+      this.loadBgm();
+      bgm.volume(bgmVol(BGM.volume));
+      bgm.play();
+    },\n""")
+        text = swap(text, "    fadeTo(bgm, bgmVol(fusionHowl ? BGM_DUCK_VOLUME : BGM.volume));\n",
+                    "    fadeTo(bgm, bgmVol(fusionHowl ? BGM_DUCK_VOLUME : BGM.volume));\n    if (volumeFixed) bgm.mute(!!fusionHowl);\n")
+        # 前の体験版が「合体中の曲なし」を ブラウザに残しているので、読まない
+        text = swap(text, "let fusionNumber = readFusionNumber();", "let fusionNumber = DEFAULT_FUSION_BGM;")
         for n in (1, 2, 3):
-            text = swap(text, f'{n}: "/static/sounds/fusion{n}.mp3"', f'{n}: ""')
+            text = swap(text, f'{n}: "/static/sounds/fusion{n}.mp3"', f'{n}: "{FUSION_SONG if n == 1 else ""}"')
+        text = swap(text, "if (!bgm || !src) return;", "if (!bgm || !window.monjanSounds.has(src)) return;")
+        text = swap(text, "new Howl({ src: [src], volume: 0, loop: true, html5: true })", "new Howl({ ...window.monjanSounds.howl(src), volume: 0, loop: true, html5: true })")
         # 消音を 画面のボタンで 切りかえられるように(展示版は ページを開いたときだけ読む)
         text = swap(text, "const userMuted = ", "let userMuted = ")
         text = swap(text, "userMuted() { return userMuted; },",
@@ -212,7 +308,7 @@ def relocate(text, rel):
 
 
 def licenses():
-    """使っている部品・字体の ライセンス文を 1つのファイルに(もとの文は 展示版と battle/node_modules/ と demo/licenses/ にある)"""
+    """使っている部品・字体の ライセンス文と、音・写真の出どころを 1つのファイルに(もとの文は 展示版と battle/node_modules/ と demo/licenses/ にある)"""
     vendor, modules = STATIC / "vendor", ROOT / "battle/node_modules"
     gsap = "Copyright GreenSock. All rights reserved.\nStandard 'no charge' license: https://gsap.com/standard-license"
     parts = [
@@ -225,10 +321,16 @@ def licenses():
         ("Scheduler", modules / "scheduler/LICENSE"),
         ("canvas-confetti", modules / "canvas-confetti/LICENSE"),
         ("GSAP / @gsap/react", gsap),
+        ("じゃんけんの声", "あみたろの声素材工房\nhttps://amitaro.net/\n利用規約: https://amitaro.net/voice/voice_rule/\n\n"
+         "この声を ほかで使うときは、上の利用規約を読み、サイトから ダウンロードしてください。"),
+        ("効果音", "効果音ラボ https://soundeffect-lab.info/(一部は 切りつめ・重ね合わせの加工あり)\n"
+         "Kenney Casino Audio (CC0) https://kenney.nl/assets/casino-audio\n\n"
+         "ゲームに組みこんで使っています。音だけを 取り出して 配ることは できません(Kenney を のぞく)。"),
+        ("合体中の曲", "ElevenLabs https://elevenlabs.io/(elevenlabs.io)\n\nゲームに組みこんで使っています。音だけを 取り出して 配ることは できません。"),
         ("くしの写真", "Nataliya Vaitkevich / Pexels\nhttps://www.pexels.com/photo/black-comb-on-white-surface-8468152/"),
     ]
     line = "=" * 72
-    return "モンじゃん! 体験版で使っている 部品・字体・写真\n\n" + "\n".join(
+    return "モンじゃん! 体験版で使っている 部品・字体・音・写真\n\n" + "\n".join(
         f"{line}\n{name}\n{line}\n\n{(text if isinstance(text, str) else text.read_text(encoding='utf-8')).strip()}\n" for name, text in parts)
 
 
@@ -343,6 +445,13 @@ def main():
     changed = "\n".join(f'"{new}"' for pairs in KANJI.values() for _, new in pairs)
     sets = {"site": read["eggs.js"] + read["demo.js"] + changed, "phone": read["eggs.js"] + read["phone.js"], "battle": battle_words}
     emit("fonts.js", swap(read["fonts.js"], "/*@letters*/", ", ".join(f"{page}: {json.dumps(letters(text), ensure_ascii=False)}" for page, text in sets.items())))
+
+    marks = {}
+    for name, sounds in sound_lists().items():
+        data = sound_pack(sounds, voice=name == "battle")
+        marks[name] = hashlib.sha256(data).hexdigest()[:8]
+        emit(f"assets/sound/{name}.bin", data)
+    emit("sounds.js", swap((DEMO / "src/sounds.js").read_text(encoding="utf-8"), "/*@packs*/", ", ".join(f'{name}: "{mark}"' for name, mark in marks.items())))
 
     for rel in BATTLE_FILES:
         source = ROOT / "battle/public" / rel

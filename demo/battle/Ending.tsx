@@ -36,7 +36,8 @@ export function Ending({ kind, egg, monster }: { kind: EndingKind; egg: Egg; mon
         <p className="ending__lead">展示版では、<em>撮った物</em>と<em>47種類の動物</em>で作れます</p>
         <p className="ending__sub">スマホで撮った物を、AI がその場で世界に1枚の絵にします</p>
         <p className="ending__notes">
-          体験版のモンスターは、前もって AI で作ったものです<br />くしの写真:Nataliya Vaitkevich / Pexels
+          体験版のモンスターは、前もって AI で作ったものです<br />くしの写真:Nataliya Vaitkevich / Pexels<br />
+          音声素材:<a href="https://amitaro.net/" target="_blank" rel="noopener" data-own-keys>あみたろの声素材工房（https://amitaro.net/）</a>
         </p>
       </section>
       <Choice options={next} />

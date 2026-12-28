@@ -155,6 +155,9 @@
 .ending__lead em { color: var(--sun); font-style: normal; }
 .ending__sub { margin: 0; font: 800 28px/1.5 var(--font-body); }
 .ending__notes { width: 100%; margin: 0; padding-top: 22px; border-top: 2px solid #ffffff33; color: #d5e4da; font: 700 21px/1.6 var(--font-body); }
+.ending__notes a { color: inherit; text-underline-offset: 4px; }
+.ending__notes a:hover { color: var(--sun); }
+.ending__notes a:focus-visible { outline: 3px solid var(--sun); outline-offset: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
   .deck-key--call::before, .demo-choice { animation: none; }

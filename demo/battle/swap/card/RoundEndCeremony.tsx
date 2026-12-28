@@ -12,8 +12,8 @@ export function RoundEndCeremony(props: ComponentProps<typeof ShowCeremony>) {
       <ShowCeremony {...props} />
       {props.kind === 'next' && props.done && (
         <Choice options={[
-          { label: 'ボスに挑む', onPick: props.onPress },
-          { label: 'ここで終わる', onPick: demo.onStop },
+          { label: 'ボスに挑む', onPick: props.onPress, sound: null },
+          { label: 'ここで終わる', onPick: demo.onStop, sound: null },
         ]} />
       )}
     </>
