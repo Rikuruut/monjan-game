@@ -50,7 +50,7 @@ export function tutorialStepAt(tutorial: boolean, turn: number): TutorialStep | 
 // ルール・カードの種類・画面の見方は バトルの前の あそびかた(screens/HowToScreen.tsx。2026年11月30日)で見せる。
 // 試合を止める説明(スポットライト)は スキルだけ(はじめて手札に来た その時に 1つずつ)。
 // ⚔・HP・山札・合体の説明は 2026年12月12日に やめ、指南の モンモンの セリフ(TutorialGuide.tsx)で 止めずに 流す
-// (文化祭で 子供が 止める説明を 読まずに ● で 飛ばしていたため。依頼者と決めた)
+// (文化祭で 遊んだ人が 止める説明を 読まずに ● で 飛ばしていたため。依頼者と決めた)
 
 /** その時の説明(スキルが はじめて手札に来た瞬間に 試合を止めて 1回だけ 見せる。useCardBattle.ts の pauseForTip) */
 export type TutorialTipId = SkillTipId;

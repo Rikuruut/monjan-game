@@ -39,7 +39,7 @@ import { applyCardDev, DEMO_CARD_ID, forceCpuCard, isDirectAttackDemo, isStar3De
 // 見せる段階(view):
 //   encounter(相手と出会う。ラウンドのはじめに 1回)→ pack(パック選び・開封)→
 //   cpu-turn(相手のターン:カードを えらんで 裏向きで置く)→(合体:ペアがあれば 自動で。notice)→ player(手札をえらぶ。スキルは ここで使い、notice で結果を少し見せて player にもどる)
-//   合体は 2026年12月12日に 自動にした(依頼者と決めた。損がなく 迷う理由のない操作だったため。文化祭で 子供が 使わなかった):
+//   合体は 2026年12月12日に 自動にした(依頼者と決めた。損がなく 迷う理由のない操作だったため。文化祭で 遊んだ人が あまり 使わなかった):
 //   自分のターンに入る直前・3まい ひく / いれかえ のあと に、ペアを ぜんぶ(れんさ こみ)合体する(mergeThen)
 //   → place(出したカードが 裏向きで 場へ飛ぶ)→ janken(じゃん・けん・ぽん)→ reveal(めくる)→(rendan → rendan-result)→ attack(勝った側が前へ出て 飛び道具)→ damage(命中)
 //   → draw →(相手のスキルは notice)→ cpu-turn → player …
