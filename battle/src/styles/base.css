@@ -497,6 +497,7 @@ button { font: inherit; }
 
 /* 動きを減らす設定のときは、大きな動きを止める */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  /* transition は 0秒に する。0.01ms だと GSAP が scale・translate を 読みちがえ、モンスターが 毎ターン 縮み・結果の札が ずれた(2026年12月28日) */
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
   .drift { display: none; }
 }
