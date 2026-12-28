@@ -41,4 +41,11 @@ describe('タイトル画面', () => {
     expect(onStart).not.toHaveBeenCalled();
     expect(onGallery).not.toHaveBeenCalled();
   });
+
+  it('表記が必須の素材のクレジットを出す', () => {
+    const { container } = render(<TitleScreen onStart={vi.fn()} />);
+    const credits = container.querySelector('.title-credits');
+    expect(credits).toHaveTextContent('あみたろの声素材工房（https://amitaro.net/）');
+    expect(credits).toHaveTextContent('elevenlabs.io');
+  });
 });

@@ -23,12 +23,26 @@
 .title-version {
   position: absolute;
   z-index: 2;
-  bottom: 32px;
+  bottom: 86px;
   left: 50%;
   transform: translateX(-50%);
   color: #ffffffd9;
   font: 600 24px/1.2 system-ui, sans-serif;
   letter-spacing: 0.06em;
+  text-shadow: 0 2px 5px #0d2219;
+  pointer-events: none;
+}
+
+/* 素材のクレジット(2026年12月29日。依頼者が えらんだ「控えめ」)。これより うすくすると 読みにくい(背景との差 4.5倍) */
+.title-credits {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 26px;
+  left: 0;
+  color: #ffffffb3;
+  font: 600 17px/1.6 system-ui, sans-serif;
+  text-align: center;
   text-shadow: 0 2px 5px #0d2219;
   pointer-events: none;
 }

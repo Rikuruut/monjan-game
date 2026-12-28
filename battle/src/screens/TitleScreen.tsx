@@ -53,6 +53,11 @@ export function TitleScreen({ onStart, onGallery }: TitleScreenProps) {
         <p className="title-hint">みどりの ボタンを おしてね</p>
       </section>
       <small className="title-version">v{version}</small>
+      {/* 声(あみたろ)と 合体中の曲(ElevenLabs の無料プラン)は 表記が必須。消さない(design/rights-audit.md) */}
+      <small className="title-credits">
+        音声素材：あみたろの声素材工房（https://amitaro.net/）<br />
+        効果音：効果音ラボ・ElevenLabs（elevenlabs.io）
+      </small>
       {onGallery ? (
         <div className="title-gallery-wrap">
           <button type="button" className="title-gallery" onClick={onGallery}>
