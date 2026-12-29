@@ -1,0 +1,37 @@
+<!-- 導入:モンモンの説明 4枚の 中身。パソコンの select.html と スマホの phone.html の @intro の印に build.py が入れる。
+     セリフと 進み方は intro.js、見た目は intro.css。絵は どれも飾りで、読み上げには セリフの全文(.intro-read)だけを 渡す -->
+<button class="intro-skip" type="button"><kbd class="key-cap">Esc</kbd>スキップ</button>
+<p class="intro-read" aria-live="polite"></p>
+<div class="intro-art" aria-hidden="true">
+  <div class="intro-scene intro-scene--logo">
+    <img src="battle/assets/monjan-title-logo.webp" width="1774" height="887" alt="">
+    <span class="intro-badge">体験版</span>
+  </div>
+  <div class="intro-scene intro-scene--mix">
+    <span class="intro-pic"><img src="/static/phone/animals/wolf.webp" width="384" height="384" fetchpriority="low" alt=""><b>動物</b></span>
+    <i>＋</i>
+    <span class="intro-pic"><img src="assets/objects/bicycle.webp" width="768" height="576" fetchpriority="low" alt=""><b>物</b></span>
+    <i>→</i>
+    <span class="intro-pic intro-pic--born"><img src="assets/monsters/rougaride.webp" width="1024" height="768" fetchpriority="low" alt=""><b>モンスター！</b></span>
+  </div>
+  <div class="intro-scene intro-scene--camera">
+    <span class="intro-phone"><span class="intro-finder"><img src="assets/objects/bicycle.webp" width="768" height="576" fetchpriority="low" alt=""></span><span class="intro-shutter"></span></span>
+    <span class="intro-badge">展示版</span>
+  </div>
+  <div class="intro-scene intro-scene--eggs">
+    <span class="intro-egg"><img src="/static/themes/fusion/eggs/base.webp" alt=""><i>?</i></span>
+    <span class="intro-egg"><img src="/static/themes/fusion/eggs/base.webp" alt=""><i>?</i></span>
+    <span class="intro-egg"><img src="/static/themes/fusion/eggs/base.webp" alt=""><i>?</i></span>
+    <span class="intro-badge">体験版</span>
+  </div>
+</div>
+<div class="intro-guide" aria-hidden="true">
+  <img srcset="assets/phone/mascot.webp 400w, /static/battle/assets/guide/mascot.webp 720w" sizes="(max-height: 480px) 110px, (max-width: 599px) 130px, 360px" src="/static/battle/assets/guide/mascot.webp" width="720" height="720" fetchpriority="low" alt="">
+  <img srcset="assets/phone/mascot-talk.webp 400w, /static/battle/assets/guide/mascot-talk.webp 720w" sizes="(max-height: 480px) 110px, (max-width: 599px) 130px, 360px" src="/static/battle/assets/guide/mascot-talk.webp" width="720" height="720" fetchpriority="low" alt="">
+</div>
+<div class="intro-speech" aria-hidden="true">
+  <span class="intro-name">モンモン</span>
+  <p class="intro-text"></p>
+  <i class="intro-more">▼</i>
+</div>
+<ol class="intro-dots" aria-hidden="true"><li></li><li></li><li></li><li></li></ol>

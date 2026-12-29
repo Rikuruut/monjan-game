@@ -54,7 +54,10 @@
   el("view-title").addEventListener("click", () => {
     play("start");
     monjanFonts("phone");
-    swap(() => show("pick"));
+    swap(() => {
+      show("intro");
+      monjanIntro.open(() => swap(() => { show("pick"); monjanIntro.remove(); }));   // モンモンの説明(intro.js)
+    });
   }, { once: true });
 
   // ---- 1 えらぶ ----

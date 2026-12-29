@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="phone-fonts.css">
   <link rel="stylesheet" href="phone.css">
   <link rel="stylesheet" href="title.css">
+  <link rel="stylesheet" href="intro.css">
   <script src="/static/common/curtain.js"></script>
   <!-- 音は あとから読む(画面を先に出す) -->
   <script defer src="/static/vendor/howler/howler.core.min.js"></script>
@@ -24,6 +25,7 @@
   <script defer src="site.js"></script>
   <script defer src="fonts.js"></script>
   <script defer src="title.js"></script>
+  <script defer src="intro.js"></script>
   <script defer src="phone.js"></script>
   <script defer src="mute.js"></script>
 </head>
@@ -43,6 +45,12 @@
     </button>
     <p class="title-hint">音が出ます。<wbr>右上のボタンで消せます</p>
     <p class="title-credits">効果音：効果音ラボ・ElevenLabs（elevenlabs.io）</p>
+  </main>
+
+  <!-- 0-2 導入(中身は intro.html)。画面のどこを 押しても つぎへ -->
+  <main id="view-intro" class="view intro-screen" tabindex="-1" aria-label="モンモンの説明" hidden>
+<!--@intro-->
+    <div class="intro-buttons"><button class="intro-next go go--small" type="button">次へ</button><button class="intro-back sub" type="button" disabled>戻る</button></div>
   </main>
 
   <!-- 1 えらぶ。たまごは phone.js が eggs.js から作る(名前・タイプ・絵は 誕生まで どこにも書かない) -->

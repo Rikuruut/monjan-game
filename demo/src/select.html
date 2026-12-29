@@ -8,7 +8,11 @@
     <p class="title-hint">音が出ます。右上のボタンで消せます</p>
     <p class="title-credits">音声素材：あみたろの声素材工房（https://amitaro.net/）<br>効果音：効果音ラボ・ElevenLabs（elevenlabs.io）</p>
   </section>
-  <script>if (document.documentElement.classList.contains("curtain-closed")) document.getElementById("title-screen").remove();</script>
+  <!-- 導入(中身は intro.html)。タイトルの つぎに 1回だけ -->
+  <section id="intro-screen" class="intro-screen" tabindex="-1" aria-label="モンモンの説明" hidden>
+<!--@intro-->
+  </section>
+  <script>if (document.documentElement.classList.contains("curtain-closed")) for (const id of ["title-screen", "intro-screen"]) document.getElementById(id).remove();</script>
 
   <!-- 体験版の えらぶ画面(s1)。中身は demo.js が eggs.js から作る -->
   <!-- たまごの絵は 四角い白地なので、がったいの画面の たまごと同じ形で 切りぬく -->

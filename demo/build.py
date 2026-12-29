@@ -132,13 +132,13 @@ def page():
     for pos, glyph in KEY_GLYPHS.items():
         html, n = re.subn(rf'(<symbol id="knob-glyph-{pos}"[^>]*>).*?(</symbol>)', rf"\g<1>{glyph}\g<2>", html, flags=re.S)
         assert n == 1, pos
-    select = (DEMO / "src/select.html").read_text(encoding="utf-8")
+    select = from_show((DEMO / "src/select.html").read_text(encoding="utf-8"))
     html = swap(html, '<footer class="deck">', re.sub(r"<!--.*?-->\s*", "", select, flags=re.S) + '<footer class="deck">')
-    html = swap(html, "</head>", SHARE + '\n<link rel="stylesheet" href="keys.css">\n<link rel="stylesheet" href="title.css">\n<link rel="stylesheet" href="demo.css">\n</head>')
+    html = swap(html, "</head>", SHARE + '\n<link rel="stylesheet" href="keys.css">\n<link rel="stylesheet" href="title.css">\n<link rel="stylesheet" href="demo.css">\n<link rel="stylesheet" href="intro.css">\n</head>')
     howler = '<script src="/static/common/sound.js"></script>'
     html = swap(html, howler, f'<script src="sounds.js" data-pack="site"></script>\n{howler}')
     core = '<script src="/static/common/core.js"></script>'
-    return swap(html, core, f'<script src="site.js"></script>\n<script src="eggs.js"></script>\n<script src="fonts.js"></script>\n<script src="title.js"></script>\n{core}\n<script src="demo.js"></script>\n<script src="mute.js"></script>')
+    return swap(html, core, f'<script src="site.js"></script>\n<script src="eggs.js"></script>\n<script src="fonts.js"></script>\n<script src="title.js"></script>\n<script src="intro.js"></script>\n{core}\n<script src="demo.js"></script>\n<script src="mute.js"></script>')
 
 
 def phone_fonts(text):
@@ -269,7 +269,7 @@ def patched(rel, text):
 
 
 def from_show(text):
-    """スマホの版の 印に、展示版の部品を 入れる(同じ形を 二重に書かない)。
+    """印に、展示版の部品や 共通の部品を 入れる(同じ形を 二重に書かない)。@intro モンモンの説明(パソコンと スマホで 共通)・
     @vortex うずの線・@show 天気の模様とオーラの動き・@card 印刷カード(card.css の mm は カードの幅に合わせた --mm に)"""
     def take(name, *patterns, folder="themes/fusion"):
         source = (STATIC / folder / name).read_text(encoding="utf-8")
@@ -278,7 +278,7 @@ def from_show(text):
             sys.exit(f"展示版のファイルが変わったようです。{name} に ありません: {patterns[found.index(None)]}")
         return [m[1] for m in found]
 
-    text = text.replace("<!--@share-->", SHARE)
+    text = text.replace("<!--@share-->", SHARE).replace("<!--@intro-->", (DEMO / "src/intro.html").read_text(encoding="utf-8"))
     if "<!--@vortex-->" in text:
         text = text.replace("<!--@vortex-->", "".join(take("index.html", *(rf'(<svg class="arms arms-{n}".*?</svg>)' for n in "ab"))))
     if "/*@show*/" in text:
@@ -403,10 +403,10 @@ def main():
     html = page()
     follow(html)
     emit("index.html", relocate(html, "index.html"))
-    fonts = phone_fonts("".join(from_show((DEMO / "src" / name).read_text(encoding="utf-8")) for name in ("phone.html", "phone.js", "mute.js", "eggs.js")))
+    fonts = phone_fonts("".join(from_show((DEMO / "src" / name).read_text(encoding="utf-8")) for name in ("phone.html", "phone.js", "intro.js", "mute.js", "eggs.js")))
     follow(fonts)
     emit("phone-fonts.css", relocate(fonts, "phone-fonts.css"))
-    for name in ("eggs.js", "site.js", "mute.js", "demo.js", "title.js", "keys.css", "title.css", "demo.css", "phone.html", "phone.js", "phone.css"):
+    for name in ("eggs.js", "site.js", "mute.js", "demo.js", "title.js", "intro.js", "keys.css", "title.css", "demo.css", "intro.css", "phone.html", "phone.js", "phone.css"):
         text = from_show((DEMO / "src" / name).read_text(encoding="utf-8"))
         if name.endswith(".html"):
             text = re.sub(r"<!--.*?-->\s*", "", text, flags=re.S)
@@ -441,9 +441,9 @@ def main():
             if source.suffix == ".js":
                 battle_words += text
             emit("battle/" + source.relative_to(folder).as_posix(), text)
-    read = {name: (DEMO / "src" / name).read_text(encoding="utf-8") for name in ("eggs.js", "demo.js", "phone.js", "fonts.js")}
+    read = {name: (DEMO / "src" / name).read_text(encoding="utf-8") for name in ("eggs.js", "demo.js", "phone.js", "intro.js", "fonts.js")}
     changed = "\n".join(f'"{new}"' for pairs in KANJI.values() for _, new in pairs)
-    sets = {"site": read["eggs.js"] + read["demo.js"] + changed, "phone": read["eggs.js"] + read["phone.js"], "battle": battle_words}
+    sets = {"site": read["eggs.js"] + read["demo.js"] + read["intro.js"] + changed, "phone": read["eggs.js"] + read["phone.js"] + read["intro.js"], "battle": battle_words}
     emit("fonts.js", swap(read["fonts.js"], "/*@letters*/", ", ".join(f"{page}: {json.dumps(letters(text), ensure_ascii=False)}" for page, text in sets.items())))
 
     marks = {}

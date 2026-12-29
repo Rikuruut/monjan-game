@@ -119,6 +119,7 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
 
   // ---- タイトル。押すまで 音は鳴らない(ブラウザの決まり)ので、「スタート！」から 音が入る ----
   let title = el("title-screen");
+  let intro = window.monjanIntro;   // タイトルの つぎの モンモンの説明(intro.js)。バトルから もどったときは ない
   let starting = false;
   function start() {
     if (starting) return;
@@ -127,6 +128,13 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
     monjanCurtain.swap(() => {
       title.remove();
       title = null;
+      intro.open(showShelf, renderControls);
+    });
+  }
+  function showShelf() {
+    monjanCurtain.swap(() => {
+      intro.remove();
+      intro = null;
       renderControls();
       slots[cursor].focus({ preventScroll: true });
     });
@@ -213,6 +221,12 @@ postForm = (url) => Promise.reject(new Error("体験版は通信しません: " 
     : egg.animal + " × " + egg.object + " = ?";
   captureScreen.buttonsFor = (scene) => title
     ? { left: null, center: { label: "スタート！", quiet: true, action: start }, right: null }
+    : intro
+    ? {
+      left: { label: "戻る", quiet: true, disabled: intro.page === 0, action: intro.back },
+      center: { label: intro.ready() ? "始める！" : "次へ", quiet: true, action: intro.next },
+      right: { label: intro.ready() ? "始める！" : "次へ", quiet: true, action: intro.next },
+    }
     : scene === "s1"
     ? {
       left: { label: "", quiet: true, disabled: cursor === 0, action: () => moveTo(cursor - 1) },

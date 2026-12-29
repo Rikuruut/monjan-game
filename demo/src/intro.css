@@ -1,0 +1,203 @@
+/* 導入:モンモンの説明(パソコンの index.html と スマホの phone.html で 共通)。もとは 展示版の battle/src/styles/intro.css・monmon.css。
+   はじめに 共通の見た目、つぎに パソコン(1920×1080 の舞台の px)、おわりに スマホ。
+   小さい札の漢字は 太い見出しの字体だと 画がつぶれるので 丸ゴシックにする */
+.intro-screen { cursor: pointer; }
+.intro-screen:focus { outline: none; }   /* 押すものではなく、開いたことを 読み上げに伝えるための フォーカス */
+.intro-read { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* ---- 右上の スキップ(となりの 消音ボタンと 同じ形)---- */
+.intro-skip {
+  position: absolute;
+  z-index: 60;
+  border: solid var(--leaf);
+  border-radius: 999px;
+  background: #173a2ee6;
+  color: #fff;
+  font-family: var(--font-body);
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ---- 上の絵(いまの ページの分だけ 出す)---- */
+.intro-scene { position: relative; display: none; align-items: center; justify-content: center; }
+.intro-scene.is-on { display: flex; }
+.intro-scene i { font-style: normal; }
+.intro-badge {
+  position: absolute;
+  padding: 0.12em 0.85em 0.2em;
+  border-radius: 999px;
+  background: var(--sun);
+  box-shadow: 0 0 0 0.14em var(--ink), 0 0.22em 0 0.14em var(--forest-deep);
+  color: var(--ink);
+  font: 800 var(--badge)/1.4 var(--font-body);
+  white-space: nowrap;
+  rotate: -4deg;
+}
+
+.intro-scene--logo img { display: block; width: var(--logo); height: auto; filter: drop-shadow(0 0.4vh 0 #0d221944); }
+.intro-scene--logo .intro-badge { right: 4%; bottom: 0; }
+
+.intro-scene--mix > i { color: #fff; font: 400 var(--sign)/1 var(--font-title); -webkit-text-stroke: calc(var(--sign) * 0.16) var(--ink); paint-order: stroke fill; }
+.intro-pic { display: flex; flex-direction: column; align-items: center; gap: calc(var(--label) * 0.4); }
+.intro-pic img {
+  width: var(--pic);
+  height: var(--pic);
+  border: calc(var(--pic) * 0.024) solid var(--ink);
+  border-radius: 50%;
+  background: #fffbea;
+  object-fit: cover;
+  box-shadow: 0 calc(var(--pic) * 0.03) 0 var(--ink);
+}
+.intro-pic--born img {
+  width: calc(var(--pic) * 1.55);
+  height: calc(var(--pic) * 1.16);
+  border-color: #f2c14e;
+  border-radius: calc(var(--pic) * 0.12);
+  box-shadow: 0 calc(var(--pic) * 0.03) 0 var(--ink), 0 0 calc(var(--pic) * 0.2) calc(var(--pic) * 0.06) #ffd34d99;
+}
+.intro-pic b { padding: 0.08em 0.8em 0.16em; border-radius: 999px; background: var(--sun); box-shadow: 0 0 0 0.12em var(--ink); color: var(--ink); font: 800 var(--label)/1.4 var(--font-body); white-space: nowrap; }
+
+/* 物を写している スマホ:四すみの しるしと シャッター */
+.intro-phone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  width: calc(var(--phone) * 0.6);
+  height: var(--phone);
+  border: calc(var(--phone) * 0.024) solid var(--ink);
+  border-radius: calc(var(--phone) * 0.1);
+  background: linear-gradient(#bfe8ff, #7cc8f2);
+  box-shadow: 0 calc(var(--phone) * 0.028) 0 var(--ink), 0 0 0 calc(var(--phone) * 0.03) #ffd34d88;
+}
+.intro-finder {
+  --corner: calc(var(--phone) * 0.07);
+  padding: calc(var(--phone) * 0.03);
+  background:
+    linear-gradient(#fff, #fff) 0 0, linear-gradient(#fff, #fff) 0 0, linear-gradient(#fff, #fff) 100% 0, linear-gradient(#fff, #fff) 100% 0,
+    linear-gradient(#fff, #fff) 0 100%, linear-gradient(#fff, #fff) 0 100%, linear-gradient(#fff, #fff) 100% 100%, linear-gradient(#fff, #fff) 100% 100%;
+  background-repeat: no-repeat;
+  background-size: var(--corner) 3px, 3px var(--corner);
+}
+.intro-finder img { display: block; width: calc(var(--phone) * 0.46); height: calc(var(--phone) * 0.5); border-radius: calc(var(--phone) * 0.02); object-fit: cover; }
+.intro-shutter { width: calc(var(--phone) * 0.13); height: calc(var(--phone) * 0.13); border: calc(var(--phone) * 0.018) solid #fff; border-radius: 50%; background: #f26d5b; box-shadow: 0 0 0 calc(var(--phone) * 0.01) var(--ink); }
+.intro-scene--camera .intro-badge { left: 74%; bottom: 8%; }
+
+.intro-egg { position: relative; width: var(--egg); height: calc(var(--egg) * 1.375); filter: drop-shadow(0 calc(var(--egg) * 0.05) calc(var(--egg) * 0.04) #0d2219aa); }
+.intro-egg img { display: block; width: 100%; height: 100%; }
+.intro-egg i { position: absolute; inset: 0; display: grid; place-items: center; color: #b8864b; font: 400 calc(var(--egg) * 0.68)/1 var(--font-title); text-shadow: 0 0.03em 0 #fff8e6; }
+.intro-egg:nth-child(2) { translate: 0 -8%; }
+.intro-scene--eggs .intro-badge { right: -4%; bottom: -8%; }
+
+/* ---- 案内役のモンモン。話しているあいだ 口を開けた絵と かわりばんこ ---- */
+.intro-guide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px #0007); }
+.intro-guide img + img { opacity: 0; }
+
+/* ---- 吹き出し(しっぽは ::before が ふち・::after が 中)---- */
+.intro-speech { border: solid var(--ink); background: #fffbea; color: var(--ink); text-align: left; }
+.intro-speech::before, .intro-speech::after { position: absolute; content: ""; }
+.intro-speech::before { background: var(--ink); }
+.intro-speech::after { background: #fffbea; }
+.intro-name { position: absolute; border: solid var(--ink); border-radius: 999px; background: #f2c14e; font-family: var(--font-title); font-weight: 400; line-height: 1.3; white-space: nowrap; }
+.intro-text { margin: 0; font-family: var(--font-body); font-weight: 800; word-break: keep-all; overflow-wrap: anywhere; }
+.intro-text span { visibility: hidden; }
+.intro-text span.is-shown { visibility: visible; }
+.intro-text em { color: #c84c00; font-style: normal; }
+.intro-more { position: absolute; color: #c0392b; font-style: normal; line-height: 1; }
+.is-talking .intro-more { visibility: hidden; }
+
+.intro-dots { display: flex; margin: 0; padding: 0; list-style: none; }
+.intro-dots li { border: solid var(--ink); border-radius: 50%; background: #fff; }
+.intro-dots li.is-on { background: #f2c14e; scale: 1.3; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .intro-scene.is-on > * { animation: intro-pop 0.45s cubic-bezier(.34, 1.7, .5, 1) backwards; }
+  .intro-scene.is-on > :nth-child(2) { animation-delay: 0.08s; }
+  .intro-scene.is-on > :nth-child(3) { animation-delay: 0.16s; }
+  .intro-scene.is-on > :nth-child(4) { animation-delay: 0.24s; }
+  .intro-scene.is-on > :nth-child(5) { animation-delay: 0.32s; }
+  .intro-guide { animation: intro-bob 1.6s ease-in-out infinite; }
+  .is-talking .intro-guide img { animation: intro-mouth 0.24s steps(1) infinite reverse; }
+  .is-talking .intro-guide img + img { animation-direction: normal; }
+  .intro-more { animation: intro-more 0.8s ease-in-out infinite alternate; }
+}
+@keyframes intro-pop { from { opacity: 0; scale: 0.6; } }
+@keyframes intro-bob { 50% { translate: 0 -4%; } }
+@keyframes intro-mouth { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
+@keyframes intro-more { to { translate: 0 25%; } }
+
+/* ==== パソコン・タブレット(下の 184px は 操作盤)==== */
+#stage > .intro-screen {
+  --badge: 40px; --logo: 860px; --pic: 270px; --label: 36px; --sign: 92px; --phone: 440px; --egg: 236px;
+  position: absolute;
+  z-index: 50;
+  inset: 0 0 184px;
+  background:
+    linear-gradient(transparent 61%, #0d22195c 82%, #0d2219a8),
+    url("/static/battle/backgrounds/fantasy-title-soft.webp") 50% 0 / 1920px 1080px;
+}
+#stage > .intro-screen[hidden] { display: none; }
+/* 出ているあいだは、うしろの えらぶ画面を 見せず・さわれなくする(操作盤・消音ボタンと、たまごの形の 切りぬき(svg)は のこす)*/
+#stage:has(> .intro-screen:not([hidden])) > :not(.intro-screen, .deck, .mute, svg) { visibility: hidden; }
+#stage[data-scene="s1"]:has(> .intro-screen) .knob:not([data-pos="center"]) .knob-label::before { content: none; }
+#stage .intro-skip { top: 36px; right: 184px; height: 56px; padding: 0 26px 0 14px; border-width: 3px; font-size: 22px; }
+#stage .intro-skip:focus-visible { outline: 4px solid var(--sun); outline-offset: 4px; }
+.touch #stage .intro-skip { padding: 0 26px; }
+.touch #stage .intro-skip .key-cap { display: none; }
+#stage .intro-art { position: absolute; top: 70px; left: 50%; display: grid; place-items: center; width: 1500px; height: 480px; translate: -50% 0; }
+#stage .intro-scene--mix { gap: 34px; }
+#stage .intro-scene--eggs { gap: 54px; }
+#stage .intro-egg img { clip-path: url(#shelf-egg); }
+#stage .intro-guide { position: absolute; left: 80px; bottom: 16px; width: 360px; height: 360px; }
+#stage .intro-speech { position: absolute; right: 120px; bottom: 36px; left: 500px; min-height: 250px; padding: 52px 60px 36px; border-width: 6px; border-radius: 40px; box-shadow: 0 10px 0 var(--ink), 0 30px 60px #0008; }
+#stage .intro-speech::before { bottom: 50px; left: -52px; width: 52px; height: 52px; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+#stage .intro-speech::after { bottom: 58px; left: -38px; width: 40px; height: 36px; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+#stage .intro-name { top: -30px; left: 40px; padding: 4px 30px 7px; border-width: 4px; font-size: 32px; }
+#stage .intro-text { font-size: 50px; line-height: 1.55; }
+#stage .intro-more { right: 40px; bottom: 24px; font-size: 34px; }
+#stage .intro-dots { position: absolute; right: 150px; bottom: 312px; gap: 16px; }
+#stage .intro-dots li { width: 22px; height: 22px; border-width: 4px; }
+
+/* ==== スマホ:上から 絵・吹き出し・モンモンと ボタン ==== */
+.view.intro-screen {
+  --badge: 15px; --logo: min(88vw, 46dvh); --pic: min(19.5vw, 13dvh); --label: 14px; --sign: min(6.6vw, 34px); --phone: min(34dvh, 280px); --egg: min(23vw, 15dvh);
+  display: grid;
+  grid-template: "art art" 1fr "dots dots" auto "speech speech" auto "guide buttons" auto / auto 1fr;
+  gap: 14px 10px;
+  height: 100vh;
+  height: 100dvh;
+  padding-top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+  overflow: hidden;
+}
+.view .intro-skip { top: max(10px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + 94px); min-height: 44px; padding: 0 16px; border-width: 2px; font-size: 14px; }
+.view .intro-skip .key-cap { display: none; }
+.view .intro-art { grid-area: art; display: grid; place-items: center; min-height: 0; }
+.view .intro-scene--mix { gap: 5px; }
+.view .intro-scene--eggs { gap: 14px; }
+.view .intro-egg img { clip-path: url(#egg-shape); }
+.view .intro-dots { grid-area: dots; justify-content: center; gap: 10px; }
+.view .intro-dots li { width: 12px; height: 12px; border-width: 2px; }
+.view .intro-speech { position: relative; grid-area: speech; width: min(100%, 480px); min-height: 8.6em; margin: 12px auto 0; padding: 22px 18px 16px; border-width: 4px; border-radius: 24px; box-shadow: 0 5px 0 var(--ink); }
+.view .intro-speech::before { bottom: -24px; left: 44px; width: 30px; height: 24px; clip-path: polygon(0 0, 100% 0, 40% 100%); }
+.view .intro-speech::after { bottom: -13px; left: 50px; width: 18px; height: 15px; clip-path: polygon(0 0, 100% 0, 40% 100%); }
+.view .intro-name { top: -17px; left: 18px; padding: 1px 16px 3px; border-width: 3px; font-size: 16px; }
+.view .intro-text { font-size: clamp(18px, 5.2vw, 22px); line-height: 1.5; }
+.view .intro-more { right: 14px; bottom: 10px; font-size: 16px; }
+.view .intro-guide { position: relative; grid-area: guide; width: min(34vw, 16dvh, 150px); aspect-ratio: 1; margin-top: 8px; }
+.intro-buttons { grid-area: buttons; align-self: center; display: grid; justify-items: center; gap: 4px; }
+.intro-next { font-family: var(--font-body); font-weight: 800; font-size: 20px; }
+.intro-back:disabled { visibility: hidden; }
+/* 横向き:左に 絵とモンモン、右に 吹き出しと ボタン */
+@media (max-height: 480px) {
+  .view.intro-screen {
+    --logo: min(42vw, 84dvh); --pic: min(9.4vw, 24dvh); --phone: 48dvh; --egg: min(11vw, 26dvh);
+    grid-template: "art speech" 1fr "dots buttons" auto "guide buttons" auto / 1fr 1fr;
+    gap: 6px 26px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .view .intro-speech { align-self: end; }
+  .view .intro-guide { width: 104px; margin: 0 0 0 auto; }
+  .view .intro-speech::before { bottom: 14px; left: -24px; width: 24px; height: 28px; clip-path: polygon(0 100%, 100% 0, 100% 70%); }
+  .view .intro-speech::after { bottom: 19px; left: -14px; width: 16px; height: 18px; clip-path: polygon(0 100%, 100% 0, 100% 70%); }
+}
