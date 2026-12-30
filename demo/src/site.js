@@ -3,7 +3,7 @@
 // 行き先は ここに書いたものだけ。リンクに 行き先そのものは書けないようにして、関係のないサイトへ 飛ばされるのを防ぐ
 (() => {
   const HOMES = {
-    a: "https://rikuruut.github.io/website-portfolio/works.html",
+    a: "https://rikuruut.github.io/website-portfolio/index.html",
     b: "https://k-kiryu.github.io/portfolio_site/skill.html",
   };
   const KEY = "monjan-demo-from";   // ページを移っても 読み直しても 忘れないように(このタブのあいだだけ)
